@@ -955,34 +955,6 @@
         </div>
       </section>
 
-      <!-- Support, Privacy & Contact -->
-      <section class="surface-card bg-slate-900/90 border border-slate-800 rounded-3xl shadow-2xl p-6 space-y-4">
-        <div class="flex items-center justify-between">
-          <div>
-            <h2 class="text-lg font-bold tracking-tight">Support, Privacy &amp; Contact</h2>
-            <p class="muted-text text-xs text-slate-400">Unlock Pro badge or reach out</p>
-          </div>
-          <span id="pro-status-badge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-800 text-slate-300">Free Plan</span>
-        </div>
-
-        <form id="pro-unlock-form" class="flex gap-2">
-          <input id="pro-code-input" type="text" placeholder="Pro code (Demo: STUDYPRO)" class="surface-sub flex-1 bg-slate-950/70 border border-slate-800 rounded-xl px-3.5 py-2 text-sm placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500" />
-          <button type="submit" class="accent-bg px-4 py-2 rounded-xl text-white text-xs font-semibold transition">Unlock</button>
-        </form>
-        <p id="pro-msg" class="text-xs text-emerald-400 hidden">Pro unlocked! Thank you for supporting StudyFlow.</p>
-
-        <div class="surface-sub bg-slate-950/60 border border-slate-800 rounded-2xl p-4 space-y-2 text-xs leading-relaxed">
-          <p class="font-semibold">Privacy Policy</p>
-          <p class="muted-text text-slate-400">
-            StudyFlow stores all timers, tasks, exam dates, and reminders locally on your own device. We do not collect, sell, or share your personal data.
-          </p>
-        </div>
-
-        <div class="flex flex-wrap gap-2">
-          <a href="https://github.com/mayankkr-bit/Study-Flow/issues" target="_blank" rel="noopener noreferrer" class="surface-sub px-4 py-2 rounded-xl border border-slate-700 text-xs font-semibold hover:opacity-90 transition">Contact Us / Feedback</a>
-          <a href="https://github.com/mayankkr-bit/Study-Flow" target="_blank" rel="noopener noreferrer" class="accent-bg px-4 py-2 rounded-xl text-white text-xs font-semibold transition">Support StudyFlow</a>
-        </div>
-      </section>
     </section>
   </div>
 
@@ -1343,7 +1315,7 @@
       clockFont: 'sans',
       ambientSound: 'off',
       ambientVolume: 0.3,
-      isPro: false,
+      isPro: true,
       streakFreezes: 0,
       frozenDates: [],
       unlockedRewards: {},
@@ -1381,7 +1353,7 @@
         if (saved.colorMode === 'light' || saved.colorMode === 'dark') state.colorMode = saved.colorMode;
         if (saved.bgStyle) state.bgStyle = saved.bgStyle;
         if (saved.clockFont) state.clockFont = saved.clockFont;
-        if (saved.isPro) state.isPro = true;
+        state.isPro = saved.isPro !== undefined ? Boolean(saved.isPro) : true;
         state.streakFreezes = saved.streakFreezes ?? 0;
         if (Array.isArray(saved.frozenDates)) state.frozenDates = saved.frozenDates;
         if (saved.unlockedRewards) state.unlockedRewards = saved.unlockedRewards;
@@ -1668,10 +1640,7 @@
     const rewardModalDesc = document.getElementById('reward-modal-desc');
     const rewardWatchBtn = document.getElementById('reward-watch-btn');
     const rewardCancelBtn = document.getElementById('reward-cancel-btn');
-    const proStatusBadge = document.getElementById('pro-status-badge');
-    const proUnlockForm = document.getElementById('pro-unlock-form');
-    const proCodeInput = document.getElementById('pro-code-input');
-    const proMsg = document.getElementById('pro-msg');
+
 
     goalTitleInput.value = state.goalTitle;
     goalTargetInput.value = state.goalTargetMinutes;
@@ -3541,25 +3510,8 @@
     });
 
     function updateProUI() {
-      if (state.isPro) {
-        proStatusBadge.textContent = 'Pro Unlocked';
-        proStatusBadge.className = 'text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-400';
-        document.querySelectorAll('.pro-tag').forEach((el) => el.classList.add('hidden'));
-      }
+      // Keep all (PRO) labels and badges visible on buttons and themes
     }
-
-    proUnlockForm.addEventListener('submit', (e) => {
-      e.preventDefault();
-      if (proCodeInput.value.trim().toUpperCase() === 'STUDYPRO') {
-        state.isPro = true;
-        saveState();
-        updateProUI();
-    updateStreakUI();
-    resumeActiveSession();
-        proMsg.classList.remove('hidden');
-        proCodeInput.value = '';
-      }
-    });
 
     setInterval(() => {
       if (!document.hidden && state.activeTab === 'calendar' && state.exams.length > 0) {
