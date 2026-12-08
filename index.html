@@ -26,7 +26,7 @@
       color: #f1f5f9;
       -webkit-font-smoothing: antialiased;
       -moz-osx-font-smoothing: grayscale;
-      text-rendering: optimizeLegibility;
+      text-rendering: auto;
     }
     svg, svg circle, svg path, svg rect, svg ellipse {
       shape-rendering: geometricPrecision;
@@ -276,9 +276,15 @@
       border-color: rgba(255, 255, 255, 0.14) !important;
     }
     #top-header, #bottom-dock-bar {
-      backdrop-filter: blur(8px) !important;
-      -webkit-backdrop-filter: blur(8px) !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      background: linear-gradient(135deg, rgba(15, 23, 42, 0.95), rgba(15, 23, 42, 0.91)) !important;
     }
+    body.theme-light #top-header, body.theme-light #bottom-dock-bar { background: rgba(255, 255, 255, 0.95) !important; }
+    /* pause looping animations while the page is being scrolled (set from JS) */
+    body.is-scrolling #streak-pill, body.is-scrolling #streak-pill *,
+    body.is-scrolling #global-study-buddy, body.is-scrolling #global-study-buddy *,
+    body.is-scrolling .clk, body.is-scrolling .clk * { animation-play-state: paused !important; }
     #top-header, #bottom-dock {
       transform: translateZ(0);
       -webkit-transform: translateZ(0);
@@ -327,9 +333,11 @@
     /* Dedicated Fixed Background Layer (crisp, viewport-scaled, no blur) */
     #app-bg-layer {
       position: fixed;
-      inset: 0;
+      top: 0;
+      left: 0;
       width: 100%;
-      height: 100dvh;
+      height: 100vh;
+      height: 100lvh;
       z-index: -1;
       background-size: cover;
       background-position: center;
@@ -1025,6 +1033,305 @@
       .ob-particles { display: none; }
     }
 
+    /* ===== Clock Styles: Classic, Neon Glow, Minimal Dial, Flip, Hourglass, Planet Orbit ===== */
+    .clk > .ck-stage { position: absolute; left: 0; top: 0; width: 220px; height: 220px; transform-origin: 0 0; transform: scale(var(--ck-k, 1)); pointer-events: none; z-index: 15; }
+    .clk.ck-prev { position: relative; width: 104px; height: 104px; flex-shrink: 0; }
+    .ck-prev > .ck-pwrap { position: absolute; left: 0; top: 0; width: 220px; height: 220px; transform-origin: 0 0; transform: scale(var(--ck-k, 0.47)); }
+    .ck-prev .ck-stage { position: absolute; left: 0; top: 0; width: 220px; height: 220px; z-index: 2; }
+    .ck-prev .ck-ringsvg { position: absolute; inset: 0; width: 220px; height: 220px; }
+    .ck-prev .ck-text { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 3; text-align: center; }
+    .ck-prev .ck-digits { font-size: 41px; font-weight: 700; line-height: 1; color: #f8fafc; font-variant-numeric: tabular-nums; font-family: 'Outfit', system-ui, sans-serif; letter-spacing: -0.01em; }
+    .ck-prev .ck-pill { font-size: 10px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; padding: 2px 10px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); margin-bottom: 7px; }
+    .ck-prev .ck-status { font-size: 10.5px; color: #94a3b8; margin-top: 8px; }
+    .ck-prev .ck-track { stroke: rgba(51, 65, 85, 0.55); }
+    .ck-prev .ck-prog { stroke: var(--accent); }
+
+    .ck-stage > * { position: absolute; inset: 0; width: 100%; height: 100%; display: none; }
+    .ck-text { transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1); }
+    .ck-prog, .ck-track { transition: stroke-dashoffset 0.35s linear, stroke-width 300ms ease, opacity 300ms ease, filter 300ms ease; }
+    .ck-digits { transition: opacity 250ms ease, text-shadow 300ms ease, font-weight 200ms; }
+    .ck-pill, .ck-status { transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1); }
+
+    /* shared rotating head (neon dot / dial needle / planet) */
+    .ck-rot { transform: rotate(var(--ck-deg, 0deg)); transition: transform 0.35s linear; }
+    .ck-head { display: none; position: absolute; left: 50%; top: 14px; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%;
+      transform: rotate(calc(var(--ck-deg, 0deg) * -1)); transition: transform 0.35s linear; }
+    .ck-hand { display: none; position: absolute; left: 50%; bottom: calc(50% + 55px); width: 3px; height: 26px; margin-left: -1.5px; border-radius: 3px; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+    .ck-moon { display: none; }
+
+    /* --- Neon Glow --- */
+    .clk[data-clock="neon"] .ck-neon-deco, .clk[data-clock="neon"] .ck-rot { display: block; }
+    .clk[data-clock="neon"] .ck-neon-deco .n-out { fill: none; stroke: var(--accent); stroke-width: 1; opacity: 0.4; }
+    .clk[data-clock="neon"] .ck-neon-deco .n-in { fill: none; stroke: var(--accent-2); stroke-width: 1.5; stroke-dasharray: 2 9; opacity: 0.45; transform-origin: 110px 110px; }
+    .clk[data-clock="neon"].ck-running .ck-neon-deco .n-in { animation: ckSpin 28s linear infinite; }
+    .clk[data-clock="neon"] .ck-prog { stroke-width: 9px; stroke: var(--accent); filter: drop-shadow(0 0 5px var(--accent)) drop-shadow(0 0 14px var(--accent)); }
+    .clk[data-clock="neon"].ck-running .ck-prog { animation: ckGlow 2.4s ease-in-out infinite; }
+    .clk[data-clock="neon"] .ck-track { stroke: var(--accent); opacity: 0.14; stroke-width: 9px; }
+    .clk[data-clock="neon"] .ck-head { display: block; background: #fff; box-shadow: 0 0 6px 2px #fff, 0 0 14px 5px var(--accent), 0 0 28px 8px var(--accent); }
+    .clk[data-clock="neon"] .ck-digits { color: #fff; text-shadow: 0 0 8px var(--accent), 0 0 22px var(--accent), 0 0 44px var(--accent-soft); }
+    @keyframes ckGlow {
+      0%, 100% { filter: drop-shadow(0 0 4px var(--accent)) drop-shadow(0 0 10px var(--accent)); }
+      50% { filter: drop-shadow(0 0 7px var(--accent)) drop-shadow(0 0 22px var(--accent)); }
+    }
+    @keyframes ckSpin { to { transform: rotate(360deg); } }
+
+    /* --- Minimal Dial --- */
+    .clk[data-clock="dial"] .ck-dial-deco, .clk[data-clock="dial"] .ck-rot { display: block; }
+    .clk[data-clock="dial"] .ck-dial-deco line { stroke: rgba(148, 163, 184, 0.38); stroke-width: 1.2; transition: stroke 200ms; }
+    .clk[data-clock="dial"] .ck-dial-deco line.maj { stroke: rgba(226, 232, 240, 0.6); stroke-width: 2; }
+    .clk[data-clock="dial"] .ck-dial-deco line.on { stroke: var(--accent); }
+    .clk[data-clock="dial"] .ck-prog { stroke-width: 2.5px; }
+    .clk[data-clock="dial"] .ck-track { stroke-width: 1.5px; opacity: 0.8; }
+    .clk[data-clock="dial"] .ck-head { display: block; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; background: #020617; border: 2.5px solid var(--accent); box-shadow: 0 0 10px var(--accent-soft); }
+    .clk[data-clock="dial"] .ck-hand { display: block; }
+    .clk[data-clock="dial"] .ck-digits { font-weight: 300 !important; letter-spacing: 0.02em; }
+    .clk[data-clock="dial"] .ck-pill { background: transparent !important; letter-spacing: 0.2em; font-size: 9.5px; }
+
+    /* --- Flip Clock --- */
+    .clk[data-clock="flip"] .ck-flip { display: flex; }
+    .clk[data-clock="flip"] .ck-prog, .clk[data-clock="flip"] .ck-track { stroke-width: 4px; }
+    .clk[data-clock="flip"] .ck-digits { opacity: 0; }
+    .clk[data-clock="flip"] .ck-pill { transform: translateY(-16px); }
+    .clk[data-clock="flip"] .ck-status { transform: translateY(16px); }
+    .ck-flip { align-items: center; justify-content: center; gap: 5px; inset: auto !important; left: 0 !important; top: 50% !important; width: 100% !important; height: auto !important; transform: translateY(-50%); }
+    .ck-flip.sm { transform: translateY(-50%) scale(0.74); }
+    .ck-card { position: relative; width: 34px; height: 54px; perspective: 260px; font-family: 'JetBrains Mono', 'Outfit', ui-monospace, monospace; }
+    .ck-half { position: absolute; left: 0; right: 0; height: 50%; overflow: hidden; background: linear-gradient(180deg, #1e293b, #0f172a); }
+    .ck-half span { position: absolute; left: 0; right: 0; height: 200%; display: flex; align-items: center; justify-content: center; font-size: 38px; font-weight: 700; line-height: 1; color: #f8fafc; }
+    .ck-t, .ck-ft { top: 0; border-radius: 7px 7px 0 0; border-bottom: 0.5px solid rgba(0,0,0,0.6); }
+    .ck-t span, .ck-ft span { top: 0; }
+    .ck-b, .ck-fb { bottom: 0; border-radius: 0 0 7px 7px; background: linear-gradient(180deg, #0f172a, #172033); }
+    .ck-b span, .ck-fb span { bottom: 0; }
+    .ck-ft { transform-origin: 50% 100%; backface-visibility: hidden; display: none; z-index: 3; }
+    .ck-fb { transform-origin: 50% 0%; backface-visibility: hidden; display: none; z-index: 3; }
+    .ck-card.flip .ck-ft { display: block; animation: ckFlipTop 0.26s ease-in both; }
+    .ck-card.flip .ck-fb { display: block; animation: ckFlipBot 0.26s ease-out 0.26s both; }
+    .ck-card::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 1.5px; margin-top: -0.75px; background: rgba(2, 6, 23, 0.95); z-index: 4; }
+    .ck-card { box-shadow: 0 6px 14px -4px rgba(0,0,0,0.7); border-radius: 7px; }
+    @keyframes ckFlipTop { from { transform: rotateX(0deg); } to { transform: rotateX(-90deg); } }
+    @keyframes ckFlipBot { from { transform: rotateX(90deg); } to { transform: rotateX(0deg); } }
+    .ck-colon { display: flex; flex-direction: column; gap: 9px; padding: 0 1px; }
+    .ck-colon i { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); display: block; }
+
+    /* --- Hourglass --- */
+    .clk[data-clock="glass"] .ck-glass { display: block; }
+    .clk[data-clock="glass"] .ck-prog { stroke-width: 3px; }
+    .clk[data-clock="glass"] .ck-track { stroke-width: 3px; opacity: 0.6; }
+    .clk[data-clock="glass"] .ck-pill { display: none; }
+    .clk[data-clock="glass"] .ck-text { transform: translateY(20%); }
+    .ck-stage > .ck-glass { transform-origin: 50% 4%; transform: scale(0.86); }
+    .ck-glass .ck-glassline { fill: rgba(148, 163, 184, 0.08); stroke: rgba(226, 232, 240, 0.7); stroke-width: 2; stroke-linejoin: round; }
+    .ck-glass .ck-cap { fill: rgba(226, 232, 240, 0.8); }
+    .ck-glass .ck-sand { transition: y 0.35s linear, height 0.35s linear; }
+    .ck-glass .ck-sand.top { fill: var(--accent-2); opacity: 0.95; }
+    .ck-glass .ck-sand.bot { fill: var(--accent); opacity: 0.95; }
+    .ck-glass .ck-stream { stroke: var(--accent-2); stroke-width: 1.6; stroke-dasharray: 2 3; opacity: 0; transition: opacity 250ms; }
+    .clk.ck-running .ck-glass .ck-stream.on { opacity: 0.95; animation: ckStream 0.45s linear infinite; }
+    @keyframes ckStream { to { stroke-dashoffset: -5; } }
+
+    /* --- Planet Orbit --- */
+    .clk[data-clock="orbit"] .ck-stars, .clk[data-clock="orbit"] .ck-orbit-deco, .clk[data-clock="orbit"] .ck-rot { display: block; }
+    .clk[data-clock="orbit"] .ck-prog { stroke-width: 2.5px; stroke: var(--accent-2); filter: drop-shadow(0 0 4px var(--accent-2)); }
+    .clk[data-clock="orbit"] .ck-track { stroke-width: 1.5px; stroke-dasharray: 1.5 6; stroke-linecap: round; opacity: 0.75; }
+    .ck-orbit-deco .o-in { fill: none; stroke: rgba(148, 163, 184, 0.2); stroke-width: 1; stroke-dasharray: 3 7; transform-origin: 110px 110px; }
+    .clk.ck-running .ck-orbit-deco .o-in { animation: ckSpin 60s linear infinite reverse; }
+    .ck-stars i { position: absolute; width: 2px; height: 2px; border-radius: 50%; background: #fff; opacity: 0.3; animation: ckTwinkle 3.4s ease-in-out infinite; }
+    .ck-stars i.b { width: 3px; height: 3px; box-shadow: 0 0 6px 1px rgba(255,255,255,0.7); }
+    @keyframes ckTwinkle { 0%, 100% { opacity: 0.15; transform: scale(0.8); } 50% { opacity: 0.95; transform: scale(1.25); } }
+    .clk[data-clock="orbit"] .ck-head { display: block; width: 22px; height: 22px; margin: -11px 0 0 -11px;
+      background: radial-gradient(circle at 32% 28%, #fff 0, var(--accent-2) 26%, var(--accent) 62%, #04101a 125%);
+      box-shadow: 0 0 12px 2px var(--accent-soft), 0 0 26px 4px var(--accent-soft); }
+    .clk[data-clock="orbit"] .ck-head::after { content: ''; position: absolute; left: 50%; top: 50%; width: 40px; height: 12px; margin: -6px 0 0 -20px; border: 2px solid rgba(255,255,255,0.55); border-radius: 50%; transform: rotate(-24deg); }
+    .clk[data-clock="orbit"] .ck-moon { display: block; position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 50%; background: #e2e8f0; box-shadow: 0 0 6px #fff; animation: ckMoon 2.6s linear infinite; }
+    @keyframes ckMoon { from { transform: rotate(0deg) translateX(21px); } to { transform: rotate(360deg) translateX(21px); } }
+
+    /* --- Picker (Settings) --- */
+    .ck-scroller { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 4px 2px 10px; -webkit-overflow-scrolling: touch; scrollbar-width: none; touch-action: pan-x pan-y; overscroll-behavior-x: contain; }
+    .ck-scroller::-webkit-scrollbar { display: none; }
+    .ck-opt { flex: 0 0 128px; scroll-snap-align: start; position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px 8px 11px; border-radius: 18px; cursor: pointer; font-family: inherit; color: inherit;
+      background: rgba(15, 23, 42, 0.55); border: 1.5px solid rgba(71, 85, 105, 0.5); transition: border-color 200ms, box-shadow 250ms, transform 160ms, background-color 200ms; -webkit-tap-highlight-color: transparent; }
+    .ck-opt:active { transform: scale(0.97); }
+    .ck-opt.is-selected { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent), 0 10px 24px -10px var(--accent); }
+    .ck-opt .ck-name { font-size: 12px; font-weight: 600; line-height: 1.1; display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+    .ck-opt .ck-tick { position: absolute; top: 8px; right: 8px; width: 18px; height: 18px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--accent-2)); display: grid; place-items: center; transform: scale(0); transition: transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1); z-index: 5; }
+    .ck-opt.is-selected .ck-tick { transform: scale(1); }
+
+    @media (prefers-reduced-motion: reduce) {
+      .clk *, .clk *::before, .clk *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
+    }
+
+    /* ===== Settings v2: hero, tabs, rewards, wallpapers, general ===== */
+    .pro-tag:empty { display: none; }
+    .set-panel { display: none; }
+    .set-panel.is-active { display: flex; flex-direction: column; gap: 14px; animation: setIn 0.32s ease both; }
+    @keyframes setIn { from { opacity: 0; transform: translate3d(0, 8px, 0); } to { opacity: 1; transform: none; } }
+    .set-card { border-radius: 24px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+    .set-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    .set-title { font-size: 15px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; }
+    .set-sub { font-size: 11.5px; line-height: 1.35; margin-top: 2px; }
+    .set-label { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+    .set-btn { padding: 10px 14px; border-radius: 12px; font-size: 12px; font-weight: 600; border: 1px solid rgba(100, 116, 139, 0.55); background: rgba(15, 23, 42, 0.35); color: inherit; cursor: pointer; font-family: inherit; -webkit-tap-highlight-color: transparent; }
+    .set-btn:active { transform: scale(0.97); }
+    .set-btn.primary { background: linear-gradient(110deg, var(--accent), var(--accent-2)); border: 0; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.3); }
+    .set-btn.danger { border-color: rgba(239, 68, 68, 0.6); color: #f87171; }
+    .set-btn.danger.armed { background: #dc2626; color: #fff; border-color: #dc2626; }
+    body.theme-light .set-btn { background: rgba(255,255,255,0.7); }
+
+    /* tabs */
+    .set-tabs { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px 2px 6px; touch-action: pan-x pan-y; -webkit-overflow-scrolling: touch; }
+    .set-tabs::-webkit-scrollbar { display: none; }
+    .set-tab { flex: 0 0 auto; padding: 8px 15px; border-radius: 999px; font-size: 12.5px; font-weight: 600; font-family: inherit; cursor: pointer; border: 1px solid rgba(100, 116, 139, 0.5); background: rgba(15, 23, 42, 0.55); color: #cbd5e1; transition: background-color 180ms, border-color 180ms, color 180ms; -webkit-tap-highlight-color: transparent; }
+    .set-tab.is-active { background: var(--accent-soft); border-color: var(--accent); color: #fff; }
+    body.theme-light .set-tab { background: rgba(255,255,255,0.7); color: #334155; }
+    body.theme-light .set-tab.is-active { color: #0f172a; }
+
+    /* hero */
+    .hero-top { display: flex; align-items: center; gap: 12px; }
+    .hero-lv { width: 48px; height: 48px; border-radius: 16px; flex: 0 0 auto; display: grid; place-items: center; font-size: 20px; font-weight: 800; color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent-2)); box-shadow: 0 8px 20px -8px var(--accent); }
+    .hero-mid { flex: 1; min-width: 0; }
+    .hero-name { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .hero-chip { font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: rgba(245, 158, 11, 0.16); color: #f59e0b; white-space: nowrap; }
+    .st-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .st-tile { border-radius: 16px; padding: 10px 12px; border: 1px solid rgba(100, 116, 139, 0.3); background: rgba(15, 23, 42, 0.35); }
+    body.theme-light .st-tile { background: rgba(255,255,255,0.6); }
+    .st-num { font-size: 20px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+    .st-lbl { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.7; margin-top: 2px; }
+
+    /* quests */
+    .qst { display: flex; align-items: center; gap: 10px; padding: 11px 12px; border-radius: 16px; border: 1px solid rgba(100, 116, 139, 0.3); background: rgba(15, 23, 42, 0.35); }
+    body.theme-light .qst { background: rgba(255,255,255,0.6); }
+    .qst-main { flex: 1; min-width: 0; }
+    .qst-name { font-size: 13px; font-weight: 600; display: flex; justify-content: space-between; gap: 8px; }
+    .qst-name em { font-style: normal; font-size: 11px; opacity: 0.75; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .qst .xp-track { margin-top: 7px; }
+    .q-claim { flex: 0 0 auto; padding: 8px 11px; border-radius: 11px; font-size: 11.5px; font-weight: 700; border: 0; font-family: inherit; cursor: pointer; background: linear-gradient(110deg, var(--accent), var(--accent-2)); color: #fff; }
+    .q-state { flex: 0 0 auto; font-size: 11.5px; font-weight: 700; opacity: 0.8; white-space: nowrap; }
+    .q-state.ok { color: #10b981; opacity: 1; }
+
+    /* badges */
+    .bdg-scroller { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x proximity; padding: 2px 2px 8px; scrollbar-width: none; touch-action: pan-x pan-y; -webkit-overflow-scrolling: touch; }
+    .bdg-scroller::-webkit-scrollbar { display: none; }
+    .bdg { flex: 0 0 96px; scroll-snap-align: start; text-align: center; padding: 12px 6px 10px; border-radius: 16px; border: 1px solid rgba(100, 116, 139, 0.3); background: rgba(15, 23, 42, 0.35); cursor: pointer; font-family: inherit; color: inherit; -webkit-tap-highlight-color: transparent; }
+    body.theme-light .bdg { background: rgba(255,255,255,0.6); }
+    .bdg .ic { font-size: 28px; line-height: 1; filter: grayscale(1); opacity: 0.38; }
+    .bdg .nm { font-size: 11px; font-weight: 600; margin-top: 6px; line-height: 1.15; }
+    .bdg .xp { font-size: 10px; opacity: 0.65; margin-top: 3px; }
+    .bdg.on { border-color: var(--accent); box-shadow: 0 8px 20px -12px var(--accent); }
+    .bdg.on .ic { filter: none; opacity: 1; }
+    .bdg.sel { outline: 2px solid var(--accent-soft); }
+    #bdg-detail { font-size: 12px; min-height: 18px; text-align: center; opacity: 0.85; }
+
+    /* wallpapers */
+    .wp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .wp-btn { position: relative; padding: 0; border-radius: 14px; overflow: hidden; aspect-ratio: 3 / 4; border: 1.5px solid rgba(100, 116, 139, 0.45); background: #0f172a; cursor: pointer; font-family: inherit; -webkit-tap-highlight-color: transparent; }
+    .wp-btn:active { transform: scale(0.97); }
+    .wp-btn.accent-border { box-shadow: 0 0 0 2px var(--accent); }
+    .wp-thumb { position: absolute; inset: 0; background-size: cover; background-position: center; background-color: #0b1220; }
+    .wp-name { position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 6px 6px; font-size: 10.5px; font-weight: 600; color: #fff; text-align: center; line-height: 1.1; background: linear-gradient(0deg, rgba(2,6,23,0.85), transparent); }
+    .wp-btn .pro-tag { position: absolute; top: 6px; right: 6px; font-size: 9.5px; font-weight: 700; padding: 2px 6px; border-radius: 999px; background: rgba(2, 6, 23, 0.72); color: #fcd34d; }
+    .wp-btn.accent-border::after { content: '\2713'; position: absolute; top: 6px; left: 6px; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 11px; font-weight: 800; display: grid; place-items: center; }
+
+    /* general rows */
+    .gen-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid rgba(148, 163, 184, 0.18); }
+    .gen-row:last-child { border-bottom: 0; padding-bottom: 2px; }
+    .gen-row:first-of-type { padding-top: 2px; }
+    .gen-name { font-size: 13.5px; font-weight: 600; }
+    .gen-desc { font-size: 11.5px; opacity: 0.7; margin-top: 2px; }
+    .sw { position: relative; width: 44px; height: 24px; flex: 0 0 auto; }
+    .sw input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: pointer; z-index: 2; }
+    .sw i { position: absolute; inset: 0; border-radius: 999px; background: rgba(100, 116, 139, 0.55); transition: background-color 180ms; }
+    .sw i::after { content: ''; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform 180ms; box-shadow: 0 1px 3px rgba(0,0,0,0.4); }
+    .sw input:checked + i { background: var(--accent); }
+    .sw input:checked + i::after { transform: translateX(20px); }
+    .gen-input { width: 76px; text-align: center; padding: 8px 6px; border-radius: 10px; font-size: 13px; font-weight: 600; background: rgba(2, 6, 23, 0.55); color: #f1f5f9; border: 1px solid rgba(100, 116, 139, 0.5); font-family: inherit; }
+    body.theme-light .gen-input { background: rgba(255,255,255,0.8); color: #0f172a; }
+    .gen-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    #sx-msg { font-size: 12px; min-height: 16px; opacity: 0.9; }
+
+    @media (prefers-reduced-motion: reduce) { .set-panel.is-active { animation: none; } }
+
+    /* wallpaper gradient thumbnails (copied from the app backgrounds) */
+    .wp-thumb.bg-crimson {
+      background-image: radial-gradient(circle at 18% 18%, rgba(239, 68, 68, 0.42), transparent 46%),
+                        radial-gradient(circle at 84% 78%, rgba(249, 115, 22, 0.34), transparent 50%),
+                        linear-gradient(135deg, #09050a 0%, #1c070d 55%, #0a0a0f 100%);
+    }
+    body.theme-light .wp-thumb.bg-crimson {
+      background-image: radial-gradient(circle at 18% 18%, rgba(254, 202, 202, 0.85), transparent 46%),
+                        radial-gradient(circle at 84% 78%, rgba(254, 215, 170, 0.85), transparent 50%),
+                        linear-gradient(135deg, #fff1f2 0%, #ffedd5 100%);
+    }
+    .wp-thumb.bg-aurora {
+      background-image: radial-gradient(circle at 15% 25%, rgba(20, 184, 166, 0.38), transparent 48%),
+                        radial-gradient(circle at 85% 75%, rgba(99, 102, 241, 0.42), transparent 52%),
+                        linear-gradient(135deg, #03151e 0%, #071932 55%, #090d1f 100%);
+    }
+    body.theme-light .wp-thumb.bg-aurora {
+      background-image: radial-gradient(circle at 15% 25%, rgba(153, 246, 228, 0.75), transparent 48%),
+                        radial-gradient(circle at 85% 75%, rgba(199, 210, 254, 0.75), transparent 52%),
+                        linear-gradient(135deg, #ecfeff 0%, #eef2ff 100%);
+    }
+    .wp-thumb.bg-sunset {
+      background-image: radial-gradient(circle at 20% 20%, rgba(244, 63, 94, 0.42), transparent 48%),
+                        radial-gradient(circle at 80% 80%, rgba(245, 158, 11, 0.35), transparent 50%),
+                        linear-gradient(135deg, #1a0814 0%, #240c1e 50%, #12081a 100%);
+    }
+    body.theme-light .wp-thumb.bg-sunset {
+      background-image: radial-gradient(circle at 20% 20%, rgba(254, 205, 211, 0.85), transparent 48%),
+                        radial-gradient(circle at 80% 80%, rgba(253, 230, 138, 0.85), transparent 50%),
+                        linear-gradient(135deg, #fff1f2 0%, #fef3c7 100%);
+    }
+    .wp-thumb.bg-cosmic {
+      background-image: radial-gradient(circle at 20% 15%, rgba(168, 85, 247, 0.42), transparent 46%),
+                        radial-gradient(circle at 82% 82%, rgba(56, 189, 248, 0.36), transparent 50%),
+                        linear-gradient(135deg, #090517 0%, #13092b 55%, #050b1a 100%);
+    }
+    body.theme-light .wp-thumb.bg-cosmic {
+      background-image: radial-gradient(circle at 20% 15%, rgba(233, 213, 255, 0.85), transparent 46%),
+                        radial-gradient(circle at 82% 82%, rgba(186, 230, 253, 0.85), transparent 50%),
+                        linear-gradient(135deg, #faf5ff 0%, #e0f2fe 100%);
+    }
+    .wp-thumb.bg-emerald_wave {
+      background-image: radial-gradient(circle at 18% 22%, rgba(16, 185, 129, 0.42), transparent 48%),
+                        radial-gradient(circle at 82% 78%, rgba(6, 182, 212, 0.36), transparent 52%),
+                        linear-gradient(135deg, #041816 0%, #06242b 55%, #050c18 100%);
+    }
+    body.theme-light .wp-thumb.bg-emerald_wave {
+      background-image: radial-gradient(circle at 18% 22%, rgba(167, 243, 208, 0.85), transparent 48%),
+                        radial-gradient(circle at 82% 78%, rgba(165, 243, 252, 0.85), transparent 52%),
+                        linear-gradient(135deg, #ecfdf5 0%, #ecfeff 100%);
+    }
+    .wp-thumb.bg-solar_blaze {
+      background-image: radial-gradient(circle at 22% 18%, rgba(245, 158, 11, 0.42), transparent 46%),
+                        radial-gradient(circle at 82% 80%, rgba(239, 68, 68, 0.38), transparent 50%),
+                        linear-gradient(135deg, #1b0c05 0%, #2a1008 55%, #10080a 100%);
+    }
+    body.theme-light .wp-thumb.bg-solar_blaze {
+      background-image: radial-gradient(circle at 22% 18%, rgba(253, 230, 138, 0.88), transparent 46%),
+                        radial-gradient(circle at 82% 80%, rgba(254, 202, 202, 0.85), transparent 50%),
+                        linear-gradient(135deg, #fffbeb 0%, #fff1f2 100%);
+    }
+    .wp-thumb.bg-velvet_berry {
+      background-image: radial-gradient(circle at 16% 24%, rgba(217, 70, 239, 0.38), transparent 48%),
+                        radial-gradient(circle at 84% 76%, rgba(244, 63, 94, 0.36), transparent 50%),
+                        linear-gradient(135deg, #16071d 0%, #240924 55%, #0b0716 100%);
+    }
+    body.theme-light .wp-thumb.bg-velvet_berry {
+      background-image: radial-gradient(circle at 16% 24%, rgba(245, 208, 254, 0.85), transparent 48%),
+                        radial-gradient(circle at 84% 76%, rgba(254, 205, 211, 0.85), transparent 50%),
+                        linear-gradient(135deg, #fdf4ff 0%, #fff1f2 100%);
+    }
+    .wp-thumb.bg-midnight_mint {
+      background-image: radial-gradient(circle at 20% 20%, rgba(56, 189, 248, 0.36), transparent 46%),
+                        radial-gradient(circle at 80% 80%, rgba(52, 211, 153, 0.34), transparent 50%),
+                        linear-gradient(135deg, #060d1f 0%, #091b29 55%, #041317 100%);
+    }
+    body.theme-light .wp-thumb.bg-midnight_mint {
+      background-image: radial-gradient(circle at 20% 20%, rgba(186, 230, 253, 0.85), transparent 46%),
+                        radial-gradient(circle at 80% 80%, rgba(167, 243, 208, 0.85), transparent 50%),
+                        linear-gradient(135deg, #f0f9ff 0%, #ecfdf5 100%);
+    }
+
     /* === v40 Liquid Glass Polish: Ambient Clock Aura & Custom Task Picker Sheet === */
     .clock-ambient-aura {
       position: absolute;
@@ -1199,6 +1506,43 @@
     }
     body.theme-light .task-pill-accent {
       color: var(--accent);
+    }
+  
+    /* ===== XP / Shop / Pro code ===== */
+    #xp-strip { width: 100%; display: flex; align-items: center; gap: 8px; padding-top: 2px; }
+    .pro-badge { display:inline-block; background: linear-gradient(135deg,#fde68a,#f59e0b 55%,#fbbf24); color:#451a03; font-weight:800; font-size:10px; letter-spacing:.08em; padding:1px 6px; border-radius:6px; box-shadow:0 0 10px rgba(245,158,11,.45); }
+    .xp-track { height:6px; border-radius:999px; background: rgba(148,163,184,.25); overflow:hidden; }
+    .xp-fill { height:100%; border-radius:999px; background: linear-gradient(90deg,var(--accent),var(--accent-2)); transition: width .5s ease; }
+    .xp-input { -webkit-user-select:text; user-select:text; background: rgba(2,6,23,.55); color:#f1f5f9; border:1px solid rgba(148,163,184,.35); border-radius:12px; padding:10px 12px; font-size:14px; letter-spacing:.08em; text-transform:uppercase; outline:none; }
+    .xp-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+    body.theme-light .xp-input { background:#fff; color:#0f172a; border-color:#cbd5e1; }
+    #shop-sheet-card, #xp-toast { background:#0f172a; color:#f1f5f9; border:1px solid rgba(148,163,184,.25); }
+    body.theme-light #shop-sheet-card, body.theme-light #xp-toast { background:#fff; color:#0f172a; border-color:#e2e8f0; }
+    .code-msg { border-radius:12px; padding:8px 12px; font-size:12px; font-weight:600; }
+    .code-msg.ok { background:rgba(16,185,129,.15); color:#10b981; animation: shopPop .45s cubic-bezier(.2,1.4,.4,1); }
+    .code-msg.err { background:rgba(239,68,68,.15); color:#ef4444; animation: codeShake .4s; }
+    .shop-check { width:64px; height:64px; border-radius:50%; margin:0 auto; display:flex; align-items:center; justify-content:center; font-size:32px; color:#fff; background: linear-gradient(135deg,var(--accent),var(--accent-2)); animation: shopPop .55s cubic-bezier(.2,1.4,.4,1); }
+    .shop-prev { height:150px; border-radius:18px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; overflow:hidden; position:relative; background:linear-gradient(135deg,#0f172a,#1e293b); background-size:cover; background-position:center; border:1px solid rgba(255,255,255,.18); box-shadow:inset 0 0 40px rgba(0,0,0,.35); }
+    .shop-glass { background:rgba(15,23,42,.62); border:1px solid rgba(255,255,255,.28); border-radius:16px; padding:10px 22px; color:#fff; text-align:center; box-shadow:0 8px 24px rgba(0,0,0,.35); }
+    .shop-glass b { display:block; font-size:30px; line-height:1.1; letter-spacing:.02em; }
+    .shop-glass small { font-size:10px; opacity:.8; letter-spacing:.12em; text-transform:uppercase; }
+    .shop-ring { width:92px; height:92px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#fff; font-weight:700; font-size:20px; }
+    .shop-ring > span { width:76px; height:76px; border-radius:50%; background:#0f172a; display:flex; align-items:center; justify-content:center; }
+    .shop-eq { display:flex; align-items:flex-end; gap:4px; height:34px; }
+    .shop-eq i { width:6px; border-radius:3px; background:linear-gradient(var(--accent),var(--accent-2)); height:30%; animation:eqBar 1s ease-in-out infinite; }
+    .shop-eq i:nth-child(2){animation-delay:.15s} .shop-eq i:nth-child(3){animation-delay:.3s} .shop-eq i:nth-child(4){animation-delay:.45s} .shop-eq i:nth-child(5){animation-delay:.6s}
+    @keyframes eqBar { 0%,100%{height:25%} 50%{height:100%} }
+    .shop-badge { position:absolute; top:8px; right:8px; font-size:9px; font-weight:800; letter-spacing:.1em; padding:2px 7px; border-radius:999px; background:rgba(245,158,11,.9); color:#451a03; }
+    .shop-prev .ck-prev { transform:scale(1.15); }
+    @media (prefers-reduced-motion: reduce) { .shop-eq i { animation:none; height:60%; } }
+    #xp-toast { position:fixed; top:12px; left:50%; transform:translateX(-50%); z-index:70; padding:8px 14px; border-radius:999px; font-size:12px; font-weight:700; opacity:0; pointer-events:none; transition:opacity .25s, top .25s; }
+    #xp-toast.show { opacity:1; top:20px; }
+    @keyframes shopPop { 0%{transform:scale(.4);opacity:0} 100%{transform:scale(1);opacity:1} }
+    @keyframes codeShake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-6px)} 75%{transform:translateX(6px)} }
+    @keyframes proShine { 0%{background-position:0 0} 100%{background-position:200% 0} }
+    @media (prefers-reduced-motion: reduce) {
+      .code-msg.ok, .code-msg.err, .shop-check { animation: none !important; }
+      .xp-fill, #xp-toast { transition: none !important; }
     }
   </style>
 </head>
@@ -1489,7 +1833,7 @@
     </div>
 
     <!-- Compact Top Header -->
-    <header id="top-header" class="surface-card flex items-center justify-between gap-3 bg-slate-900/90 border border-slate-800 rounded-2xl px-4 py-3 shadow-lg">
+    <header id="top-header" class="surface-card flex flex-wrap items-center justify-between gap-3 bg-slate-900/90 border border-slate-800 rounded-2xl px-4 py-3 shadow-lg">
       <div class="flex items-center gap-2.5">
         <img
           src="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCABgAGADASIAAhEBAxEB/8QAHAAAAgMBAQEBAAAAAAAAAAAABAUBAwYCAAcI/8QAOBAAAgEDAQQHAwwDAQAAAAAAAQIDAAQRBQYSITETIkFRYXGRgbHRFSMkMjNSU2JyoaLwBxRC4f/EABoBAAIDAQEAAAAAAAAAAAAAAAIDAAEGBAX/xAApEQACAQMDAgUFAQAAAAAAAAABAgADBBEFElEhMSJBYXGBFJGhsfHh/9oADAMBAAIRAxEAPwD8uVNeAroLmpJIAqQDV0cJcjA50dHpkxAPRsB48PfQlo1aLHrFm6andNOBpU33P5D41I0mbsT+Q+NVuh/TnmJt01G6adfJM33P5D41ydKm+5/IfGpul/TnmJitQRTWTTJwD82T344+6gZYWUnI9asNFtRZesHqK6IqDRRMkCiII95gKpWjrQYBbuFC0bSXLQgP0I3YjukfWcc/IVCjJ5ZPj7zVMZJI8P2rcaLp9rolmL/VApuMB0jcb3Rg8QSO1zzAPADBPHlTMEE6ba2e7fgDueIJoWx2o6nuN0YgjcZVpQcuO8KOJHoPGtZF/jvS4FHyprlpbN2iWaOM+mSazerarruo2TzwNJZaex+qjYkcfeZuZ91Zu2tIulDTZbjlieZpY3N1JnoVVoWjLTFPOfM9Pn2n0eb/AB5pU4PyZrtpct2COWOT9gQayeubHahpokcRrPEnFmjByo7yp4+3l40wW22au8BEa2f/AJYMVI9cii3n1bQkWRLh9S05eIDN85EO8NzHrjyoA5B6T16ujI1MvgEcoc49xPnpXdPLB514v0o3ZTvE8mPPPwrZ61YWuuWjX+lgC5wXdFG6JQOfDscdoHAjiOPPDPkE5znvpysHEzFzbPaPyD2PMFnj3WIqk0ddjOG7xmgmolM56q4aSnZTC2+yc/lNL1NMLb7CT9JqnjLbufmOdj7SOe+e5uEDwWidMyNyc5AVT5sR7M08tY21zWpHumL2lqSzEn67nmT7c+lK9EcW+zE8o5zXaJnwVC2PVh6UysG/1NjJ5V+vMxBPmcfGkOcsZqtFoIFG8eEAufXHYfqB69rDXlwY4SVt1OFUcN7xNd7GhJtrtCilRZI5NQt0dGGQwMqggjtGKVbParBpetQXt5ptpqlvGTv2d1no5QQRxI4gjOQewgc6+l6BoGzesa3puvbF6mlpFY3UN5f6NqkwSa1iSRWkkjkPVljUAn7wA9ldCqFGBMxf3tS9rGtUPU/iYrbIJBthr0MKLHFHqNyiIowFAlYAADkOzFH2ly+gPDa30xNw5JntN3P+spHAMfvnmU7BjPHgLdsbu30TavWrq0miudVurya5gljIeO0ikdnR1PJpWVgwPJAQeLfVwvTHf3iSSTkknJJ7zUZQwwYVhf1rKsKtI/7NfeIdD1qOS1YrZ3RDJu8kcciP29aR7YWaQX6XNuoSC7TplUckOSGUeTA+zFOtRY3exkMrcZIWGD5HHwoDXWFzsvbyHi0V26DyZA3vU1zocETTazQRlbYPCQHHpnuJm7n7JD+UUvbto+4+xT9IoBudPSZO47ieXmKPtz8xJ+k0uHOj4D9Hl/Sajy7bufaaTQWWbZm5jPHorpHPkyEZ9VFMrFTd7H3VuvGWBiSPLj8azeyV5HHeyWlw4SC8ToWc8kOQVY+TAezNO9LvH0fVpVuVKxs3RTqf+WHb/fGkOCCZqtGuKZVRUPhYFD6Z8/1MgzFXINPNktfj0HVYrySwhvCHQMJcHEWfnVVT1cumUyQcAnHE5BW1Gzrxs15YDpLV+t1eO7/541k2DqcMDT1cMJm9Q0+tY1TTqD55ms232wuNqr2GSa2tLe3td+K0SGBI3SAtmON2UANuLhRw5DxrNKxZwBVCh2OADWs2X2deRheagOjtU63W4b//AJ41GcKMyafp9a+qinTHzxGOoKbTY62t24SzsDjz4/Cl2ussOy9tGOHS3TuB4KgGfVjRGqXb6zq8S2qlo1booFH/AEx4Z/vhSXa68jkvY7S3cPBZp0CuvJzklmHmxPsxSEGSJpNZuKYVhTOVACD1x3MXTn6PGfyigG5mjZj9Hi/SKBbmaekylz3EgGjIDmKRRzKmgqvt5N1s1bDpAottbrK0bBBFa7T7yLW4I4Z5Ei1SNRHG8hwlyg5Ix7GHIE8xgHBANZWeLBLoMoe7sqlWwcg0LKHEfQrvatgjIM3mn6jfaRO1sUbqnDW0/VZT+Unn/eFGzahoVwc3+ntDKeeYyvuxWUstpJ1gS31CKG/tkG6qTglkHcrjDDyzjwpjDrOjkdUaraflinWRf3ApBQg9RNNbayNgTcGXhxnHt/Y6h1DQ7Zs6fp7TS9mIy3vzQWoahfavOttuN1jhbWDrMx8SOX94UFPrOjheI1W7/LLOqKfPANLrzaSd4Ht7CKKwtnGGSAEM47mc5Y+WceFQKT5S7jWRsKbgq8IMZ9/7GV/eRaHbyQwSJLqkimOR4zlLZDzRD2seRI5cQMkk1kXYkk1yzE8SathiJIZxhB39tPVQgmYuLhrpgAMAS6Y4iRTzCihGq2d95jxqk0SjERWbc3SQKkHFcipooqERTlauEsZPWjQ+ygQa6BoSojlrsoxDw8H4KelSHg/CT0pfvHvqd41WyNF0eB9ofvwfhJ6VBeD8FPSgd499eLE9tTZIbo8D7Qsyxj6saA+AqiWYtVWajNWFxFNWZuk8TmoJqM16iiZ//9k="
@@ -1536,6 +1880,17 @@
         <button id="notify-perm-btn" type="button" class="surface-sub px-2.5 py-1.5 rounded-xl border border-slate-800 bg-slate-950 text-[11px] font-semibold transition hover:opacity-90">
           Enable Alerts
         </button>
+      </div>
+    
+      <div id="xp-strip" aria-label="Level and XP">
+        <span id="xp-level" class="text-[11px] font-bold accent-text whitespace-nowrap">Beginner</span>
+        <span id="pro-badge" class="pro-badge hidden">PRO</span>
+        <div class="flex-1 min-w-0">
+          <div class="xp-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="xp-track"><div id="xp-bar" class="xp-fill" style="width:0%"></div></div>
+          <div class="flex justify-between gap-2 text-[10px] muted-text text-slate-400 mt-0.5"><span id="xp-lifetime-text">0 XP</span><span id="xp-daily-text">Daily XP: 0 / 400</span></div>
+        </div>
+        <span title="Spendable XP" class="text-[11px] font-bold text-amber-400 whitespace-nowrap">💰 <span id="xp-balance">0</span></span>
+        <button id="xp-shop-btn" type="button" aria-label="Open shop" class="accent-soft-bg accent-text text-sm px-2 py-1 rounded-lg">🛒</button>
       </div>
     </header>
 
@@ -1831,7 +2186,247 @@
     </section>
 
     <!-- TAB 5: MORE (REMINDERS, THEMES, WALLPAPERS, SOUNDS, PRIVACY & PRO) -->
-    <section id="view-more" class="hidden space-y-5">
+    <section id="view-more" class="hidden space-y-4">
+
+      <!-- Profile / progress hero -->
+      <section id="settings-hero" class="surface-card bg-slate-900/90 border border-slate-800 set-card shadow-2xl">
+        <div class="hero-top">
+          <div class="hero-lv" aria-hidden="true"><span id="sx-lv-num">1</span></div>
+          <div class="hero-mid">
+            <div class="hero-name"><span id="sx-lv-name">Beginner</span><span class="hero-chip" id="sx-balance">💰 0 XP</span></div>
+            <div class="xp-track" style="margin-top:8px"><div id="sx-xp-bar" class="xp-fill" style="width:0%"></div></div>
+            <div class="set-sub muted-text text-slate-400" id="sx-xp-text">0 / 500 XP</div>
+          </div>
+        </div>
+        <div class="st-grid">
+          <div class="st-tile"><div class="st-num" id="sx-st-hours">0.0</div><div class="st-lbl">Total hours</div></div>
+          <div class="st-tile"><div class="st-num" id="sx-st-best">0d</div><div class="st-lbl">Best streak</div></div>
+          <div class="st-tile"><div class="st-num" id="sx-st-sessions">0</div><div class="st-lbl">Sessions</div></div>
+          <div class="st-tile"><div class="st-num" id="sx-st-level">Lv 1</div><div class="st-lbl">Level progress</div></div>
+        </div>
+      </section>
+
+      <!-- Tabs -->
+      <nav id="settings-tabs" class="set-tabs" role="tablist" aria-label="Settings sections">
+        <button type="button" class="set-tab" role="tab" data-sg="rewards">Rewards</button>
+        <button type="button" class="set-tab" role="tab" data-sg="appearance">Appearance</button>
+        <button type="button" class="set-tab" role="tab" data-sg="shop">Shop &amp; Pro</button>
+        <button type="button" class="set-tab" role="tab" data-sg="reminders">Reminders</button>
+        <button type="button" class="set-tab" role="tab" data-sg="general">General</button>
+      </nav>
+
+      <!-- REWARDS -->
+      <div class="set-panel" data-sg-panel="rewards">
+        <section class="surface-card bg-slate-900/90 border border-slate-800 set-card shadow-2xl">
+          <div class="set-head">
+            <div>
+              <h2 class="set-title">Daily Quests</h2>
+              <p class="set-sub muted-text text-slate-400">Finish them to earn bonus XP</p>
+            </div>
+          </div>
+          <div id="sx-quests" style="display:flex;flex-direction:column;gap:10px"></div>
+          <p id="sx-quest-note" class="set-sub muted-text text-slate-400"></p>
+        </section>
+
+        <section class="surface-card bg-slate-900/90 border border-slate-800 set-card shadow-2xl">
+          <div class="set-head">
+            <div>
+              <h2 class="set-title">Badges</h2>
+              <p class="set-sub muted-text text-slate-400">Tap a badge to see how to earn it</p>
+            </div>
+            <span class="hero-chip" id="sx-badge-count">0 / 12</span>
+          </div>
+          <div id="sx-badges" class="bdg-scroller"></div>
+          <p id="bdg-detail"></p>
+        </section>
+
+        <section class="surface-card bg-slate-900/90 border border-slate-800 set-card shadow-2xl">
+          <div class="set-head">
+            <div>
+              <h2 class="set-title">Invite a friend</h2>
+              <p class="set-sub muted-text text-slate-400">Study together, stay consistent</p>
+            </div>
+          </div>
+          <button id="sx-share-btn" type="button" class="set-btn primary">Share StudyFlow</button>
+          <p id="sx-msg" role="status" aria-live="polite"></p>
+        </section>
+      </div>
+
+      <!-- APPEARANCE -->
+      <div class="set-panel" data-sg-panel="appearance">
+        <section class="surface-card bg-slate-900/90 border border-slate-800 set-card shadow-2xl">
+          <div class="set-head">
+            <div>
+              <h2 class="set-title">Mode &amp; Accent</h2>
+              <p id="theme-color-font-summary" class="set-sub accent-text">Dark Mode &bull; Aurora Teal &bull; Outfit Soft</p>
+            </div>
+          </div>
+          <p class="set-label muted-text text-slate-400">Appearance mode</p>
+          <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px"><button type="button" data-mode="dark" class="mode-btn surface-sub px-3 py-2.5 rounded-xl border border-slate-800 text-xs font-semibold transition">Dark Mode</button>
+<button type="button" data-mode="light" class="mode-btn surface-sub px-3 py-2.5 rounded-xl border border-slate-800 text-xs font-semibold transition">Light Mode</button></div>
+          <p class="set-label muted-text text-slate-400" style="margin-top:4px">Accent color</p>
+          <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px"><button type="button" data-theme="crimson" class="theme-btn surface-sub px-3 py-2.5 rounded-xl border border-slate-800 text-xs font-semibold flex items-center gap-2 transition"><span class="w-3.5 h-3.5 rounded-full bg-gradient-to-tr from-red-600 to-orange-400"></span> Crimson Ember</button>
+<button type="button" data-theme="bluey" class="theme-btn surface-sub px-3 py-2.5 rounded-xl border border-slate-800 text-xs font-semibold flex items-center gap-2 transition"><span class="w-3.5 h-3.5 rounded-full bg-gradient-to-tr from-sky-400 to-indigo-500"></span> Bluey Sky</button>
+<button type="button" data-theme="indigo" class="theme-btn surface-sub px-3 py-2.5 rounded-xl border border-slate-800 text-xs font-semibold flex items-center gap-2 transition"><span class="w-3.5 h-3.5 rounded-full bg-indigo-500"></span> Midnight Indigo</button>
+<button type="button" data-theme="emerald" class="theme-btn surface-sub px-3 py-2.5 rounded-xl border border-slate-800 text-xs font-semibold flex items-center gap-2 transition"><span class="w-3.5 h-3.5 rounded-full bg-emerald-500"></span> Emerald Forest</button>
+<button type="button" data-theme="amber" class="theme-btn surface-sub px-3 py-2.5 rounded-xl border border-slate-800 text-xs font-semibold flex items-center gap-2 transition"><span class="w-3.5 h-3.5 rounded-full bg-amber-500"></span> Warm Amber</button>
+<button type="button" data-theme="rose" class="theme-btn surface-sub px-3 py-2.5 rounded-xl border border-slate-800 text-xs font-semibold flex items-center gap-2 transition"><span class="w-3.5 h-3.5 rounded-full bg-rose-500"></span> Rose Sunset</button>
+<button type="button" data-theme="neon" data-pro="true" class="theme-btn surface-sub px-3 py-2.5 rounded-xl border border-slate-800 text-xs font-semibold flex items-center justify-between gap-1 transition"><span class="flex items-center gap-2"><span class="w-3.5 h-3.5 rounded-full bg-fuchsia-500"></span> Purple Neon</span><span class="pro-tag text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400">PRO</span></button>
+<button type="button" data-theme="aurora" data-pro="true" class="theme-btn surface-sub px-3 py-2.5 rounded-xl border border-slate-800 text-xs font-semibold flex items-center justify-between gap-1 transition"><span class="flex items-center gap-2"><span class="w-3.5 h-3.5 rounded-full bg-gradient-to-tr from-teal-400 to-sky-400"></span> Aurora Teal</span><span class="pro-tag text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400">PRO</span></button>
+<button type="button" data-theme="gold" data-pro="true" class="theme-btn surface-sub px-3 py-2.5 rounded-xl border border-slate-800 text-xs font-semibold flex items-center justify-between gap-1 transition"><span class="flex items-center gap-2"><span class="w-3.5 h-3.5 rounded-full bg-gradient-to-tr from-amber-400 to-yellow-300"></span> Cyber Gold</span><span class="pro-tag text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400">PRO</span></button>
+<button type="button" data-theme="royal" data-pro="true" class="theme-btn surface-sub px-3 py-2.5 rounded-xl border border-slate-800 text-xs font-semibold flex items-center justify-between gap-1 transition"><span class="flex items-center gap-2"><span class="w-3.5 h-3.5 rounded-full bg-gradient-to-tr from-violet-500 to-rose-500"></span> Royal Velvet</span><span class="pro-tag text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400">PRO</span></button></div>
+        </section>
+
+        <section class="surface-card bg-slate-900/90 border border-slate-800 set-card shadow-2xl">
+          <div class="set-head">
+            <div>
+              <h2 class="set-title">Fonts</h2>
+              <p class="set-sub muted-text text-slate-400">App and clock typeface</p>
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px"><button type="button" data-font="sans" class="font-btn surface-sub px-3 py-2 rounded-xl border border-slate-800 text-xs font-semibold transition">Modern Sans</button>
+<button type="button" data-font="mono" class="font-btn surface-sub px-3 py-2 rounded-xl border border-slate-800 text-xs font-semibold font-mono transition">Tech Mono</button>
+<button type="button" data-font="serif" class="font-btn surface-sub px-3 py-2 rounded-xl border border-slate-800 text-xs font-semibold transition" style="font-family: 'Playfair Display', Georgia, serif;">Editorial Serif</button>
+<button type="button" data-font="space" data-pro="true" class="font-btn surface-sub px-3 py-2 rounded-xl border border-slate-800 text-xs font-semibold transition" style="font-family: 'Space Grotesk', sans-serif;">Space Tech (PRO)</button>
+<button type="button" data-font="outfit" data-pro="true" class="font-btn surface-sub px-3 py-2 rounded-xl border border-slate-800 text-xs font-semibold transition" style="font-family: 'Outfit', sans-serif;">Outfit Soft (PRO)</button>
+<button type="button" data-font="cinzel" data-pro="true" class="font-btn surface-sub px-3 py-2 rounded-xl border border-slate-800 text-xs font-semibold transition" style="font-family: 'Cinzel', Georgia, serif;">Cinzel Royal (PRO)</button></div>
+        </section>
+
+        <section class="surface-card bg-slate-900/90 border border-slate-800 set-card shadow-2xl">
+          <div class="set-head">
+            <div>
+              <h2 class="set-title">Clock Style</h2>
+              <p class="set-sub muted-text text-slate-400">Swipe to preview &rarr;</p>
+            </div>
+          </div>
+          <div id="clock-style-scroller" class="ck-scroller" role="listbox" aria-label="Clock style"></div>
+        </section>
+
+        <section class="surface-card bg-slate-900/90 border border-slate-800 set-card shadow-2xl">
+          <div class="set-head">
+            <div>
+              <h2 class="set-title">Wallpapers</h2>
+              <p class="set-sub muted-text text-slate-400">Tap to preview and apply</p>
+            </div>
+          </div>
+          <div class="wp-grid">
+              <button type="button" data-bg="crimson" data-label="Crimson Velvet" class="bg-btn wp-btn" aria-label="Crimson Velvet"><span class="wp-thumb bg-crimson"></span><span class="wp-name">Crimson Velvet</span></button>
+              <button type="button" data-bg="aurora" data-label="Liquid Aurora" class="bg-btn wp-btn" aria-label="Liquid Aurora"><span class="wp-thumb bg-aurora"></span><span class="wp-name">Liquid Aurora</span></button>
+              <button type="button" data-bg="sunset" data-label="Sunset Prism" class="bg-btn wp-btn" aria-label="Sunset Prism"><span class="wp-thumb bg-sunset"></span><span class="wp-name">Sunset Prism</span></button>
+              <button type="button" data-bg="cosmic" data-label="Cosmic Violet" class="bg-btn wp-btn" aria-label="Cosmic Violet"><span class="wp-thumb bg-cosmic"></span><span class="wp-name">Cosmic Violet</span></button>
+              <button type="button" data-bg="leaves" data-label="Red Leaves" class="bg-btn wp-btn" aria-label="Red Leaves"><span class="wp-thumb bg-leaves"></span><span class="wp-name">Red Leaves</span></button>
+              <button type="button" data-bg="nature" data-label="Misty Nature" class="bg-btn wp-btn" aria-label="Misty Nature"><span class="wp-thumb bg-nature"></span><span class="wp-name">Misty Nature</span></button>
+              <button type="button" data-bg="sky" data-label="Bluey Sky" class="bg-btn wp-btn" aria-label="Bluey Sky"><span class="wp-thumb bg-sky"></span><span class="wp-name">Bluey Sky</span></button>
+              <button type="button" data-bg="ocean_horizon" data-label="Ocean Horizon" class="bg-btn wp-btn" aria-label="Ocean Horizon"><span class="wp-thumb bg-ocean_horizon"></span><span class="wp-name">Ocean Horizon</span></button>
+              <button type="button" data-bg="midnight_dunes" data-pro="true" data-label="Midnight Dunes" class="bg-btn wp-btn" aria-label="Midnight Dunes"><span class="wp-thumb bg-midnight_dunes"></span><span class="wp-name">Midnight Dunes</span><span class="pro-tag"></span></button>
+              <button type="button" data-bg="twilight_city" data-label="Twilight Skyline" class="bg-btn wp-btn" aria-label="Twilight Skyline"><span class="wp-thumb bg-twilight_city"></span><span class="wp-name">Twilight Skyline</span></button>
+              <button type="button" data-bg="sakura_pagoda" data-pro="true" data-label="Sakura Pagoda" class="bg-btn wp-btn" aria-label="Sakura Pagoda"><span class="wp-thumb bg-sakura_pagoda"></span><span class="wp-name">Sakura Pagoda</span><span class="pro-tag"></span></button>
+              <button type="button" data-bg="saturn_nebula" data-pro="true" data-label="Saturn Nebula" class="bg-btn wp-btn" aria-label="Saturn Nebula"><span class="wp-thumb bg-saturn_nebula"></span><span class="wp-name">Saturn Nebula</span><span class="pro-tag"></span></button>
+              <button type="button" data-bg="alpine_lake" data-pro="true" data-label="Alpine Lake" class="bg-btn wp-btn" aria-label="Alpine Lake"><span class="wp-thumb bg-alpine_lake"></span><span class="wp-name">Alpine Lake</span><span class="pro-tag"></span></button>
+              <button type="button" data-bg="aurora_peaks" data-pro="true" data-label="Aurora Peaks" class="bg-btn wp-btn" aria-label="Aurora Peaks"><span class="wp-thumb bg-aurora_peaks"></span><span class="wp-name">Aurora Peaks</span><span class="pro-tag"></span></button>
+              <button type="button" data-bg="lavender_clouds" data-label="Lavender Clouds" class="bg-btn wp-btn" aria-label="Lavender Clouds"><span class="wp-thumb bg-lavender_clouds"></span><span class="wp-name">Lavender Clouds</span></button>
+              <button type="button" data-bg="misty_pines" data-label="Misty Pines" class="bg-btn wp-btn" aria-label="Misty Pines"><span class="wp-thumb bg-misty_pines"></span><span class="wp-name">Misty Pines</span></button>
+              <button type="button" data-bg="emerald_wave" data-label="Emerald Wave" class="bg-btn wp-btn" aria-label="Emerald Wave"><span class="wp-thumb bg-emerald_wave"></span><span class="wp-name">Emerald Wave</span></button>
+              <button type="button" data-bg="solar_blaze" data-label="Solar Blaze" class="bg-btn wp-btn" aria-label="Solar Blaze"><span class="wp-thumb bg-solar_blaze"></span><span class="wp-name">Solar Blaze</span></button>
+              <button type="button" data-bg="velvet_berry" data-label="Velvet Berry" class="bg-btn wp-btn" aria-label="Velvet Berry"><span class="wp-thumb bg-velvet_berry"></span><span class="wp-name">Velvet Berry</span></button>
+              <button type="button" data-bg="midnight_mint" data-label="Midnight Mint" class="bg-btn wp-btn" aria-label="Midnight Mint"><span class="wp-thumb bg-midnight_mint"></span><span class="wp-name">Midnight Mint</span></button>
+          </div>
+        </section>
+
+        <section class="surface-card bg-slate-900/90 border border-slate-800 set-card shadow-2xl">
+          <div class="set-head">
+            <div>
+              <h2 class="set-title">Focus Sounds</h2>
+              <p class="set-sub muted-text text-slate-400">Background sound while you study</p>
+            </div>
+          </div>
+          <div class="surface-sub bg-slate-950/60 border border-slate-800 rounded-2xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <p class="text-sm font-semibold">Ambient Focus Soundscape</p>
+              <p class="muted-text text-xs text-slate-400">Synthesized live in your browser</p>
+            </div>
+            <span id="ambient-status" class="text-xs font-semibold muted-text text-slate-400">Off</span>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <button type="button" data-sound="off" class="sound-btn accent-bg text-white px-3 py-2 rounded-xl text-xs font-semibold transition">Off</button>
+            <button type="button" data-sound="rain" class="sound-btn surface-card bg-slate-900 border border-slate-800 px-3 py-2 rounded-xl text-xs font-semibold transition">Soft Rain</button>
+            <button type="button" data-sound="brown" class="sound-btn surface-card bg-slate-900 border border-slate-800 px-3 py-2 rounded-xl text-xs font-semibold transition">Brown Noise</button>
+            <button type="button" data-sound="hum" class="sound-btn surface-card bg-slate-900 border border-slate-800 px-3 py-2 rounded-xl text-xs font-semibold transition">Focus Hum</button>
+            <button type="button" data-sound="fire" data-pro="true" class="sound-btn surface-card bg-slate-900 border border-slate-800 px-3 py-2 rounded-xl text-xs font-semibold transition">Cozy Fire (PRO)</button>
+            <button type="button" data-sound="cafe" data-pro="true" class="sound-btn surface-card bg-slate-900 border border-slate-800 px-3 py-2 rounded-xl text-xs font-semibold transition">Deep Space (PRO)</button>
+          </div>
+          <div class="flex items-center gap-3 pt-1">
+            <label for="ambient-vol" class="text-xs muted-text text-slate-400">Volume</label>
+            <input id="ambient-vol" type="range" min="1" max="100" value="30" class="w-full accent-sky-500 cursor-pointer" />
+          </div>
+        </div>
+        </section>
+
+        <section class="surface-card bg-slate-900/90 border border-slate-800 set-card shadow-2xl">
+          <div class="set-head">
+            <div>
+              <h2 class="set-title">Study Buddy</h2>
+              <p class="set-sub muted-text text-slate-400">Your draggable companion</p>
+            </div>
+          </div>
+          <div class="surface-sub bg-slate-950/60 border border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-3">
+          <div>
+            <p class="text-sm font-semibold">Floating Study Buddy</p>
+            <p class="muted-text text-xs text-slate-400">Show draggable companion across tabs &amp; Focus mode</p>
+          </div>
+          <label class="relative inline-flex items-center cursor-pointer shrink-0">
+            <input id="study-buddy-toggle" type="checkbox" checked class="sr-only peer" aria-label="Toggle Floating Study Buddy" />
+            <div class="w-11 h-6 bg-slate-700/80 border border-white/15 rounded-full peer peer-checked:bg-[var(--accent)] transition-colors after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:rounded-full after:h-[18px] after:w-[18px] after:shadow after:transition-transform peer-checked:after:translate-x-5"></div>
+          </label>
+        </div>
+        </section>
+
+        <!-- legacy ids kept so older code paths keep working -->
+        <div hidden aria-hidden="true">
+          <button id="theme-color-font-toggle-btn" type="button" aria-expanded="false"></button>
+          <div id="theme-color-font-panel" class="hidden"></div>
+          <svg id="theme-color-font-chevron" width="1" height="1"></svg>
+        </div>
+      </div>
+
+      <!-- SHOP & PRO -->
+      <div class="set-panel" data-sg-panel="shop">
+      <!-- XP Shop -->
+      <section id="shop-card" class="surface-card bg-slate-900/90 border border-slate-800 rounded-3xl shadow-2xl p-5 space-y-3">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <h2 class="text-lg font-bold tracking-tight">XP Shop</h2>
+            <p class="muted-text text-xs text-slate-400">Focus to earn XP, then spend it on upgrades</p>
+          </div>
+          <span class="surface-sub rounded-xl border border-slate-800 px-2.5 py-1 text-xs font-bold text-amber-400 whitespace-nowrap">💰 <span id="shop-balance">0</span> XP</span>
+        </div>
+        <div class="flex justify-between gap-2 text-[11px] muted-text text-slate-400"><span id="shop-level">Beginner</span><span id="shop-daily">Daily XP: 0 / 400</span></div>
+        <div id="shop-grid" class="grid grid-cols-2 gap-2"></div>
+      </section>
+
+      <!-- Pro Code -->
+      <section id="pro-code-card" class="surface-card bg-slate-900/90 border border-slate-800 rounded-3xl shadow-2xl p-5 space-y-3">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <h2 class="text-lg font-bold tracking-tight">Pro Code</h2>
+            <p class="muted-text text-xs text-slate-400">Have a code? Unlock items or everything at once</p>
+          </div>
+          <span id="pro-card-badge" class="pro-badge hidden">PRO</span>
+        </div>
+        <div class="flex gap-2">
+          <input id="pro-code-input" type="text" maxlength="48" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Enter code" aria-label="Pro code" class="xp-input flex-1 min-w-0" />
+          <button id="pro-code-btn" type="button" class="accent-bg px-4 rounded-xl text-white text-xs font-semibold transition whitespace-nowrap">Redeem</button>
+        </div>
+        <p id="pro-code-msg" role="status" aria-live="polite" class="code-msg hidden"></p>
+        <a id="buy-pro-link" href="#" target="_blank" rel="noopener" class="surface-sub block text-center rounded-xl border border-slate-700 py-2.5 text-xs font-semibold">Buy a Pro code</a>
+      </section>
+
+      
+      </div>
+
+      <!-- REMINDERS -->
+      <div class="set-panel" data-sg-panel="reminders">
       <!-- Reminders -->
       <section class="surface-card bg-slate-900/90 border border-slate-800 rounded-3xl shadow-2xl p-6 space-y-4">
         <div class="flex items-center justify-between gap-2">
@@ -1854,122 +2449,49 @@
         <ul id="reminder-list" class="space-y-2 max-h-60 overflow-y-auto pr-1"></ul>
       </section>
 
-      <!-- Themes & Wallpapers -->
-      <section class="surface-card bg-slate-900/90 border border-slate-800 rounded-3xl shadow-2xl p-6 space-y-5">
-        <div>
-          <h2 class="text-lg font-bold tracking-tight">Themes &amp; Wallpapers</h2>
-          <p class="muted-text text-xs text-slate-400">Customize Light/Dark mode, wallpapers, colors, fonts &amp; sounds</p>
-        </div>
-        <!-- Compact Expandable Unit: Appearance Mode, Accent Color & App/Clock Font -->
-        <div class="surface-sub rounded-2xl border border-slate-800 overflow-hidden">
-          <button id="theme-color-font-toggle-btn" type="button" aria-expanded="false" aria-controls="theme-color-font-panel" class="w-full px-4 py-3 flex items-center justify-between gap-2 text-left transition">
-            <div>
-              <p class="text-xs font-semibold uppercase tracking-wider muted-text text-slate-400">Theme, Color &amp; Font</p>
-              <p id="theme-color-font-summary" class="text-xs font-semibold mt-0.5 accent-text">Dark Mode &bull; Crimson Ember &bull; Modern Sans</p>
-            </div>
-            <svg id="theme-color-font-chevron" class="w-4 h-4 muted-text text-slate-400 shrink-0 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
-            </svg>
-          </button>
+      
+      </div>
 
-          <div id="theme-color-font-panel" class="hidden px-4 pb-4 pt-1 space-y-4 border-t border-slate-800/40">
-            <div class="space-y-2">
-              <p class="text-[11px] font-semibold uppercase tracking-wider muted-text text-slate-400">Appearance Mode</p>
-              <div class="grid grid-cols-2 gap-2">
-                <button type="button" data-mode="dark" class="mode-btn surface-sub px-3 py-2.5 rounded-xl border border-slate-800 text-xs font-semibold transition">Dark Mode</button>
-                <button type="button" data-mode="light" class="mode-btn surface-sub px-3 py-2.5 rounded-xl border border-slate-800 text-xs font-semibold transition">Light Mode</button>
-              </div>
-            </div>
-
-            <div class="space-y-2">
-              <p class="text-[11px] font-semibold uppercase tracking-wider muted-text text-slate-400">Accent Color</p>
-              <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                <button type="button" data-theme="crimson" class="theme-btn surface-sub px-3 py-2.5 rounded-xl border border-slate-800 text-xs font-semibold flex items-center gap-2 transition"><span class="w-3.5 h-3.5 rounded-full bg-gradient-to-tr from-red-600 to-orange-400"></span> Crimson Ember</button>
-                <button type="button" data-theme="bluey" class="theme-btn surface-sub px-3 py-2.5 rounded-xl border border-slate-800 text-xs font-semibold flex items-center gap-2 transition"><span class="w-3.5 h-3.5 rounded-full bg-gradient-to-tr from-sky-400 to-indigo-500"></span> Bluey Sky</button>
-                <button type="button" data-theme="indigo" class="theme-btn surface-sub px-3 py-2.5 rounded-xl border border-slate-800 text-xs font-semibold flex items-center gap-2 transition"><span class="w-3.5 h-3.5 rounded-full bg-indigo-500"></span> Midnight Indigo</button>
-                <button type="button" data-theme="emerald" class="theme-btn surface-sub px-3 py-2.5 rounded-xl border border-slate-800 text-xs font-semibold flex items-center gap-2 transition"><span class="w-3.5 h-3.5 rounded-full bg-emerald-500"></span> Emerald Forest</button>
-                <button type="button" data-theme="amber" class="theme-btn surface-sub px-3 py-2.5 rounded-xl border border-slate-800 text-xs font-semibold flex items-center gap-2 transition"><span class="w-3.5 h-3.5 rounded-full bg-amber-500"></span> Warm Amber</button>
-                <button type="button" data-theme="rose" class="theme-btn surface-sub px-3 py-2.5 rounded-xl border border-slate-800 text-xs font-semibold flex items-center gap-2 transition"><span class="w-3.5 h-3.5 rounded-full bg-rose-500"></span> Rose Sunset</button>
-                <button type="button" data-theme="neon" data-pro="true" class="theme-btn surface-sub px-3 py-2.5 rounded-xl border border-slate-800 text-xs font-semibold flex items-center justify-between gap-1 transition"><span class="flex items-center gap-2"><span class="w-3.5 h-3.5 rounded-full bg-fuchsia-500"></span> Purple Neon</span><span class="pro-tag text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400">PRO</span></button>
-                <button type="button" data-theme="aurora" data-pro="true" class="theme-btn surface-sub px-3 py-2.5 rounded-xl border border-slate-800 text-xs font-semibold flex items-center justify-between gap-1 transition"><span class="flex items-center gap-2"><span class="w-3.5 h-3.5 rounded-full bg-gradient-to-tr from-teal-400 to-sky-400"></span> Aurora Teal</span><span class="pro-tag text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400">PRO</span></button>
-                <button type="button" data-theme="gold" data-pro="true" class="theme-btn surface-sub px-3 py-2.5 rounded-xl border border-slate-800 text-xs font-semibold flex items-center justify-between gap-1 transition"><span class="flex items-center gap-2"><span class="w-3.5 h-3.5 rounded-full bg-gradient-to-tr from-amber-400 to-yellow-300"></span> Cyber Gold</span><span class="pro-tag text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400">PRO</span></button>
-                <button type="button" data-theme="royal" data-pro="true" class="theme-btn surface-sub px-3 py-2.5 rounded-xl border border-slate-800 text-xs font-semibold flex items-center justify-between gap-1 transition"><span class="flex items-center gap-2"><span class="w-3.5 h-3.5 rounded-full bg-gradient-to-tr from-violet-500 to-rose-500"></span> Royal Velvet</span><span class="pro-tag text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400">PRO</span></button>
-              </div>
-            </div>
-
-            <div class="space-y-2">
-              <p class="text-[11px] font-semibold uppercase tracking-wider muted-text text-slate-400">App &amp; Clock Font</p>
-              <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                <button type="button" data-font="sans" class="font-btn surface-sub px-3 py-2 rounded-xl border border-slate-800 text-xs font-semibold transition">Modern Sans</button>
-                <button type="button" data-font="mono" class="font-btn surface-sub px-3 py-2 rounded-xl border border-slate-800 text-xs font-semibold font-mono transition">Tech Mono</button>
-                <button type="button" data-font="serif" class="font-btn surface-sub px-3 py-2 rounded-xl border border-slate-800 text-xs font-semibold transition" style="font-family: 'Playfair Display', Georgia, serif;">Editorial Serif</button>
-                <button type="button" data-font="space" data-pro="true" class="font-btn surface-sub px-3 py-2 rounded-xl border border-slate-800 text-xs font-semibold transition" style="font-family: 'Space Grotesk', sans-serif;">Space Tech (PRO)</button>
-                <button type="button" data-font="outfit" data-pro="true" class="font-btn surface-sub px-3 py-2 rounded-xl border border-slate-800 text-xs font-semibold transition" style="font-family: 'Outfit', sans-serif;">Outfit Soft (PRO)</button>
-                <button type="button" data-font="cinzel" data-pro="true" class="font-btn surface-sub px-3 py-2 rounded-xl border border-slate-800 text-xs font-semibold transition" style="font-family: 'Cinzel', Georgia, serif;">Cinzel Royal (PRO)</button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="space-y-2">
-          <p class="text-xs font-semibold uppercase tracking-wider muted-text text-slate-400">Liquid Glass Backgrounds</p>
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            <button type="button" data-bg="crimson" class="bg-btn surface-sub px-3 py-2 rounded-xl border border-slate-800 text-xs font-semibold transition">Crimson Velvet</button>
-            <button type="button" data-bg="aurora" class="bg-btn surface-sub px-3 py-2 rounded-xl border border-slate-800 text-xs font-semibold transition">Liquid Aurora</button>
-            <button type="button" data-bg="sunset" class="bg-btn surface-sub px-3 py-2 rounded-xl border border-slate-800 text-xs font-semibold transition">Sunset Prism</button>
-            <button type="button" data-bg="cosmic" class="bg-btn surface-sub px-3 py-2 rounded-xl border border-slate-800 text-xs font-semibold transition">Cosmic Violet</button>
-            <button type="button" data-bg="leaves" class="bg-btn surface-sub px-3 py-2 rounded-xl border border-slate-800 text-xs font-semibold transition">Red Leaves</button>
-            <button type="button" data-bg="nature" class="bg-btn surface-sub px-3 py-2 rounded-xl border border-slate-800 text-xs font-semibold transition">Misty Nature</button>
-            <button type="button" data-bg="sky" class="bg-btn surface-sub px-3 py-2 rounded-xl border border-slate-800 text-xs font-semibold transition">Bluey Sky</button>
-            <button type="button" data-bg="ocean_horizon" class="bg-btn surface-sub px-3 py-2 rounded-xl border border-slate-800 text-xs font-semibold transition">Ocean Horizon</button>
-            <button type="button" data-bg="midnight_dunes" data-pro="true" class="bg-btn surface-sub px-3 py-2 rounded-xl border border-slate-800 text-xs font-semibold flex items-center justify-between gap-1 transition"><span class="truncate">Midnight Dunes</span><span class="pro-tag text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 shrink-0">PRO</span></button>
-            <button type="button" data-bg="twilight_city" class="bg-btn surface-sub px-3 py-2 rounded-xl border border-slate-800 text-xs font-semibold transition">Twilight Skyline</button>
-            <button type="button" data-bg="sakura_pagoda" data-pro="true" class="bg-btn surface-sub px-3 py-2 rounded-xl border border-slate-800 text-xs font-semibold flex items-center justify-between gap-1 transition"><span class="truncate">Sakura Pagoda</span><span class="pro-tag text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 shrink-0">PRO</span></button>
-            <button type="button" data-bg="saturn_nebula" data-pro="true" class="bg-btn surface-sub px-3 py-2 rounded-xl border border-slate-800 text-xs font-semibold flex items-center justify-between gap-1 transition"><span class="truncate">Saturn Nebula</span><span class="pro-tag text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 shrink-0">PRO</span></button>
-            <button type="button" data-bg="alpine_lake" data-pro="true" class="bg-btn surface-sub px-3 py-2 rounded-xl border border-slate-800 text-xs font-semibold flex items-center justify-between gap-1 transition"><span class="truncate">Alpine Lake</span><span class="pro-tag text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 shrink-0">PRO</span></button>
-            <button type="button" data-bg="aurora_peaks" data-pro="true" class="bg-btn surface-sub px-3 py-2 rounded-xl border border-slate-800 text-xs font-semibold flex items-center justify-between gap-1 transition"><span class="truncate">Aurora Peaks</span><span class="pro-tag text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 shrink-0">PRO</span></button>
-            <button type="button" data-bg="lavender_clouds" class="bg-btn surface-sub px-3 py-2 rounded-xl border border-slate-800 text-xs font-semibold transition">Lavender Clouds</button>
-            <button type="button" data-bg="misty_pines" class="bg-btn surface-sub px-3 py-2 rounded-xl border border-slate-800 text-xs font-semibold transition">Misty Pines</button>
-            <button type="button" data-bg="emerald_wave" class="bg-btn surface-sub px-3 py-2 rounded-xl border border-slate-800 text-xs font-semibold transition">Emerald Wave</button>
-            <button type="button" data-bg="solar_blaze" class="bg-btn surface-sub px-3 py-2 rounded-xl border border-slate-800 text-xs font-semibold transition">Solar Blaze</button>
-            <button type="button" data-bg="velvet_berry" class="bg-btn surface-sub px-3 py-2 rounded-xl border border-slate-800 text-xs font-semibold transition">Velvet Berry</button>
-            <button type="button" data-bg="midnight_mint" class="bg-btn surface-sub px-3 py-2 rounded-xl border border-slate-800 text-xs font-semibold transition">Midnight Mint</button>
-          </div>
-        </div>
-
-        <div class="surface-sub bg-slate-950/60 border border-slate-800 rounded-2xl p-4 space-y-3">
-          <div class="flex items-center justify-between">
-            <div>
-              <p class="text-sm font-semibold">Ambient Focus Soundscape</p>
-              <p class="muted-text text-xs text-slate-400">Synthesized live in your browser</p>
-            </div>
-            <span id="ambient-status" class="text-xs font-semibold muted-text text-slate-400">Off</span>
-          </div>
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            <button type="button" data-sound="off" class="sound-btn accent-bg text-white px-3 py-2 rounded-xl text-xs font-semibold transition">Off</button>
-            <button type="button" data-sound="rain" class="sound-btn surface-card bg-slate-900 border border-slate-800 px-3 py-2 rounded-xl text-xs font-semibold transition">Soft Rain</button>
-            <button type="button" data-sound="brown" class="sound-btn surface-card bg-slate-900 border border-slate-800 px-3 py-2 rounded-xl text-xs font-semibold transition">Brown Noise</button>
-            <button type="button" data-sound="hum" class="sound-btn surface-card bg-slate-900 border border-slate-800 px-3 py-2 rounded-xl text-xs font-semibold transition">Focus Hum</button>
-            <button type="button" data-sound="fire" data-pro="true" class="sound-btn surface-card bg-slate-900 border border-slate-800 px-3 py-2 rounded-xl text-xs font-semibold transition">Cozy Fire (PRO)</button>
-            <button type="button" data-sound="cafe" data-pro="true" class="sound-btn surface-card bg-slate-900 border border-slate-800 px-3 py-2 rounded-xl text-xs font-semibold transition">Deep Space (PRO)</button>
-          </div>
-          <div class="flex items-center gap-3 pt-1">
-            <label for="ambient-vol" class="text-xs muted-text text-slate-400">Volume</label>
-            <input id="ambient-vol" type="range" min="1" max="100" value="30" class="w-full accent-sky-500 cursor-pointer" />
-          </div>
-        </div>
-
-        <div class="surface-sub bg-slate-950/60 border border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-3">
+      <!-- GENERAL -->
+      <div class="set-panel" data-sg-panel="general">
+        <section class="surface-card bg-slate-900/90 border border-slate-800 set-card shadow-2xl">
+          <div class="set-head"><div><h2 class="set-title">Study preferences</h2><p class="set-sub muted-text text-slate-400">Same controls as the timer screen, in one place</p></div></div>
           <div>
-            <p class="text-sm font-semibold">Floating Study Buddy</p>
-            <p class="muted-text text-xs text-slate-400">Show draggable companion across tabs &amp; Focus mode</p>
+            <div class="gen-row">
+              <div><div class="gen-name">Notifications</div><div class="gen-desc" id="gen-notif-state">Alerts: Off</div></div>
+              <button id="gen-notif-btn" type="button" class="set-btn">Enable</button>
+            </div>
+            <div class="gen-row">
+              <div><div class="gen-name">Chime when finished</div><div class="gen-desc">Sound at the end of a session</div></div>
+              <label class="sw"><input id="gen-sound" type="checkbox" aria-label="Chime when finished" /><i></i></label>
+            </div>
+            <div class="gen-row">
+              <div><div class="gen-name">Auto-Pomodoro</div><div class="gen-desc">Switch between focus and break</div></div>
+              <label class="sw"><input id="gen-auto" type="checkbox" aria-label="Auto-Pomodoro" /><i></i></label>
+            </div>
+            <div class="gen-row">
+              <div><div class="gen-name">Break length</div><div class="gen-desc">Used by Auto-Pomodoro</div></div>
+              <select id="gen-break" class="gen-input" aria-label="Break minutes"><option value="5">5 min</option><option value="10">10 min</option><option value="15">15 min</option></select>
+            </div>
+            <div class="gen-row">
+              <div><div class="gen-name">Daily goal</div><div class="gen-desc">Minutes per day</div></div>
+              <input id="gen-goal" class="gen-input" type="number" min="10" max="1440" step="5" inputmode="numeric" aria-label="Daily goal in minutes" />
+            </div>
           </div>
-          <label class="relative inline-flex items-center cursor-pointer shrink-0">
-            <input id="study-buddy-toggle" type="checkbox" checked class="sr-only peer" aria-label="Toggle Floating Study Buddy" />
-            <div class="w-11 h-6 bg-slate-700/80 border border-white/15 rounded-full peer peer-checked:bg-[var(--accent)] transition-colors after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:rounded-full after:h-[18px] after:w-[18px] after:shadow after:transition-transform peer-checked:after:translate-x-5"></div>
-          </label>
-        </div>
-      </section>
+        </section>
+
+        <section class="surface-card bg-slate-900/90 border border-slate-800 set-card shadow-2xl">
+          <div class="set-head"><div><h2 class="set-title">Backup &amp; data</h2><p class="set-sub muted-text text-slate-400">Move your progress to another phone or keep a safe copy</p></div></div>
+          <div class="gen-btns">
+            <button id="gen-export" type="button" class="set-btn">Export backup</button>
+            <button id="gen-import" type="button" class="set-btn">Import backup</button>
+            <button id="gen-copy" type="button" class="set-btn" style="grid-column:1 / -1">Copy backup to clipboard</button>
+          </div>
+          <input id="gen-file" type="file" accept="application/json,.json" hidden />
+          <button id="gen-reset" type="button" class="set-btn danger">Reset all data</button>
+          <p class="set-sub muted-text text-slate-400">Reset removes your sessions, XP, tasks and settings from this device. Export a backup first if unsure.</p>
+        </section>
+      </div>
 
     </section>
   </div>
@@ -1983,7 +2505,7 @@
       </span>
       <h3 id="reward-modal-title" class="text-lg font-bold">Unlock Pro Feature</h3>
       <p id="reward-modal-desc" class="muted-text text-xs text-slate-400">
-        Watch a short rewarded ad (or enter Pro code STUDYPRO) to unlock this feature.
+        Watch a short rewarded ad (or redeem a Pro code in Settings) to unlock this feature.
       </p>
       <div class="flex gap-2 pt-1">
         <button id="reward-watch-btn" type="button" class="accent-bg flex-1 py-2.5 rounded-xl text-white text-xs font-semibold transition">
@@ -2288,6 +2810,101 @@
 
   <script>
     const STORAGE_KEY = 'studyflow_step6_v1';
+
+    // ================= XP / SHOP / PRO CODE CONFIG (edit freely) =================
+    const XP_CONFIG = {
+      perMinute: 1,               // XP per completed focus minute
+      minSessionMinutes: 10,      // sessions shorter than this earn nothing
+      xpOnEarlyFinish: true,      // false = only sessions that run to the natural end earn minute XP
+      fullSessionBonus: 20,       // bonus for a focus session that ran to its full length
+      dailyGoalBonus: 40,         // once per day when the daily goal is reached
+      streakBonuses: { 3: 10, 7: 10, 14: 10, 30: 10 }, // streak day -> bonus (once per day)
+      dailyCap: 400,              // max XP earnable per day (all sources)
+      countupDailyMinuteCap: 120, // Timer Mode (count-up) minutes that can earn XP per day
+      migrationMinutesPerXp: 2,   // existing users: 1 XP per 2 studied minutes
+      levels: [['Beginner', 0], ['Learner', 500], ['Focused', 1500], ['Scholar', 4000], ['Master', 9000], ['Legend', 20000]]
+    };
+    // ---- Settings v2 config (tune freely) ----
+    const SETTINGS_CONFIG = { defaultTab: 'rewards', tabStorageKey: 'studyflow_settings_tab' };
+    const QUEST_CONFIG = {
+      perDay: 3,            // quests shown per day (picked from the pool, same for the whole day)
+      allDoneBonusXp: 20,   // extra XP when all of today's quests are claimed
+      pool: [
+        { id: 'min30',  type: 'minutes',  target: 30,  xp: 15, label: 'Study 30 minutes' },
+        { id: 'min60',  type: 'minutes',  target: 60,  xp: 30, label: 'Study 60 minutes' },
+        { id: 'min90',  type: 'minutes',  target: 90,  xp: 40, label: 'Study 90 minutes' },
+        { id: 'min120', type: 'minutes',  target: 120, xp: 50, label: 'Study 2 hours' },
+        { id: 'ses1',   type: 'sessions', target: 1,   xp: 10, label: 'Finish 1 session' },
+        { id: 'ses2',   type: 'sessions', target: 2,   xp: 30, label: 'Finish 2 sessions' },
+        { id: 'ses3',   type: 'sessions', target: 3,   xp: 45, label: 'Finish 3 sessions' },
+        { id: 'task2',  type: 'tasks',    target: 2,   xp: 20, label: 'Complete 2 tasks' }
+      ]
+    };
+    const BADGE_CONFIG = { respectDailyCap: false }; // false = badge XP is a one-time bonus on top of the daily cap
+    const BADGES = [
+      { id: 'first',    icon: '🌱', name: 'First Step',       desc: 'Finish your first session',       xp: 10,  test: (c) => c.sessions >= 1 },
+      { id: 'ses10',    icon: '🎯', name: 'Getting Serious',  desc: 'Finish 10 sessions',              xp: 25,  test: (c) => c.sessions >= 10 },
+      { id: 'ses50',    icon: '🏆', name: 'Session Pro',      desc: 'Finish 50 sessions',              xp: 60,  test: (c) => c.sessions >= 50 },
+      { id: 'streak3',  icon: '🔥', name: '3-Day Streak',     desc: 'Study 3 days in a row',           xp: 15,  test: (c) => c.best >= 3 },
+      { id: 'streak7',  icon: '⚡', name: 'Week Warrior',     desc: 'Study 7 days in a row',           xp: 40,  test: (c) => c.best >= 7 },
+      { id: 'streak30', icon: '🌋', name: 'Unstoppable',      desc: 'Study 30 days in a row',          xp: 150, test: (c) => c.best >= 30 },
+      { id: 'hours10',  icon: '⏱️', name: '10 Hours',         desc: 'Study 10 hours in total',         xp: 30,  test: (c) => c.hours >= 10 },
+      { id: 'hours50',  icon: '📚', name: '50 Hours',         desc: 'Study 50 hours in total',         xp: 80,  test: (c) => c.hours >= 50 },
+      { id: 'hours100', icon: '🎓', name: '100 Hours',        desc: 'Study 100 hours in total',        xp: 150, test: (c) => c.hours >= 100 },
+      { id: 'goal',     icon: '🎯', name: 'Goal Getter',      desc: 'Reach your daily goal once',      xp: 20,  test: (c) => c.goalHit },
+      { id: 'scholar',  icon: '⭐', name: 'Scholar',          desc: 'Reach the Scholar level',         xp: 50,  test: (c) => c.level >= 3 },
+      { id: 'quests10', icon: '🧭', name: 'Quest Hunter',     desc: 'Claim 10 daily quests',           xp: 40,  test: (c) => c.quests >= 10 }
+    ];
+    const SHARE_CONFIG = {
+      url: '',            // EDIT ME: your app link (Play Store / website). Empty = uses the current page link when it is http(s).
+      title: 'StudyFlow',
+      text: 'I use StudyFlow to stay focused and track my study streak. Try it!'
+    };
+    const SHOP_CONFIG = { allowRewardedAds: false }; // true = show "Watch ad instead" in the purchase sheet
+    const BUY_PRO_URL = 'https://wa.me/910000000000?text=Hi%2C%20I%20want%20a%20StudyFlow%20Pro%20code'; // EDIT ME (WhatsApp / UPI page / website)
+    const PRO_VERIFY_ENDPOINT = ''; // optional: 'https://your-server.example/api/redeem' (see SECURITY note below)
+
+    // Item key -> XP price. Anything not listed here (and not Pro-flagged) stays free.
+    const SHOP_PRICES = {
+      theme_neon: 1500, theme_gold: 900, theme_royal: 1200,
+      font_space: 800, font_cinzel: 1200,
+      sound_fire: 1000, sound_cafe: 1000,
+      clock_neon: 1500, clock_dial: 2000, clock_flip: 2500, clock_glass: 3000, clock_orbit: 4000,
+      bg_midnight_dunes: 2000, bg_sakura_pagoda: 3000, bg_alpine_lake: 3500, bg_saturn_nebula: 4000, bg_aurora_peaks: 5000
+    };
+    // The default look (Aurora accent + Outfit font) is Pro-flagged in the UI, so it is kept free for everyone.
+    const FREE_KEYS = new Set(['theme_aurora', 'font_outfit']);
+
+    /* ----------------------------------------------------------------------------
+       PRO CODES. Only SHA-256 hashes are stored, never the codes themselves.
+       Codes are normalised (trimmed, UPPERCASE, spaces removed) before hashing.
+       To add a code: open the app, open the browser/WebView console and run
+           sha256Hex('MY-NEW-CODE').then(console.log)
+       (or: printf '%s' 'MY-NEW-CODE' | sha256sum), then paste the hash below.
+       Types:  PRO_ALL                      -> state.isPro = true (every current + future item)
+               UNLOCK_ITEMS  items:[keys]   -> unlocks those SHOP_PRICES keys
+               GRANT_XP      xp:N           -> adds N to the spendable balance (not to level XP)
+       Options: oneTime:true (each device can redeem it once), expires:'YYYY-MM-DD'.
+       The three entries below are DEMOS (STUDYFLOW-PRO-2026, XP500-DEMO, UNLOCK-NEON-DEMO):
+       delete them before you ship, otherwise anyone reading this file can use them.
+
+       SECURITY NOTE: a single HTML file cannot keep codes secret. A determined user can
+       read the hashes, brute-force short codes, share a valid code, or edit localStorage.
+       For real money protection verify codes on a server (set PRO_VERIFY_ENDPOINT) or use
+       Google Play Billing through the Android bridge. The server should: accept POST
+       {code, deviceId}; look the code up in its own database; reject unknown/expired codes;
+       mark a code as used and bind it to the first deviceId (allow the same device again,
+       reject others); rate-limit by IP/device; and reply JSON
+       {ok:true, type:'PRO_ALL'|'UNLOCK_ITEMS'|'GRANT_XP', items:[...], xp:N, message:'...'}
+       or {ok:false, reason:'invalid'|'expired'|'used', message:'...'}.
+       Long random codes (16+ characters) and a server are what make sales hard to leak.
+       ---------------------------------------------------------------------------- */
+    const CODES = {
+      '32c4b1ead561274709d81412c24fe18498b1655c20d49cad4d9e97cd007d58d2': { type: 'PRO_ALL', oneTime: false, expires: null }, // DEVELOPER MASTER CODE (keep private, never sell)
+      'c259a18918e8333f64a4792a604ef1261b4bd0c00576583ec4952b57f9566ba9': { type: 'PRO_ALL', oneTime: false, expires: null },                         // DEMO
+      '55fdbfb2747cc66e8de69864e5d279b9e80fe16a63e09bc3e7aaf19256340303': { type: 'GRANT_XP', xp: 500, oneTime: true, expires: null },                // DEMO
+      'fcf7b6fc380696f6dfafd5a3710d9bf579dedeb9543f5e0b8e99025118ee846d': { type: 'UNLOCK_ITEMS', items: ['theme_neon', 'clock_neon'], oneTime: true, expires: null } // DEMO
+    };
     function logAnalyticsSafe(eventName, params) {
       try {
         if (typeof window.trackStudyFlowEvent === 'function') {
@@ -2372,10 +2989,19 @@
       colorMode: 'dark',
       bgStyle: 'aurora',
       clockFont: 'outfit',
+      clockStyle: 'classic',
       visualPresetV40Applied: false,
       ambientSound: 'off',
       ambientVolume: 0.3,
-      isPro: true,
+      isPro: false,
+      xpLifetime: 0,
+      xpBalance: 0,
+      xpDaily: { date: '', earned: 0, countup: 0, goalPaid: false, streakPaid: [] },
+      xpPending: null,
+      redeemedCodes: [],
+      codeFails: 0,
+      codeLockUntil: 0,
+      deviceId: '',
       streakFreezes: 0,
       frozenDates: [],
       unlockedRewards: {},
@@ -2446,6 +3072,7 @@
           if (saved.colorMode === 'light' || saved.colorMode === 'dark') state.colorMode = saved.colorMode;
           if (saved.bgStyle) state.bgStyle = saved.bgStyle;
           if (saved.clockFont) state.clockFont = saved.clockFont;
+          if (saved.clockStyle) state.clockStyle = saved.clockStyle;
         } else {
           state.theme = 'aurora';
           state.colorMode = 'dark';
@@ -2453,7 +3080,7 @@
           state.clockFont = 'outfit';
           state.visualPresetV40Applied = true;
         }
-        state.isPro = saved.isPro !== undefined ? Boolean(saved.isPro) : true;
+        state.isPro = false; // real value is set by the XP/Pro migration block below
         state.streakFreezes = saved.streakFreezes ?? 0;
         if (Array.isArray(saved.frozenDates)) state.frozenDates = saved.frozenDates;
         if (saved.unlockedRewards) state.unlockedRewards = saved.unlockedRewards;
@@ -2464,6 +3091,35 @@
         if (typeof saved.autoPomo === 'boolean') state.savedAutoPomo = saved.autoPomo;
         if (typeof saved.autoBreakMins === 'number') state.savedAutoBreakMins = saved.autoBreakMins;
         if (saved.activeSession) state.activeSession = saved.activeSession;
+        // ---- XP / Pro migration ----
+        {
+          const hasXp = typeof saved.xpLifetime === 'number';
+          if (!state.unlockedRewards || typeof state.unlockedRewards !== 'object') state.unlockedRewards = {};
+          if (hasXp) {
+            state.isPro = saved.isPro === true;
+            state.xpLifetime = Math.max(0, Math.floor(saved.xpLifetime) || 0);
+            state.xpBalance = Math.max(0, Math.floor(Number(saved.xpBalance)) || 0);
+            if (saved.xpDaily && typeof saved.xpDaily === 'object') state.xpDaily = Object.assign(state.xpDaily, saved.xpDaily);
+            if (!Array.isArray(state.xpDaily.streakPaid)) state.xpDaily.streakPaid = [];
+            if (saved.xpPending && typeof saved.xpPending === 'object') state.xpPending = saved.xpPending;
+            if (Array.isArray(saved.redeemedCodes)) state.redeemedCodes = saved.redeemedCodes;
+            if (saved.badges && typeof saved.badges === 'object') state.badges = saved.badges;
+            if (saved.badgesInit) state.badgesInit = true;
+            if (saved.questClaims && typeof saved.questClaims === 'object') state.questClaims = saved.questClaims;
+            if (typeof saved.questsTotal === 'number') state.questsTotal = saved.questsTotal;
+            state.codeFails = Number(saved.codeFails) || 0;
+            state.codeLockUntil = Number(saved.codeLockUntil) || 0;
+            if (typeof saved.deviceId === 'string') state.deviceId = saved.deviceId;
+          } else {
+            // Legacy save: isPro used to default to true, so nobody paid for it. Start them free,
+            // give XP from history at the reduced rate, and keep everything they already use/unlocked.
+            state.isPro = false;
+            const totalMins = Object.values(state.studyLog || {}).reduce((a, v) => a + (Number(v) || 0), 0);
+            state.xpLifetime = state.xpBalance = Math.floor(totalMins / XP_CONFIG.migrationMinutesPerXp);
+            [`theme_${state.theme}`, `font_${state.clockFont}`, `bg_${state.bgStyle}`, `clock_${state.clockStyle}`, `sound_${state.ambientSound}`]
+              .forEach((k) => { if (k in SHOP_PRICES) state.unlockedRewards[k] = true; });
+          }
+        }
       }
     } catch (e) {}
 
@@ -2490,11 +3146,24 @@
           colorMode: state.colorMode,
           bgStyle: state.bgStyle,
           clockFont: state.clockFont,
+          clockStyle: state.clockStyle,
           visualPresetV40Applied: true,
           isPro: state.isPro,
           streakFreezes: state.streakFreezes,
           frozenDates: state.frozenDates,
           unlockedRewards: state.unlockedRewards,
+          xpLifetime: state.xpLifetime,
+          xpBalance: state.xpBalance,
+          xpDaily: state.xpDaily,
+          xpPending: state.xpPending,
+          badges: state.badges,
+          badgesInit: state.badgesInit,
+          questClaims: state.questClaims,
+          questsTotal: state.questsTotal,
+          redeemedCodes: state.redeemedCodes,
+          codeFails: state.codeFails,
+          codeLockUntil: state.codeLockUntil,
+          deviceId: state.deviceId,
           studyBuddyEnabled: state.studyBuddyEnabled,
           soundEnabled: soundToggle ? soundToggle.checked : true,
           autoPomo: autoPomoToggle ? autoPomoToggle.checked : false,
@@ -2842,7 +3511,7 @@
     }
 
     function hasAccess(rewardKey) {
-      return state.isPro || !!state.unlockedRewards[rewardKey];
+      return state.isPro || !!state.unlockedRewards[rewardKey] || FREE_KEYS.has(rewardKey);
     }
 
     let pendingRewardAction = null;
@@ -2853,7 +3522,7 @@
       }
       pendingRewardAction = { rewardKey, onSuccess };
       rewardModalTitle.textContent = `Unlock: ${label}`;
-      rewardModalDesc.textContent = 'Watch a short rewarded ad (or unlock Pro with code STUDYPRO) to use this feature.';
+      rewardModalDesc.textContent = 'Watch a short rewarded ad (or redeem a Pro code in Settings) to use this feature.';
       rewardWatchBtn.disabled = false;
       rewardWatchBtn.textContent = 'Watch Ad (3s)';
       rewardModal.classList.remove('hidden');
@@ -2892,6 +3561,725 @@
         }
       }, 1000);
     });
+
+    // ======================= XP ENGINE / SHOP / PRO CODE =======================
+    const $id = (x) => document.getElementById(x);
+    const REDUCE_MOTION = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+    // ---- SHA-256: native crypto.subtle when available, pure-JS fallback (WebView over http) ----
+    function sha256Js(msg) {
+      const rr = (v, a) => (v >>> a) | (v << (32 - a));
+      const utf = unescape(encodeURIComponent(msg));
+      const l = utf.length, K = [], H = [];
+      for (let p = 2, n = 0; n < 64; p++) {
+        let prime = true;
+        for (let d = 2; d * d <= p; d++) if (p % d === 0) { prime = false; break; }
+        if (!prime) continue;
+        if (n < 8) H[n] = (Math.pow(p, 0.5) % 1 * 4294967296) | 0;
+        K[n++] = (Math.pow(p, 1 / 3) % 1 * 4294967296) | 0;
+      }
+      const total = (((l + 8) >> 6) + 1) * 16, w = new Array(total).fill(0);
+      for (let i = 0; i < l; i++) w[i >> 2] |= utf.charCodeAt(i) << (24 - (i % 4) * 8);
+      w[l >> 2] |= 0x80 << (24 - (l % 4) * 8);
+      w[total - 1] = l * 8;
+      for (let o = 0; o < total; o += 16) {
+        const x = w.slice(o, o + 16), old = H.slice();
+        for (let i = 16; i < 64; i++) {
+          const s0 = rr(x[i - 15], 7) ^ rr(x[i - 15], 18) ^ (x[i - 15] >>> 3);
+          const s1 = rr(x[i - 2], 17) ^ rr(x[i - 2], 19) ^ (x[i - 2] >>> 10);
+          x[i] = (x[i - 16] + s0 + x[i - 7] + s1) | 0;
+        }
+        let [a, b, c, d, e, f, g, h] = H;
+        for (let i = 0; i < 64; i++) {
+          const t1 = (h + (rr(e, 6) ^ rr(e, 11) ^ rr(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + x[i]) | 0;
+          const t2 = ((rr(a, 2) ^ rr(a, 13) ^ rr(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+          h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+        }
+        [a, b, c, d, e, f, g, h].forEach((v, i) => { H[i] = (old[i] + v) | 0; });
+      }
+      return H.map((v) => (v >>> 0).toString(16).padStart(8, '0')).join('');
+    }
+    function sha256Hex(text) {
+      try {
+        if (window.crypto && crypto.subtle && window.isSecureContext !== false) {
+          return crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+            .then((buf) => Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join(''))
+            .catch(() => sha256Js(text));
+        }
+      } catch (e) {}
+      return Promise.resolve(sha256Js(text));
+    }
+    window.sha256Hex = sha256Hex; // console helper for generating new code hashes
+
+    // ---- XP engine ----
+    function xpDaily() {
+      const k = getLocalDateKey();
+      if (!state.xpDaily || state.xpDaily.date !== k) state.xpDaily = { date: k, earned: 0, countup: 0, goalPaid: false, streakPaid: [] };
+      return state.xpDaily;
+    }
+    function xpLevelInfo(xp) {
+      const L = XP_CONFIG.levels;
+      let i = 0;
+      for (let j = 0; j < L.length; j++) if (xp >= L[j][1]) i = j;
+      const floor = L[i][1], next = L[i + 1] ? L[i + 1][1] : null;
+      return { idx: i, name: L[i][0], floor, next, pct: next ? Math.min(100, Math.round(((xp - floor) / (next - floor)) * 100)) : 100 };
+    }
+    function xpAward(n) {
+      const d = xpDaily();
+      n = Math.max(0, Math.min(Math.floor(n), XP_CONFIG.dailyCap - d.earned));
+      if (n > 0) { d.earned += n; state.xpLifetime += n; state.xpBalance += n; }
+      return n;
+    }
+    function xpOnSessionComplete() {
+      const p = state.xpPending;
+      state.xpPending = null;
+      if (!p || p.mins < XP_CONFIG.minSessionMinutes) return;
+      if (p.mode === 'focus' && !p.full && !XP_CONFIG.xpOnEarlyFinish) return;
+      const d = xpDaily(), lvBefore = xpLevelInfo(state.xpLifetime).idx;
+      let mins = p.mins;
+      if (p.mode === 'countup') {
+        mins = Math.max(0, Math.min(mins, XP_CONFIG.countupDailyMinuteCap - d.countup));
+        d.countup += mins;
+      }
+      let got = xpAward(mins * XP_CONFIG.perMinute);
+      if (p.full) got += xpAward(XP_CONFIG.fullSessionBonus);
+      const todayMins = Number(state.studyLog[getLocalDateKey()]) || 0;
+      if (!d.goalPaid && state.goalTargetMinutes > 0 && todayMins >= state.goalTargetMinutes) { d.goalPaid = true; got += xpAward(XP_CONFIG.dailyGoalBonus); }
+      const streak = calculateStreak(), sb = XP_CONFIG.streakBonuses[streak];
+      if (sb && !d.streakPaid.includes(streak)) { d.streakPaid.push(streak); got += xpAward(sb); }
+      saveState(true);
+      shopRefresh();
+      const lv = xpLevelInfo(state.xpLifetime);
+      if (got > 0) xpToast(`+${got} XP` + (lv.idx > lvBefore ? ` · Level up: ${lv.name}!` : ''));
+      else if (d.earned >= XP_CONFIG.dailyCap) xpToast('Daily XP cap reached');
+    }
+    // Hook 1: collect the credited focus/count-up minutes of the running session (break mode never counts).
+    const _creditLiveMinutes = creditLiveMinutes;
+    creditLiveMinutes = function (upToMs, isFinal) {
+      const sess = state.activeSession, mode = state.timerMode;
+      const got = _creditLiveMinutes.apply(this, arguments);
+      try {
+        if (sess && mode !== 'break') {
+          let p = state.xpPending;
+          if (!p || p.start !== sess.startTime) p = state.xpPending = { start: sess.startTime, mins: 0, mode, full: false };
+          if (got > 0) p.mins += got;
+          if (isFinal && mode === 'focus' && typeof sess.endTime === 'number' && typeof upToMs === 'number' && upToMs >= sess.endTime) p.full = true;
+          if (got > 0) saveState();
+        }
+      } catch (e) {}
+      return got;
+    };
+    // Hook 2: the app only calls this for sessions of 10+ minutes that finished (cancelled / short ones never reach it).
+    const _recordCompletedSession = recordCompletedSession;
+    recordCompletedSession = function () {
+      const r = _recordCompletedSession.apply(this, arguments);
+      try { xpOnSessionComplete(); } catch (e) {}
+      return r;
+    };
+
+    // ---- Shop ----
+    const SHOP_CATS = [['theme', 'Accent themes'], ['font', 'Fonts'], ['sound', 'Sounds'], ['clock', 'Clock styles'], ['bg', 'Wallpapers']];
+    const FONT_STACKS = { space: "'Space Grotesk', system-ui, sans-serif", cinzel: "'Cinzel', Georgia, serif", outfit: "'Outfit', system-ui, sans-serif" };
+    const SOUND_ICONS = { fire: '🔥', cafe: '☕' };
+    let shopSheetKey = null, shopConfirming = false;
+
+    function itemParts(key) { const i = key.indexOf('_'); return { cat: key.slice(0, i), id: key.slice(i + 1) }; }
+    function itemLabel(key) {
+      const { cat, id } = itemParts(key);
+      if (cat === 'clock') { const c = CLOCK_STYLES.find((x) => x.key === id); return c ? c.label : id; }
+      const el = document.querySelector(`[data-${cat}="${id}"]`);
+      if (!el) return id;
+      const c = el.cloneNode(true);
+      c.querySelectorAll('.pro-tag').forEach((n) => n.remove());
+      return (c.dataset.label || c.textContent).replace(/\(PRO\)|·\s*🔒.*$|🔒.*$|✓/g, '').replace(/\s+/g, ' ').trim();
+    }
+    function applyItem(key) {
+      const { cat, id } = itemParts(key);
+      if (cat === 'theme') applyTheme(id);
+      else if (cat === 'font') applyClockFont(id);
+      else if (cat === 'bg') applyBackground(id);
+      else if (cat === 'sound') startAmbient(id);
+      else if (cat === 'clock') applyClockStyle(id);
+    }
+    function priceTag(key) { return (state.isPro || hasAccess(key)) ? '' : `🔒 ${SHOP_PRICES[key]}`; }
+
+    function xpRenderHeader() {
+      const li = xpLevelInfo(state.xpLifetime), d = xpDaily();
+      const set = (id, t) => { const e = $id(id); if (e) e.textContent = t; };
+      set('xp-level', li.name); set('shop-level', `Level: ${li.name}`);
+      set('xp-lifetime-text', li.next ? `${state.xpLifetime} / ${li.next} XP` : `${state.xpLifetime} XP · MAX`);
+      set('xp-daily-text', `Daily XP: ${d.earned} / ${XP_CONFIG.dailyCap}`); set('shop-daily', `Daily XP: ${d.earned} / ${XP_CONFIG.dailyCap}`);
+      set('xp-balance', state.xpBalance); set('shop-balance', state.xpBalance);
+      const bar = $id('xp-bar'); if (bar) bar.style.width = li.pct + '%';
+      const tr = $id('xp-track'); if (tr) tr.setAttribute('aria-valuenow', String(li.pct));
+      ['pro-badge', 'pro-card-badge'].forEach((id) => { const e = $id(id); if (e) e.classList.toggle('hidden', !state.isPro); });
+    }
+    function refreshProTags() {
+      const setTag = (btn, key) => {
+        if (FREE_KEYS.has(key)) { const t0 = btn.querySelector('.pro-tag'); if (t0) t0.textContent = ''; else btn.innerHTML = btn.innerHTML.replace(/\s*\(PRO\)/, ''); btn.removeAttribute('data-pro'); return; }
+        if (!(key in SHOP_PRICES)) return;
+        const own = hasAccess(key);
+        const tag = btn.querySelector('.pro-tag');
+        if (tag) {
+          tag.textContent = priceTag(key);
+          tag.classList.toggle('bg-amber-500/20', !own); tag.classList.toggle('text-amber-400', !own);
+          tag.classList.toggle('bg-emerald-500/20', own); tag.classList.toggle('text-emerald-400', own);
+        } else {
+          if (btn.dataset.label === undefined) btn.dataset.label = btn.textContent.replace('(PRO)', '').replace(/\s*·\s*🔒.*$/, '').trim();
+          const pt = priceTag(key);
+          btn.textContent = pt ? `${btn.dataset.label} · ${pt}` : btn.dataset.label;
+        }
+      };
+      document.querySelectorAll('[data-pro="true"]').forEach((btn) => {
+        const d = btn.dataset;
+        const key = d.theme ? `theme_${d.theme}` : d.font ? `font_${d.font}` : d.bg ? `bg_${d.bg}` : d.sound ? `sound_${d.sound}` : null;
+        if (key) setTag(btn, key);
+      });
+      ckPreviews.forEach((btn) => setTag(btn, `clock_${btn.dataset.key}`));
+    }
+    function renderShopGrid() {
+      const host = $id('shop-grid');
+      if (!host) return;
+      host.innerHTML = '';
+      SHOP_CATS.forEach(([cat, title]) => {
+        const keys = Object.keys(SHOP_PRICES).filter((k) => k.startsWith(cat + '_'));
+        if (!keys.length) return;
+        if (keys.every((k) => state.isPro || hasAccess(k))) return;
+        const h = document.createElement('p');
+        h.className = 'col-span-2 pt-1 text-[11px] font-semibold uppercase tracking-wider muted-text text-slate-400';
+        h.textContent = title;
+        host.appendChild(h);
+        keys.forEach((k) => {
+          const own = state.isPro || hasAccess(k);
+          if (own) return;
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'surface-sub flex items-center justify-between gap-1 px-3 py-2 rounded-xl border border-slate-800 text-xs font-semibold text-left';
+          const a = document.createElement('span'); a.className = 'truncate'; a.textContent = itemLabel(k);
+          const t = document.createElement('span');
+          t.className = 'shrink-0 text-[10px] ' + (own ? 'text-emerald-400' : 'text-amber-400');
+          t.textContent = priceTag(k);
+          b.append(a, t);
+          b.addEventListener('click', () => { if (own) { applyItem(k); xpToast(`Applied: ${itemLabel(k)}`); } else openShopSheet(k); });
+          host.appendChild(b);
+        });
+      });
+    }
+    function shopRefresh() { xpRenderHeader(); refreshProTags(); renderShopGrid(); const g = $id('shop-grid'); if (g && !g.children.length) g.innerHTML = '<p class="col-span-2 text-xs muted-text text-slate-400 py-2">You own everything. Nice!</p>'; }
+
+    // ===== Settings v2: hero, tabs, quests, badges, share, general, wallpapers =====
+    // Safety switch used by import/reset so a page reload cannot overwrite what we just wrote.
+    window.__sfNoSave = false;
+    const _saveStateSx = saveState;
+    saveState = function () { if (window.__sfNoSave) return; return _saveStateSx.apply(this, arguments); };
+
+    function sxTotals() {
+      let mins = 0, sessions = 0;
+      for (const k in state.studyLog) mins += Number(state.studyLog[k]) || 0;
+      for (const k in state.sessionLog) sessions += Number(state.sessionLog[k]) || 0;
+      return { mins, sessions };
+    }
+    function sxBestStreak() {
+      const keys = Object.keys(state.studyLog).filter((k) => state.studyLog[k] > 0).sort();
+      let best = 0, run = 0, prev = null;
+      keys.forEach((k) => {
+        const d = new Date(k + 'T00:00:00');
+        run = (prev && Math.round((d - prev) / 86400000) === 1) ? run + 1 : 1;
+        if (run > best) best = run;
+        prev = d;
+      });
+      return best;
+    }
+    function sxText(id, t) { const e = document.getElementById(id); if (e) e.textContent = t; }
+
+    // ---- hero / profile ----
+    function settingsHeroRefresh() {
+      const li = xpLevelInfo(state.xpLifetime), t = sxTotals();
+      const best = Math.max(sxBestStreak(), (typeof calculateStreak === 'function' ? calculateStreak() : 0));
+      sxText('sx-lv-num', String(li.idx + 1));
+      sxText('sx-lv-name', li.name);
+      sxText('sx-xp-text', li.next ? `${state.xpLifetime} / ${li.next} XP` : `${state.xpLifetime} XP · MAX`);
+      sxText('sx-balance', `💰 ${state.xpBalance} XP`);
+      sxText('sx-st-hours', (t.mins / 60).toFixed(t.mins >= 6000 ? 0 : 1));
+      sxText('sx-st-best', `${best}d`);
+      sxText('sx-st-sessions', String(t.sessions));
+      sxText('sx-st-level', `Lv ${li.idx + 1} · ${li.pct}%`);
+      const bar = document.getElementById('sx-xp-bar'); if (bar) bar.style.width = li.pct + '%';
+    }
+
+    // ---- daily quests ----
+    function questToday() {
+      const key = getLocalDateKey();
+      if (!state.questClaims || state.questClaims.date !== key) state.questClaims = { date: key, ids: [], bonus: false };
+      return state.questClaims;
+    }
+    function questList() {
+      let seed = 0;
+      for (const ch of getLocalDateKey()) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+      const pool = QUEST_CONFIG.pool.slice(), out = [];
+      while (out.length < Math.min(QUEST_CONFIG.perDay, pool.length)) {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        out.push(pool.splice(seed % pool.length, 1)[0]);
+      }
+      return out;
+    }
+    function questProgress(q) {
+      const k = getLocalDateKey();
+      if (q.type === 'minutes') return Number(state.studyLog[k]) || 0;
+      if (q.type === 'sessions') return Number(state.sessionLog[k]) || 0;
+      if (q.type === 'tasks') return (state.todos || []).filter((t) => t.done && t.date === k).length;
+      return 0;
+    }
+    function questsRender() {
+      const host = document.getElementById('sx-quests');
+      if (!host) return;
+      const claims = questToday(), list = questList();
+      host.innerHTML = '';
+      let claimedAll = true;
+      list.forEach((q) => {
+        const prog = Math.min(q.target, questProgress(q)), done = prog >= q.target, claimed = claims.ids.includes(q.id);
+        if (!claimed) claimedAll = false;
+        const row = document.createElement('div'); row.className = 'qst';
+        const unit = q.type === 'minutes' ? ' min' : '';
+        row.innerHTML = `<div class="qst-main"><div class="qst-name"><span></span><em>${prog}/${q.target}${unit} · +${q.xp} XP</em></div><div class="xp-track"><div class="xp-fill" style="width:${Math.round((prog / q.target) * 100)}%"></div></div></div>`;
+        row.querySelector('.qst-name span').textContent = q.label;
+        if (claimed) { const s = document.createElement('span'); s.className = 'q-state ok'; s.textContent = '✓ Claimed'; row.appendChild(s); }
+        else if (done) { const b = document.createElement('button'); b.type = 'button'; b.className = 'q-claim'; b.textContent = 'Claim'; b.addEventListener('click', () => questClaim(q)); row.appendChild(b); }
+        else { const s = document.createElement('span'); s.className = 'q-state'; s.textContent = 'In progress'; row.appendChild(s); }
+        host.appendChild(row);
+      });
+      const cap = xpDaily();
+      sxText('sx-quest-note', claimedAll && list.length
+        ? (claims.bonus ? 'All quests done today. Great work!' : 'All claimed!')
+        : `Daily XP: ${cap.earned} / ${XP_CONFIG.dailyCap} · quests refresh at midnight`);
+    }
+    function questClaim(q) {
+      const claims = questToday();
+      if (claims.ids.includes(q.id) || questProgress(q) < q.target) return;
+      const got = xpAward(q.xp);
+      if (got <= 0) { xpToast('Daily XP cap reached. Quest XP will not count today.'); return; }
+      claims.ids.push(q.id);
+      state.questsTotal = (state.questsTotal || 0) + 1;
+      let bonus = 0;
+      if (!claims.bonus && questList().every((x) => claims.ids.includes(x.id))) { claims.bonus = true; bonus = xpAward(QUEST_CONFIG.allDoneBonusXp); }
+      saveState(true); shopRefresh(); badgesCheck();
+      xpToast(`Quest complete! +${got + bonus} XP`);
+      shopConfetti();
+    }
+
+    // ---- badges ----
+    function badgeCtx() {
+      const t = sxTotals(), goal = state.goalTargetMinutes || 0;
+      return {
+        sessions: t.sessions, hours: t.mins / 60, best: sxBestStreak(),
+        level: xpLevelInfo(state.xpLifetime).idx, quests: state.questsTotal || 0,
+        goalHit: goal > 0 && Object.values(state.studyLog).some((v) => v >= goal)
+      };
+    }
+    let _badgeT = 0;
+    function badgesCheck(silent) {
+      if (!state.badges) state.badges = {};
+      const now = Date.now();
+      if (!silent && now - _badgeT < 800) return;
+      _badgeT = now;
+      const c = badgeCtx(), fresh = [];
+      BADGES.forEach((b) => {
+        if (!state.badges[b.id]) { let ok = false; try { ok = b.test(c); } catch (e) {} if (ok) { state.badges[b.id] = getLocalDateKey(); fresh.push(b); } }
+      });
+      if (!fresh.length) return;
+      if (!silent) {
+        let xp = 0;
+        fresh.forEach((b) => {
+          if (BADGE_CONFIG.respectDailyCap) xp += xpAward(b.xp);
+          else { state.xpLifetime += b.xp; state.xpBalance += b.xp; xp += b.xp; }
+        });
+        xpToast(fresh.length === 1 ? `🏅 ${fresh[0].name} · +${xp} XP` : `🏅 ${fresh.length} badges unlocked · +${xp} XP`);
+        shopConfetti();
+        saveState(true); shopRefresh();
+      }
+      badgesRender();
+    }
+    function badgesRender() {
+      const host = document.getElementById('sx-badges');
+      if (!host) return;
+      host.innerHTML = '';
+      const got = state.badges || {};
+      let n = 0;
+      BADGES.forEach((b) => {
+        const on = !!got[b.id]; if (on) n++;
+        const el = document.createElement('button'); el.type = 'button';
+        el.className = 'bdg' + (on ? ' on' : '');
+        el.innerHTML = `<div class="ic">${b.icon}</div><div class="nm"></div><div class="xp">${on ? 'Earned' : '+' + b.xp + ' XP'}</div>`;
+        el.querySelector('.nm').textContent = b.name;
+        el.addEventListener('click', () => {
+          host.querySelectorAll('.bdg').forEach((x) => x.classList.remove('sel')); el.classList.add('sel');
+          sxText('bdg-detail', `${b.name}: ${b.desc}${on ? ' (earned ' + got[b.id] + ')' : ''}`);
+        });
+        host.appendChild(el);
+      });
+      sxText('sx-badge-count', `${n} / ${BADGES.length}`);
+    }
+
+    // ---- share ----
+    function sxMsg(t) { const e = document.getElementById('sx-msg'); if (!e) return; e.textContent = t; clearTimeout(sxMsg._t); sxMsg._t = setTimeout(() => { e.textContent = ''; }, 3500); }
+    function sxCopy(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text);
+      return new Promise((res, rej) => {
+        try { const ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); ok ? res() : rej(); } catch (e) { rej(e); }
+      });
+    }
+    async function shareApp() {
+      const url = SHARE_CONFIG.url || (/^https?:/i.test(location.href) ? location.href : '');
+      const text = SHARE_CONFIG.text + (url ? ' ' + url : '');
+      if (navigator.share) {
+        try { await navigator.share({ title: SHARE_CONFIG.title, text, url: url || undefined }); return; }
+        catch (e) { if (e && e.name === 'AbortError') return; }
+      }
+      try { await sxCopy(text); sxMsg('Invite text copied. Paste it to a friend!'); } catch (e) { sxMsg('Could not share. Copy this: ' + text); }
+    }
+
+    // ---- wallpapers (thumbnail grid) ----
+    let _wpDone = false;
+    function wallpaperThumbsInit() {
+      if (_wpDone) return; _wpDone = true;
+      document.querySelectorAll('.wp-btn').forEach((b) => {
+        const k = b.dataset.bg, th = b.querySelector('.wp-thumb');
+        if (th && WALLPAPERS[k]) th.style.backgroundImage = `url('${WALLPAPERS[k]}')`;
+      });
+    }
+
+    // ---- tabs ----
+    function setSettingsGroup(g) {
+      const tabs = document.querySelectorAll('#settings-tabs .set-tab');
+      if (!Array.from(tabs).some((t) => t.dataset.sg === g)) g = SETTINGS_CONFIG.defaultTab;
+      tabs.forEach((t) => { const on = t.dataset.sg === g; t.classList.toggle('is-active', on); t.setAttribute('aria-selected', on ? 'true' : 'false'); });
+      document.querySelectorAll('.set-panel').forEach((p) => p.classList.toggle('is-active', p.dataset.sgPanel === g));
+      try { localStorage.setItem(SETTINGS_CONFIG.tabStorageKey, g); } catch (e) {}
+      if (g === 'appearance') wallpaperThumbsInit();
+      if (g === 'rewards') { questsRender(); badgesRender(); }
+      if (g === 'general') generalSync();
+      if (g === 'shop') shopRefresh();
+      settingsHeroRefresh();
+    }
+
+    // ---- general ----
+    function generalSync() {
+      const set = (id, fn) => { const e = document.getElementById(id); if (e) fn(e); };
+      set('gen-sound', (e) => { if (soundToggle) e.checked = soundToggle.checked; });
+      set('gen-auto', (e) => { if (autoPomoToggle) e.checked = autoPomoToggle.checked; });
+      set('gen-break', (e) => { if (autoBreakMins) e.value = autoBreakMins.value; });
+      set('gen-goal', (e) => { e.value = String(state.goalTargetMinutes || 120); });
+      sxText('gen-notif-state', notifStatusPill ? notifStatusPill.textContent : '');
+    }
+    function sxFire(el) { el.dispatchEvent(new Event('change', { bubbles: true })); }
+    function sxExportData() {
+      saveState(true);
+      const raw = localStorage.getItem(STORAGE_KEY) || '{}';
+      return JSON.stringify({ app: 'studyflow', version: 1, exportedAt: new Date().toISOString(), data: JSON.parse(raw) }, null, 2);
+    }
+    function sxExport() {
+      try {
+        const blob = new Blob([sxExportData()], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob); a.download = `studyflow-backup-${getLocalDateKey()}.json`;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+        sxMsg('Backup file downloaded.');
+      } catch (e) { sxMsg('Download not supported here. Use "Copy backup".'); }
+    }
+    function sxImportText(text) {
+      let obj;
+      try { obj = JSON.parse(text); } catch (e) { sxMsg('That file is not valid JSON.'); return; }
+      const data = obj && obj.data && typeof obj.data === 'object' ? obj.data : obj;
+      if (!data || typeof data !== 'object' || (!('studyLog' in data) && !('xpLifetime' in data) && !('todos' in data))) { sxMsg('This does not look like a StudyFlow backup.'); return; }
+      window.__sfNoSave = true;
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch (e) { window.__sfNoSave = false; sxMsg('Could not restore (storage full?).'); return; }
+      sxMsg('Backup restored. Reloading…');
+      setTimeout(() => location.reload(), 600);
+    }
+    function sxArm(btn, label, armedLabel, action) {
+      let t = null;
+      btn.addEventListener('click', () => {
+        if (btn.classList.contains('armed')) { clearTimeout(t); btn.classList.remove('armed'); btn.textContent = label; action(); return; }
+        btn.classList.add('armed'); btn.textContent = armedLabel;
+        t = setTimeout(() => { btn.classList.remove('armed'); btn.textContent = label; }, 5000);
+      });
+    }
+
+    function settingsInit() {
+      document.querySelectorAll('#settings-tabs .set-tab').forEach((t) => t.addEventListener('click', () => { triggerLightHaptic(); setSettingsGroup(t.dataset.sg); }));
+      let tab = SETTINGS_CONFIG.defaultTab;
+      try { tab = localStorage.getItem(SETTINGS_CONFIG.tabStorageKey) || tab; } catch (e) {}
+      // quests / badges baseline: users who already earned things get badges silently, no XP flood
+      if (!state.badgesInit) { badgesCheck(true); state.badgesInit = true; saveState(true); }
+      setSettingsGroup(tab);
+
+      const on = (id, ev, fn) => { const e = document.getElementById(id); if (e) e.addEventListener(ev, fn); };
+      on('sx-share-btn', 'click', shareApp);
+      on('gen-notif-btn', 'click', () => { if (notifyPermBtn) notifyPermBtn.click(); setTimeout(generalSync, 600); });
+      on('gen-sound', 'change', (e) => { if (soundToggle) { soundToggle.checked = e.target.checked; sxFire(soundToggle); } });
+      on('gen-auto', 'change', (e) => { if (autoPomoToggle) { autoPomoToggle.checked = e.target.checked; sxFire(autoPomoToggle); } });
+      on('gen-break', 'change', (e) => { if (autoBreakMins) { autoBreakMins.value = e.target.value; sxFire(autoBreakMins); } });
+      on('gen-goal', 'change', (e) => {
+        const v = Math.max(10, Math.min(1440, Math.round(Number(e.target.value) || 120)));
+        e.target.value = String(v);
+        if (goalTargetInput) { goalTargetInput.value = String(v); sxFire(goalTargetInput); }
+      });
+      on('gen-export', 'click', sxExport);
+      on('gen-copy', 'click', () => { sxCopy(sxExportData()).then(() => sxMsg('Backup copied to clipboard.')).catch(() => sxMsg('Could not copy.')); });
+      on('gen-import', 'click', () => { const f = document.getElementById('gen-file'); if (f) f.click(); });
+      on('gen-file', 'change', (e) => {
+        const f = e.target.files && e.target.files[0]; if (!f) return;
+        const r = new FileReader(); r.onload = () => sxImportText(String(r.result || '')); r.onerror = () => sxMsg('Could not read that file.'); r.readAsText(f);
+        e.target.value = '';
+      });
+      const rb = document.getElementById('gen-reset');
+      if (rb) sxArm(rb, 'Reset all data', 'Tap again to erase everything', () => {
+        window.__sfNoSave = true;
+        try { localStorage.removeItem(STORAGE_KEY); localStorage.removeItem(SETTINGS_CONFIG.tabStorageKey); } catch (e) {}
+        location.reload();
+      });
+      const ib = document.getElementById('gen-import');
+      if (ib) { /* import also asks for confirmation through the file picker itself */ }
+      settingsHeroRefresh();
+    }
+
+    // keep everything fresh
+    const _shopRefreshSx = shopRefresh;
+    shopRefresh = function () { _shopRefreshSx.apply(this, arguments); try { settingsHeroRefresh(); } catch (e) {} };
+    const _xpOnSessionCompleteSx = xpOnSessionComplete;
+    xpOnSessionComplete = function () {
+      const r = _xpOnSessionCompleteSx.apply(this, arguments);
+      try { questsRender(); badgesCheck(); } catch (e) {}
+      return r;
+    };
+    const _renderStatsSx = renderStats;
+    renderStats = function () { const r = _renderStatsSx.apply(this, arguments); try { badgesCheck(); } catch (e) {} return r; };
+    const _switchTabSx = switchTab;
+    switchTab = function (tab) {
+      const r = _switchTabSx.apply(this, arguments);
+      if (tab === 'more') { try { setSettingsGroup(localStorage.getItem(SETTINGS_CONFIG.tabStorageKey) || SETTINGS_CONFIG.defaultTab); } catch (e) { settingsHeroRefresh(); } }
+      return r;
+    };
+
+
+    function xpToast(text) {
+      const t = $id('xp-toast');
+      if (!t) return;
+      t.textContent = text; t.classList.add('show');
+      clearTimeout(xpToast._t); xpToast._t = setTimeout(() => t.classList.remove('show'), 2400);
+    }
+    function shopConfetti() {
+      const cv = $id('shop-confetti');
+      if (!cv || REDUCE_MOTION()) return;
+      const ctx = cv.getContext('2d'); cv.width = innerWidth; cv.height = innerHeight;
+      const cols = ['#f59e0b', '#10b981', '#38bdf8', '#f43f5e', '#a78bfa'];
+      const ps = Array.from({ length: 70 }, () => ({ x: cv.width / 2, y: cv.height * 0.55, vx: (Math.random() - 0.5) * 11, vy: -Math.random() * 12 - 3, r: 3 + Math.random() * 4, c: cols[(Math.random() * cols.length) | 0] }));
+      let f = 0;
+      (function tick() {
+        ctx.clearRect(0, 0, cv.width, cv.height);
+        ps.forEach((p) => { p.vy += 0.35; p.x += p.vx; p.y += p.vy; ctx.fillStyle = p.c; ctx.fillRect(p.x, p.y, p.r, p.r * 1.6); });
+        if (++f < 90) requestAnimationFrame(tick); else ctx.clearRect(0, 0, cv.width, cv.height);
+      })();
+    }
+    function buildPreview(key, host) {
+      const { cat, id } = itemParts(key);
+      host.innerHTML = ''; host.style.backgroundImage = '';
+      const badge = document.createElement('span'); badge.className = 'shop-badge'; badge.textContent = 'PREVIEW';
+      const glass = (inner, fam) => `<div class="shop-glass"${fam ? ` style="font-family:${fam}"` : ''}>${inner}</div>`;
+      if (cat === 'theme') {
+        const t = THEMES[id];
+        host.style.backgroundImage = `radial-gradient(circle at 20% 20%, ${t.accent}55, transparent 55%), radial-gradient(circle at 85% 85%, ${t.accent2}55, transparent 55%), linear-gradient(135deg,#0b1220,#111c33)`;
+        host.innerHTML = `<div class="shop-ring" style="background:conic-gradient(${t.accent} 0 70%, ${t.accent2} 70% 82%, rgba(148,163,184,.25) 82%)"><span>25:00</span></div>
+          <div style="padding:5px 18px;border-radius:999px;font-size:11px;font-weight:700;color:#fff;background:linear-gradient(90deg,${t.accent},${t.accent2})">Start focus</div>`;
+      } else if (cat === 'font') {
+        const fam = FONT_STACKS[id] || 'inherit';
+        host.innerHTML = glass('<b>25:00</b><small>Deep focus</small>', fam) + `<span style="font-family:${fam};font-size:13px;color:#cbd5e1">The quick brown fox jumps</span>`;
+      } else if (cat === 'bg') {
+        host.style.backgroundImage = `linear-gradient(rgba(2,6,23,.15), rgba(2,6,23,.35)), url("${WALLPAPERS[id] || ''}")`;
+        host.innerHTML = glass('<b>25:00</b><small>Focus session</small>');
+      } else if (cat === 'sound') {
+        host.style.backgroundImage = 'radial-gradient(circle at 50% 30%, rgba(148,163,184,.18), transparent 60%), linear-gradient(135deg,#0b1220,#16213a)';
+        host.innerHTML = `<span style="font-size:38px;line-height:1">${SOUND_ICONS[id] || '🎧'}</span><div class="shop-eq"><i></i><i></i><i></i><i></i><i></i></div>`;
+      } else if (cat === 'clock') {
+        host.style.backgroundImage = 'radial-gradient(circle at 50% 40%, rgba(148,163,184,.16), transparent 62%), linear-gradient(135deg,#0b1220,#16213a)';
+        try { host.appendChild(ckBuildPreview(CLOCK_STYLES.find((c) => c.key === id))); } catch (e) { host.innerHTML = glass('<b>25:00</b>'); }
+      }
+      host.appendChild(badge);
+    }
+    function ensureShopSheet() {
+      if ($id('shop-sheet')) return;
+      const sheet = document.createElement('div');
+      sheet.id = 'shop-sheet';
+      sheet.className = 'hidden fixed inset-0 z-[60] bg-slate-950/80 items-center justify-center p-4';
+      sheet.innerHTML = `
+        <div id="shop-sheet-card" class="w-full max-w-sm rounded-3xl p-5 space-y-3 text-center shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="sh-title">
+          <div id="sh-main" class="space-y-3">
+            <div id="sh-preview" class="shop-prev"></div>
+            <h3 id="sh-title" class="text-lg font-bold">Item</h3>
+            <div class="flex justify-between text-xs font-semibold"><span>Price: <span id="sh-price" class="text-amber-400"></span></span><span>Balance: <span id="sh-balance" class="text-amber-400"></span></span></div>
+            <p id="sh-confirm" class="hidden text-xs text-amber-400 font-semibold"></p>
+            <button id="sh-buy" type="button" class="accent-bg w-full py-2.5 rounded-xl text-white text-xs font-semibold">Buy</button>
+            <button id="sh-pro" type="button" class="surface-sub w-full py-2.5 rounded-xl border border-slate-700 text-xs font-semibold">Get Pro instead</button>
+            <button id="sh-ad" type="button" class="hidden surface-sub w-full py-2.5 rounded-xl border border-slate-700 text-xs font-semibold">Watch ad instead</button>
+            <button id="sh-cancel" type="button" class="w-full py-1.5 text-xs font-semibold muted-text text-slate-400">Cancel</button>
+          </div>
+          <div id="sh-done" class="hidden space-y-3 py-4"><div class="shop-check">✓</div><h3 class="text-xl font-bold">Purchased!</h3><p id="sh-done-text" class="text-xs muted-text text-slate-400"></p></div>
+        </div>`;
+      document.body.appendChild(sheet);
+      const cv = document.createElement('canvas'); cv.id = 'shop-confetti';
+      cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:65;pointer-events:none';
+      document.body.appendChild(cv);
+      const tt = document.createElement('div'); tt.id = 'xp-toast'; tt.setAttribute('role', 'status'); document.body.appendChild(tt);
+      $id('sh-cancel').addEventListener('click', closeShopSheet);
+      sheet.addEventListener('click', (e) => { if (e.target === sheet) closeShopSheet(); });
+      $id('sh-buy').addEventListener('click', onBuyClick);
+      $id('sh-pro').addEventListener('click', () => {
+        closeShopSheet(); switchTab('more');
+        setTimeout(() => { const c = $id('pro-code-card'); if (c) c.scrollIntoView({ behavior: REDUCE_MOTION() ? 'auto' : 'smooth', block: 'center' }); const i = $id('pro-code-input'); if (i) i.focus(); }, 80);
+      });
+      $id('sh-ad').addEventListener('click', () => { const k = shopSheetKey; closeShopSheet(); _triggerRewardedAd(k, itemLabel(k), () => { applyItem(k); shopRefresh(); }); });
+    }
+    function closeShopSheet() { const s = $id('shop-sheet'); if (s) { s.classList.add('hidden'); s.classList.remove('flex'); } shopSheetKey = null; shopConfirming = false; }
+    function openShopSheet(key) {
+      ensureShopSheet();
+      clearTimeout(onBuyClick._t);
+      shopSheetKey = key; shopConfirming = false;
+      $id('sh-main').classList.remove('hidden'); $id('sh-done').classList.add('hidden');
+      buildPreview(key, $id('sh-preview'));
+      $id('sh-title').textContent = itemLabel(key);
+      $id('sh-price').textContent = `${SHOP_PRICES[key]} XP`;
+      $id('sh-confirm').classList.add('hidden');
+      $id('sh-ad').classList.toggle('hidden', !SHOP_CONFIG.allowRewardedAds);
+      updateBuyBtn();
+      const s = $id('shop-sheet'); s.classList.remove('hidden'); s.classList.add('flex');
+    }
+    function updateBuyBtn() {
+      const b = $id('sh-buy'), need = SHOP_PRICES[shopSheetKey] - state.xpBalance;
+      $id('sh-balance').textContent = `${state.xpBalance} XP`;
+      b.disabled = need > 0; b.style.opacity = need > 0 ? '.5' : '';
+      b.textContent = need > 0 ? `Need ${need} more XP` : (shopConfirming ? 'Confirm purchase' : `Buy for ${SHOP_PRICES[shopSheetKey]} XP`);
+    }
+    function onBuyClick() {
+      const key = shopSheetKey;
+      if (!key || state.xpBalance < SHOP_PRICES[key] || hasAccess(key)) return;
+      if (!shopConfirming) {
+        shopConfirming = true;
+        const c = $id('sh-confirm'); c.textContent = `Spend ${SHOP_PRICES[key]} XP on ${itemLabel(key)}? No refunds.`; c.classList.remove('hidden');
+        updateBuyBtn(); return;
+      }
+      state.xpBalance -= SHOP_PRICES[key];
+      state.unlockedRewards[key] = true;
+      saveState(true);
+      applyItem(key);
+      shopRefresh();
+      $id('sh-main').classList.add('hidden'); $id('sh-done').classList.remove('hidden');
+      $id('sh-done-text').textContent = `${itemLabel(key)} is unlocked and applied.`;
+      shopConfetti();
+      shopSheetKey = null; shopConfirming = false;
+      clearTimeout(onBuyClick._t); onBuyClick._t = setTimeout(closeShopSheet, 1900);
+    }
+    // Every locked Pro item in the app goes through triggerRewardedAd(); priced ones open the shop sheet.
+    const _triggerRewardedAd = triggerRewardedAd;
+    triggerRewardedAd = function (rewardKey, label, onSuccess) {
+      if (hasAccess(rewardKey)) { onSuccess(); return; }
+      if (rewardKey in SHOP_PRICES) { openShopSheet(rewardKey); return; }
+      _triggerRewardedAd(rewardKey, label, onSuccess); // non-shop uses (e.g. Streak Freeze) keep the ad flow
+    };
+
+    // ---- Pro code ----
+    const normalizeCode = (c) => String(c || '').trim().toUpperCase().replace(/\s+/g, '');
+    function verifyProCode(code) {
+      const norm = normalizeCode(code);
+      if (PRO_VERIFY_ENDPOINT) {
+        return fetch(PRO_VERIFY_ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: norm, deviceId: state.deviceId }) })
+          .then((r) => r.json())
+          .then((j) => (j && j.ok)
+            ? { ok: true, type: j.type, items: j.items, xp: j.xp, message: j.message }
+            : { ok: false, reason: (j && j.reason) || 'invalid', message: (j && j.message) || 'That code is not valid.' });
+      }
+      return sha256Hex(norm).then((h) => {
+        const c = CODES[h];
+        if (!c) return { ok: false, reason: 'invalid', message: 'That code is not valid.' };
+        if (c.expires && Date.now() > Date.parse(c.expires + 'T23:59:59')) return { ok: false, reason: 'expired', message: 'This code has expired.' };
+        if (c.oneTime && state.redeemedCodes.includes(h)) return { ok: false, reason: 'used', message: 'This code was already used.' };
+        return { ok: true, hash: h, oneTime: !!c.oneTime, type: c.type, items: c.items, xp: c.xp };
+      });
+    }
+    function applyCodeResult(res) {
+      let msg = null;
+      if (res.type === 'PRO_ALL') { state.isPro = true; msg = 'PRO unlocked: every item is yours!'; }
+      else if (res.type === 'UNLOCK_ITEMS') {
+        const ks = (res.items || []).filter((k) => k in SHOP_PRICES);
+        ks.forEach((k) => { state.unlockedRewards[k] = true; });
+        msg = `${ks.length} item${ks.length === 1 ? '' : 's'} unlocked!`;
+      } else if (res.type === 'GRANT_XP') {
+        const n = Math.max(0, Math.floor(Number(res.xp)) || 0);
+        state.xpBalance += n; msg = `+${n} XP added to your balance!`;
+      }
+      if (msg === null) return null;
+      if (res.hash && res.oneTime) state.redeemedCodes.push(res.hash);
+      saveState(true); shopRefresh();
+      return res.message || msg;
+    }
+    function showCodeMsg(kind, text) {
+      const m = $id('pro-code-msg');
+      m.className = 'code-msg ' + kind; m.textContent = text;
+      void m.offsetWidth; // restart animation
+    }
+    let codeLockTimer = null;
+    function tickCodeLock() {
+      const btn = $id('pro-code-btn'), inp = $id('pro-code-input');
+      clearInterval(codeLockTimer);
+      const step = () => {
+        const left = Math.ceil((state.codeLockUntil - Date.now()) / 1000);
+        if (left > 0) { btn.disabled = true; inp.disabled = true; btn.textContent = `Wait ${left}s`; return true; }
+        btn.disabled = false; inp.disabled = false; btn.textContent = 'Redeem'; state.codeLockUntil = 0; return false;
+      };
+      if (step()) codeLockTimer = setInterval(() => { if (!step()) clearInterval(codeLockTimer); }, 500);
+    }
+    async function redeemFlow() {
+      const inp = $id('pro-code-input'), btn = $id('pro-code-btn');
+      if (state.codeLockUntil > Date.now()) { tickCodeLock(); return; }
+      if (!inp.value.trim()) { showCodeMsg('err', 'Enter a code first.'); return; }
+      btn.disabled = true; btn.textContent = 'Checking…';
+      let res;
+      try { res = await verifyProCode(inp.value); } catch (e) { res = { ok: false, reason: 'network', message: 'Could not verify the code. Check your connection.' }; }
+      btn.disabled = false; btn.textContent = 'Redeem';
+      const done = res.ok ? applyCodeResult(res) : null;
+      if (res.ok && done !== null) {
+        state.codeFails = 0; inp.value = ''; saveState(true);
+        showCodeMsg('ok', '✓ ' + done); shopConfetti();
+      } else {
+        if (res.ok) res = { ok: false, reason: 'invalid', message: 'That code is not valid.' };
+        if (res.reason !== 'network') {
+          state.codeFails += 1;
+          if (state.codeFails >= 3) { state.codeFails = 0; state.codeLockUntil = Date.now() + 30000; res.message += ' Too many attempts: wait 30 seconds.'; }
+          saveState(true);
+        }
+        showCodeMsg('err', '✕ ' + res.message);
+        tickCodeLock();
+      }
+    }
+    function shopInit() {
+      if (!state.deviceId) {
+        try { const a = new Uint8Array(12); crypto.getRandomValues(a); state.deviceId = Array.from(a, (b) => b.toString(16).padStart(2, '0')).join(''); }
+        catch (e) { state.deviceId = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
+      }
+      ensureShopSheet();
+      const link = $id('buy-pro-link'); if (link) link.href = BUY_PRO_URL;
+      $id('pro-code-btn').addEventListener('click', redeemFlow);
+      $id('pro-code-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') redeemFlow(); });
+      $id('xp-shop-btn').addEventListener('click', () => {
+        switchTab('more');
+        setTimeout(() => { const c = $id('shop-card'); if (c) c.scrollIntoView({ behavior: REDUCE_MOTION() ? 'auto' : 'smooth', block: 'start' }); }, 80);
+      });
+      tickCodeLock();
+      shopRefresh();
+      saveState(true);
+      setInterval(xpRenderHeader, 60000); // picks up the day rolling over
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) xpRenderHeader(); });
+    }
 
     rewardFreezeBtn.addEventListener('click', () => {
       pendingRewardAction = {
@@ -3325,6 +4713,248 @@
         applyClockFont(fk);
       }
     }));
+
+    // ===== Clock Styles (Classic, Neon Glow, Minimal Dial, Flip Clock, Hourglass, Planet Orbit) =====
+    var CLOCK_STYLES = [
+      { key: 'classic', label: 'Classic Ring', pro: false },
+      { key: 'neon', label: 'Neon Glow', pro: true },
+      { key: 'dial', label: 'Minimal Dial', pro: true },
+      { key: 'flip', label: 'Flip Clock', pro: true },
+      { key: 'glass', label: 'Hourglass', pro: true },
+      { key: 'orbit', label: 'Planet Orbit', pro: true }
+    ];
+    var ckHosts = [];
+    var ckPreviews = [];
+    var ckLast = { text: '25:00', progress: 1, countup: false };
+    var ckUid = 0;
+    var ckReduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+    function ckEl(tag, cls, html) {
+      const e = document.createElement(tag);
+      if (cls) e.className = cls;
+      if (html !== undefined) e.innerHTML = html;
+      return e;
+    }
+
+    function ckBuildStage() {
+      const uid = ++ckUid;
+      let ticks = '';
+      for (let i = 0; i < 60; i++) {
+        const a = (i * 6 * Math.PI) / 180;
+        const major = i % 5 === 0;
+        const r1 = major ? 73 : 78;
+        const r2 = 84;
+        ticks += `<line class="${major ? 'maj' : ''}" x1="${(110 + Math.sin(a) * r1).toFixed(2)}" y1="${(110 - Math.cos(a) * r1).toFixed(2)}" x2="${(110 + Math.sin(a) * r2).toFixed(2)}" y2="${(110 - Math.cos(a) * r2).toFixed(2)}"/>`;
+      }
+      let seed = 11;
+      const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      let stars = '';
+      for (let i = 0; i < 18; i++) {
+        const ang = rnd() * Math.PI * 2;
+        const rad = 60 + rnd() * 30;
+        stars += `<i class="${i % 4 === 0 ? 'b' : ''}" style="left:${(110 + Math.cos(ang) * rad).toFixed(1)}px;top:${(110 + Math.sin(ang) * rad).toFixed(1)}px;animation-delay:${(-rnd() * 3.4).toFixed(2)}s"></i>`;
+      }
+      const glassPath = 'M80 18H140C140 40 118 56 112 71C118 86 140 102 140 124H80C80 102 102 86 108 71C102 56 80 40 80 18Z';
+      const stage = ckEl('div', 'ck-stage',
+        `<svg class="ck-neon-deco" viewBox="0 0 220 220"><circle class="n-out" cx="110" cy="110" r="107.5"/><circle class="n-in" cx="110" cy="110" r="84"/></svg>` +
+        `<svg class="ck-dial-deco" viewBox="0 0 220 220">${ticks}</svg>` +
+        `<div class="ck-stars">${stars}</div>` +
+        `<svg class="ck-orbit-deco" viewBox="0 0 220 220"><circle class="o-in" cx="110" cy="110" r="70"/></svg>` +
+        `<div class="ck-rot"><i class="ck-hand"></i><b class="ck-head"><u class="ck-moon"></u></b></div>` +
+        `<div class="ck-flip"></div>` +
+        `<svg class="ck-glass" viewBox="0 0 220 220">` +
+        `<defs><clipPath id="ckc${uid}"><path d="${glassPath}"/></clipPath></defs>` +
+        `<g clip-path="url(#ckc${uid})"><rect class="ck-sand top" x="70" width="80" y="18" height="54"/><rect class="ck-sand bot" x="70" width="80" y="124" height="0"/></g>` +
+        `<line class="ck-stream" x1="110" x2="110" y1="71" y2="124"/>` +
+        `<path class="ck-glassline" d="${glassPath}"/>` +
+        `<rect class="ck-cap" x="74" y="12" width="72" height="6" rx="3"/><rect class="ck-cap" x="74" y="124" width="72" height="6" rx="3"/>` +
+        `</svg>`
+      );
+      stage._ck = {
+        ticks: Array.from(stage.querySelectorAll('.ck-dial-deco line')),
+        flip: stage.querySelector('.ck-flip'),
+        sandTop: stage.querySelector('.ck-sand.top'),
+        sandBot: stage.querySelector('.ck-sand.bot'),
+        stream: stage.querySelector('.ck-stream'),
+        lit: -1
+      };
+      return stage;
+    }
+
+    // ----- Flip clock -----
+    function ckMakeCard(ch) {
+      const c = ckEl('div', 'ck-card',
+        `<div class="ck-half ck-t"><span>${ch}</span></div><div class="ck-half ck-b"><span>${ch}</span></div>` +
+        `<div class="ck-half ck-ft"><span></span></div><div class="ck-half ck-fb"><span></span></div>`);
+      c._val = ch;
+      return c;
+    }
+    function ckFlipCard(card, nd) {
+      const old = card._val;
+      card._val = nd;
+      const t = card.querySelector('.ck-t span');
+      const b = card.querySelector('.ck-b span');
+      if (ckReduce) { t.textContent = nd; b.textContent = nd; return; }
+      card.querySelector('.ck-ft span').textContent = old;
+      card.querySelector('.ck-fb span').textContent = nd;
+      t.textContent = nd;
+      card.classList.remove('flip');
+      void card.offsetWidth;
+      card.classList.add('flip');
+      clearTimeout(card._to);
+      card._to = setTimeout(() => { b.textContent = nd; card.classList.remove('flip'); }, 580);
+    }
+    function ckSyncFlip(stage, text) {
+      const wrap = stage._ck.flip;
+      const sig = text.replace(/\d/g, 'd');
+      if (wrap._sig !== sig) {
+        wrap._sig = sig;
+        wrap.innerHTML = '';
+        wrap._cards = [];
+        wrap.classList.toggle('sm', text.length > 5);
+        for (let i = 0; i < text.length; i++) {
+          const ch = text[i];
+          if (ch === ':') {
+            wrap.appendChild(ckEl('span', 'ck-colon', '<i></i><i></i>'));
+            wrap._cards.push(null);
+          } else {
+            const c = ckMakeCard(ch);
+            wrap.appendChild(c);
+            wrap._cards.push(c);
+          }
+        }
+        wrap._text = text;
+        return;
+      }
+      for (let i = 0; i < text.length; i++) {
+        if (wrap._cards[i] && text[i] !== wrap._text[i]) ckFlipCard(wrap._cards[i], text[i]);
+      }
+      wrap._text = text;
+    }
+
+    // ----- apply to one clock -----
+    function ckApply(host, text, progress, countup) {
+      const stage = host._stage;
+      if (!stage) return;
+      const p = Math.max(0, Math.min(1, progress));
+      stage.style.setProperty('--ck-deg', (p * 360).toFixed(2) + 'deg');
+      const style = host.dataset.clock;
+      if (style === 'flip') {
+        ckSyncFlip(stage, text);
+      } else if (style === 'glass') {
+        const rem = countup ? 1 - p : p;
+        const ts = 18 + (1 - rem) * 54;
+        const bs = 124 - (1 - rem) * 53;
+        const c = stage._ck;
+        c.sandTop.setAttribute('y', ts.toFixed(2));
+        c.sandTop.setAttribute('height', Math.max(0, 72 - ts).toFixed(2));
+        c.sandBot.setAttribute('y', bs.toFixed(2));
+        c.sandBot.setAttribute('height', Math.max(0, 124 - bs).toFixed(2));
+        c.stream.setAttribute('y2', bs.toFixed(2));
+        c.stream.classList.toggle('on', rem > 0.004 && rem < 0.996);
+      } else if (style === 'dial') {
+        const lit = Math.round(p * 60);
+        const c = stage._ck;
+        if (c.lit !== lit) {
+          c.lit = lit;
+          c.ticks.forEach((l, i) => l.classList.toggle('on', i < lit));
+        }
+      }
+    }
+
+    // called from updateTimerUI on every tick
+    function clockStylesUpdate(text, progress) {
+      ckLast = { text: text, progress: progress, countup: state.timerMode === 'countup' };
+      if (!ckHosts.length) return;
+      for (let i = 0; i < ckHosts.length; i++) {
+        const h = ckHosts[i];
+        h.classList.toggle('ck-running', !!state.isRunning);
+        if (h.dataset.clock && h.dataset.clock !== 'classic') ckApply(h, text, progress, ckLast.countup);
+      }
+    }
+
+    function ckFitHost(host) {
+      const w = host.clientWidth;
+      if (w > 0) host.style.setProperty('--ck-k', (w / 220).toFixed(4));
+    }
+
+    function ckInitLiveHost(host) {
+      host.classList.add('clk');
+      const stage = ckBuildStage();
+      const overlay = host.querySelector(':scope > div.absolute.inset-0');
+      if (overlay) { overlay.classList.add('ck-text'); host.insertBefore(stage, overlay); } else { host.appendChild(stage); }
+      host._stage = stage;
+      const circles = host.querySelectorAll('svg circle');
+      if (circles[0]) circles[0].classList.add('ck-track');
+      if (circles[1]) circles[1].classList.add('ck-prog');
+      host.querySelectorAll('[id="timer-display"], [id="fs-timer-display"]').forEach((e) => e.classList.add('ck-digits'));
+      host.querySelectorAll('[id="timer-mode-pill"], [id="fs-mode-label"]').forEach((e) => e.classList.add('ck-pill'));
+      host.querySelectorAll('[id="timer-status"]').forEach((e) => e.classList.add('ck-status'));
+      ckFitHost(host);
+      if (window.ResizeObserver) new ResizeObserver(() => ckFitHost(host)).observe(host);
+      ckHosts.push(host);
+    }
+
+    function ckBuildPreview(style) {
+      const host = ckEl('div', 'clk clock-circle-lit ck-prev ck-running');
+      host.dataset.clock = style.key;
+      const wrap = ckEl('div', 'ck-pwrap',
+        `<svg class="ck-ringsvg" viewBox="0 0 220 220"><circle class="ck-track" stroke-width="12" fill="transparent" r="96" cx="110" cy="110"/>` +
+        `<circle class="ck-prog" stroke-width="12" stroke-linecap="round" fill="transparent" r="96" cx="110" cy="110" style="stroke-dasharray:${(2 * Math.PI * 96).toFixed(2)};stroke-dashoffset:${(2 * Math.PI * 96 * 0.28).toFixed(2)};transform:rotate(-90deg);transform-origin:50% 50%"/></svg>`);
+      const stage = ckBuildStage();
+      wrap.appendChild(stage);
+      wrap.appendChild(ckEl('div', 'ck-text', '<span class="ck-pill">Focus</span><span class="ck-digits">25:00</span><span class="ck-status">Ready</span>'));
+      host.appendChild(wrap);
+      host._stage = stage;
+      host.style.setProperty('--ck-k', (104 / 220).toFixed(4));
+      ckApply(host, '25:00', 0.72, false);
+      return host;
+    }
+
+    function applyClockStyle(key, silent) {
+      if (!CLOCK_STYLES.some((s) => s.key === key)) key = 'classic';
+      state.clockStyle = key;
+      ckHosts.forEach((h) => {
+        h.dataset.clock = key;
+        const st = h._stage;
+        if (st) { st._ck.lit = -1; if (st._ck.flip) { st._ck.flip._sig = null; } }
+      });
+      ckHosts.forEach((h) => { if (key !== 'classic') ckApply(h, ckLast.text, ckLast.progress, ckLast.countup); });
+      ckPreviews.forEach((p) => {
+        const on = p.dataset.key === key;
+        p.classList.toggle('is-selected', on);
+        p.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      if (!silent) saveState(true);
+    }
+
+    function initClockStyles() {
+      const main = document.getElementById('main-clock-circle');
+      const fs = document.querySelector('.fs-clock-wrap');
+      if (main) ckInitLiveHost(main);
+      if (fs) ckInitLiveHost(fs);
+      const scroller = document.getElementById('clock-style-scroller');
+      if (scroller) {
+        CLOCK_STYLES.forEach((s) => {
+          const btn = ckEl('button', 'ck-opt');
+          btn.type = 'button';
+          btn.dataset.key = s.key;
+          btn.setAttribute('role', 'option');
+          btn.appendChild(ckEl('span', 'ck-tick', '<svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M2.5 6.3L5 8.8L9.5 3.6" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'));
+          btn.appendChild(ckBuildPreview(s));
+          btn.appendChild(ckEl('span', 'ck-name', `${s.label}${s.pro ? ' <span class="pro-tag text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400">PRO</span>' : ''}`));
+          btn.addEventListener('click', () => {
+            triggerLightHaptic();
+            if (s.pro) triggerRewardedAd(`clock_${s.key}`, s.label, () => applyClockStyle(s.key));
+            else applyClockStyle(s.key);
+          });
+          scroller.appendChild(btn);
+          ckPreviews.push(btn);
+        });
+      }
+      if (state.clockStyle !== 'classic' && !hasAccess(`clock_${state.clockStyle}`)) state.clockStyle = 'classic';
+      applyClockStyle(state.clockStyle || 'classic', true);
+    }
 
     // Ambient Soundscapes
     let ambientCtx = null;
@@ -4133,6 +5763,12 @@
       }, 260);
     }
     window.addEventListener('scroll', handleUserScrollForBuddy, { passive: true, capture: true });
+    let scrollFlagTimer = null;
+    window.addEventListener('scroll', () => {
+      if (!document.body.classList.contains('is-scrolling')) document.body.classList.add('is-scrolling');
+      clearTimeout(scrollFlagTimer);
+      scrollFlagTimer = setTimeout(() => document.body.classList.remove('is-scrolling'), 160);
+    }, { passive: true, capture: true });
 
     window.addEventListener('resize', () => {
       snapBuddyToEdge(false);
@@ -4209,6 +5845,7 @@
       const offset = circumference * (1 - progress);
       progressCircle.style.strokeDashoffset = offset;
       fsProgressCircle.style.strokeDashoffset = offset;
+      clockStylesUpdate(formatted, progress);
 
       const todaySessions = getTodaySessionCount(getLocalDateKey());
       sessionCountEl.textContent = todaySessions;
@@ -5210,6 +6847,10 @@
     applyBackground(state.bgStyle);
     applyTheme(state.theme);
     applyClockFont(state.clockFont);
+    initClockStyles();
+    settingsInit();
+    shopInit();
+    if (typeof updateTimerUI === 'function') updateTimerUI();
     checkDayRollover(true);
     renderTodos();
     renderExams();
