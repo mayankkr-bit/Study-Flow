@@ -49,7 +49,7 @@
     }
     button, input, select { touch-action: manipulation; }
     .progress-ring__circle {
-      transition: stroke-dashoffset 0.35s linear;
+      transition: stroke-dashoffset 1s linear;
       transform: rotate(-90deg) translateZ(0);
       transform-origin: 50% 50%;
       will-change: stroke-dashoffset;
@@ -59,10 +59,7 @@
       box-shadow: 0 6px 20px -6px var(--accent-soft);
     }
     .accent-bg:hover { filter: brightness(1.08); }
-    .surface-card {
-      transform: translateZ(0);
-    }
-    .gpu-transition {
+        .gpu-transition {
       transition: transform 0.2s ease, opacity 0.2s ease;
     }
     .ring-active {
@@ -102,7 +99,7 @@
       border-color: rgba(251, 146, 60, 0.55) !important;
       background: linear-gradient(135deg, rgba(249, 115, 22, 0.26), rgba(239, 68, 68, 0.14)) !important;
       color: #fdba74;
-      animation: streakAuraPulse 2.4s ease-in-out infinite;
+      box-shadow: 0 0 14px rgba(var(--glow), calc(var(--glow-a) * .8)), inset 0 1px 0 rgba(255,255,255,.18);
       isolation: isolate;
     }
     #streak-pill[data-tier="3"] { --glow: 251, 146, 60; --glow-a: 0.5; --spd: 0.82; --scale: 1.08; --o1: #c2410c; --o2: #f97316; --o3: #fbbf24; --m1: #fbbf24; --m2: #fef08a; }
@@ -116,6 +113,11 @@
       color: #94a3b8;
       animation: none;
     }
+    #streak-pill::after { content:''; position:absolute; inset:0; border-radius:inherit; pointer-events:none; z-index:-1;
+      box-shadow: 0 0 20px 2px rgba(var(--glow), var(--glow-a)); opacity:.35; will-change:opacity;
+      animation: streakGlowFade 2.4s ease-in-out infinite; }
+    #streak-pill[data-tier="0"]::after { display:none; }
+    @keyframes streakGlowFade { 0%,100% { opacity:.3; } 50% { opacity:1; } }
     @keyframes streakAuraPulse {
       0%, 100% { box-shadow: 0 0 9px rgba(var(--glow), calc(var(--glow-a) * 0.55)), inset 0 1px 0 rgba(255, 255, 255, 0.14); }
       50% { box-shadow: 0 0 18px rgba(var(--glow), var(--glow-a)), inset 0 1px 0 rgba(255, 255, 255, 0.24); }
@@ -125,7 +127,7 @@
       100% { box-shadow: 0 0 0 16px rgba(253, 186, 116, 0), 0 0 10px rgba(249, 115, 22, 0.2); }
     }
     #streak-pill.streak-ignite {
-      animation: streakAuraPulse 2.4s ease-in-out infinite, pillIgnite 0.95s ease-out 1;
+      animation: pillIgnite 0.95s ease-out 1;
     }
     .streak-num {
       font-variant-numeric: tabular-nums;
@@ -1729,6 +1731,26 @@
     /* six-tab dock */
     #bottom-dock-bar { gap: 2px !important; padding-left: 6px !important; padding-right: 6px !important; }
     #bottom-dock-bar .nav-tab { min-width: 0; font-size: 10.5px !important; padding-left: 2px !important; padding-right: 2px !important; }
+
+    /* ===== v2 motion polish (transform/opacity only) ===== */
+    body.page-hidden *, body.page-hidden *::before, body.page-hidden *::after { animation-play-state: paused !important; }
+    #focus-fullscreen-overlay:not(.is-open) .fs-clock-aura { animation-play-state: paused; }
+    @keyframes tabChildIn { from { opacity: 0; transform: translate3d(0, 14px, 0) scale(.985); } to { opacity: 1; transform: translate3d(0,0,0) scale(1); } }
+    .tab-enter-right > *, .tab-enter-left > * { animation: tabChildIn 380ms cubic-bezier(.22,1,.36,1) both; }
+    .tab-enter-right > :nth-child(2), .tab-enter-left > :nth-child(2) { animation-delay: 40ms; }
+    .tab-enter-right > :nth-child(3), .tab-enter-left > :nth-child(3) { animation-delay: 80ms; }
+    .tab-enter-right > :nth-child(4), .tab-enter-left > :nth-child(4) { animation-delay: 120ms; }
+    .tab-enter-right > :nth-child(5), .tab-enter-left > :nth-child(5) { animation-delay: 160ms; }
+    .tab-enter-right > :nth-child(n+6), .tab-enter-left > :nth-child(n+6) { animation-delay: 200ms; }
+    @keyframes navPop { 0% { transform: scale(.7) translate3d(0,4px,0); } 60% { transform: scale(1.18); } 100% { transform: scale(1); } }
+    .nav-tab.is-active-tab svg { animation: navPop 420ms cubic-bezier(.34,1.56,.64,1) 1; }
+    @keyframes sfRipple { from { transform: scale(0); opacity: .35; } to { transform: scale(2.6); opacity: 0; } }
+    .sf-ripple { position: absolute; border-radius: 50%; width: 60px; height: 60px; margin: -30px 0 0 -30px; background: rgba(255,255,255,.55); pointer-events: none; animation: sfRipple 520ms ease-out forwards; }
+    .accent-bg { position: relative; overflow: hidden; }
+    @media (prefers-reduced-motion: reduce) {
+      .tab-enter-right > *, .tab-enter-left > *, .nav-tab.is-active-tab svg, .sf-ripple { animation: none !important; }
+      .progress-ring__circle { transition: none; }
+    }
 </style>
 </head>
 <body class="min-h-screen p-3 sm:p-6 pb-28">
@@ -2360,9 +2382,15 @@
           <p class="muted-text text-xs text-slate-400">Live countdown to your upcoming exams</p>
         </div>
 
-        <form id="exam-form" class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <form id="exam-form" class="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <input id="exam-name" type="text" placeholder="Exam name (e.g., Physics)" class="surface-sub bg-slate-950/70 border border-slate-800 rounded-xl px-3 py-2 text-sm placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500" />
           <input id="exam-date" type="datetime-local" aria-label="Exam date and time" class="surface-sub bg-slate-950/70 border border-slate-800 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500" />
+          <select id="exam-importance" aria-label="Exam importance" class="surface-sub bg-slate-950/70 border border-slate-800 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500">
+            <option value="low">Low importance</option>
+            <option value="normal" selected>Normal importance</option>
+            <option value="high">High importance</option>
+            <option value="critical">Critical (final / board)</option>
+          </select>
           <button type="submit" class="accent-bg px-4 py-2 rounded-xl text-white text-sm font-semibold transition">Add Exam</button>
         </form>
 
@@ -2628,17 +2656,16 @@
       <section id="pro-code-card" class="surface-card bg-slate-900/90 border border-slate-800 rounded-3xl shadow-2xl p-5 space-y-3">
         <div class="flex items-start justify-between gap-2">
           <div>
-            <h2 class="text-lg font-bold tracking-tight">Pro Code</h2>
-            <p class="muted-text text-xs text-slate-400">Have a code? Unlock items or everything at once</p>
+            <h2 class="text-lg font-bold tracking-tight">Redeem Code</h2>
+            <p class="muted-text text-xs text-slate-400">Enter your unlock code</p>
           </div>
           <span id="pro-card-badge" class="pro-badge hidden">PRO</span>
         </div>
         <div class="flex gap-2">
-          <input id="pro-code-input" type="text" maxlength="48" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Enter code" aria-label="Pro code" class="xp-input flex-1 min-w-0" />
+          <input id="pro-code-input" type="text" maxlength="48" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Enter code" aria-label="Unlock code" class="xp-input flex-1 min-w-0" />
           <button id="pro-code-btn" type="button" class="accent-bg px-4 rounded-xl text-white text-xs font-semibold transition whitespace-nowrap">Redeem</button>
         </div>
         <p id="pro-code-msg" role="status" aria-live="polite" class="code-msg hidden"></p>
-        <a id="buy-pro-link" href="#" target="_blank" rel="noopener" class="surface-sub block text-center rounded-xl border border-slate-700 py-2.5 text-xs font-semibold">Buy a Pro code</a>
       </section>
 
       
@@ -2724,7 +2751,7 @@
       </span>
       <h3 id="reward-modal-title" class="text-lg font-bold">Unlock Pro Feature</h3>
       <p id="reward-modal-desc" class="muted-text text-xs text-slate-400">
-        Watch a short rewarded ad (or redeem a Pro code in Settings) to unlock this feature.
+        Watch a short rewarded ad (or redeem an unlock code in Settings) to unlock this feature.
       </p>
       <div class="flex gap-2 pt-1">
         <button id="reward-watch-btn" type="button" class="accent-bg flex-1 py-2.5 rounded-xl text-white text-xs font-semibold transition">
@@ -2957,7 +2984,7 @@
   <div id="rp-modal" role="dialog" aria-modal="true" aria-label="Weekly report card">
     <div class="rp-box">
       <canvas id="rp-canvas" width="1080" height="1350"></canvas>
-      <div class="rp-row"><button type="button" class="px-btn accent-bg" id="rp-share">Share</button><button type="button" class="px-btn ghost surface-sub" id="rp-save">Save image</button></div>
+      <div class="rp-row"><button type="button" class="px-btn accent-bg" id="px-rp-share">Share</button><button type="button" class="px-btn ghost surface-sub" id="px-rp-save">Save image</button></div>
       <div class="rp-row"><button type="button" class="px-btn ghost surface-sub" id="rp-close">Close</button></div>
     </div>
   </div>
@@ -3090,7 +3117,6 @@
       text: 'I use StudyFlow to stay focused and track my study streak. Try it!'
     };
     const SHOP_CONFIG = { allowRewardedAds: false }; // true = show "Watch ad instead" in the purchase sheet
-    const BUY_PRO_URL = 'https://wa.me/910000000000?text=Hi%2C%20I%20want%20a%20StudyFlow%20Pro%20code'; // EDIT ME (WhatsApp / UPI page / website)
     const PRO_VERIFY_ENDPOINT = ''; // optional: 'https://your-server.example/api/redeem' (see SECURITY note below)
 
     // Item key -> XP price. Anything not listed here (and not Pro-flagged) stays free.
@@ -3818,7 +3844,7 @@
       }
       pendingRewardAction = { rewardKey, onSuccess };
       rewardModalTitle.textContent = `Unlock: ${label}`;
-      rewardModalDesc.textContent = 'Watch a short rewarded ad (or redeem a Pro code in Settings) to use this feature.';
+      rewardModalDesc.textContent = 'Watch a short rewarded ad (or redeem an unlock code in Settings) to use this feature.';
       rewardWatchBtn.disabled = false;
       rewardWatchBtn.textContent = 'Watch Ad (3s)';
       rewardModal.classList.remove('hidden');
@@ -4880,7 +4906,6 @@ ${sel} #top-header,${sel} #bottom-dock-bar{background:${p.bar} !important;border
         catch (e) { state.deviceId = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
       }
       ensureShopSheet();
-      const link = $id('buy-pro-link'); if (link) link.href = BUY_PRO_URL;
       $id('pro-code-btn').addEventListener('click', redeemFlow);
       $id('pro-code-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') redeemFlow(); });
       $id('xp-shop-btn').addEventListener('click', () => {
@@ -6964,7 +6989,7 @@ ${sel} #top-header,${sel} #bottom-dock-bar{background:${p.bar} !important;border
         top.appendChild(delBtn);
 
         const parts = getCountdownParts(exam.datetime);
-        const countdownRow = document.createElement('div');
+        const countdownRow = document.createElement('div'); countdownRow.dataset.iso = exam.datetime;
         if (parts.passed) {
           countdownRow.className = 'text-xs font-semibold text-emerald-500';
           countdownRow.textContent = 'Exam day has arrived or passed!';
@@ -6981,6 +7006,16 @@ ${sel} #top-header,${sel} #bottom-dock-bar{background:${p.bar} !important;border
         card.appendChild(countdownRow);
         examList.appendChild(card);
       });
+    }
+
+    function tickExamCountdowns() {
+      const rows = examList.querySelectorAll('[data-iso]');
+      for (const row of rows) {
+        const p = getCountdownParts(row.dataset.iso);
+        const vals = row.querySelectorAll('.accent-text');
+        if (p.passed !== (vals.length === 0)) { renderExams(); return; }
+        [p.d, p.h, p.m, p.s].forEach((v, i) => { const t = pad2(v); if (vals[i] && vals[i].textContent !== t) vals[i].textContent = t; });
+      }
     }
 
     function renderCalendar() {
@@ -7232,7 +7267,9 @@ ${sel} #top-header,${sel} #bottom-dock-bar{background:${p.bar} !important;border
       const name = examNameInput.value.trim();
       const datetime = examDateInput.value;
       if (!name || !datetime) return;
-      state.exams.push({ id: Date.now(), name, datetime });
+      const impEl = document.getElementById('exam-importance');
+      state.exams.push({ id: Date.now(), name, datetime, importance: impEl ? impEl.value : 'normal' });
+      if (impEl) impEl.value = 'normal';
       examNameInput.value = '';
       examDateInput.value = '';
       saveState();
@@ -7289,7 +7326,7 @@ ${sel} #top-header,${sel} #bottom-dock-bar{background:${p.bar} !important;border
 
     setInterval(() => {
       if (!document.hidden && state.activeTab === 'calendar' && state.exams.length > 0) {
-        renderExams();
+        tickExamCountdowns();
       }
       checkReminders();
     }, 1000);
@@ -7431,6 +7468,15 @@ ${sel} #top-header,${sel} #bottom-dock-bar{background:${p.bar} !important;border
     }, 30000);
 
     // Initial render
+
+    document.addEventListener('visibilitychange', () => document.body.classList.toggle('page-hidden', document.hidden));
+    document.addEventListener('pointerdown', (e) => {
+      const b = e.target.closest && e.target.closest('.accent-bg');
+      if (!b || b.disabled || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const r = b.getBoundingClientRect(), s = document.createElement('span');
+      s.className = 'sf-ripple'; s.style.left = (e.clientX - r.left) + 'px'; s.style.top = (e.clientY - r.top) + 'px';
+      b.appendChild(s); setTimeout(() => s.remove(), 560);
+    }, { passive: true });
     if (typeof state.savedSoundEnabled === 'boolean' && soundToggle) soundToggle.checked = state.savedSoundEnabled;
     if (typeof state.savedAutoPomo === 'boolean' && autoPomoToggle) autoPomoToggle.checked = state.savedAutoPomo;
     if (typeof state.savedAutoBreakMins === 'number' && autoBreakMins) autoBreakMins.value = String(state.savedAutoBreakMins);
@@ -7946,9 +7992,16 @@ ${sel} #top-header,${sel} #bottom-dock-bar{background:${p.bar} !important;border
     }
 
     /* ---------- exams / countdown ---------- */
+    // The Timer-tab exam alert only appears when an exam is near. "Near" depends on its importance.
+    const EXAM_ALERT_DAYS = { low: 3, normal: 7, high: 14, critical: 30 };
     function nextExam() {
       const now = Date.now();
-      const list = (state.exams || []).map((e) => ({ e, t: new Date(e.datetime).getTime() })).filter((x) => x.t > now - 3 * 3600 * 1000).sort((a, b) => a.t - b.t);
+      const list = (state.exams || []).map((e) => ({ e, t: new Date(e.datetime).getTime() }))
+        .filter((x) => {
+          if (!(x.t > now - 3 * 3600 * 1000)) return false;
+          const win = EXAM_ALERT_DAYS[x.e.importance || 'normal'] || EXAM_ALERT_DAYS.normal;
+          return (x.t - now) <= win * 86400000;
+        }).sort((a, b) => a.t - b.t);
       return list.length ? list[0] : null;
     }
     function daysLeft(t) { return Math.max(0, Math.ceil((t - Date.now()) / 86400000)); }
@@ -8302,8 +8355,8 @@ ${sel} #top-header,${sel} #bottom-dock-bar{background:${p.bar} !important;border
         if (Array.isArray(TAB_ORDER) && !TAB_ORDER.includes('plan')) TAB_ORDER.splice(3, 0, 'plan');
       }
       const rc = $('rp-close'); if (rc) rc.addEventListener('click', closeReport);
-      const rs = $('rp-share'); if (rs) rs.addEventListener('click', shareReport);
-      const rd = $('rp-save'); if (rd) rd.addEventListener('click', () => downloadReport());
+      const rs = $('px-rp-share'); if (rs) rs.addEventListener('click', shareReport);
+      const rd = $('px-rp-save'); if (rd) rd.addEventListener('click', () => downloadReport());
       const rm = $('rp-modal'); if (rm) rm.addEventListener('click', (e) => { if (e.target === rm) closeReport(); });
       document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeReport(); });
     }
