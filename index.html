@@ -1751,10 +1751,101 @@
       .tab-enter-right > *, .tab-enter-left > *, .nav-tab.is-active-tab svg, .sf-ripple { animation: none !important; }
       .progress-ring__circle { transition: none; }
     }
+
+    /* === StudyFlow Boost: comet ring, sky wallpaper, donut, freeze, tilt === */
+    .sf-comet { transform-origin: 110px 110px; transform-box: view-box; transition: transform 1s linear, opacity .5s ease; opacity: 0; pointer-events: none; }
+    .sf-comet.on { opacity: 1; }
+    .sf-comet.nt { transition: opacity .5s ease; }
+    .sf-comet .sf-halo { transform-origin: 110px 14px; animation: sfPulse 1.8s ease-in-out infinite; }
+    .sf-comet:not(.run) .sf-halo { animation: none; }
+    @keyframes sfPulse { 0%,100% { transform: scale(1); opacity: .85; } 50% { transform: scale(1.3); opacity: 1; } }
+    body.is-scrolling .sf-comet .sf-halo { animation-play-state: paused; }
+    #sf-sky-fx { position: fixed; top: 0; left: 0; width: 100%; height: 100lvh; z-index: -1; pointer-events: none; overflow: hidden; opacity: 0; transition: opacity .8s ease; contain: strict; }
+    body.sf-sky-on #sf-sky-fx { opacity: 1; }
+    #app-bg-layer.bg-sf_sky, .wp-thumb.bg-sf_sky { background-color: #0b1b45; background-image: var(--sf-sky, linear-gradient(180deg,#1f6fcf,#6cc4ff)); background-size: cover; background-position: center; }
+    body.theme-light #app-bg-layer.bg-sf_sky { background-image: linear-gradient(rgba(240,249,255,.16), rgba(240,249,255,.16)), var(--sf-sky, linear-gradient(180deg,#1f6fcf,#6cc4ff)); }
+    .sf-orb { position: absolute; left: 0; top: 0; width: 96px; height: 96px; margin: -48px 0 0 -48px; border-radius: 50%; opacity: 0; will-change: transform, opacity; transform: translate3d(-200px,-200px,0); transition: transform 60s linear, opacity 2s ease; }
+    .sf-sun { background: radial-gradient(circle, #fffbe0 0 20%, rgba(255,214,120,.95) 27%, rgba(255,170,60,.35) 52%, transparent 70%); }
+    .sf-moon { background: radial-gradient(circle at 38% 36%, #fff 0 22%, #e4ebff 30%, rgba(170,190,255,.38) 54%, transparent 72%); }
+    .sf-stars { position: absolute; inset: 0; opacity: 0; transition: opacity 2s ease; }
+    .sf-stars i { position: absolute; left: 0; top: 0; width: 2px; height: 2px; border-radius: 50%; background: transparent; will-change: opacity; animation: sfTw 5s ease-in-out infinite; }
+    .sf-stars i + i { animation-duration: 7s; animation-delay: -2s; }
+    @keyframes sfTw { 0%,100% { opacity: .35; } 50% { opacity: 1; } }
+    .sf-cloud { position: absolute; left: -40%; width: 70%; height: 90px; border-radius: 50%; background: radial-gradient(ellipse at 50% 50%, rgba(255,255,255,.34), rgba(255,255,255,.12) 55%, transparent 72%); opacity: 0; will-change: transform; animation: sfCloud 120s linear infinite; transition: opacity 2s ease; }
+    @keyframes sfCloud { from { transform: translate3d(0,0,0); } to { transform: translate3d(240vw,0,0); } }
+    @media (prefers-reduced-motion: reduce) { .sf-comet .sf-halo, .sf-stars i, .sf-cloud { animation: none; } .sf-orb, .sf-comet { transition: none; } }
+    .sf-donut-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 6px 0 10px; }
+    .sf-donut { position: relative; width: 150px; height: 150px; }
+    .sf-donut svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+    .sf-donut circle.sf-seg { fill: none; stroke-width: 16; transition: stroke-dasharray .9s cubic-bezier(.22,1,.36,1), stroke-width .2s ease, opacity .2s ease; cursor: pointer; }
+    .sf-donut circle.sf-track { fill: none; stroke-width: 16; stroke: rgba(148,163,184,.16); }
+    .sf-donut-c { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; pointer-events: none; padding: 0 30px; }
+    .sf-donut-c b { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
+    .sf-donut-c span { font-size: 10px; opacity: .7; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sf-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 10px; font-size: 11px; }
+    .sf-legend span { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+    .sf-legend i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+    #stats-total-time, #stats-avg-time, #stats-total-sessions, #sx-st-hours, #sx-st-best, #sx-st-sessions { font-variant-numeric: tabular-nums; }
+    #freeze-buy-btn { border: 1px solid rgba(56,189,248,.5); background: rgba(56,189,248,.14); color: #7dd3fc; padding: 8px 12px; border-radius: 12px; font-size: 12px; font-weight: 600; transition: transform .15s ease, opacity .15s ease; }
+    #freeze-buy-btn:active { transform: scale(.96); }
+    #freeze-buy-btn.is-armed { background: rgba(56,189,248,.35); color: #fff; }
+    #freeze-buy-btn[aria-disabled="true"] { opacity: .55; }
+
+    /* === Native scroll feel === */
+    html, body { overscroll-behavior-y: contain; }   /* keeps the elastic bounce / stretch, blocks pull-to-refresh reloads */
+    html { scrollbar-width: none; -webkit-text-size-adjust: 100%; }
+    html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; width: 0; height: 0; }
+    .set-panel .set-card { content-visibility: auto; contain-intrinsic-size: auto 340px; }
+    .nav-tab, .set-btn, .set-tab, .px-chip, .bg-btn, .wp-btn, .bdg, .gen-row .sw, #freeze-buy-btn, .stats-period-btn {
+      transition: transform .16s cubic-bezier(.22,1,.36,1), opacity .16s ease, background-color .2s ease;
+    }
+    .nav-tab:active, .set-btn:active, .set-tab:active, .px-chip:active, .bg-btn:active, .bdg:active, .stats-period-btn:active { transform: scale(.94); }
+    #bottom-dock { will-change: transform; transform: translateX(-50%) translateZ(0); }
+
+    /* --- Liquid Wave clock --- */
+    .ck-liquid { display: none; position: absolute; inset: 0; width: 220px; height: 220px; }
+    .clk[data-clock="liquid"] .ck-liquid { display: block; }
+    .clk[data-clock="liquid"] .ck-prog { stroke-width: 3px; }
+    .clk[data-clock="liquid"] .ck-track { stroke-width: 3px; opacity: .55; }
+    .clk[data-clock="liquid"] .ck-digits { color: #fff; text-shadow: 0 1px 10px rgba(2,6,23,.65), 0 0 2px rgba(2,6,23,.5); }
+    .clk[data-clock="liquid"] .ck-pill { background: rgba(2,6,23,.4) !important; color: #fff !important; }
+    .clk[data-clock="liquid"] .ck-status { color: rgba(255,255,255,.85); text-shadow: 0 1px 6px rgba(2,6,23,.6); }
+    .lq-level { transform: translateY(20px); transition: transform .35s linear; will-change: transform; }
+    .lq-rim { fill: none; stroke: rgba(255,255,255,.28); stroke-width: 1.5; }
+    .lq-w1, .lq-w2 { animation: lqMove 6s linear infinite; animation-play-state: paused; will-change: transform; }
+    .lq-w2 { animation-name: lqMoveR; animation-duration: 9s; }
+    .clk.ck-running .lq-w1, .clk.ck-running .lq-w2 { animation-play-state: running; }
+    @keyframes lqMove { from { transform: translateX(0); } to { transform: translateX(-220px); } }
+    @keyframes lqMoveR { from { transform: translateX(-220px); } to { transform: translateX(0); } }
+    @media (prefers-reduced-motion: reduce) { .lq-w1, .lq-w2 { animation: none; } .lq-level { transition: none; } }
+    .clk:not([data-clock="classic"]) .sf-comet { display: none; }
+
+    /* --- Sunrise Arc clock --- */
+    .ck-sun, .ck-pulse { display: none; position: absolute; inset: 0; width: 220px; height: 220px; }
+    .clk[data-clock="sunarc"] .ck-sun, .clk[data-clock="pulse"] .ck-pulse { display: block; }
+    .clk[data-clock="sunarc"] .ck-prog, .clk[data-clock="pulse"] .ck-prog { stroke-width: 3px; }
+    .clk[data-clock="sunarc"] .ck-track, .clk[data-clock="pulse"] .ck-track { stroke-width: 3px; opacity: .5; }
+    .clk[data-clock="sunarc"] .ck-pill { display: none; }
+    .clk[data-clock="sunarc"] .ck-text { transform: translateY(26%); }
+    .sa-track { fill: none; stroke: rgba(226,232,240,.35); stroke-width: 1.5; stroke-dasharray: 2 4; stroke-linecap: round; }
+    .sa-trav { fill: none; stroke: var(--sun, #ffd36b); stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 0 100; transition: stroke-dasharray .35s linear; }
+    .sa-hz { stroke: rgba(226,232,240,.5); stroke-width: 1.2; }
+    .sa-sun { transform: translate(30px,128px); transition: transform .35s linear; will-change: transform; }
+    /* --- Breathing Pulse clock --- */
+    .clk[data-clock="pulse"] .ck-digits { color: #fff; text-shadow: 0 0 14px var(--accent); }
+    .pl-core { transform-origin: 110px 110px; animation: plBreathe 4s ease-in-out infinite; animation-play-state: paused; will-change: transform; }
+    .pl-r { fill: none; stroke: var(--accent); stroke-width: 1.4; opacity: 0; transform-origin: 110px 110px; animation: plRipple 4s ease-out infinite; animation-play-state: paused; will-change: transform, opacity; }
+    .pl-r.r2 { animation-delay: -1.33s; } .pl-r.r3 { animation-delay: -2.66s; }
+    .clk.ck-running .pl-core, .clk.ck-running .pl-r { animation-play-state: running; }
+    .clk[data-clock="pulse"]:not(.ck-running) .pl-r { opacity: .18; transform: scale(.85); }
+    @keyframes plBreathe { 0%,100% { transform: scale(.9); opacity: .75; } 50% { transform: scale(1.04); opacity: 1; } }
+    @keyframes plRipple { 0% { transform: scale(.55); opacity: .5; } 100% { transform: scale(1.12); opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) { .pl-core, .pl-r { animation: none; } .sa-sun, .sa-trav { transition: none; } }
 </style>
 </head>
 <body class="min-h-screen p-3 sm:p-6 pb-28">
   <div id="app-bg-layer" class="bg-aurora" aria-hidden="true"></div>
+  <div id="sf-sky-fx" aria-hidden="true"><div class="sf-cloud" style="top:14%"></div><div class="sf-cloud" style="top:30%;animation-duration:170s;animation-delay:-70s;width:55%"></div><div class="sf-cloud" style="top:48%;animation-duration:210s;animation-delay:-120s;width:80%"></div><div class="sf-stars"><i></i><i></i></div><div class="sf-orb sf-sun"></div><div class="sf-orb sf-moon"></div></div>
   <!-- First-Time 3-Frame Animated Onboarding Experience -->
   <div id="studyflow-onboarding" class="hidden" role="dialog" aria-modal="true" aria-label="Welcome to StudyFlow">
     <!-- Living background -->
@@ -2257,12 +2348,10 @@
         <!-- Pro Streak Freeze & Rewarded Ad Hook -->
         <div class="surface-sub bg-slate-950/60 border border-orange-500/30 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p class="text-sm font-semibold flex items-center gap-1.5">Streak Freeze Shield <span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400">PRO</span></p>
-            <p class="muted-text text-xs text-slate-400">Protects your fire streak if you miss a day (<span id="freeze-count">0</span> active)</p>
+            <p class="text-sm font-semibold flex items-center gap-1.5">Streak Freeze Shield</p>
+            <p class="muted-text text-xs text-slate-400">Spend XP to save your streak if you miss a day (<span id="freeze-count">0</span> held)</p>
           </div>
-          <button id="reward-freeze-btn" type="button" class="accent-bg px-3.5 py-2 rounded-xl text-white text-xs font-semibold transition">
-            Watch Ad to Unlock
-          </button>
+          <button id="freeze-buy-btn" type="button">Buy with XP</button>
         </div>
       </section>
     </section>
@@ -2551,6 +2640,7 @@
             </div>
           </div>
           <div class="wp-grid">
+              <button type="button" data-bg="sf_sky" data-label="Day &amp; Night Sky" class="bg-btn wp-btn" aria-label="Day and Night Sky"><span class="wp-thumb bg-sf_sky"></span><span class="wp-name">Day &amp; Night Sky</span></button>
               <button type="button" data-bg="crimson" data-label="Crimson Velvet" class="bg-btn wp-btn" aria-label="Crimson Velvet"><span class="wp-thumb bg-crimson"></span><span class="wp-name">Crimson Velvet</span></button>
               <button type="button" data-bg="aurora" data-label="Liquid Aurora" class="bg-btn wp-btn" aria-label="Liquid Aurora"><span class="wp-thumb bg-aurora"></span><span class="wp-name">Liquid Aurora</span></button>
               <button type="button" data-bg="cosmic" data-label="Cosmic Violet" class="bg-btn wp-btn" aria-label="Cosmic Violet"><span class="wp-thumb bg-cosmic"></span><span class="wp-name">Cosmic Violet</span></button>
@@ -2710,6 +2800,10 @@
             <div class="gen-row">
               <div><div class="gen-name">Chime when finished</div><div class="gen-desc">Sound at the end of a session</div></div>
               <label class="sw"><input id="gen-sound" type="checkbox" aria-label="Chime when finished" /><i></i></label>
+            </div>
+            <div class="gen-row">
+              <div><div class="gen-name">Clock tilt</div><div class="gen-desc">Subtle parallax using your phone's motion sensor</div></div>
+              <label class="sw"><input id="gen-tilt" type="checkbox" aria-label="Clock tilt" checked /><i></i></label>
             </div>
             <div class="gen-row">
               <div><div class="gen-name">Auto-Pomodoro</div><div class="gen-desc">Switch between focus and break</div></div>
@@ -3122,9 +3216,10 @@
     // Item key -> XP price. Anything not listed here (and not Pro-flagged) stays free.
     const SHOP_PRICES = {
       theme_neon: 1500, theme_gold: 900, theme_royal: 1200,
+      theme_sunrise: 800, theme_lavender: 1000, theme_mono: 1200, theme_ocean: 1500, // newly locked accents
       font_space: 800, font_cinzel: 1200,
       sound_fire: 1000, sound_cafe: 1000,
-      clock_neon: 1500, clock_dial: 2000, clock_flip: 2500, clock_glass: 3000, clock_orbit: 4000,
+      clock_neon: 1500, clock_dial: 2000, clock_flip: 2500, clock_glass: 3000, clock_orbit: 4000, clock_liquid: 3500, clock_sunarc: 3000, clock_pulse: 2500,
       bg_ocean_horizon: 2500, bg_lavender_clouds: 2500, bg_midnight_dunes: 2000, bg_sakura_pagoda: 3000, bg_alpine_lake: 3500, bg_saturn_nebula: 4000, bg_aurora_peaks: 5000
     };
     // The default look (Aurora accent + Outfit font) is Pro-flagged in the UI, so it is kept free for everyone.
@@ -3752,7 +3847,6 @@
     let lastStreakShown = null;
     let streakIgniteTimer = null;
     const freezeCountEl = document.getElementById('freeze-count');
-    const rewardFreezeBtn = document.getElementById('reward-freeze-btn');
     const rewardModal = document.getElementById('reward-modal');
     const rewardModalTitle = document.getElementById('reward-modal-title');
     const rewardModalDesc = document.getElementById('reward-modal-desc');
@@ -4405,19 +4499,8 @@
       } catch (e) { sxText('rp-msg', 'Could not create the image. Please try again.'); }
       if (btn) { btn.disabled = false; btn.textContent = 'Create report card'; }
     }
-    async function rpShare() {
-      if (!rpBlob) return;
-      const file = new File([rpBlob], 'studyflow-week.png', { type: 'image/png' });
-      try {
-        if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'My study week', text: 'My StudyFlow weekly report' }); return; }
-      } catch (e) { if (e && e.name === 'AbortError') return; }
-      rpSave(true);
-    }
-    function rpSave(fromShare) {
-      if (!rpBlob) return;
-      try { const a = document.createElement('a'); a.href = URL.createObjectURL(rpBlob); a.download = 'studyflow-week.png'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); } catch (e) {}
-      sxText('rp-msg', (fromShare ? 'Sharing is not available here. ' : '') + 'If nothing downloaded, press and hold the image to save it.');
-    }
+    async function rpShare() { if (!rpBlob) return; window.sfImageOut(rpBlob, 'studyflow-week.png', 'share'); }
+    function rpSave() { if (!rpBlob) return; window.sfImageOut(rpBlob, 'studyflow-week.png', 'save'); }
     function weeklyInit() {
       document.querySelectorAll('#rp-tabs button').forEach((b) => b.addEventListener('click', () => {
         rpRange = b.dataset.rp; document.querySelectorAll('#rp-tabs button').forEach((x) => x.classList.toggle('on', x === b));
@@ -4425,7 +4508,7 @@
       }));
       const mk = document.getElementById('rp-make'); if (mk) mk.addEventListener('click', rpMake);
       const sh = document.getElementById('rp-share'); if (sh) sh.addEventListener('click', rpShare);
-      const sv = document.getElementById('rp-save'); if (sv) sv.addEventListener('click', () => rpSave(false));
+      const sv = document.getElementById('rp-save'); if (sv) sv.addEventListener('click', () => rpSave());
       weeklyRender();
     }
 
@@ -4919,23 +5002,6 @@ ${sel} #top-header,${sel} #bottom-dock-bar{background:${p.bar} !important;border
       document.addEventListener('visibilitychange', () => { if (!document.hidden) xpRenderHeader(); });
     }
 
-    rewardFreezeBtn.addEventListener('click', () => {
-      pendingRewardAction = {
-        rewardKey: 'freeze_' + Date.now(),
-        onSuccess: () => {
-          state.streakFreezes += 1;
-          saveState();
-          updateStreakUI();
-        }
-      };
-      rewardModalTitle.textContent = 'Unlock Streak Freeze Shield';
-      rewardModalDesc.textContent = 'Watch a short rewarded ad to add +1 Streak Freeze Shield.';
-      rewardWatchBtn.disabled = false;
-      rewardWatchBtn.textContent = 'Watch Ad (3s)';
-      rewardModal.classList.remove('hidden');
-      rewardModal.classList.add('flex');
-    });
-
     // Notifications
     function updateNotifUI() {
       if (!('Notification' in window)) {
@@ -5256,7 +5322,7 @@ ${sel} #top-header,${sel} #bottom-dock-bar{background:${p.bar} !important;border
     }
 
     const ALL_BG_CLASSES = [
-      'bg-crimson', 'bg-aurora', 'bg-sunset', 'bg-cosmic',
+      'bg-sf_sky', 'bg-crimson', 'bg-aurora', 'bg-sunset', 'bg-cosmic',
       'bg-emerald_wave', 'bg-solar_blaze', 'bg-velvet_berry', 'bg-midnight_mint',
       'bg-pitch', 'bg-ink_navy', 'bg-graphite_grid', 'bg-peach_mesh', 'bg-sage_calm', 'bg-neon_horizon', 'bg-aurora_veil', 'bg-golden_dusk', 'bg-rose_quartz', 'bg-carbon_gold', 'bg-holo_prism', 'bg-mocha_glow', 'bg-forest_mist', 'bg-ocean_deep', 'bg-paper_warm', 'bg-mint_fresh', 'bg-lilac_haze', 'bg-emerald_silk', 'bg-glacier', 'bg-deep_ocean', 'bg-rose_gold', 'bg-ember_glow', 'bg-starfield', 'bg-violet_silk', 'bg-obsidian', 'bg-cyber_grid'
     ];
@@ -5361,7 +5427,10 @@ ${sel} #top-header,${sel} #bottom-dock-bar{background:${p.bar} !important;border
       { key: 'dial', label: 'Minimal Dial', pro: true },
       { key: 'flip', label: 'Flip Clock', pro: true },
       { key: 'glass', label: 'Hourglass', pro: true },
-      { key: 'orbit', label: 'Planet Orbit', pro: true }
+      { key: 'orbit', label: 'Planet Orbit', pro: true },
+      { key: 'liquid', label: 'Liquid Wave', pro: true },
+      { key: 'sunarc', label: 'Sunrise Arc', pro: true },
+      { key: 'pulse', label: 'Breathing Pulse', pro: true }
     ];
     var ckHosts = [];
     var ckPreviews = [];
@@ -5376,6 +5445,36 @@ ${sel} #top-header,${sel} #bottom-dock-bar{background:${p.bar} !important;border
       return e;
     }
 
+    // ----- Liquid Wave: water level = time left, two drifting wave layers -----
+    function ckLiquidSVG(uid) {
+      const wave = (amp, cycles, ph) => {
+        let d = '';
+        for (let x = 0; x <= 440; x += 8) { const y = 6 + amp * Math.sin((x / 220) * Math.PI * 2 * cycles + ph); d += (x ? 'L' : 'M') + x + ' ' + y.toFixed(2) + ' '; }
+        return d + 'L440 260 L0 260Z';
+      };
+      return `<svg class="ck-liquid" viewBox="0 0 220 220"><defs><clipPath id="lqc${uid}"><circle cx="110" cy="110" r="91"/></clipPath>` +
+        `<linearGradient id="lqg${uid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--accent)" stop-opacity=".9"/><stop offset="1" style="stop-color:var(--accent-2)" stop-opacity=".95"/></linearGradient>` +
+        `<radialGradient id="lqs${uid}" cx=".32" cy=".25" r=".7"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>` +
+        `<g clip-path="url(#lqc${uid})"><g class="lq-level"><g class="lq-w2"><path d="${wave(4.5, 2, 1.4)}" fill="url(#lqg${uid})" opacity=".45"/></g>` +
+        `<g class="lq-w1"><path d="${wave(6, 1, 0)}" fill="url(#lqg${uid})" opacity=".8"/></g></g>` +
+        `<circle cx="110" cy="110" r="91" fill="url(#lqs${uid})"/></g><circle class="lq-rim" cx="110" cy="110" r="91"/></svg>`;
+    }
+    // ----- Sunrise Arc: a sun travels along the horizon arc as the session progresses -----
+    function ckSunSVG(uid) {
+      return `<svg class="ck-sun" viewBox="0 0 220 220"><defs><clipPath id="sac${uid}"><circle cx="110" cy="110" r="91"/></clipPath>` +
+        `<linearGradient id="sag${uid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--accent-2)" stop-opacity=".05"/><stop offset="1" style="stop-color:var(--accent)" stop-opacity=".32"/></linearGradient>` +
+        `<radialGradient id="sas${uid}"><stop offset="0" style="stop-color:var(--sun,#ffd36b)" stop-opacity=".95"/><stop offset=".45" style="stop-color:var(--sun,#ffd36b)" stop-opacity=".35"/><stop offset="1" style="stop-color:var(--sun,#ffd36b)" stop-opacity="0"/></radialGradient></defs>` +
+        `<g clip-path="url(#sac${uid})"><rect x="0" y="0" width="220" height="128" fill="url(#sag${uid})"/><rect x="0" y="128" width="220" height="100" fill="rgba(2,6,23,.45)"/></g>` +
+        `<path class="sa-track" d="M30 128 A80 80 0 0 1 190 128" pathLength="100"/><path class="sa-trav" d="M30 128 A80 80 0 0 1 190 128" pathLength="100"/>` +
+        `<line x1="22" y1="128" x2="198" y2="128" class="sa-hz"/>` +
+        `<g class="sa-sun"><circle r="20" fill="url(#sas${uid})"/><circle r="6.5" style="fill:var(--sun,#ffd36b)"/><circle r="2.6" fill="#fff"/></g></svg>`;
+    }
+    // ----- Breathing Pulse: the core breathes and ripples drift outward while the timer runs -----
+    function ckPulseSVG(uid) {
+      return `<svg class="ck-pulse" viewBox="0 0 220 220"><defs><radialGradient id="plg${uid}"><stop offset="0" style="stop-color:var(--accent)" stop-opacity=".55"/><stop offset=".7" style="stop-color:var(--accent-2)" stop-opacity=".22"/><stop offset="1" style="stop-color:var(--accent-2)" stop-opacity="0"/></radialGradient></defs>` +
+        `<circle class="pl-r" cx="110" cy="110" r="80"/><circle class="pl-r r2" cx="110" cy="110" r="80"/><circle class="pl-r r3" cx="110" cy="110" r="80"/>` +
+        `<circle class="pl-core" cx="110" cy="110" r="78" fill="url(#plg${uid})"/></svg>`;
+    }
     function ckBuildStage() {
       const uid = ++ckUid;
       let ticks = '';
@@ -5401,6 +5500,7 @@ ${sel} #top-header,${sel} #bottom-dock-bar{background:${p.bar} !important;border
         `<div class="ck-stars">${stars}</div>` +
         `<svg class="ck-orbit-deco" viewBox="0 0 220 220"><circle class="o-in" cx="110" cy="110" r="70"/></svg>` +
         `<div class="ck-rot"><i class="ck-hand"></i><b class="ck-head"><u class="ck-moon"></u></b></div>` +
+        ckLiquidSVG(uid) + ckSunSVG(uid) + ckPulseSVG(uid) +
         `<div class="ck-flip"></div>` +
         `<svg class="ck-glass" viewBox="0 0 220 220">` +
         `<defs><clipPath id="ckc${uid}"><path d="${glassPath}"/></clipPath></defs>` +
@@ -5416,6 +5516,8 @@ ${sel} #top-header,${sel} #bottom-dock-bar{background:${p.bar} !important;border
         sandTop: stage.querySelector('.ck-sand.top'),
         sandBot: stage.querySelector('.ck-sand.bot'),
         stream: stage.querySelector('.ck-stream'),
+        lq: stage.querySelector('.lq-level'),
+        sun: stage.querySelector('.sa-sun'), trav: stage.querySelector('.sa-trav'),
         lit: -1
       };
       return stage;
@@ -5492,6 +5594,16 @@ ${sel} #top-header,${sel} #bottom-dock-bar{background:${p.bar} !important;border
         c.sandBot.setAttribute('height', Math.max(0, 124 - bs).toFixed(2));
         c.stream.setAttribute('y2', bs.toFixed(2));
         c.stream.classList.toggle('on', rem > 0.004 && rem < 0.996);
+      } else if (style === 'sunarc') {
+        const c = stage._ck, e = countup ? p : 1 - p, th = Math.PI * (1 - e);
+        const x = 110 + 80 * Math.cos(th), y = 128 - 80 * Math.sin(th), h = Math.sin(Math.PI * e);
+        if (c.sun) c.sun.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
+        if (c.trav) c.trav.style.strokeDasharray = `${(e * 100).toFixed(2)} 100`;
+        const mix = (a, b) => Math.round(a + (b - a) * h);
+        stage.style.setProperty('--sun', `rgb(${mix(255, 255)},${mix(122, 224)},${mix(69, 138)})`);
+      } else if (style === 'liquid') {
+        const c = stage._ck;
+        if (c.lq) c.lq.style.transform = `translateY(${(20 + (1 - p) * 184).toFixed(1)}px)`;
       } else if (style === 'dial') {
         const lit = Math.round(p * 60);
         const c = stage._ck;
@@ -7968,6 +8080,48 @@ ${sel} #top-header,${sel} #bottom-dock-bar{background:${p.bar} !important;border
       });
     }
 
+
+    /* ---------- donut chart of time by subject ---------- */
+    const DN = { r: 42, C: 2 * Math.PI * 42, gap: 2.2, max: 8 };
+    function donutSlices(rows, total) {
+      let list = rows.slice(0, DN.max).map(([s, m]) => ({ name: s || 'No subject', m, c: colorOf(s) }));
+      const rest = rows.slice(DN.max).reduce((a, r) => a + r[1], 0);
+      if (rest > 0) list.push({ name: 'Other', m: rest, c: '#94a3b8' });
+      return list.map((x) => Object.assign(x, { f: x.m / total }));
+    }
+    function donutHTML(rows, total) {
+      if (!rows.length || total <= 0) return '';
+      const sl = donutSlices(rows, total);
+      const segs = sl.map((x, i) => `<circle class="sf-seg" data-i="${i}" cx="60" cy="60" r="${DN.r}" stroke="${x.c}" stroke-dasharray="0 ${DN.C}"/>`).join('');
+      const leg = sl.map((x, i) => `<span data-i="${i}"><i style="background:${x.c}"></i>${esc(x.name)} ${Math.round(x.f * 100)}%</span>`).join('');
+      return `<div class="sf-donut-wrap"><div class="sf-donut" role="img" aria-label="Time by subject donut chart"><svg viewBox="0 0 120 120"><circle class="sf-track" cx="60" cy="60" r="${DN.r}"/>${segs}</svg><div class="sf-donut-c"><b class="sf-dn-main">${fmtM(total)}</b><span class="sf-dn-sub">tagged</span></div></div><div class="sf-legend">${leg}</div></div>`;
+    }
+    function donutMount(host, rows, total) {
+      const wrap = host.querySelector('.sf-donut'); if (!wrap || total <= 0) return;
+      const sl = donutSlices(rows, total);
+      const segs = wrap.querySelectorAll('.sf-seg');
+      const main = wrap.querySelector('.sf-dn-main'), sub = wrap.querySelector('.sf-dn-sub');
+      let cum = 0;
+      const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        sl.forEach((x, i) => {
+          const len = Math.max(0.5, x.f * DN.C - (sl.length > 1 ? DN.gap : 0));
+          segs[i].style.strokeDashoffset = String(-cum);
+          segs[i].style.strokeDasharray = `${len} ${DN.C - len}`;
+          cum += x.f * DN.C;
+        });
+      }));
+      if (window.sfCountTo && !reduce) window.sfCountTo(main, total, fmtM);
+      let sel = -1;
+      function show(i) {
+        sel = i;
+        segs.forEach((g, k) => { g.style.opacity = i < 0 || k === i ? '1' : '.35'; g.style.strokeWidth = k === i ? '19' : '16'; });
+        if (i < 0) { main.textContent = fmtM(total); sub.textContent = 'tagged'; }
+        else { main.textContent = fmtM(sl[i].m); sub.textContent = `${sl[i].name} · ${Math.round(sl[i].f * 100)}%`; }
+      }
+      host.querySelectorAll('.sf-seg, .sf-legend span').forEach((el) => el.addEventListener('click', () => { const i = Number(el.dataset.i); show(sel === i ? -1 : i); }));
+    }
+
     /* ---------- hours-by-subject card on the Hours tab ---------- */
     let sbRange = 7;
     function subjectTotals(days) {
@@ -7987,8 +8141,9 @@ ${sel} #top-header,${sel} #bottom-dock-bar{background:${p.bar} !important;border
       const max = rows.length ? rows[0][1] : 1;
       host.innerHTML = `<div class="px-row" style="margin-bottom:6px"><div class="px-grow"><h3 class="px-h">Time by subject</h3><p class="px-s muted-text">${rows.length ? fmtM(total) + ' tagged' : 'Pick a subject on the Timer tab and your sessions show up here.'}</p></div>
         <div style="display:flex;gap:4px">${[[7, '7d'], [30, '30d'], [0, 'All']].map(([v, l]) => `<button type="button" data-r="${v}" class="px-chip ${sbRange === v ? 'on accent-bg' : 'surface-sub'}" style="padding:4px 9px">${l}</button>`).join('')}</div></div>` +
-        rows.map(([s, m]) => `<div class="px-sb"><b title="${esc(s || 'No subject')}"><i class="pp-dot" style="background:${colorOf(s)}"></i><span style="text-align:left;opacity:1;overflow:hidden;text-overflow:ellipsis">${esc(s || 'No subject')}</span></b><div class="px-bar surface-sub"><i style="width:${Math.max(4, Math.round(m / max * 100))}%"></i></div><span>${fmtM(m)}</span></div>`).join('');
+        donutHTML(rows, total) + rows.map(([s, m]) => `<div class="px-sb"><b title="${esc(s || 'No subject')}"><i class="pp-dot" style="background:${colorOf(s)}"></i><span style="text-align:left;opacity:1;overflow:hidden;text-overflow:ellipsis">${esc(s || 'No subject')}</span></b><div class="px-bar surface-sub"><i style="width:${Math.max(4, Math.round(m / max * 100))}%"></i></div><span>${fmtM(m)}</span></div>`).join('');
       host.querySelectorAll('[data-r]').forEach((b) => b.addEventListener('click', () => { sbRange = Number(b.dataset.r); pxStatsRender(); }));
+      donutMount(host, rows, total);
     }
 
     /* ---------- exams / countdown ---------- */
@@ -8317,16 +8472,11 @@ ${sel} #top-header,${sel} #bottom-dock-bar{background:${p.bar} !important;border
     function reportBlob() { return new Promise((res) => $('rp-canvas').toBlob(res, 'image/png')); }
     async function shareReport() {
       const blob = await reportBlob(); if (!blob) { toast('Could not create the image.'); return; }
-      const file = new File([blob], `studyflow-week-${dk()}.png`, { type: 'image/png' });
-      const txt = (typeof SHARE_CONFIG !== 'undefined' && SHARE_CONFIG.text) || 'My week on StudyFlow';
-      try {
-        if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: txt }); return; }
-      } catch (e) { if (e && e.name === 'AbortError') return; }
-      downloadReport(blob);
+      window.sfImageOut(blob, `studyflow-week-${dk()}.png`, 'share');
     }
-    function downloadReport(blob) {
-      const go = (b) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `studyflow-week-${dk()}.png`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Report image saved.'); };
-      if (blob) go(blob); else reportBlob().then(go);
+    async function downloadReport(blob) {
+      blob = blob || await reportBlob(); if (!blob) { toast('Could not create the image.'); return; }
+      window.sfImageOut(blob, `studyflow-week-${dk()}.png`, 'save');
     }
 
     /* ======================= wiring ======================= */
@@ -8404,6 +8554,366 @@ ${sel} #top-header,${sel} #bottom-dock-bar{background:${p.bar} !important;border
     window.px = { plus: () => plus, plan, rescueInfo, weekData, openReport, planOpenPage, drawReport, nextExam, subjectTotals, PX_CONFIG };
   })();
 
+</script>
+<script>
+/* ===================== StudyFlow Boost =====================
+   1) XP-bought Streak Freeze   2) Comet-head timer ring   3) Confetti on level-up / badge
+   4) Day & Night Sky wallpaper 5) Gyroscope clock tilt     6) Count-up stat numbers
+   Everything is GPU-friendly (transform/opacity only), pauses when hidden, and respects reduced-motion. */
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const RM = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* ignore */ } };
+  const FREEZE = { cost: 300, max: 3 };
+
+  /* ---------- 6) count-up numbers ---------- */
+  const CU_IDS = ['stats-total-time', 'stats-avg-time', 'stats-total-sessions', 'sx-st-hours', 'sx-st-best', 'sx-st-sessions'];
+  function parseStat(t) {
+    t = String(t).trim();
+    let m = t.match(/^(\d+)h (\d+)m$/);
+    if (m) return { v: Number(m[1]) * 60 + Number(m[2]), fmt: (n) => `${Math.floor(n / 60)}h ${n % 60}m`, int: true };
+    m = t.match(/^(\d+(?:\.\d+)?)(\D*)$/);
+    if (m) { const dec = (m[1].split('.')[1] || '').length, suf = m[2]; return { v: Number(m[1]), fmt: (n) => n.toFixed(dec) + suf, int: dec === 0 }; }
+    return null;
+  }
+  function cuAnimate(el, from, info, dur, finalText) {
+    cancelAnimationFrame(el.__sfRaf);
+    const to = info.v;
+    if (RM() || from === to) { cuWrite(el, finalText); return; }
+    const t0 = performance.now(); let lastTxt = '';
+    const step = (now) => {
+      const k = clamp((now - t0) / dur, 0, 1), e = 1 - Math.pow(1 - k, 3);
+      let val = from + (to - from) * e;
+      val = info.int ? Math.round(val) : val;
+      const txt = k >= 1 ? finalText : info.fmt(val);
+      if (txt !== lastTxt) { lastTxt = txt; cuWrite(el, txt); }
+      if (k < 1) el.__sfRaf = requestAnimationFrame(step);
+    };
+    el.__sfRaf = requestAnimationFrame(step);
+  }
+  function cuWrite(el, txt) { el.__sfW = true; el.textContent = txt; if (el.__sfMo) el.__sfMo.takeRecords(); el.__sfW = false; }
+  function cuWatch(el) {
+    const mo = new MutationObserver(() => {
+      if (el.__sfW) return;
+      const txt = el.textContent, info = parseStat(txt);
+      if (!info) { el.__sfInfo = null; return; }
+      const prev = el.__sfInfo ? el.__sfInfo.v : null;
+      el.__sfInfo = info; el.__sfFinal = txt;
+      if (prev == null || !el.offsetParent) return;
+      cuAnimate(el, prev, info, 700, txt);
+    });
+    mo.observe(el, { childList: true, characterData: true, subtree: true });
+    el.__sfMo = mo;
+    const i0 = parseStat(el.textContent); if (i0) { el.__sfInfo = i0; el.__sfFinal = el.textContent; }
+  }
+  function cuReplay() {
+    CU_IDS.forEach((id) => {
+      const el = $(id); if (!el || !el.offsetParent || !el.__sfInfo) return;
+      cuAnimate(el, 0, el.__sfInfo, 750, el.__sfFinal);
+    });
+  }
+  window.sfCountTo = function (el, target, fmt) {
+    if (!el) return; const info = { v: target, fmt: fmt, int: true };
+    cuAnimate(el, 0, info, 800, fmt(target));
+  };
+  CU_IDS.forEach((id) => { const el = $(id); if (el) cuWatch(el); });
+  const _switchTab = switchTab, tabScroll = {};
+  switchTab = function (tab) {
+    const prev = state.activeTab;
+    if (prev === tab) return _switchTab.apply(this, arguments);
+    tabScroll[prev] = window.scrollY;
+    const r = _switchTab.apply(this, arguments);
+    const y = tabScroll[tab] || 0;
+    window.scrollTo({ top: y, left: 0, behavior: 'instant' }); // each tab remembers where you were, like a native tab bar
+    if (tab === 'stats' || tab === 'more') setTimeout(cuReplay, 30);
+    return r;
+  };
+  const dock = $('bottom-dock');
+  if (dock) dock.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('.nav-tab');
+    if (b && b.classList.contains('is-active-tab') && window.scrollY > 4) window.scrollTo({ top: 0, behavior: 'smooth' }); // tap the active tab = back to top
+  });
+
+  /* ---------- 3) confetti engine ---------- */
+  const fx = { cv: null, ctx: null, ps: [], raf: 0, last: 0, W: 0, H: 0, dpr: 1 };
+  const COLS = ['#f59e0b', '#10b981', '#38bdf8', '#f43f5e', '#a78bfa', '#facc15', '#fb7185'];
+  function fxEnsure() {
+    if (!fx.cv) {
+      const cv = document.createElement('canvas'); cv.id = 'sf-fx'; cv.setAttribute('aria-hidden', 'true');
+      cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:70;pointer-events:none';
+      document.body.appendChild(cv); fx.cv = cv; fx.ctx = cv.getContext('2d');
+    }
+    const dpr = Math.min(2, window.devicePixelRatio || 1), W = innerWidth, H = innerHeight;
+    if (fx.W !== W || fx.H !== H || fx.dpr !== dpr) { fx.W = W; fx.H = H; fx.dpr = dpr; fx.cv.width = Math.round(W * dpr); fx.cv.height = Math.round(H * dpr); }
+  }
+  function fxBurst(x, y, n, angle, spread, power, cols) {
+    const room = 260 - fx.ps.length; n = Math.min(n, room);
+    for (let i = 0; i < n; i++) {
+      const a = angle + (Math.random() - 0.5) * spread, sp = power * (0.45 + Math.random() * 0.75);
+      fx.ps.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, w: 5 + Math.random() * 5, h: 3 + Math.random() * 4,
+        rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * 12, c: cols[(Math.random() * cols.length) | 0], life: 1700 + Math.random() * 900, age: 0, round: Math.random() < 0.25 });
+    }
+  }
+  function fxLoop(now) {
+    const dt = Math.min(0.034, (now - fx.last) / 1000 || 0.016); fx.last = now;
+    const c = fx.ctx, d = fx.dpr; c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, fx.W, fx.H);
+    const drag = Math.pow(0.985, dt * 60);
+    for (let i = fx.ps.length - 1; i >= 0; i--) {
+      const p = fx.ps[i]; p.age += dt * 1000;
+      if (p.age > p.life || p.y > fx.H + 30) { fx.ps.splice(i, 1); continue; }
+      p.vx *= drag; p.vy = p.vy * drag + 1250 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
+      c.globalAlpha = clamp((p.life - p.age) / 500, 0, 1); c.fillStyle = p.c;
+      c.save(); c.translate(p.x, p.y); c.rotate(p.rot);
+      if (p.round) { c.beginPath(); c.arc(0, 0, p.w / 2.2, 0, 6.283); c.fill(); } else c.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+      c.restore();
+    }
+    c.globalAlpha = 1;
+    if (fx.ps.length && !document.hidden) fx.raf = requestAnimationFrame(fxLoop);
+    else { fx.raf = 0; if (!fx.ps.length) c.clearRect(0, 0, fx.W, fx.H); }
+  }
+  function fxStart() { if (!fx.raf) { fx.last = performance.now(); fx.raf = requestAnimationFrame(fxLoop); } }
+  window.sfConfetti = function (kind, cols) {
+    if (RM()) return;
+    fxEnsure(); const W = fx.W, H = fx.H, C = cols || COLS;
+    if (kind === 'level') {
+      fxBurst(W * 0.08, H * 0.92, 70, -Math.PI * 0.36, 0.7, 1150, C);
+      fxBurst(W * 0.92, H * 0.92, 70, -Math.PI * 0.64, 0.7, 1150, C);
+      setTimeout(() => { fxEnsure(); fxBurst(W / 2, H * 0.6, 70, -Math.PI / 2, 2.4, 800, C); fxStart(); }, 260);
+    } else fxBurst(W / 2, H * 0.58, 90, -Math.PI / 2, 2.2, 900, C);
+    fxStart();
+  };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && fx.ps.length) fxStart(); });
+  shopConfetti = function () { window.sfConfetti('badge'); }; // badge unlocks, shop buys & weekly quests now share the smoother engine
+
+  /* level-up detection: runs whenever XP UI refreshes */
+  let lastLv = null;
+  function lvCheck() {
+    const li = xpLevelInfo(state.xpLifetime);
+    if (lastLv === null) { const st = Number(lsGet('sf_boost_lv')); lastLv = Number.isFinite(st) && lsGet('sf_boost_lv') !== null ? Math.min(st, li.idx) : li.idx; }
+    if (li.idx > lastLv) { window.sfConfetti('level'); try { xpToast(`⬆️ Level up: ${li.name}!`); } catch (e) { /* ignore */ } }
+    lastLv = li.idx; lsSet('sf_boost_lv', String(li.idx));
+  }
+
+  /* ---------- 1) streak freeze bought with XP ---------- */
+  const fbtn = $('freeze-buy-btn'); let armed = false, armT = 0;
+  function freezeRefresh() {
+    if (!fbtn || armed) return;
+    const full = state.streakFreezes >= FREEZE.max;
+    fbtn.textContent = full ? `Max ${FREEZE.max} held` : `🧊 Buy · ${FREEZE.cost} XP`;
+    fbtn.setAttribute('aria-disabled', (full || state.xpBalance < FREEZE.cost) ? 'true' : 'false');
+  }
+  function disarm() { armed = false; clearTimeout(armT); if (fbtn) fbtn.classList.remove('is-armed'); freezeRefresh(); }
+  if (fbtn) fbtn.addEventListener('click', () => {
+    if (state.streakFreezes >= FREEZE.max) { xpToast(`You can hold up to ${FREEZE.max} freezes`); return; }
+    if (state.xpBalance < FREEZE.cost) { xpToast(`Need ${FREEZE.cost} XP · you have ${state.xpBalance}`); return; }
+    if (!armed) { armed = true; fbtn.classList.add('is-armed'); fbtn.textContent = `Tap again: spend ${FREEZE.cost} XP`; clearTimeout(armT); armT = setTimeout(disarm, 3500); return; }
+    disarm();
+    state.xpBalance -= FREEZE.cost; state.streakFreezes += 1;
+    saveState(true); updateStreakUI(); shopRefresh();
+    xpToast(`🧊 Streak freeze saved · −${FREEZE.cost} XP`);
+    window.sfConfetti('badge', ['#7dd3fc', '#38bdf8', '#e0f2fe', '#a5f3fc', '#ffffff']);
+  });
+  const _xrh = xpRenderHeader;
+  xpRenderHeader = function () { const r = _xrh.apply(this, arguments); try { lvCheck(); freezeRefresh(); } catch (e) { /* ignore */ } return r; };
+
+  /* ---------- 2) comet head on the timer ring ---------- */
+  let cometN = 0; const comets = [];
+  function mkComet(circle) {
+    if (!circle || !circle.ownerSVGElement) return;
+    const n = ++cometN, svg = circle.ownerSVGElement;
+    svg.insertAdjacentHTML('beforeend',
+      `<g class="sf-comet nt" aria-hidden="true"><defs><linearGradient id="sfT${n}" gradientUnits="userSpaceOnUse" x1="110" y1="14" x2="50.9" y2="34.35"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>` +
+      `<radialGradient id="sfH${n}"><stop offset="0" style="stop-color:var(--accent)" stop-opacity=".95"/><stop offset=".55" style="stop-color:var(--accent)" stop-opacity=".35"/><stop offset="1" style="stop-color:var(--accent)" stop-opacity="0"/></radialGradient></defs>` +
+      `<path d="M110 14 A96 96 0 0 0 50.9 34.35" fill="none" stroke="url(#sfT${n})" stroke-width="5" stroke-linecap="round"/><circle class="sf-halo" cx="110" cy="14" r="14" fill="url(#sfH${n})"/><circle cx="110" cy="14" r="4.6" fill="#fff"/></g>`);
+    comets.push({ g: svg.lastElementChild, last: null, mode: '' });
+  }
+  function cometSync() {
+    if (!comets.length) return;
+    const cu = state.timerMode === 'countup';
+    const prog = cu ? Math.min(1, state.elapsedSeconds / (180 * 60)) : (state.totalSeconds > 0 ? state.remainingSeconds / state.totalSeconds : 0);
+    const angle = prog * 360, active = !!(state.isRunning || state.isPaused) && prog > 0.002;
+    comets.forEach((c) => {
+      const jump = c.last === null || Math.abs(angle - c.last) > 20 || c.mode !== state.timerMode;
+      if (jump) { c.g.classList.add('nt'); c.g.style.transform = `rotate(${angle}deg)`; c.g.getBoundingClientRect(); c.g.classList.remove('nt'); }
+      else if (angle !== c.last) c.g.style.transform = `rotate(${angle}deg)`;
+      c.last = angle; c.mode = state.timerMode;
+      c.g.classList.toggle('on', active); c.g.classList.toggle('run', !!state.isRunning);
+    });
+  }
+  mkComet($('progress-circle')); mkComet($('fs-progress-circle'));
+  const _utu = updateTimerUI;
+  updateTimerUI = function () { const r = _utu.apply(this, arguments); try { cometSync(); } catch (e) { /* ignore */ } return r; };
+
+  /* ---------- 4) Day & Night Sky wallpaper ---------- */
+  const SKY = [ // minute, top rgb, bottom rgb, horizon glow rgba
+    [0, [5, 11, 36], [11, 27, 69], [0, 0, 0, 0]], [300, [10, 16, 58], [40, 30, 96], [0, 0, 0, 0]],
+    [390, [58, 63, 143], [255, 154, 107], [255, 150, 90, .55]], [480, [42, 127, 212], [143, 208, 255], [255, 220, 160, .18]],
+    [780, [31, 111, 207], [108, 196, 255], [0, 0, 0, 0]], [1020, [44, 111, 184], [246, 193, 119], [255, 190, 110, .25]],
+    [1125, [74, 58, 138], [255, 107, 107], [255, 120, 70, .6]], [1200, [26, 29, 82], [107, 58, 122], [255, 90, 120, .3]],
+    [1290, [7, 13, 43], [15, 30, 77], [0, 0, 0, 0]], [1440, [5, 11, 36], [11, 27, 69], [0, 0, 0, 0]]
+  ];
+  const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+  function skyAt(m) {
+    let i = 0; while (i < SKY.length - 2 && m >= SKY[i + 1][0]) i++;
+    const a = SKY[i], b = SKY[i + 1], t = clamp((m - a[0]) / (b[0] - a[0]), 0, 1);
+    return { top: mix(a[1], b[1], t), bot: mix(a[2], b[2], t), glow: a[3].map((v, k) => v + (b[3][k] - v) * t) };
+  }
+  const fxEl = $('sf-sky-fx'), sunEl = fxEl && fxEl.querySelector('.sf-sun'), moonEl = fxEl && fxEl.querySelector('.sf-moon'), starEl = fxEl && fxEl.querySelector('.sf-stars');
+  let skyOverride = null, skyTimer = 0;
+  function buildStars() {
+    if (!starEl) return; const W = innerWidth, H = Math.round(innerHeight * 0.65), mk = (n) => Array.from({ length: n }, () => `${Math.round(Math.random() * W)}px ${Math.round(Math.random() * H)}px 0 ${Math.random() < 0.2 ? 1 : 0}px rgba(255,255,255,${(0.5 + Math.random() * 0.5).toFixed(2)})`).join(',');
+    const is = starEl.querySelectorAll('i'); if (is[0]) is[0].style.boxShadow = mk(34); if (is[1]) is[1].style.boxShadow = mk(26);
+  }
+  function placeOrb(el, t, instant) {
+    if (!el) return;
+    const on = t > 0 && t < 1, W = innerWidth, H = innerHeight;
+    const x = W * (0.08 + 0.84 * clamp(t, 0, 1)), y = H * (0.62 - 0.5 * Math.sin(Math.PI * clamp(t, 0, 1)));
+    if (instant) el.style.transition = 'none';
+    el.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0)`;
+    el.style.opacity = on ? String(clamp(Math.min(t, 1 - t) / 0.06, 0, 1)) : '0';
+    if (instant) { el.getBoundingClientRect(); el.style.transition = ''; }
+  }
+  function skyUpdate(instant) {
+    const d = new Date(), m = skyOverride != null ? skyOverride : d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
+    const s = skyAt(m), g = s.glow;
+    const css = `radial-gradient(130% 48% at 50% 108%, rgba(${g[0] | 0},${g[1] | 0},${g[2] | 0},${g[3].toFixed(2)}), transparent 70%), linear-gradient(180deg, rgb(${s.top}) 0%, rgb(${s.bot}) 100%)`;
+    document.documentElement.style.setProperty('--sf-sky', css);
+    if (!document.body.classList.contains('sf-sky-on') && !instant) return;
+    const sunT = (m - 360) / (1110 - 360), mm = m < 390 ? m + 1440 : m, moonT = (mm - 1080) / (1830 - 1080);
+    placeOrb(sunEl, sunT, instant); placeOrb(moonEl, moonT, instant);
+    const dark = m < 330 || m > 1170 ? 1 : m < 420 ? 1 - (m - 330) / 90 : m > 1080 ? (m - 1080) / 90 : 0;
+    if (starEl) starEl.style.opacity = dark.toFixed(2);
+    fxEl.querySelectorAll('.sf-cloud').forEach((c) => { c.style.opacity = ((1 - dark) * 0.9).toFixed(2); });
+  }
+  function skySync() {
+    const on = state.bgStyle === 'sf_sky';
+    document.body.classList.toggle('sf-sky-on', on);
+    clearInterval(skyTimer);
+    skyUpdate(true);
+    if (on) skyTimer = setInterval(() => { if (!document.hidden) skyUpdate(false); }, 30000);
+  }
+  buildStars();
+  let rsT = 0; addEventListener('resize', () => { clearTimeout(rsT); rsT = setTimeout(() => { buildStars(); if (state.bgStyle === 'sf_sky') skyUpdate(true); }, 200); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && state.bgStyle === 'sf_sky') skyUpdate(true); });
+  const _ab = applyBackground;
+  applyBackground = function () { const r = _ab.apply(this, arguments); try { skySync(); } catch (e) { /* ignore */ } return r; };
+  window.sfSky = { setHour: (h) => { skyOverride = h == null ? null : h * 60; skyUpdate(true); } };
+
+  /* ---------- 5) gyroscope / pointer tilt ---------- */
+  const tilt = { on: lsGet('sf_tilt') !== '0', tx: 0, ty: 0, cx: 0, cy: 0, b0: null, g0: null, raf: 0, bound: false };
+  function tiltTargets() {
+    const out = [];
+    [$('main-clock-circle'), document.querySelector('.fs-clock-wrap')].forEach((h) => {
+      if (!h || !h.offsetParent && h.id !== 'main-clock-circle' && !h.offsetWidth) return;
+      out.push({ h, svg: h.querySelector('svg'), txt: h.querySelector('div.absolute.inset-0') });
+    });
+    return out;
+  }
+  function tiltApply() {
+    tiltTargets().forEach((t) => {
+      if (!t.h.offsetWidth) return;
+      t.h.style.transform = `perspective(700px) rotateX(${(-tilt.cy * 8).toFixed(2)}deg) rotateY(${(tilt.cx * 8).toFixed(2)}deg) translateZ(0)`;
+      if (t.svg) t.svg.style.transform = `translate3d(${(-tilt.cx * 3).toFixed(2)}px,${(-tilt.cy * 3).toFixed(2)}px,0)`;
+      if (t.txt) t.txt.style.transform = `translate3d(${(tilt.cx * 5).toFixed(2)}px,${(tilt.cy * 5).toFixed(2)}px,0)`;
+    });
+  }
+  function tiltLoop() {
+    tilt.cx += (tilt.tx - tilt.cx) * 0.12; tilt.cy += (tilt.ty - tilt.cy) * 0.12;
+    tiltApply();
+    if (Math.abs(tilt.tx - tilt.cx) > 0.002 || Math.abs(tilt.ty - tilt.cy) > 0.002) tilt.raf = requestAnimationFrame(tiltLoop); else tilt.raf = 0;
+  }
+  function tiltKick() { if (!tilt.raf && !document.hidden) tilt.raf = requestAnimationFrame(tiltLoop); }
+  function onOrient(e) {
+    if (!tilt.on || RM() || e.beta == null || e.gamma == null) return;
+    if (tilt.b0 === null) { tilt.b0 = e.beta; tilt.g0 = e.gamma; }
+    tilt.b0 += (e.beta - tilt.b0) * 0.02; tilt.g0 += (e.gamma - tilt.g0) * 0.02; // slow baseline = your natural holding angle
+    tilt.tx = clamp((e.gamma - tilt.g0) / 25, -1, 1); tilt.ty = clamp((e.beta - tilt.b0) / 25, -1, 1);
+    tiltKick();
+  }
+  function onPointer(e) {
+    if (!tilt.on || RM() || e.pointerType === 'touch') return;
+    tilt.tx = clamp((e.clientX / innerWidth - 0.5) * 1.2, -0.6, 0.6); tilt.ty = clamp((e.clientY / innerHeight - 0.5) * 1.2, -0.6, 0.6); tiltKick();
+  }
+  function tiltReset() { tilt.tx = tilt.ty = 0; tiltKick(); }
+  function tiltBind() {
+    if (tilt.bound) return; tilt.bound = true;
+    addEventListener('deviceorientation', onOrient, { passive: true });
+  }
+  function tiltPermission() {
+    const DOE = window.DeviceOrientationEvent;
+    if (DOE && typeof DOE.requestPermission === 'function') {
+      DOE.requestPermission().then((r) => { if (r === 'granted') tiltBind(); }).catch(() => {});
+    } else tiltBind();
+  }
+  if (window.DeviceOrientationEvent) {
+    if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+      const once = () => { document.removeEventListener('pointerdown', once, true); if (tilt.on) tiltPermission(); };
+      document.addEventListener('pointerdown', once, true);
+    } else tiltBind();
+  }
+  if (window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches) addEventListener('pointermove', onPointer, { passive: true });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) tiltReset(); });
+  const tg = $('gen-tilt');
+  if (tg) {
+    tg.checked = tilt.on;
+    tg.addEventListener('change', () => { tilt.on = tg.checked; lsSet('sf_tilt', tilt.on ? '1' : '0'); if (tilt.on) tiltPermission(); else { tiltReset(); } });
+  }
+
+
+  /* ---------- image share / save that also works inside Android & iOS app wrappers ---------- */
+  (function () {
+    const blobToB64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = rej; r.readAsDataURL(blob); });
+    function note(t) { try { xpToast(t); } catch (e) { /* ignore */ } }
+    function bridge(name) {
+      const cands = [window.AndroidShareBridge, window.AndroidBridge, window.AndroidRewardBridge, window.Android];
+      for (const b of cands) if (b && typeof b[name] === 'function') return b;
+      return null;
+    }
+    function viewer(blob, name, why) {
+      const old = document.getElementById('sf-img-sheet'); if (old) old.remove();
+      const url = URL.createObjectURL(blob);
+      const el = document.createElement('div'); el.id = 'sf-img-sheet';
+      el.style.cssText = 'position:fixed;inset:0;z-index:95;background:rgba(2,6,23,.94);display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px;overflow-y:auto;-webkit-overflow-scrolling:touch';
+      el.innerHTML = `<p style="color:#e2e8f0;font-size:13px;text-align:center;max-width:320px;margin:4px 0 0">${why}<br><b>Press and hold the picture</b>, then choose <b>Save image</b> or <b>Share</b>.</p>` +
+        `<img alt="Report card" src="${url}" style="width:100%;max-width:360px;border-radius:16px;-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto;box-shadow:0 12px 30px -12px rgba(0,0,0,.6)">` +
+        `<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-bottom:24px"><button type="button" id="sf-img-copy" class="px-btn accent-bg">Copy image</button><a id="sf-img-dl" download="${name}" href="${url}" class="px-btn ghost surface-sub" style="text-decoration:none;display:inline-flex;align-items:center">Download</a><button type="button" id="sf-img-x" class="px-btn ghost surface-sub">Close</button></div>`;
+      document.body.appendChild(el);
+      const close = () => { el.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000); };
+      el.querySelector('#sf-img-x').addEventListener('click', close);
+      el.querySelector('#sf-img-copy').addEventListener('click', async () => {
+        try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); note('Image copied'); }
+        catch (e) { note('Copy is not supported here. Press and hold the picture instead.'); }
+      });
+    }
+    window.sfImageOut = async function (blob, name, mode) {
+      const file = (() => { try { return new File([blob], name, { type: 'image/png' }); } catch (e) { return null; } })();
+      // 1) native wrapper hooks (optional, see notes): shareImage(base64, name) / saveImage(base64, name)
+      const fn = mode === 'share' ? 'shareImage' : 'saveImage', br = bridge(fn);
+      if (br) { try { br[fn](await blobToB64(blob), name); if (mode === 'save') note('Saved to your gallery'); return; } catch (e) { /* fall through */ } }
+      // 2) system share sheet with the picture attached
+      if (mode === 'share' && file && navigator.share) {
+        try { if (!navigator.canShare || navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'My study week', text: 'My StudyFlow weekly report' }); return; } }
+        catch (e) { if (e && e.name === 'AbortError') return; }
+      }
+      // 3) normal browsers can download directly; app wrappers usually cannot, so show a save screen there
+      const wrapped = /; wv\)|\bwv\b|Version\/[\d.]+ Chrome\/[\d.]+ (Mobile )?Safari/.test(navigator.userAgent) || !!bridge('showRewardedAd') || (window.navigator.standalone === true);
+      if (mode === 'save' && !wrapped) {
+        try { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 3000); note('Report saved'); return; } catch (e) { /* fall through */ }
+      }
+      viewer(blob, name, mode === 'share' ? 'Sharing a file is not available in this app.' : 'Saving directly is not available in this app.');
+    };
+  })();
+
+  // newly locked accents: whoever already uses one keeps it
+  try { ['sunrise', 'lavender', 'mono', 'ocean'].forEach((k) => { if (state.theme === k) { state.unlockedRewards['theme_' + k] = true; saveState(true); } }); } catch (e) { /* ignore */ }
+
+  /* ---------- init ---------- */
+  try { freezeRefresh(); lvCheck(); skySync(); cometSync(); } catch (e) { /* ignore */ }
+  window.sfBoost = { confetti: window.sfConfetti, cometSync: cometSync, skyUpdate: skyUpdate };
+})();
 </script>
 </body>
 </html>
