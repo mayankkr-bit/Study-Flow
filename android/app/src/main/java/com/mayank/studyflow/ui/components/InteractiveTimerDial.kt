@@ -187,8 +187,9 @@ fun InteractiveTimerDial(
                 val dx = offset.x - cx
                 val dy = offset.y - cy
                 val dist = kotlin.math.sqrt(dx * dx + dy * dy)
-                val outer = size.minDimension * 0.50f
-                val inner = size.minDimension * 0.30f
+                val minDim = minOf(size.width, size.height).toFloat()
+                val outer = minDim * 0.50f
+                val inner = minDim * 0.30f
                 if (dist in inner..outer) {
                     val mins = offsetToMinutes(offset, cx, cy, minMinutes, latestMaxMinutes)
                     lastHapticMin = mins

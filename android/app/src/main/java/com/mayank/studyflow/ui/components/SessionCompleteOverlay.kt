@@ -181,19 +181,25 @@ fun SessionCompleteOverlay(
                 }
             }
 
-            AnimatedVisibility(
-                visible = true,
-                enter = scaleIn(initialScale = 0.9f, animationSpec = tween(260, easing = FastOutSlowInEasing)),
-                exit = scaleOut(targetScale = 0.94f, animationSpec = tween(160))
+            GlassCard(
+                modifier = with(this@AnimatedVisibility) {
+                    Modifier.animateEnterExit(
+                        enter = scaleIn(
+                            initialScale = 0.9f,
+                            animationSpec = tween(260, easing = FastOutSlowInEasing)
+                        ),
+                        exit = scaleOut(
+                            targetScale = 0.94f,
+                            animationSpec = tween(160)
+                        )
+                    )
+                }
+                    .widthIn(max = 350.dp)
+                    .padding(horizontal = 20.dp)
+                    .clickable(enabled = false) {},
+                shape = RoundedCornerShape(26.dp),
+                elevated = true
             ) {
-                GlassCard(
-                    modifier = Modifier
-                        .widthIn(max = 350.dp)
-                        .padding(horizontal = 20.dp)
-                        .clickable(enabled = false) {},
-                    shape = RoundedCornerShape(26.dp),
-                    elevated = true
-                ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.fillMaxWidth()
@@ -339,7 +345,9 @@ fun SessionCompleteOverlay(
                                     fontSize = 13.5.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     textAlign = TextAlign.Center,
-                                    modifier = Modifier.padding(vertical = 11.dp)
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 11.dp)
                                 )
                             }
                         } else {
@@ -359,7 +367,6 @@ fun SessionCompleteOverlay(
                 }
             }
         }
-    }
 }
 
 @Composable

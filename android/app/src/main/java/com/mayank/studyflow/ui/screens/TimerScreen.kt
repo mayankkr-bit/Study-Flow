@@ -1426,7 +1426,9 @@ private fun FocusTaskPickerSheet(
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                modifier = Modifier.padding(vertical = 11.dp)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 11.dp)
                             )
                         }
                         GradientPillButton(

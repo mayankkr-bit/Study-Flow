@@ -157,13 +157,13 @@ fun FullscreenFocusOverlay(
                                     .background(accent)
                             )
                             Text(
-                                text = when {
-                                    !timer.selectedTaskTitle.isNullOrBlank() -> timer.selectedTaskTitle
-                                    !subjectName.isNullOrBlank() -> subjectName
-                                    timer.mode == TimerMode.BREAK -> "Break Session"
-                                    timer.mode == TimerMode.COUNT_UP -> "Timer Mode"
-                                    else -> "Deep Focus"
-                                },
+                                text = timer.selectedTaskTitle?.takeIf { it.isNotBlank() }
+                                    ?: subjectName?.takeIf { it.isNotBlank() }
+                                    ?: when (timer.mode) {
+                                        TimerMode.BREAK -> "Break Session"
+                                        TimerMode.COUNT_UP -> "Timer Mode"
+                                        TimerMode.FOCUS -> "Deep Focus"
+                                    },
                                 color = Color.White,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
