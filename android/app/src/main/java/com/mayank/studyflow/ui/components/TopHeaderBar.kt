@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsNone
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -61,6 +62,7 @@ fun TopHeaderBar(
     notificationsGranted: Boolean,
     onRequestAlerts: () -> Unit,
     onOpenShop: () -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val p = LocalStudyPalette.current
@@ -73,8 +75,17 @@ fun TopHeaderBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(
+                Brush.linearGradient(
+                    colors = if (p.isDark) listOf(Color(0xF00F172A), Color(0xE80F172A))
+                    else listOf(Color(0xF6FFFFFF), Color(0xEEF8FAFC))
+                )
+            )
+            .border(BorderStroke(1.dp, p.border), RoundedCornerShape(20.dp))
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         // Row 1: Brand logo + StudyFlow + Today | Flame Streak pill | Enable Alerts pill
         Row(
@@ -85,19 +96,19 @@ fun TopHeaderBar(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(11.dp))
                         .background(Color(0xFF0B0B0F))
-                        .border(1.dp, Color(0xFFDE082C).copy(alpha = 0.55f), CircleShape),
+                        .border(1.dp, p.accent.copy(alpha = 0.65f), RoundedCornerShape(11.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.ic_splash_logo),
                         contentDescription = "StudyFlow Logo",
-                        modifier = Modifier.size(30.dp)
+                        modifier = Modifier.size(32.dp)
                     )
                 }
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(9.dp))
                 Column {
                     Text(
                         text = buildAnnotatedString {
@@ -112,9 +123,13 @@ fun TopHeaderBar(
                         lineHeight = 18.sp
                     )
                     Text(
-                        text = "Today: ${formatHoursMins(state.todayMinutes)}",
+                        text = buildAnnotatedString {
+                            withStyle(SpanStyle(color = p.textMuted)) { append("Today: ") }
+                            withStyle(SpanStyle(color = p.accent, fontWeight = FontWeight.SemiBold)) {
+                                append(formatHoursMins(state.todayMinutes))
+                            }
+                        },
                         fontSize = 11.sp,
-                        color = p.textMuted,
                         lineHeight = 13.sp
                     )
                 }
@@ -129,8 +144,8 @@ fun TopHeaderBar(
                     tier = state.streakFlameTier
                 )
 
-                val alertBg = if (notificationsGranted) p.accent.copy(alpha = 0.16f) else p.cardBg
-                val alertBorder = if (notificationsGranted) p.accent.copy(alpha = 0.45f) else p.border
+                val alertBg = if (notificationsGranted) p.accent.copy(alpha = 0.16f) else p.cardAlt
+                val alertBorder = if (notificationsGranted) p.accent.copy(alpha = 0.48f) else p.border
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
@@ -148,11 +163,28 @@ fun TopHeaderBar(
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = if (notificationsGranted) "Alerts On" else "Enable Alerts",
+                        text = if (notificationsGranted) "Alerts On" else "Alerts",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = if (notificationsGranted) p.accent else p.textPrimary,
                         maxLines = 1
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(p.cardAlt)
+                        .border(BorderStroke(1.dp, p.border), CircleShape)
+                        .clickable { onOpenSettings() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Settings,
+                        contentDescription = "Settings",
+                        tint = p.textPrimary,
+                        modifier = Modifier.size(16.dp)
                     )
                 }
             }
@@ -162,10 +194,7 @@ fun TopHeaderBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(p.cardBg.copy(alpha = 0.88f))
-                .border(BorderStroke(1.dp, p.border), RoundedCornerShape(14.dp))
-                .padding(horizontal = 10.dp, vertical = 7.dp),
+                .padding(top = 1.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {

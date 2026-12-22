@@ -36,7 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.EventNote
-import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Icon
@@ -162,6 +162,7 @@ private fun StudyFlowRoot(
 
     var currentTab by remember { mutableStateOf(AppTab.TIMER) }
     var moreInitialSubTab by remember { mutableStateOf(MoreSubTab.REWARDS) }
+    var moreNavVersion by remember { mutableLongStateOf(0L) }
     var isScrolling by remember { mutableStateOf(false) }
     var showBreakCoachDialog by remember { mutableStateOf(false) }
     var lastCelebratedTrigger by remember { mutableLongStateOf(0L) }
@@ -255,6 +256,12 @@ private fun StudyFlowRoot(
                 },
                 onOpenShop = {
                     moreInitialSubTab = MoreSubTab.SHOP
+                    moreNavVersion++
+                    currentTab = AppTab.MORE
+                },
+                onOpenSettings = {
+                    moreInitialSubTab = MoreSubTab.GENERAL
+                    moreNavVersion++
                     currentTab = AppTab.MORE
                 }
             )
@@ -377,6 +384,7 @@ private fun StudyFlowRoot(
                     AppTab.MORE -> MoreScreen(
                         state = state,
                         initialSubTab = moreInitialSubTab,
+                        navVersion = moreNavVersion,
                         notificationsGranted = notificationsGranted,
                         onScrollingChanged = { isScrolling = it },
                         onClaimDailyQuest = { q -> if (repo.claimDailyQuest(q)) Toast.makeText(ctx, "+${q.xp} XP claimed!", Toast.LENGTH_SHORT).show() },
@@ -436,6 +444,7 @@ private fun StudyFlowRoot(
                 onSelect = { tab ->
                     if (tab == AppTab.MORE && currentTab != AppTab.MORE) {
                         moreInitialSubTab = MoreSubTab.REWARDS
+                        moreNavVersion++
                     }
                     currentTab = tab
                 }
@@ -516,7 +525,7 @@ private fun BottomDockBar(
             DockEntry(AppTab.TASKS, Icons.Rounded.CheckBox),
             DockEntry(AppTab.PLAN, Icons.Rounded.EventNote),
             DockEntry(AppTab.CALENDAR, Icons.Rounded.CalendarMonth),
-            DockEntry(AppTab.MORE, Icons.Rounded.MoreHoriz)
+            DockEntry(AppTab.MORE, Icons.Rounded.Settings)
         )
     }
 

@@ -72,6 +72,7 @@ fun ClockDial(
     tiltX: Float = 0f,
     tiltY: Float = 0f,
     tiltEnabled: Boolean = false,
+    miniMode: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val p = LocalStudyPalette.current
@@ -125,29 +126,64 @@ fun ClockDial(
     ) {
         when (style) {
             ClockStyle.FLIP -> {
-                FlipClockDisplay(
-                    timeText = timeText,
-                    subtitle = subtitle,
-                    progress = safeProgress,
-                    accent = p.accent,
-                    accent2 = p.accent2
-                )
+                if (miniMode) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        listOf("25", "00").forEach { seg ->
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(if (p.isDark) Color(0xFF0E1525) else Color.White)
+                                    .border(1.dp, p.accent.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
+                                    .padding(horizontal = 5.dp, vertical = 7.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(seg, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
+                            }
+                        }
+                    }
+                } else {
+                    FlipClockDisplay(
+                        timeText = timeText,
+                        subtitle = subtitle,
+                        progress = safeProgress,
+                        accent = p.accent,
+                        accent2 = p.accent2
+                    )
+                }
             }
             ClockStyle.HOURGLASS -> {
-                HourglassDisplay(
-                    progress = safeProgress,
-                    timeText = timeText,
-                    subtitle = subtitle,
-                    accent = p.accent,
-                    accent2 = p.accent2,
-                    isRunning = isRunning
-                )
+                if (miniMode) {
+                    Canvas(modifier = Modifier.size(dialSize * 0.72f)) {
+                        val w = size.width; val h = size.height; val cx = w / 2f; val cy = h / 2f
+                        val frame = Path().apply {
+                            moveTo(w * 0.18f, h * 0.08f); lineTo(w * 0.82f, h * 0.08f)
+                            lineTo(cx + 2.dp.toPx(), cy); lineTo(w * 0.82f, h * 0.92f)
+                            lineTo(w * 0.18f, h * 0.92f); lineTo(cx - 2.dp.toPx(), cy); close()
+                        }
+                        val bot = Path().apply {
+                            moveTo(w * 0.22f, h * 0.90f); lineTo(w * 0.78f, h * 0.90f)
+                            lineTo(cx + w * 0.10f, h * 0.66f); lineTo(cx - w * 0.10f, h * 0.66f); close()
+                        }
+                        drawPath(bot, Brush.verticalGradient(listOf(p.accent2, p.accent)))
+                        drawPath(frame, p.textPrimary.copy(alpha = 0.65f), style = Stroke(width = 1.8.dp.toPx()))
+                    }
+                } else {
+                    HourglassDisplay(
+                        progress = safeProgress,
+                        timeText = timeText,
+                        subtitle = subtitle,
+                        accent = p.accent,
+                        accent2 = p.accent2,
+                        isRunning = isRunning
+                    )
+                }
             }
             else -> {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val cx = size.width / 2f
                     val cy = size.height / 2f
-                    val radius = (size.minDimension / 2f) - 18.dp.toPx()
+                    val edgePad = if (miniMode) 6.dp.toPx() else 18.dp.toPx()
+                    val radius = (size.minDimension / 2f) - edgePad
                     val topLeft = Offset(cx - radius, cy - radius)
                     val arcSize = Size(radius * 2f, radius * 2f)
                     val sweep = (safeProgress * 360f).coerceIn(0f, 360f)
@@ -397,21 +433,42 @@ fun ClockDial(
                     }
                 }
 
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = timeText,
-                        fontSize = if (timeText.length > 5) 38.sp else 48.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = p.textPrimary,
-                        letterSpacing = 1.sp
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = subtitle,
-                        fontSize = 12.sp,
-                        color = p.textMuted,
-                        fontWeight = FontWeight.Medium
-                    )
+                if (!miniMode) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(p.accent.copy(alpha = 0.18f))
+                                .padding(horizontal = 10.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = when (mode) {
+                                    TimerMode.FOCUS -> "FOCUS"
+                                    TimerMode.TIMER -> "TIMER MODE"
+                                    TimerMode.BREAK -> "BREAK"
+                                },
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = p.accent,
+                                letterSpacing = 1.sp
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = timeText,
+                            fontSize = if (timeText.length > 5) 36.sp else 48.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = p.textPrimary,
+                            letterSpacing = 1.sp
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = subtitle,
+                            fontSize = 11.5.sp,
+                            color = p.textMuted,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
                 }
             }
         }

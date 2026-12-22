@@ -784,7 +784,7 @@ fun SubjectColorModal(
                 onValueChange = {
                     hue = it
                     val c = android.graphics.Color.HSVToColor(floatArrayOf(it, 0.78f, 0.94f))
-                    chosenColor = c.toLong() or 0xFF000000L
+                    chosenColor = (c.toLong() and 0xFFFFFFFFL) or 0xFF000000L
                 },
                 valueRange = 0f..360f,
                 colors = SliderDefaults.colors(thumbColor = Color(chosenColor), activeTrackColor = Color(chosenColor))

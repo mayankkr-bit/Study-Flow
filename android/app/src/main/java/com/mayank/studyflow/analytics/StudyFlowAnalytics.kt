@@ -43,4 +43,14 @@ object StudyFlowAnalytics {
         } catch (_: Throwable) {
         }
     }
+
+    fun logSessionCompleted(mode: String, minutes: Int) {
+        logEvent(
+            "study_session_completed",
+            mapOf(
+                "mode" to mode,
+                "minutes" to minutes
+            )
+        )
+    }
 }

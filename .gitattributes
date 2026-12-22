@@ -1,0 +1,6 @@
+# Keep GitHub Pages (index.html, privacy.html) live while accurately showing Kotlin
+# as the primary language of the 100% native StudyFlow Android app.
+*.html linguist-vendored
+public/** linguist-vendored
+server.js linguist-vendored
+bun.lock linguist-vendored

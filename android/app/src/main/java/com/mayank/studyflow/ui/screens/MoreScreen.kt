@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -37,8 +38,11 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -61,6 +65,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -87,17 +92,22 @@ import com.mayank.studyflow.data.XpConfig
 import com.mayank.studyflow.data.formatHoursMins
 import com.mayank.studyflow.data.formatIsoDate
 import com.mayank.studyflow.data.formatTimeDisplay
+import com.mayank.studyflow.ui.components.ClockDial
 import com.mayank.studyflow.ui.components.ReportCardExporter
 import com.mayank.studyflow.ui.theme.CornerSpreadPill
 import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.LocalStudyPalette
+import com.mayank.studyflow.ui.theme.WallpaperPreviewThumb
+import com.mayank.studyflow.ui.theme.fontFamilyFor
 import java.util.Calendar
+import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MoreScreen(
     state: StudyFlowState,
     initialSubTab: MoreSubTab,
+    navVersion: Long = 0L,
     notificationsGranted: Boolean,
     onScrollingChanged: (Boolean) -> Unit,
     onClaimDailyQuest: (QuestDef) -> Unit,
@@ -141,7 +151,7 @@ fun MoreScreen(
     val scroll = rememberScrollState()
     LaunchedEffect(scroll.isScrollInProgress) { onScrollingChanged(scroll.isScrollInProgress) }
 
-    var subTab by remember(initialSubTab) { mutableStateOf(initialSubTab) }
+    var subTab by remember(initialSubTab, navVersion) { mutableStateOf(initialSubTab) }
     var selectedBadge by remember { mutableStateOf<BadgeDef?>(null) }
     var showImportDialog by remember { mutableStateOf(false) }
     var showAddReminder by remember { mutableStateOf(false) }
@@ -163,54 +173,118 @@ fun MoreScreen(
             .padding(horizontal = 14.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Profile Hero Card
-        GlassCard(modifier = Modifier.fillMaxWidth(), borderColor = p.accent.copy(alpha = 0.48f)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Lv ${lvl.level} · ${lvl.name}", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = p.textPrimary)
-                        if (state.isPro) {
-                            Box(modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Brush.linearGradient(listOf(Color(0xFFF59E0B), Color(0xFFEF4444)))).padding(horizontal = 6.dp, vertical = 2.dp)) {
-                                Text("PRO", fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+        // Profile Hero Card (matching original HTML #settings-hero with rounded-square badge & 2x2 stats grid)
+        GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp, borderColor = p.accent.copy(alpha = 0.45f)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(54.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Brush.linearGradient(listOf(p.accent, p.accent2))),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("${lvl.level}", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(lvl.name, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = p.textPrimary)
+                            if (state.isPro) {
+                                Box(modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Brush.linearGradient(listOf(Color(0xFFF59E0B), Color(0xFFEF4444)))).padding(horizontal = 6.dp, vertical = 2.dp)) {
+                                    Text("PRO", fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                                }
                             }
                         }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(p.accent.copy(alpha = 0.16f))
+                                .border(1.dp, p.accent.copy(alpha = 0.35f), RoundedCornerShape(50))
+                                .padding(horizontal = 9.dp, vertical = 3.dp)
+                        ) {
+                            Text("${state.spendableXp} XP", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = p.accent)
+                        }
                     }
-                    Text("${state.totalXp} lifetime XP · Balance: ${state.spendableXp} XP", fontSize = 11.5.sp, color = p.textMuted)
+                    Box(modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(p.textMuted.copy(alpha = 0.18f))) {
+                        Box(modifier = Modifier.fillMaxWidth(lvlProgress.coerceAtLeast(0.03f)).height(6.dp).clip(RoundedCornerShape(50)).background(Brush.horizontalGradient(listOf(p.accent, p.accent2))))
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        val targetLabel = next?.minXp?.toString() ?: "MAX"
+                        Text("${state.totalXp} / $targetLabel XP", fontSize = 10.5.sp, color = p.textMuted)
+                        Text(
+                            "Guide", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = p.accent,
+                            modifier = Modifier.clickable { onOpenGuide() }
+                        )
+                    }
                 }
-                Box(
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(p.accent.copy(alpha = 0.16f)).clickable { onOpenGuide() }.padding(horizontal = 10.dp, vertical = 6.dp)
-                ) { Text("Guide", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = p.accent) }
             }
-            Spacer(Modifier.height(8.dp))
-            Box(modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(50)).background(p.textMuted.copy(alpha = 0.18f))) {
-                Box(modifier = Modifier.fillMaxWidth(lvlProgress.coerceAtLeast(0.03f)).height(7.dp).clip(RoundedCornerShape(50)).background(Brush.horizontalGradient(listOf(p.accent, p.accent2))))
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HeroStat(formatHoursMins(state.totalMinutesAllTime), "Total", p.accent, Modifier.weight(1f))
-                HeroStat("${maxOf(state.bestStreak, state.currentStreak)}d", "Best Streak", Color(0xFFF97316), Modifier.weight(1f))
-                HeroStat("${state.totalSessionsAllTime}", "Sessions", p.accent2, Modifier.weight(1f))
+            Spacer(Modifier.height(12.dp))
+            val totalHrsDec = String.format(Locale.US, "%.1f", state.totalMinutesAllTime / 60f)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HeroStat(totalHrsDec, "Total hours", p.accent, Modifier.weight(1f))
+                    HeroStat("${maxOf(state.bestStreak, state.currentStreak)}d", "Best streak", Color(0xFFF97316), Modifier.weight(1f))
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HeroStat("${state.totalSessionsAllTime}", "Sessions", p.accent2, Modifier.weight(1f))
+                    HeroStat("Lv ${lvl.level}", "Level progress", p.textPrimary, Modifier.weight(1f))
+                }
             }
         }
 
-        // ALL 5 Sub-Tabs: Rewards / Appearance / Shop & Pro / Reminders / General
+        // ALL 5 Sub-Tabs always visible together (zero horizontal clipping!)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(p.cardAlt)
+                .border(BorderStroke(1.dp, p.border), RoundedCornerShape(16.dp))
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             MoreSubTab.entries.forEach { tab ->
                 val sel = tab == subTab
-                Box(
+                val (shortLabel, icon) = when (tab) {
+                    MoreSubTab.REWARDS -> "Rewards" to Icons.Rounded.EmojiEvents
+                    MoreSubTab.APPEARANCE -> "Themes" to Icons.Rounded.Palette
+                    MoreSubTab.SHOP -> "Shop" to Icons.Rounded.ShoppingBag
+                    MoreSubTab.REMINDERS -> "Alerts" to Icons.Rounded.NotificationsActive
+                    MoreSubTab.GENERAL -> "Settings" to Icons.Rounded.Settings
+                }
+                Column(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(if (sel) Brush.horizontalGradient(listOf(p.accent, p.accent2)) else Brush.horizontalGradient(listOf(p.cardBg, p.cardBg)))
-                        .border(BorderStroke(1.dp, if (sel) Color.Transparent else p.border), RoundedCornerShape(50))
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            if (sel) Brush.verticalGradient(listOf(p.accent, p.accent2))
+                            else Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
+                        )
                         .clickable { subTab = tab }
-                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                        .padding(vertical = 7.dp, horizontal = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Text(tab.label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (sel) Color.White else p.textMuted)
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = shortLabel,
+                        tint = if (sel) Color.White else p.textMuted,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = shortLabel,
+                        fontSize = 9.5.sp,
+                        fontWeight = if (sel) FontWeight.Bold else FontWeight.SemiBold,
+                        color = if (sel) Color.White else p.textMuted,
+                        maxLines = 1
+                    )
                 }
             }
         }
@@ -359,131 +433,333 @@ fun MoreScreen(
 
             // ==================== 2. APPEARANCE ====================
             MoreSubTab.APPEARANCE -> {
+                // 2-col Dark / Light segmented pill + Study Buddy switch
                 GlassCard(modifier = Modifier.fillMaxWidth()) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Dark Mode", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
-                        Switch(checked = state.isDarkMode, onCheckedChange = onToggleDarkMode, colors = SwitchDefaults.colors(checkedTrackColor = p.accent))
+                    Text("Display Mode", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(p.cardAlt)
+                            .border(1.dp, p.border, RoundedCornerShape(14.dp))
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        listOf(true to "Dark Mode", false to "Light Mode").forEach { (dark, lbl) ->
+                            val sel = state.isDarkMode == dark
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (sel) Brush.horizontalGradient(listOf(p.accent, p.accent2)) else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent)))
+                                    .clickable { onToggleDarkMode(dark) }
+                                    .padding(vertical = 9.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(lbl, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (sel) Color.White else p.textMuted)
+                            }
+                        }
                     }
+                    Spacer(Modifier.height(8.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Floating Study Buddy", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
+                        Text("Floating Study Buddy", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = p.textPrimary)
                         Switch(checked = state.buddyEnabled, onCheckedChange = onToggleBuddy, colors = SwitchDefaults.colors(checkedTrackColor = p.accent))
                     }
                 }
 
-                // 20 Complete Looks
+                // 20 Complete Looks (horizontal visual preview cards)
                 SectionCard("Theme Studio · 20 Complete Looks") {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
                         COMPLETE_LOOKS.forEach { look ->
                             val unlocked = look.xpPrice == 0 || state.isUnlocked("look:${look.id}")
                             val sel = state.activeLookId == look.id
-                            ChipSelectable(
-                                label = look.label,
-                                dotColor = Color(look.accent.primaryHex),
-                                selected = sel,
-                                lockedPrice = if (unlocked) 0 else look.xpPrice,
-                                onClick = {
-                                    if (unlocked) onApplyLook(look)
-                                    else if (onUnlockItem("look:${look.id}", look.xpPrice)) onApplyLook(look)
-                                    else Toast.makeText(ctx, "Need ${look.xpPrice} XP", Toast.LENGTH_SHORT).show()
+                            Column(
+                                modifier = Modifier
+                                    .width(106.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(Color(look.palette.cardHex))
+                                    .border(BorderStroke(if (sel) 2.dp else 1.dp, if (sel) Color(look.accent.primaryHex) else p.border), RoundedCornerShape(16.dp))
+                                    .clickable {
+                                        if (unlocked) onApplyLook(look)
+                                        else if (onUnlockItem("look:${look.id}", look.xpPrice)) onApplyLook(look)
+                                        else Toast.makeText(ctx, "Need ${look.xpPrice} XP", Toast.LENGTH_SHORT).show()
+                                    }
+                                    .padding(8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(54.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color(look.palette.bgHex)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(CircleShape)
+                                            .border(3.dp, Color(look.accent.primaryHex), CircleShape)
+                                            .padding(4.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(look.accent.secondaryHex).copy(alpha = 0.25f))
+                                    )
+                                    if (!unlocked) {
+                                        Row(
+                                            modifier = Modifier.align(Alignment.TopEnd).padding(4.dp)
+                                                .clip(RoundedCornerShape(6.dp)).background(Color(0xB8000000)).padding(horizontal = 4.dp, vertical = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(Icons.Rounded.Lock, null, tint = Color(0xFFFBBF24), modifier = Modifier.size(9.dp))
+                                            Text("${look.xpPrice}", fontSize = 8.sp, color = Color(0xFFFBBF24), fontWeight = FontWeight.Bold)
+                                        }
+                                    }
                                 }
-                            )
+                                Text(
+                                    look.label, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                    color = Color(look.palette.textPrimaryHex), maxLines = 1, overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
 
-                // 11 Surface Palettes
+                // 11 Surface Palettes (swatch tiles)
                 SectionCard("Surface Palettes (11)") {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SurfacePalette.entries.forEach { pal ->
                             val unlocked = pal.xpPrice == 0 || state.isUnlocked("palette:${pal.id}")
-                            ChipSelectable(
-                                label = pal.label,
-                                dotColor = Color(pal.cardHex),
-                                selected = state.surfacePalette == pal,
-                                lockedPrice = if (unlocked) 0 else pal.xpPrice,
-                                onClick = {
-                                    if (unlocked) onSelectPalette(pal)
-                                    else if (onUnlockItem("palette:${pal.id}", pal.xpPrice)) onSelectPalette(pal)
-                                    else Toast.makeText(ctx, "Need ${pal.xpPrice} XP", Toast.LENGTH_SHORT).show()
+                            val sel = state.surfacePalette == pal
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(pal.cardHex))
+                                    .border(BorderStroke(if (sel) 2.dp else 1.dp, if (sel) p.accent else Color(pal.borderHex)), RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        if (unlocked) onSelectPalette(pal)
+                                        else if (onUnlockItem("palette:${pal.id}", pal.xpPrice)) onSelectPalette(pal)
+                                        else Toast.makeText(ctx, "Need ${pal.xpPrice} XP", Toast.LENGTH_SHORT).show()
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(modifier = Modifier.size(14.dp).clip(CircleShape).background(Color(pal.bgHex)).border(1.5.dp, Color(pal.textPrimaryHex).copy(alpha = 0.45f), CircleShape))
+                                Text(pal.label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(pal.textPrimaryHex))
+                                if (!unlocked) {
+                                    Icon(Icons.Rounded.Lock, null, tint = Color(0xFFF59E0B), modifier = Modifier.size(10.dp))
+                                    Text("${pal.xpPrice}", fontSize = 9.sp, color = Color(0xFFF59E0B), fontWeight = FontWeight.Bold)
                                 }
-                            )
+                            }
                         }
                     }
                 }
 
-                // 16 Accents
+                // 16 Accents (4-column circular accent dot grid matching HTML)
                 SectionCard("Accent Colors (16)") {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        AccentTheme.entries.forEach { acc ->
-                            val unlocked = acc.xpPrice == 0 || state.isUnlocked("accent:${acc.id}")
-                            ChipSelectable(
-                                label = acc.label,
-                                dotColor = Color(acc.primaryHex),
-                                selected = state.accentTheme == acc,
-                                lockedPrice = if (unlocked) 0 else acc.xpPrice,
-                                onClick = {
-                                    if (unlocked) onSelectAccent(acc)
-                                    else if (onUnlockItem("accent:${acc.id}", acc.xpPrice)) onSelectAccent(acc)
-                                    else Toast.makeText(ctx, "Need ${acc.xpPrice} XP", Toast.LENGTH_SHORT).show()
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        AccentTheme.entries.chunked(4).forEach { rowItems ->
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                rowItems.forEach { acc ->
+                                    val unlocked = acc.xpPrice == 0 || state.isUnlocked("accent:${acc.id}")
+                                    val sel = state.accentTheme == acc
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(if (sel) Color(acc.primaryHex).copy(alpha = 0.16f) else p.cardAlt)
+                                            .border(BorderStroke(if (sel) 1.5.dp else 1.dp, if (sel) Color(acc.primaryHex) else p.border), RoundedCornerShape(12.dp))
+                                            .clickable {
+                                                if (unlocked) onSelectAccent(acc)
+                                                else if (onUnlockItem("accent:${acc.id}", acc.xpPrice)) onSelectAccent(acc)
+                                                else Toast.makeText(ctx, "Need ${acc.xpPrice} XP", Toast.LENGTH_SHORT).show()
+                                            }
+                                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(28.dp)
+                                                .clip(CircleShape)
+                                                .background(Brush.linearGradient(listOf(Color(acc.primaryHex), Color(acc.secondaryHex))))
+                                                .border(if (sel) 2.5.dp else 1.dp, if (sel) Color.White else Color.Transparent, CircleShape),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (sel) Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                            else if (!unlocked) Icon(Icons.Rounded.Lock, null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(11.dp))
+                                        }
+                                        Text(
+                                            acc.label.substringBefore(" "),
+                                            fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, color = p.textPrimary, maxLines = 1
+                                        )
+                                        if (!unlocked) Text("${acc.xpPrice}", fontSize = 8.sp, color = Color(0xFFF59E0B), fontWeight = FontWeight.Bold)
+                                    }
                                 }
-                            )
+                            }
                         }
                     }
                 }
 
-                // 6 Fonts
+                // 6 Fonts (2-column font cards styled in each font family)
                 SectionCard("Typography · 6 Fonts") {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        StudyFont.entries.forEach { f ->
-                            val unlocked = f.xpPrice == 0 || state.isUnlocked("font:${f.id}")
-                            ChipSelectable(
-                                label = f.label, dotColor = null,
-                                selected = state.studyFont == f,
-                                lockedPrice = if (unlocked) 0 else f.xpPrice,
-                                onClick = {
-                                    if (unlocked) onSelectFont(f)
-                                    else if (onUnlockItem("font:${f.id}", f.xpPrice)) onSelectFont(f)
-                                    else Toast.makeText(ctx, "Need ${f.xpPrice} XP", Toast.LENGTH_SHORT).show()
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StudyFont.entries.chunked(2).forEach { pair ->
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                pair.forEach { f ->
+                                    val unlocked = f.xpPrice == 0 || state.isUnlocked("font:${f.id}")
+                                    val sel = state.studyFont == f
+                                    Row(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(if (sel) p.accent.copy(alpha = 0.20f) else p.cardAlt)
+                                            .border(BorderStroke(if (sel) 1.5.dp else 1.dp, if (sel) p.accent else p.border), RoundedCornerShape(14.dp))
+                                            .clickable {
+                                                if (unlocked) onSelectFont(f)
+                                                else if (onUnlockItem("font:${f.id}", f.xpPrice)) onSelectFont(f)
+                                                else Toast.makeText(ctx, "Need ${f.xpPrice} XP", Toast.LENGTH_SHORT).show()
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column {
+                                            Text("Aa 25:00", fontFamily = fontFamilyFor(f), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (sel) p.accent else p.textPrimary)
+                                            Text(f.label, fontSize = 10.sp, color = p.textMuted)
+                                        }
+                                        if (!unlocked) {
+                                            Column(horizontalAlignment = Alignment.End) {
+                                                Icon(Icons.Rounded.Lock, null, tint = Color(0xFFF59E0B), modifier = Modifier.size(11.dp))
+                                                Text("${f.xpPrice}", fontSize = 8.5.sp, color = Color(0xFFF59E0B), fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    }
                                 }
-                            )
+                            }
                         }
                     }
                 }
 
-                // 9 Clock Styles
-                SectionCard("Clock Styles (9)") {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                // 9 Clock Styles (horizontal live mini-clock preview scroller!)
+                SectionCard("Clock Styles (9 · Live Preview)") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
                         ClockStyle.entries.forEach { c ->
                             val unlocked = c.xpPrice == 0 || state.isUnlocked("clock:${c.id}")
-                            ChipSelectable(
-                                label = c.label, dotColor = null,
-                                selected = state.clockStyle == c,
-                                lockedPrice = if (unlocked) 0 else c.xpPrice,
-                                onClick = {
-                                    if (unlocked) onSelectClock(c)
-                                    else if (onUnlockItem("clock:${c.id}", c.xpPrice)) onSelectClock(c)
-                                    else Toast.makeText(ctx, "Need ${c.xpPrice} XP", Toast.LENGTH_SHORT).show()
+                            val sel = state.clockStyle == c
+                            Column(
+                                modifier = Modifier
+                                    .width(96.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(if (sel) p.accent.copy(alpha = 0.20f) else p.cardAlt)
+                                    .border(BorderStroke(if (sel) 2.dp else 1.dp, if (sel) p.accent else p.border), RoundedCornerShape(16.dp))
+                                    .clickable {
+                                        if (unlocked) onSelectClock(c)
+                                        else if (onUnlockItem("clock:${c.id}", c.xpPrice)) onSelectClock(c)
+                                        else Toast.makeText(ctx, "Need ${c.xpPrice} XP", Toast.LENGTH_SHORT).show()
+                                    }
+                                    .padding(vertical = 10.dp, horizontal = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                ClockDial(
+                                    style = c,
+                                    mode = TimerMode.FOCUS,
+                                    progress = 0.68f,
+                                    timeText = "25:00",
+                                    subtitle = "",
+                                    isRunning = false,
+                                    dragEnabled = false,
+                                    maxMinutes = 180,
+                                    onMinutesDragged = {},
+                                    dialSize = 62.dp,
+                                    miniMode = true
+                                )
+                                Text(c.label, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = if (sel) p.accent else p.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (!unlocked) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Icon(Icons.Rounded.Lock, null, tint = Color(0xFFF59E0B), modifier = Modifier.size(9.dp))
+                                        Text("${c.xpPrice} XP", fontSize = 8.5.sp, color = Color(0xFFF59E0B), fontWeight = FontWeight.Bold)
+                                    }
                                 }
-                            )
+                            }
                         }
                     }
                 }
 
-                // 27 Wallpapers
+                // 27 Wallpapers (3-column portrait 3:4 visual thumbnail grid!)
                 SectionCard("Wallpapers (27 · incl. Live Day & Night Sky)") {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        WallpaperId.entries.forEach { w ->
-                            val unlocked = w.xpPrice == 0 || state.isUnlocked("wall:${w.id}")
-                            ChipSelectable(
-                                label = w.label, dotColor = null,
-                                selected = state.wallpaper == w,
-                                lockedPrice = if (unlocked) 0 else w.xpPrice,
-                                onClick = {
-                                    if (unlocked) onSelectWallpaper(w)
-                                    else if (onUnlockItem("wall:${w.id}", w.xpPrice)) onSelectWallpaper(w)
-                                    else Toast.makeText(ctx, "Need ${w.xpPrice} XP", Toast.LENGTH_SHORT).show()
+                    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        WallpaperId.entries.chunked(3).forEach { triple ->
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                triple.forEach { w ->
+                                    val unlocked = w.xpPrice == 0 || state.isUnlocked("wall:${w.id}")
+                                    val sel = state.wallpaper == w
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .aspectRatio(0.75f)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .border(BorderStroke(if (sel) 2.5.dp else 1.dp, if (sel) p.accent else p.border), RoundedCornerShape(14.dp))
+                                            .clickable {
+                                                if (unlocked) onSelectWallpaper(w)
+                                                else if (onUnlockItem("wall:${w.id}", w.xpPrice)) onSelectWallpaper(w)
+                                                else Toast.makeText(ctx, "Need ${w.xpPrice} XP", Toast.LENGTH_SHORT).show()
+                                            }
+                                    ) {
+                                        WallpaperPreviewThumb(wallpaper = w, isDark = state.isDarkMode, modifier = Modifier.fillMaxSize())
+                                        if (!unlocked) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .padding(5.dp)
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(Color(0xC0000000))
+                                                    .padding(horizontal = 5.dp, vertical = 2.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Icon(Icons.Rounded.Lock, null, tint = Color(0xFFFBBF24), modifier = Modifier.size(9.dp))
+                                                Text("${w.xpPrice}", fontSize = 8.sp, color = Color(0xFFFBBF24), fontWeight = FontWeight.Bold)
+                                            }
+                                        } else if (sel) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .padding(5.dp)
+                                                    .size(18.dp)
+                                                    .clip(CircleShape)
+                                                    .background(p.accent),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(11.dp))
+                                            }
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.BottomCenter)
+                                                .fillMaxWidth()
+                                                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC020617))))
+                                                .padding(horizontal = 5.dp, vertical = 6.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                w.label, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                                                color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                                textAlign = TextAlign.Center
+                                            )
+                                        }
+                                    }
                                 }
-                            )
+                                repeat(3 - triple.size) { Spacer(Modifier.weight(1f)) }
+                            }
                         }
                     }
                 }

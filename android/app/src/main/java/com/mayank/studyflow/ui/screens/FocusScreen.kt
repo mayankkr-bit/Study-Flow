@@ -137,24 +137,34 @@ fun FocusScreen(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
-            .padding(horizontal = 14.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        GlassCard(
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = 26.dp,
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 16.dp)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(13.dp)
+            ) {
         // 3 KPI Cards: Daily Study | Sessions | Daily Goal %
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             KpiTile("Daily Study", formatHoursMins(state.todayMinutes), p.accent, Modifier.weight(1f))
             KpiTile("Sessions", "${state.todaySessionsCount}", p.accent2, Modifier.weight(1f))
-            KpiTile("Daily Goal", "$goalPct%", if (goalPct >= 100) Color(0xFF10B981) else Color(0xFFF59E0B), Modifier.weight(1f))
+            KpiTile("Daily Goal", "$goalPct%", if (goalPct >= 100) Color(0xFF10B981) else Color(0xFF34D399), Modifier.weight(1f))
         }
 
         // Mode Switcher: Focus / Timer Mode / Break (Xm)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(50))
-                .background(p.cardBg)
-                .border(BorderStroke(1.dp, p.border), RoundedCornerShape(50))
+                .clip(RoundedCornerShape(14.dp))
+                .background(p.cardAlt)
+                .border(BorderStroke(1.dp, p.border), RoundedCornerShape(14.dp))
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -447,6 +457,8 @@ fun FocusScreen(
                 }
             }
         }
+            }
+        }
 
         Spacer(Modifier.height(16.dp))
     }
@@ -663,10 +675,17 @@ fun FocusScreen(
 @Composable
 private fun KpiTile(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
     val p = LocalStudyPalette.current
-    GlassCard(modifier = modifier, cornerRadius = 16.dp, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (p.isDark) Color(0x8A020617) else Color(0xDCEEF2F7))
+            .border(BorderStroke(1.dp, p.border), RoundedCornerShape(16.dp))
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
         Text(label, fontSize = 10.sp, color = p.textMuted, maxLines = 1)
         Spacer(Modifier.height(2.dp))
-        Text(value, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = color, maxLines = 1)
+        Text(value, fontSize = 16.5.sp, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
     }
 }
 

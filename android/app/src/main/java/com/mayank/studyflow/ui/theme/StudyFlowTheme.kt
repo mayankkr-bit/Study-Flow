@@ -379,14 +379,103 @@ fun GlassCard(
 ) {
     val p = LocalStudyPalette.current
     val shape = RoundedCornerShape(cornerRadius)
+    val glassBg = Brush.linearGradient(
+        colors = if (p.isDark) {
+            listOf(
+                p.cardBg.copy(alpha = 0.88f),
+                p.cardBg.copy(alpha = 0.78f)
+            )
+        } else {
+            listOf(
+                Color.White.copy(alpha = 0.94f),
+                p.cardBg.copy(alpha = 0.88f)
+            )
+        },
+        start = Offset.Zero,
+        end = Offset(520f, 640f)
+    )
+    val topSheen = Brush.linearGradient(
+        colors = listOf(
+            Color.White.copy(alpha = if (p.isDark) 0.11f else 0.50f),
+            Color.White.copy(alpha = if (p.isDark) 0.02f else 0.06f),
+            Color.Transparent
+        ),
+        start = Offset.Zero,
+        end = Offset(320f, 220f)
+    )
     Column(
         modifier = modifier
             .clip(shape)
-            .background(p.cardBg)
+            .background(glassBg)
+            .background(topSheen)
             .border(BorderStroke(1.dp, borderColor ?: p.border), shape)
             .padding(contentPadding),
         content = content
     )
+}
+
+/**
+ * Lightweight 60fps portrait thumbnail for all 27 wallpapers in Theme Studio.
+ */
+@Composable
+fun WallpaperPreviewThumb(
+    wallpaper: WallpaperId,
+    isDark: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val p = LocalStudyPalette.current
+    val stops = wallpaperStops(wallpaper, isDark, p.accent, p.accent2)
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        if (wallpaper == WallpaperId.SF_SKY) {
+            drawRect(Brush.verticalGradient(listOf(Color(0xFF0A1633), Color(0xFF284D8C), Color(0xFFED8959))))
+            drawCircle(Color(0xFFFFF3B0).copy(alpha = 0.9f), radius = w * 0.18f, center = Offset(w * 0.68f, h * 0.28f))
+            val hill = Path().apply {
+                moveTo(0f, h)
+                lineTo(0f, h * 0.78f)
+                cubicTo(w * 0.35f, h * 0.64f, w * 0.65f, h * 0.86f, w, h * 0.74f)
+                lineTo(w, h)
+                close()
+            }
+            drawPath(hill, Color(0xFF060E20).copy(alpha = 0.82f))
+        } else {
+            drawRect(Brush.linearGradient(listOf(stops.top, stops.mid, stops.bot), Offset.Zero, Offset(w, h)))
+            drawCircle(
+                Brush.radialGradient(listOf(stops.glowA.copy(alpha = 0.55f), Color.Transparent), Offset(w * 0.25f, h * 0.22f), w * 0.8f),
+                center = Offset(w * 0.25f, h * 0.22f),
+                radius = w * 0.8f
+            )
+            drawCircle(
+                Brush.radialGradient(listOf(stops.glowB.copy(alpha = 0.48f), Color.Transparent), Offset(w * 0.82f, h * 0.78f), w * 0.85f),
+                center = Offset(w * 0.82f, h * 0.78f),
+                radius = w * 0.85f
+            )
+            when (wallpaper) {
+                WallpaperId.AURORA_PEAKS, WallpaperId.ALPINE_LAKE, WallpaperId.MIDNIGHT_DUNES, WallpaperId.MISTY_PINES -> {
+                    val ridge = Path().apply {
+                        moveTo(0f, h); lineTo(0f, h * 0.76f); lineTo(w * 0.30f, h * 0.60f)
+                        lineTo(w * 0.58f, h * 0.78f); lineTo(w * 0.82f, h * 0.58f); lineTo(w, h * 0.72f); lineTo(w, h); close()
+                    }
+                    drawPath(ridge, Color.Black.copy(alpha = 0.38f))
+                }
+                WallpaperId.STARFIELD, WallpaperId.COSMIC, WallpaperId.SATURN_NEBULA -> {
+                    for (i in 0 until 14) {
+                        val sx = ((i * 53 + 11) % 90 + 5) / 100f * w
+                        val sy = ((i * 37 + 7) % 80 + 5) / 100f * h
+                        drawCircle(Color.White.copy(alpha = 0.65f), radius = 1.6f, center = Offset(sx, sy))
+                    }
+                }
+                WallpaperId.CYBER_GRID, WallpaperId.NEON_HORIZON -> {
+                    for (r in 0..3) {
+                        val ry = h * (0.64f + r * 0.10f)
+                        drawLine(stops.glowA.copy(alpha = 0.35f), Offset(0f, ry), Offset(w, ry), strokeWidth = 1.2f)
+                    }
+                }
+                else -> {}
+            }
+        }
+    }
 }
 
 /**
