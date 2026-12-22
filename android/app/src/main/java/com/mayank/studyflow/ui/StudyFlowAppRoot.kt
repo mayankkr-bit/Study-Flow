@@ -178,7 +178,7 @@ fun StudyFlowAppRoot(
                     )
 
                     // Subtle inline toast pill above the dock
-                    AnimatedVisibility(
+                    androidx.compose.animation.AnimatedVisibility(
                         visible = toastMessage != null,
                         enter = fadeIn(tween(160)),
                         exit = fadeOut(tween(180)),
@@ -203,7 +203,7 @@ fun StudyFlowAppRoot(
                     }
 
                     // Compact XP Shop preview modal sheet
-                    AnimatedVisibility(
+                    androidx.compose.animation.AnimatedVisibility(
                         visible = shopOpen,
                         enter = fadeIn(tween(180)),
                         exit = fadeOut(tween(160)),
