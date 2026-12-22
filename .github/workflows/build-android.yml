@@ -123,7 +123,7 @@ jobs:
             echo "::warning title=Release Signing Secrets Missing::StudyFlow-debug-apk built cleanly! To build signed StudyFlow-release-aab and StudyFlow-release-apk matching your existing Play Store key, add KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD in GitHub Secrets."
           fi
 
-      - name: Decode keystore and build signed Release AAB & APK
+      - name: Decode PKCS12 keystore and build signed Release AAB & APK
         if: steps.signing.outputs.ready == 'true'
         working-directory: android
         env:
@@ -132,8 +132,14 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          printf '%s' "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 --decode > app/release-keystore.jks
-          export KEYSTORE_PATH="$(pwd)/app/release-keystore.jks"
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 --decode > app/release-keystore.p12
+          export KEYSTORE_PATH="$(pwd)/app/release-keystore.p12"
+          EXPECTED_SHA256="24:54:D0:AA:82:C5:94:66:87:44:6C:C9:FF:C7:2D:1D:34:C6:27:8A:EE:D4:30:B1:1D:73:7F:64:2E:B1:3C:CC"
+          ACTUAL_SHA256=$(keytool -list -v -storetype PKCS12 -keystore "$KEYSTORE_PATH" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" 2>/dev/null | awk '/SHA256:/ {print $2; exit}')
+          echo "Detected keystore SHA-256: ${ACTUAL_SHA256:-unknown}"
+          if [ -n "$ACTUAL_SHA256" ] && [ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]; then
+            echo "::warning title=Keystore SHA-256 Mismatch::Expected $EXPECTED_SHA256 but found $ACTUAL_SHA256. Verify you uploaded the correct Play Store upload key."
+          fi
           gradle --no-daemon --stacktrace :app:bundleRelease :app:assembleRelease
           ls -lh app/build/outputs/bundle/release/app-release.aab app/build/outputs/apk/release/app-release.apk
 
@@ -160,6 +166,6 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Remove temporary release-keystore.jks
+      - name: Remove temporary release-keystore.p12
         if: always()
-        run: rm -f android/app/release-keystore.jks
+        run: rm -f android/app/release-keystore.p12

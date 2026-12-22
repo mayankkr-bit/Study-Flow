@@ -1,14 +1,23 @@
 package com.mayank.studyflow.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,42 +26,30 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.Whatshot
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -62,789 +59,600 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.mayank.studyflow.audio.SoundEngine
 import com.mayank.studyflow.data.AmbientSound
-import com.mayank.studyflow.data.AppState
 import com.mayank.studyflow.data.ChimeSound
-import com.mayank.studyflow.data.SUBJECT_COLOR_PRESETS
+import com.mayank.studyflow.data.StudyFlowState
+import com.mayank.studyflow.data.SubjectItem
 import com.mayank.studyflow.data.TimerMode
+import com.mayank.studyflow.data.formatHoursMins
 import com.mayank.studyflow.service.ActiveTimerSnapshot
-import com.mayank.studyflow.ui.components.StudyFlowClockDial
-import com.mayank.studyflow.ui.theme.AuroraPeaksBackground
+import com.mayank.studyflow.service.TimerService
+import com.mayank.studyflow.ui.components.BuddyMood
+import com.mayank.studyflow.ui.components.ClockDial
+import com.mayank.studyflow.ui.components.FocusAudioModal
+import com.mayank.studyflow.ui.components.FocusTaskPickerSheet
+import com.mayank.studyflow.ui.components.StudyBuddyRobotCanvas
+import com.mayank.studyflow.ui.components.SubjectColorModal
 import com.mayank.studyflow.ui.theme.CornerSpreadPill
-import com.mayank.studyflow.ui.theme.LocalStudyFlowColors
-import kotlinx.coroutines.delay
+import com.mayank.studyflow.ui.theme.GlassCard
+import com.mayank.studyflow.ui.theme.LocalStudyPalette
 
-/**
- * Exact original StudyFlow Timer Screen layout & order:
- * 1. Top summary pills: Today's focus time, current Streak, Daily Goal %
- * 2. Mode switcher: Focus / Timer Mode / Break (Xm)
- * 3. Subject Selector row (+ Add & edit pencil buttons, NO hardcoded defaults)
- * 4. Crisp thin Classic Clock Dial (adapting to all 6 Clock Styles & 5 Clock Fonts)
- * 5. Focus Task card (+ Manage Tasks, tap to pick task)
- * 6. Large Start Focus corner-spread pill button (+ Fullscreen & Sound toggles)
- * 7. Quick Duration pills: 25 min / 50 min / 120 min (hidden in Timer Mode)
- * 8. Auto-Pomodoro (Focus <-> Break) card with Break duration picker (5/10/15/20m)
- */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun FocusScreen(
-    state: AppState,
+    state: StudyFlowState,
     timer: ActiveTimerSnapshot,
-    selectedMode: TimerMode,
-    draftMinutes: Int,
-    onModeSelected: (TimerMode) -> Unit,
-    onMinutesChanged: (Int) -> Unit,
+    tiltX: Float,
+    tiltY: Float,
+    onScrollingChanged: (Boolean) -> Unit,
+    onStartTimer: (TimerMode, Int) -> Unit,
+    onPauseTimer: () -> Unit,
+    onResumeTimer: () -> Unit,
+    onStopTimer: (recordIfEligible: Boolean) -> Unit,
+    onSelectModeHint: (TimerMode) -> Unit,
     onSelectSubject: (String?) -> Unit,
     onAddSubject: (String, Long) -> Unit,
-    onRenameSubject: (String, String, Long) -> Unit,
+    onUpdateSubject: (String, String, Long) -> Unit,
     onDeleteSubject: (String) -> Unit,
     onSelectTask: (String?) -> Unit,
-    onManageTasksClick: () -> Unit,
-    onToggleAutoPomodoro: (Boolean) -> Unit,
-    onChangeDefaultBreak: (Int) -> Unit,
-    onStart: () -> Unit,
-    onPause: () -> Unit,
-    onResume: () -> Unit,
-    onEnd: (recordTimerMode: Boolean) -> Unit,
+    onQuickAddTask: (String, Int, String?) -> Unit,
+    onOpenTasksTab: () -> Unit,
+    onFocusMinutesChanged: (Int) -> Unit,
+    onBreakMinutesChanged: (Int) -> Unit,
+    onAutoPomodoroChanged: (Boolean) -> Unit,
     onToggleSound: () -> Unit,
-    onPickAmbient: (AmbientSound) -> Unit,
-    onPickChime: (ChimeSound) -> Unit,
+    onSelectAmbient: (AmbientSound) -> Unit,
+    onChangeVolume: (Float) -> Unit,
+    onSelectChime: (ChimeSound) -> Unit,
+    onUnlockSound: (AmbientSound) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val colors = LocalStudyFlowColors.current
-    var showTaskPicker by remember { mutableStateOf(false) }
-    var showSoundSheet by remember { mutableStateOf(false) }
-    var showFullscreen by remember { mutableStateOf(false) }
-    var showEndConfirm by remember { mutableStateOf(false) }
-    var showAddSubject by remember { mutableStateOf(false) }
-    var showEditSubjects by remember { mutableStateOf(false) }
+    val p = LocalStudyPalette.current
+    val scrollState = rememberScrollState()
+    LaunchedEffect(scrollState.isScrollInProgress) { onScrollingChanged(scrollState.isScrollInProgress) }
 
-    val activeOrPaused = timer.isRunning || timer.isPaused
-    val displaySeconds = remember(activeOrPaused, timer, selectedMode, draftMinutes) {
-        when {
-            activeOrPaused && timer.mode == TimerMode.TIMER -> timer.elapsedSeconds
-            activeOrPaused -> timer.remainingSeconds
-            selectedMode == TimerMode.TIMER -> 0
-            else -> draftMinutes * 60
-        }
-    }
-    val totalSeconds = if (activeOrPaused) timer.totalSeconds else draftMinutes * 60
-    val effectiveMode = if (activeOrPaused) timer.mode else selectedMode
-    val canDrag = !activeOrPaused && selectedMode != TimerMode.TIMER
-    val selectedTask = remember(state.tasks, state.selectedTaskId) {
-        state.tasks.firstOrNull { it.id == state.selectedTaskId }
-    }
+    var selectedMode by remember { mutableStateOf(TimerMode.FOCUS) }
+    var focusMinutes by remember(state.lastFocusMinutes) { mutableIntStateOf(state.lastFocusMinutes) }
+    var breakMinutes by remember(state.lastBreakMinutes) { mutableIntStateOf(state.lastBreakMinutes) }
+
+    var editSubjectsMode by remember { mutableStateOf(false) }
+    var showAddSubjectModal by remember { mutableStateOf(false) }
+    var editingSubject by remember { mutableStateOf<SubjectItem?>(null) }
+    var showTaskSheet by remember { mutableStateOf(false) }
+    var showAudioModal by remember { mutableStateOf(false) }
+    var showExitConfirm by remember { mutableStateOf(false) }
+
+    val activeTask = state.tasks.firstOrNull { it.id == state.activeTaskId }
+    val activeSubject = state.subjects.firstOrNull { it.id == state.activeSubjectId }
+    val sessionActive = timer.isRunning || timer.isPaused
+
+    val goalPct = (state.dailyGoalProgress * 100f).toInt().coerceIn(0, 999)
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .verticalScroll(scrollState)
+            .padding(horizontal = 14.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 1. Top summary pills: Today's focus time, current Streak, and Daily Goal %
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            SummaryPill(
-                label = "Today",
-                value = "${state.todayMinutes}m",
-                accent = colors.accent,
-                modifier = Modifier.weight(1f)
-            )
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0x28F97316))
-                    .border(1.dp, Color(0x66FB923C), RoundedCornerShape(14.dp))
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                Icon(Icons.Rounded.Whatshot, contentDescription = "Streak", tint = Color(0xFFFB923C), modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("${state.currentStreak}d", color = Color(0xFFFDBA74), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Text(" streak", color = Color(0xFFFDBA74).copy(alpha = 0.8f), fontSize = 11.sp)
-            }
-            SummaryPill(
-                label = "Goal",
-                value = "${state.dailyGoalPercent}%",
-                accent = colors.accentSecondary,
-                modifier = Modifier.weight(1f)
-            )
+        // 3 KPI Cards: Daily Study | Sessions | Daily Goal %
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            KpiTile("Daily Study", formatHoursMins(state.todayMinutes), p.accent, Modifier.weight(1f))
+            KpiTile("Sessions", "${state.todaySessionsCount}", p.accent2, Modifier.weight(1f))
+            KpiTile("Daily Goal", "$goalPct%", if (goalPct >= 100) Color(0xFF10B981) else Color(0xFFF59E0B), Modifier.weight(1f))
         }
 
-        Spacer(Modifier.height(12.dp))
-
-        // 2. Mode Switcher: Focus / Timer Mode / Break (Xm)
+        // Mode Switcher: Focus / Timer Mode / Break (Xm)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(colors.surface)
-                .border(1.dp, colors.border, RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(50))
+                .background(p.cardBg)
+                .border(BorderStroke(1.dp, p.border), RoundedCornerShape(50))
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            TimerMode.entries.forEach { mode ->
-                val active = effectiveMode == mode
-                val lbl = if (mode == TimerMode.BREAK) "Break (${state.defaultBreakMinutes}m)" else mode.label
-                CornerSpreadPill(
-                    isPrimary = active,
-                    isSelected = false,
-                    cornerRadius = 12.dp,
-                    enabled = !activeOrPaused,
-                    onClick = { onModeSelected(mode) },
+            TimerMode.entries.forEach { m ->
+                val active = selectedMode == m
+                val lbl = when (m) {
+                    TimerMode.FOCUS -> "Focus"
+                    TimerMode.TIMER -> "Timer Mode"
+                    TimerMode.BREAK -> "Break (${breakMinutes}m)"
+                }
+                Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(38.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(
+                            if (active) Brush.horizontalGradient(listOf(p.accent, p.accent2))
+                            else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
+                        )
+                        .clickable {
+                            selectedMode = m
+                            onSelectModeHint(m)
+                        }
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = lbl,
-                        color = if (active) Color.White else colors.textMuted,
-                        fontSize = 12.sp,
+                        fontSize = 11.5.sp,
                         fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        color = if (active) Color.White else p.textMuted,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+
+        // Subject Selector Row (starts empty, NO hardcoded subjects!)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            // None / General pill
+            SubjectPill(
+                label = "All",
+                color = p.accent,
+                selected = state.activeSubjectId == null,
+                onClick = { onSelectSubject(null) }
+            )
+            state.subjects.forEach { subj ->
+                val sel = state.activeSubjectId == subj.id
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(if (sel) Color(subj.colorHex).copy(alpha = 0.24f) else p.cardBg)
+                        .border(BorderStroke(1.dp, if (sel) Color(subj.colorHex) else p.border), RoundedCornerShape(50))
+                        .clickable {
+                            if (editSubjectsMode) editingSubject = subj else onSelectSubject(subj.id)
+                        }
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(Color(subj.colorHex)))
+                    Text(subj.name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                    if (editSubjectsMode) {
+                        Icon(
+                            Icons.Rounded.Delete, null, tint = Color(0xFFF43F5E),
+                            modifier = Modifier.size(14.dp).clickable { onDeleteSubject(subj.id) }
+                        )
+                    }
+                }
+            }
+            // + Add button
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(p.accent.copy(alpha = 0.16f))
+                    .border(1.dp, p.accent.copy(alpha = 0.45f), RoundedCornerShape(50))
+                    .clickable { showAddSubjectModal = true }
+                    .padding(horizontal = 11.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(Icons.Rounded.Add, null, tint = p.accent, modifier = Modifier.size(14.dp))
+                Text("Add", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = p.accent)
+            }
+            if (state.subjects.isNotEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(if (editSubjectsMode) Color(0xFFF59E0B).copy(alpha = 0.24f) else p.cardBg)
+                        .border(1.dp, if (editSubjectsMode) Color(0xFFF59E0B) else p.border, CircleShape)
+                        .clickable { editSubjectsMode = !editSubjectsMode },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.Edit, "Edit subjects", tint = if (editSubjectsMode) Color(0xFFF59E0B) else p.textMuted, modifier = Modifier.size(15.dp))
+                }
+            }
+        }
+
+        // Crisp Clock Dial with optional tilt parallax
+        val displayMins = when (selectedMode) {
+            TimerMode.FOCUS -> focusMinutes
+            TimerMode.BREAK -> breakMinutes
+            TimerMode.TIMER -> 0
+        }
+        val maxDragMins = if (selectedMode == TimerMode.BREAK) 60 else 180
+        val dialProgress = when (selectedMode) {
+            TimerMode.FOCUS -> (focusMinutes.toFloat() / 180f).coerceIn(0.02f, 1f)
+            TimerMode.BREAK -> (breakMinutes.toFloat() / 60f).coerceIn(0.02f, 1f)
+            TimerMode.TIMER -> 0.08f
+        }
+        val dialTime = if (selectedMode == TimerMode.TIMER) "00:00" else TimerService.formatMmSs(displayMins * 60)
+        val dialSubtitle = when (selectedMode) {
+            TimerMode.FOCUS -> if (activeSubject != null) activeSubject.name else "Drag ring to set (1–180m)"
+            TimerMode.TIMER -> "Count-up · Min 10m to count"
+            TimerMode.BREAK -> "Drag ring to set (1–60m)"
+        }
+
+        ClockDial(
+            style = state.clockStyle,
+            mode = selectedMode,
+            progress = dialProgress,
+            timeText = dialTime,
+            subtitle = dialSubtitle,
+            isRunning = false,
+            dragEnabled = true,
+            maxMinutes = maxDragMins,
+            tiltX = tiltX,
+            tiltY = tiltY,
+            tiltEnabled = state.clockTiltEnabled,
+            onMinutesDragged = { m ->
+                if (selectedMode == TimerMode.BREAK) {
+                    breakMinutes = m.coerceIn(1, 60)
+                    onBreakMinutesChanged(breakMinutes)
+                } else if (selectedMode == TimerMode.FOCUS) {
+                    focusMinutes = m.coerceIn(1, 180)
+                    onFocusMinutesChanged(focusMinutes)
+                }
+            },
+            dialSize = 258.dp
+        )
+
+        // Focus Task Card (tap opens liquid-glass bottom sheet)
+        GlassCard(
+            modifier = Modifier.fillMaxWidth().clickable { showTaskSheet = true },
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("FOCUS TASK", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = p.textMuted, letterSpacing = 0.8.sp)
+                    Text(
+                        text = activeTask?.title ?: "Free Focus (tap to pick a task)",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = p.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-
-        // 3. Subject Selector Row (+ Add & edit pencil, NO hardcoded defaults)
-        LazyRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            item(key = "sub_all") {
-                val active = state.selectedSubjectId == null
-                CornerSpreadPill(
-                    isSelected = active,
-                    onClick = { onSelectSubject(null) },
-                    modifier = Modifier.height(34.dp)
-                ) {
-                    Text(
-                        text = "General",
-                        color = if (active) (if (colors.isLight) colors.textPrimary else Color.White) else colors.textMuted,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 12.dp)
-                    )
-                }
-            }
-            items(state.subjects, key = { it.id }) { sub ->
-                val active = state.selectedSubjectId == sub.id
-                CornerSpreadPill(
-                    isSelected = active,
-                    onClick = { onSelectSubject(if (active) null else sub.id) },
-                    modifier = Modifier.height(34.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(Color(sub.colorHex)))
-                        Text(
-                            text = sub.name,
-                            color = colors.textPrimary,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-            }
-            item(key = "sub_add") {
-                CornerSpreadPill(
-                    onClick = { showAddSubject = true },
-                    modifier = Modifier.height(34.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Icon(Icons.Rounded.Add, null, tint = colors.accent, modifier = Modifier.size(14.dp))
-                        Text("Add", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-            if (state.subjects.isNotEmpty()) {
-                item(key = "sub_edit") {
-                    CornerSpreadPill(
-                        onClick = { showEditSubjects = true },
-                        modifier = Modifier.size(34.dp)
-                    ) {
-                        Icon(Icons.Rounded.Edit, contentDescription = "Edit Subjects", tint = colors.textMuted, modifier = Modifier.size(15.dp))
-                    }
-                }
-            }
-        }
-
-        Spacer(Modifier.height(14.dp))
-
-        // 4. Crisp thin Classic Clock Dial (adapts across all 6 styles & 5 fonts)
-        StudyFlowClockDial(
-            clockStyle = state.clockStyle,
-            clockFont = state.clockFont,
-            mode = effectiveMode,
-            totalSeconds = totalSeconds,
-            displaySeconds = displaySeconds,
-            isRunning = timer.isRunning,
-            isPaused = timer.isPaused,
-            canDrag = canDrag,
-            onMinutesDragged = onMinutesChanged,
-            dialSize = 272.dp
-        )
-
-        Spacer(Modifier.height(12.dp))
-
-        // 5. Focus Task Card (+ Manage Tasks, tap to pick/link task)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(colors.surface)
-                .border(1.dp, colors.border, RoundedCornerShape(18.dp))
-                .clickable { showTaskPicker = true }
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Focus Task", color = colors.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                Text(
-                    text = selectedTask?.title ?: "Tap to link a task",
-                    color = colors.textPrimary,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            CornerSpreadPill(
-                onClick = onManageTasksClick,
-                modifier = Modifier.height(32.dp)
-            ) {
                 Text(
                     text = "+ Manage Tasks",
-                    color = colors.accent,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 10.dp)
+                    color = p.accent,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(p.accent.copy(alpha = 0.14f))
+                        .clickable { onOpenTasksTab() }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
                 )
             }
         }
 
-        Spacer(Modifier.height(12.dp))
-
-        // 6. Start Focus Button (large corner-spread pill) + Fullscreen & Sound
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (!activeOrPaused) {
-                CornerSpreadPill(
-                    isPrimary = true,
-                    onClick = {
-                        onStart()
-                        showFullscreen = true
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(52.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(22.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = if (effectiveMode == TimerMode.BREAK) "Start Break" else "Start Focus",
-                            color = Color.White,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            } else {
-                CornerSpreadPill(
-                    isPrimary = true,
-                    onClick = { if (timer.isRunning) onPause() else onResume() },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(52.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            if (timer.isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            null,
-                            tint = Color.White
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (timer.isRunning) "Pause" else "Resume", color = Color.White, fontWeight = FontWeight.Bold)
-                    }
-                }
-                CornerSpreadPill(
-                    onClick = { showEndConfirm = true },
-                    modifier = Modifier.size(52.dp)
-                ) {
-                    Icon(Icons.Rounded.Stop, contentDescription = "End", tint = Color(0xFFF87171))
-                }
-            }
+        // Start Focus pill button with animated sheen + Audio quick button
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             CornerSpreadPill(
-                onClick = { showSoundSheet = true },
-                modifier = Modifier.size(52.dp)
+                onClick = {
+                    val mins = when (selectedMode) {
+                        TimerMode.FOCUS -> focusMinutes
+                        TimerMode.BREAK -> breakMinutes
+                        TimerMode.TIMER -> 180
+                    }
+                    onStartTimer(selectedMode, mins)
+                },
+                showSheen = true,
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(vertical = 15.dp)
+            ) {
+                Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = when (selectedMode) {
+                        TimerMode.FOCUS -> "Start Focus"
+                        TimerMode.TIMER -> "Start Timer Mode"
+                        TimerMode.BREAK -> "Start Break"
+                    },
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(CircleShape)
+                    .background(p.cardBg)
+                    .border(1.dp, p.border, CircleShape)
+                    .clickable { showAudioModal = true },
+                contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    if (state.soundEnabled) Icons.Rounded.MusicNote else Icons.Rounded.VolumeOff,
-                    contentDescription = "Sound & Chime",
-                    tint = if (state.soundEnabled) colors.accent else colors.textMuted
+                    imageVector = if (state.soundEnabled) Icons.Rounded.MusicNote else Icons.Rounded.VolumeOff,
+                    contentDescription = "Focus Audio",
+                    tint = if (state.soundEnabled && state.ambientSound != AmbientSound.OFF) p.accent else p.textMuted
                 )
-            }
-            CornerSpreadPill(
-                onClick = { showFullscreen = true },
-                modifier = Modifier.size(52.dp)
-            ) {
-                Icon(Icons.Rounded.Fullscreen, contentDescription = "Fullscreen", tint = colors.textPrimary)
             }
         }
 
-        Spacer(Modifier.height(12.dp))
-
-        // 7. Quick Duration Pills: 25 min / 50 min / 120 min (hidden in Timer Mode)
-        AnimatedVisibility(visible = effectiveMode != TimerMode.TIMER && !activeOrPaused) {
-            val presets = if (effectiveMode == TimerMode.BREAK) listOf(5, 10, 15, 20) else listOf(25, 50, 120)
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+        // 25 / 50 / 120 min Presets (hidden in Timer Mode)
+        if (selectedMode != TimerMode.TIMER) {
+            val presets = if (selectedMode == TimerMode.BREAK) listOf(5, 10, 15, 20) else listOf(25, 50, 120)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 presets.forEach { mins ->
-                    val selected = draftMinutes == mins
-                    CornerSpreadPill(
-                        isSelected = selected,
-                        onClick = { onMinutesChanged(mins) },
-                        modifier = Modifier.height(36.dp)
+                    val act = if (selectedMode == TimerMode.BREAK) breakMinutes == mins else focusMinutes == mins
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(50))
+                            .background(if (act) p.accent.copy(alpha = 0.22f) else p.cardBg)
+                            .border(1.dp, if (act) p.accent else p.border, RoundedCornerShape(50))
+                            .clickable {
+                                if (selectedMode == TimerMode.BREAK) {
+                                    breakMinutes = mins
+                                    onBreakMinutesChanged(mins)
+                                } else {
+                                    focusMinutes = mins
+                                    onFocusMinutesChanged(mins)
+                                }
+                            }
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = "$mins min",
-                            color = if (selected) (if (colors.isLight) colors.textPrimary else Color.White) else colors.textMuted,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 16.dp)
-                        )
+                        Text("$mins min", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = if (act) p.accent else p.textPrimary)
                     }
                 }
             }
         }
 
-        Spacer(Modifier.height(12.dp))
-
-        // 8. Auto-Pomodoro (Focus <-> Break) Card with Break duration picker (5/10/15/20m)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(colors.surface)
-                .border(1.dp, colors.border, RoundedCornerShape(18.dp))
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
+        // Auto-Pomodoro card (Focus <-> Break with 5/10/15m break selector)
+        GlassCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        "Auto-Pomodoro (Focus ↔ Break)",
-                        color = colors.textPrimary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        "Automatically queue your next break & focus cycle",
-                        color = colors.textMuted,
-                        fontSize = 11.sp
-                    )
+                    Text("Auto-Pomodoro (Focus ↔ Break)", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
+                    Text("Automatically switch into a break after focus", fontSize = 11.sp, color = p.textMuted)
                 }
                 Switch(
                     checked = state.autoPomodoro,
-                    onCheckedChange = onToggleAutoPomodoro,
-                    colors = SwitchDefaults.colors(checkedTrackColor = colors.accent)
+                    onCheckedChange = onAutoPomodoroChanged,
+                    colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = p.accent)
                 )
             }
+            Spacer(Modifier.height(8.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Break:", fontSize = 11.5.sp, color = p.textMuted, fontWeight = FontWeight.SemiBold)
+                listOf(5, 10, 15).forEach { b ->
+                    val sel = breakMinutes == b
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (sel) p.accent.copy(alpha = 0.22f) else p.cardAlt)
+                            .border(1.dp, if (sel) p.accent else p.border, RoundedCornerShape(50))
+                            .clickable { breakMinutes = b; onBreakMinutesChanged(b) }
+                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        Text("${b}m", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (sel) p.accent else p.textPrimary)
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+    }
+
+    // Subject modals
+    if (showAddSubjectModal) {
+        SubjectColorModal(
+            title = "Add Subject",
+            onSave = { n, c -> onAddSubject(n, c) },
+            onDismiss = { showAddSubjectModal = false }
+        )
+    }
+    editingSubject?.let { s ->
+        SubjectColorModal(
+            title = "Edit Subject",
+            initialName = s.name,
+            initialColor = s.colorHex,
+            onSave = { n, c -> onUpdateSubject(s.id, n, c) },
+            onDismiss = { editingSubject = null }
+        )
+    }
+
+    if (showTaskSheet) {
+        FocusTaskPickerSheet(
+            state = state,
+            onSelectTask = onSelectTask,
+            onQuickAddTask = onQuickAddTask,
+            onDismiss = { showTaskSheet = false }
+        )
+    }
+
+    if (showAudioModal) {
+        FocusAudioModal(
+            state = state,
+            onSelectAmbient = onSelectAmbient,
+            onChangeVolume = onChangeVolume,
+            onSelectChime = onSelectChime,
+            onUnlockSound = onUnlockSound,
+            onDismiss = { showAudioModal = false }
+        )
+    }
+
+    // Fullscreen Focus Overlay
+    AnimatedVisibility(visible = sessionActive, enter = fadeIn(), exit = fadeOut()) {
+        val tr = rememberInfiniteTransition(label = "fsAura")
+        val auraAlpha by tr.animateFloat(0.16f, 0.34f, infiniteRepeatable(tween(3800, easing = LinearEasing), RepeatMode.Reverse), label = "aA")
+        val secs = if (timer.mode == TimerMode.TIMER) timer.elapsedSeconds else timer.remainingSeconds
+        val progress = if (timer.mode == TimerMode.TIMER) {
+            (timer.elapsedSeconds / (3f * 3600f)).coerceIn(0f, 1f)
+        } else {
+            (timer.elapsedSeconds.toFloat() / timer.totalSeconds.coerceAtLeast(1)).coerceIn(0f, 1f)
+        }
+        val inGrace = timer.elapsedSeconds < 15
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.radialGradient(
+                        listOf(p.accent.copy(alpha = auraAlpha), Color(0xFF040914), Color(0xFF020612))
+                    )
+                )
+                .padding(22.dp)
+        ) {
+            // Top bar: Sound toggle + Audio picker
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Break Duration", color = colors.textMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(5, 10, 15, 20).forEach { b ->
-                        val picked = state.defaultBreakMinutes == b
-                        CornerSpreadPill(
-                            isSelected = picked,
-                            onClick = {
-                                onChangeDefaultBreak(b)
-                                if (!activeOrPaused && selectedMode == TimerMode.BREAK) {
-                                    onMinutesChanged(b)
-                                }
-                            },
-                            modifier = Modifier.height(30.dp)
-                        ) {
-                            Text(
-                                text = "${b}m",
-                                color = colors.textPrimary,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 10.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        Spacer(Modifier.height(104.dp))
-    }
-
-    // Add Subject Dialog
-    if (showAddSubject) {
-        var name by remember { mutableStateOf("") }
-        var hex by remember { mutableLongStateOf(SUBJECT_COLOR_PRESETS.first()) }
-        AlertDialog(
-            onDismissRequest = { showAddSubject = false },
-            containerColor = colors.surface,
-            title = { Text("Add Subject", color = colors.textPrimary) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it },
-                        placeholder = { Text("Subject name...", color = colors.textMuted) },
-                        singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = colors.accent,
-                            unfocusedBorderColor = colors.border,
-                            focusedTextColor = colors.textPrimary,
-                            unfocusedTextColor = colors.textPrimary
-                        )
-                    )
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SUBJECT_COLOR_PRESETS.forEach { preset ->
-                            Box(
-                                modifier = Modifier
-                                    .size(26.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(preset))
-                                    .border(if (hex == preset) 2.5.dp else 0.dp, Color.White, CircleShape)
-                                    .clickable { hex = preset }
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (name.isNotBlank()) {
-                        onAddSubject(name, hex)
-                        showAddSubject = false
-                    }
-                }) { Text("Save", color = colors.accent, fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAddSubject = false }) { Text("Cancel", color = colors.textMuted) }
-            }
-        )
-    }
-
-    // Manage / Edit Subjects Dialog
-    if (showEditSubjects) {
-        AlertDialog(
-            onDismissRequest = { showEditSubjects = false },
-            containerColor = colors.surface,
-            title = { Text("Edit Subjects", color = colors.textPrimary) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    state.subjects.forEach { sub ->
-                        var editingName by remember(sub.id) { mutableStateOf(sub.name) }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Box(Modifier.size(12.dp).clip(CircleShape).background(Color(sub.colorHex)))
-                            OutlinedTextField(
-                                value = editingName,
-                                onValueChange = { editingName = it },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = colors.accent,
-                                    unfocusedBorderColor = colors.border,
-                                    focusedTextColor = colors.textPrimary,
-                                    unfocusedTextColor = colors.textPrimary
-                                )
-                            )
-                            IconButton(onClick = {
-                                if (editingName.isNotBlank()) onRenameSubject(sub.id, editingName, sub.colorHex)
-                            }) { Icon(Icons.Rounded.CheckCircle, null, tint = colors.accent) }
-                            IconButton(onClick = { onDeleteSubject(sub.id) }) {
-                                Icon(Icons.Rounded.DeleteOutline, null, tint = Color(0xFFF87171))
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showEditSubjects = false }) { Text("Done", color = colors.accent) }
-            }
-        )
-    }
-
-    // Task Picker Dialog
-    if (showTaskPicker) {
-        AlertDialog(
-            onDismissRequest = { showTaskPicker = false },
-            containerColor = colors.surface,
-            title = { Text("Link Focus Task", color = colors.textPrimary) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(colors.surfaceVariant)
-                            .clickable {
-                                onSelectTask(null)
-                                showTaskPicker = false
-                            }
-                            .padding(12.dp)
-                    ) { Text("Free Focus (no task)", color = colors.textPrimary, fontSize = 14.sp) }
-                    state.tasks.filter { !it.completed }.forEach { task ->
-                        val picked = task.id == state.selectedTaskId
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (picked) colors.accent.copy(alpha = 0.22f) else colors.surfaceVariant)
-                                .clickable {
-                                    onSelectTask(task.id)
-                                    if (!activeOrPaused && selectedMode == TimerMode.FOCUS) {
-                                        onMinutesChanged(task.targetMinutes)
-                                    }
-                                    showTaskPicker = false
-                                }
-                                .padding(12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(task.title, color = colors.textPrimary, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${task.targetMinutes}m", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    if (state.tasks.none { !it.completed }) {
-                        Text("No pending tasks yet — tap + Manage Tasks to add some.", color = colors.textMuted, fontSize = 12.sp)
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showTaskPicker = false }) { Text("Close", color = colors.accent) }
-            }
-        )
-    }
-
-    // Sound & Chime Picker Bottom Sheet (6 ambient sounds + 5 chimes)
-    if (showSoundSheet) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(onDismissRequest = { showSoundSheet = false }, sheetState = sheetState, containerColor = colors.surface) {
-            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Sound & Chime Picker", color = colors.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    TextButton(onClick = onToggleSound) {
-                        Text(if (state.soundEnabled) "Sound: ON" else "Sound: OFF", color = colors.accent)
-                    }
-                }
-                Text("Ambient Background (offline synthesized)", color = colors.textMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp, bottom = 8.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AmbientSound.entries.forEach { sound ->
-                        val active = state.ambientSound == sound
-                        CornerSpreadPill(
-                            isPrimary = active,
-                            onClick = {
-                                onPickAmbient(sound)
-                                if (state.soundEnabled && sound != AmbientSound.OFF) SoundEngine.startAmbient(sound)
-                                else SoundEngine.stopAmbient()
-                            },
-                            modifier = Modifier.height(36.dp)
-                        ) {
-                            Text(
-                                "${sound.emoji} ${sound.label}",
-                                color = if (active) Color.White else colors.textPrimary,
-                                fontSize = 13.sp,
-                                modifier = Modifier.padding(horizontal = 12.dp)
-                            )
-                        }
-                    }
-                }
-                Text("Session-End Chime (tap to preview)", color = colors.textMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ChimeSound.entries.forEach { chime ->
-                        val active = state.chimeSound == chime
-                        CornerSpreadPill(
-                            isPrimary = active,
-                            onClick = {
-                                onPickChime(chime)
-                                SoundEngine.playChime(chime)
-                            },
-                            modifier = Modifier.height(36.dp)
-                        ) {
-                            Text(
-                                "${chime.emoji} ${chime.label}",
-                                color = if (active) Color.White else colors.textPrimary,
-                                fontSize = 13.sp,
-                                modifier = Modifier.padding(horizontal = 12.dp)
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(28.dp))
-            }
-        }
-    }
-
-    // End Session 15s Grace Confirm
-    if (showEndConfirm) {
-        var graceSeconds by remember { mutableIntStateOf(15) }
-        LaunchedEffect(showEndConfirm) {
-            while (graceSeconds > 0) {
-                delay(1000L)
-                graceSeconds--
-            }
-        }
-        val willCount = effectiveMode == TimerMode.TIMER && timer.elapsedSeconds >= 600
-        AlertDialog(
-            onDismissRequest = { showEndConfirm = false },
-            containerColor = colors.surface,
-            title = { Text("End ${effectiveMode.label} Session?", color = colors.textPrimary) },
-            text = {
-                Text(
-                    if (willCount) "You've studied ${timer.elapsedSeconds / 60} min — finishing now saves it to Insights!"
-                    else "Sessions under 10 min won't count. Stay locked in! (Grace: ${graceSeconds}s)",
-                    color = colors.textMuted,
-                    fontSize = 14.sp
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showEndConfirm = false
-                    showFullscreen = false
-                    onEnd(willCount)
-                }) { Text(if (willCount) "Finish & Save" else "End Session", color = Color(0xFFF87171)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showEndConfirm = false }) { Text("Keep Focusing", color = colors.accent) }
-            }
-        )
-    }
-
-    // Fullscreen Focus Mode (Aurora Peaks backdrop + quick Sound ON/OFF + Sound & Chime Picker)
-    if (showFullscreen) {
-        Dialog(onDismissRequest = { showFullscreen = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                AuroraPeaksBackground()
-                Column(
-                    modifier = Modifier.fillMaxSize().padding(24.dp),
-                    verticalArrangement = Arrangement.SpaceBetween,
-                    horizontalAlignment = Alignment.CenterHorizontally
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
+                        .clickable { onToggleSound() }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Icon(if (state.soundEnabled) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                    Text(if (state.soundEnabled) "Sound ON" else "Sound OFF", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+
+                // Clean sound picker button (replaces old broken markup above #fs-sound-pick-btn)
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
+                        .clickable { showAudioModal = true }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(Icons.Rounded.MusicNote, null, tint = p.accent, modifier = Modifier.size(16.dp))
+                    Text(state.ambientSound.label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+
+            // Center dial
+            Column(
+                modifier = Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                if (inGrace) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color(0xFF10B981).copy(alpha = 0.22f))
+                            .border(1.dp, Color(0xFF10B981).copy(alpha = 0.6f), RoundedCornerShape(50))
+                            .padding(horizontal = 12.dp, vertical = 5.dp)
                     ) {
-                        Text(
-                            text = selectedTask?.title ?: effectiveMode.label,
-                            color = colors.textPrimary,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            IconButton(onClick = onToggleSound) {
-                                Icon(
-                                    if (state.soundEnabled) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff,
-                                    contentDescription = "Sound On/Off",
-                                    tint = if (state.soundEnabled) colors.accent else colors.textMuted
-                                )
-                            }
-                            IconButton(onClick = { showSoundSheet = true }) {
-                                Icon(Icons.Rounded.MusicNote, contentDescription = "Sound Picker", tint = colors.textPrimary)
-                            }
-                            TextButton(onClick = { showFullscreen = false }) {
-                                Text("Exit", color = colors.textMuted)
-                            }
-                        }
+                        Text("15s grace period (${15 - timer.elapsedSeconds}s left)", color = Color(0xFF6EE7B7), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
+                }
+                Text(
+                    text = activeTask?.title ?: activeSubject?.name ?: timer.mode.label,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+                ClockDial(
+                    style = state.clockStyle,
+                    mode = timer.mode,
+                    progress = progress,
+                    timeText = TimerService.formatMmSs(secs),
+                    subtitle = if (timer.isPaused) "Paused" else if (timer.mode == TimerMode.BREAK) "Resting..." else "Deep Focus",
+                    isRunning = timer.isRunning,
+                    dragEnabled = false,
+                    maxMinutes = 180,
+                    tiltX = tiltX,
+                    tiltY = tiltY,
+                    tiltEnabled = state.clockTiltEnabled,
+                    onMinutesDragged = {},
+                    dialSize = 278.dp
+                )
+            }
 
-                    StudyFlowClockDial(
-                        clockStyle = state.clockStyle,
-                        clockFont = state.clockFont,
-                        mode = effectiveMode,
-                        totalSeconds = totalSeconds,
-                        displaySeconds = displaySeconds,
-                        isRunning = timer.isRunning,
-                        isPaused = timer.isPaused,
-                        canDrag = canDrag,
-                        onMinutesDragged = onMinutesChanged,
-                        dialSize = 310.dp
+            // Bottom controls
+            Row(
+                modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(bottom = 18.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                CornerSpreadPill(
+                    onClick = { if (timer.isPaused) onResumeTimer() else onPauseTimer() },
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(vertical = 15.dp)
+                ) {
+                    Icon(if (timer.isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, null, tint = Color.White)
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (timer.isPaused) "Resume" else "Pause", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0xFFEF4444).copy(alpha = 0.22f))
+                        .border(1.dp, Color(0xFFEF4444).copy(alpha = 0.65f), RoundedCornerShape(50))
+                        .clickable {
+                            if (inGrace) onStopTimer(false) else showExitConfirm = true
+                        }
+                        .padding(horizontal = 22.dp, vertical = 15.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(Icons.Rounded.Stop, null, tint = Color(0xFFFCA5A5))
+                    Text("End Session", color = Color(0xFFFCA5A5), fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+
+    // Concerned Robot Exit Confirm Dialog
+    if (showExitConfirm) {
+        Dialog(onDismissRequest = { showExitConfirm = false }, properties = DialogProperties(usePlatformDefaultWidth = true)) {
+            GlassCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(20.dp)) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    StudyBuddyRobotCanvas(
+                        goalProgress = state.dailyGoalProgress, level = state.level,
+                        todayMinutes = state.todayMinutes, streak = state.currentStreak,
+                        skin = state.buddySkin, mood = BuddyMood.CONCERNED,
+                        accent = p.accent, accent2 = p.accent2,
+                        modifier = Modifier.size(80.dp)
                     )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 18.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
+                    Text("End session early?", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
+                    Text(
+                        text = if (timer.mode == TimerMode.TIMER && timer.elapsedSeconds >= 600)
+                            "You studied ${timer.elapsedSeconds / 60}m! Stopping now will save your session."
+                        else "Sessions under 10 minutes won't earn full focus XP. Sure you want to leave?",
+                        fontSize = 12.5.sp, color = p.textMuted, textAlign = TextAlign.Center
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         CornerSpreadPill(
-                            isPrimary = true,
-                            onClick = {
-                                if (!activeOrPaused) onStart()
-                                else if (timer.isRunning) onPause()
-                                else onResume()
-                            },
-                            modifier = Modifier.weight(1f).height(54.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(if (timer.isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = Color.White)
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    if (!activeOrPaused) "Start" else if (timer.isRunning) "Pause" else "Resume",
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                        if (activeOrPaused) {
-                            CornerSpreadPill(
-                                onClick = { showEndConfirm = true },
-                                modifier = Modifier.height(54.dp).padding(horizontal = 2.dp)
-                            ) {
-                                Row(modifier = Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Rounded.Stop, null, tint = Color(0xFFF87171))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("End", color = Color(0xFFFCA5A5), fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
+                            onClick = { showExitConfirm = false },
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(vertical = 12.dp)
+                        ) { Text("Keep Focusing", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp) }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(Color(0xFFEF4444).copy(alpha = 0.22f))
+                                .border(1.dp, Color(0xFFEF4444).copy(alpha = 0.55f), RoundedCornerShape(50))
+                                .clickable { showExitConfirm = false; onStopTimer(true) }
+                                .padding(horizontal = 18.dp, vertical = 12.dp)
+                        ) { Text("End", color = Color(0xFFFCA5A5), fontWeight = FontWeight.Bold) }
                     }
                 }
             }
@@ -853,19 +661,29 @@ fun FocusScreen(
 }
 
 @Composable
-private fun SummaryPill(label: String, value: String, accent: Color, modifier: Modifier = Modifier) {
-    val colors = LocalStudyFlowColors.current
+private fun KpiTile(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
+    val p = LocalStudyPalette.current
+    GlassCard(modifier = modifier, cornerRadius = 16.dp, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)) {
+        Text(label, fontSize = 10.sp, color = p.textMuted, maxLines = 1)
+        Spacer(Modifier.height(2.dp))
+        Text(value, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = color, maxLines = 1)
+    }
+}
+
+@Composable
+private fun SubjectPill(label: String, color: Color, selected: Boolean, onClick: () -> Unit) {
+    val p = LocalStudyPalette.current
     Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(colors.surface)
-            .border(1.dp, accent.copy(alpha = 0.42f), RoundedCornerShape(14.dp))
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (selected) color.copy(alpha = 0.24f) else p.cardBg)
+            .border(1.dp, if (selected) color else p.border, RoundedCornerShape(50))
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Text(value, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.width(4.dp))
-        Text(label, color = colors.textMuted, fontSize = 11.sp)
+        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(color))
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = p.textPrimary)
     }
 }

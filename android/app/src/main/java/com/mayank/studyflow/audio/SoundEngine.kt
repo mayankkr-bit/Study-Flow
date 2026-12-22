@@ -30,8 +30,16 @@ object SoundEngine {
     @Volatile
     private var currentAmbient: AmbientSound = AmbientSound.OFF
 
-    fun startAmbient(sound: AmbientSound) {
-        if (sound == AmbientSound.OFF) {
+    @Volatile
+    private var ambientVolume: Float = 0.7f
+
+    fun setAmbientVolume(volume: Float) {
+        ambientVolume = volume.coerceIn(0f, 1f)
+    }
+
+    fun startAmbient(sound: AmbientSound, volume: Float = ambientVolume) {
+        ambientVolume = volume.coerceIn(0f, 1f)
+        if (sound == AmbientSound.OFF || ambientVolume <= 0.01f) {
             stopAmbient()
             return
         }
@@ -126,7 +134,8 @@ object SoundEngine {
                             }
                             AmbientSound.OFF -> 0f
                         }
-                        val clamped = (sample.coerceIn(-0.95f, 0.95f) * Short.MAX_VALUE).toInt()
+                        val scaled = sample * ambientVolume
+                        val clamped = (scaled.coerceIn(-0.95f, 0.95f) * Short.MAX_VALUE).toInt()
                         pcm[i] = clamped.toShort()
                     }
                     track.write(pcm, 0, pcm.size)

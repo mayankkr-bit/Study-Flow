@@ -21,7 +21,7 @@ if (hasGoogleServicesJson) {
 // Release signing reads ONLY from environment variables / GitHub Actions Secrets.
 // NEVER generates a random keystore or commits signing credentials.
 val releaseKeystoreFile: File = file(
-    System.getenv("KEYSTORE_PATH")?.takeIf { it.isNotBlank() } ?: "release-keystore.jks"
+    System.getenv("KEYSTORE_PATH")?.takeIf { it.isNotBlank() } ?: "release-keystore.p12"
 )
 val releaseKeystorePassword: String? = System.getenv("KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() }
 val releaseKeyAlias: String? = System.getenv("KEY_ALIAS")?.takeIf { it.isNotBlank() }
@@ -57,6 +57,10 @@ android {
 
         manifestPlaceholders["admobAppId"] = "ca-app-pub-5819250339610214~3108625355"
         buildConfigField("String", "FIREBASE_PROJECT_ID", "\"studyflowmk\"")
+        buildConfigField("String", "FIREBASE_APP_ID", "\"1:606676904203:web:254b52390cd9ebcfac1a0e\"")
+        buildConfigField("String", "FIREBASE_AUTH_DOMAIN", "\"studyflowmk.firebaseapp.com\"")
+        buildConfigField("String", "FIREBASE_STORAGE_BUCKET", "\"studyflowmk.firebasestorage.app\"")
+        buildConfigField("String", "FIREBASE_MESSAGING_SENDER_ID", "\"606676904203\"")
         buildConfigField("String", "GA_MEASUREMENT_ID", "\"G-RRLBPW4NXY\"")
         buildConfigField("boolean", "HAS_GOOGLE_SERVICES", hasGoogleServicesJson.toString())
     }
@@ -65,6 +69,7 @@ android {
         if (hasReleaseSigning) {
             create("release") {
                 storeFile = releaseKeystoreFile
+                storeType = "PKCS12"
                 storePassword = releaseKeystorePassword
                 keyAlias = releaseKeyAlias
                 keyPassword = releaseKeyPassword

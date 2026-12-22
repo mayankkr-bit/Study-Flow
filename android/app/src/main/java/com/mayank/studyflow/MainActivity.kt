@@ -1,19 +1,23 @@
 package com.mayank.studyflow
 
 import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color as AndroidColor
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.os.Build
 import android.os.Bundle
-import android.view.animation.DecelerateInterpolator
+import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,23 +36,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.EventNote
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material.icons.rounded.TrendingUp
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,509 +57,507 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import androidx.core.view.WindowCompat
 import com.mayank.studyflow.ads.AdMobBannerBar
 import com.mayank.studyflow.ads.AdMobManager
-import com.mayank.studyflow.analytics.StudyFlowAnalytics
-import com.mayank.studyflow.data.AmbientSound
+import com.mayank.studyflow.audio.SoundEngine
 import com.mayank.studyflow.data.AppTab
-import com.mayank.studyflow.data.ChimeSound
+import com.mayank.studyflow.data.MoreSubTab
 import com.mayank.studyflow.data.TimerMode
 import com.mayank.studyflow.service.TimerService
 import com.mayank.studyflow.service.TimerStateHolder
-import com.mayank.studyflow.ui.components.FloatingStudyBuddyOverlay
-import com.mayank.studyflow.ui.components.StudyBuddyGuideModal
+import com.mayank.studyflow.ui.components.BreakPostureDialog
+import com.mayank.studyflow.ui.components.BuddyMood
+import com.mayank.studyflow.ui.components.LanguagePickerOverlay
+import com.mayank.studyflow.ui.components.OnboardingOverlay
+import com.mayank.studyflow.ui.components.SessionCompleteSheet
+import com.mayank.studyflow.ui.components.StreakRescueBanner
+import com.mayank.studyflow.ui.components.StudyBuddyOverlay
+import com.mayank.studyflow.ui.components.TopHeaderBar
 import com.mayank.studyflow.ui.screens.CalendarScreen
 import com.mayank.studyflow.ui.screens.FocusScreen
 import com.mayank.studyflow.ui.screens.InsightsScreen
 import com.mayank.studyflow.ui.screens.MoreScreen
 import com.mayank.studyflow.ui.screens.PlanScreen
 import com.mayank.studyflow.ui.screens.TasksScreen
-import com.mayank.studyflow.ui.theme.AuroraPeaksBackground
-import com.mayank.studyflow.ui.theme.LocalStudyFlowColors
+import com.mayank.studyflow.ui.theme.LocalStudyPalette
+import com.mayank.studyflow.ui.theme.StudyFlowBackdrop
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
-    private val notificationPermLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { _ -> }
-
     override fun onCreate(savedInstanceState: Bundle?) {
-        val splashScreen = installSplashScreen()
+        installSplashScreen()
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
 
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(AndroidColor.parseColor("#0B0B0F"))
-        )
-
-        // Smooth fade-out transition from matte black #0B0B0F splash into StudyFlow
-        splashScreen.setOnExitAnimationListener { provider ->
-            try {
-                provider.view.animate()
-                    .alpha(0f)
-                    .setDuration(260L)
-                    .setInterpolator(DecelerateInterpolator())
-                    .withEndAction {
-                        try { provider.remove() } catch (_: Exception) {}
-                    }
-                    .start()
-            } catch (_: Exception) {
-                try { provider.remove() } catch (_: Exception) {}
-            }
-        }
-
-        // Init AdMob safely off the critical first-frame draw
-        window.decorView.postDelayed({ AdMobManager.initialize(this) }, 450L)
-
-        // Request POST_NOTIFICATIONS on Android 13+ so background timer & chimes show reliably
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) {
-                window.decorView.postDelayed({
-                    try {
-                        notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    } catch (_: Exception) {}
-                }, 1400L)
-            }
-        }
+        AdMobManager.initialize(this)
 
         val repo = (application as StudyFlowApp).repository
 
         setContent {
             val state by repo.state.collectAsState()
             val timer by TimerStateHolder.timer.collectAsState()
-            val snackbarHostState = remember { SnackbarHostState() }
-            val scope = rememberCoroutineScope()
 
-            var currentTab by remember { mutableStateOf(AppTab.TIMER) }
-            var selectedMode by remember { mutableStateOf(TimerMode.FOCUS) }
-            var draftMinutes by remember { mutableIntStateOf(state.defaultFocusMinutes) }
-            var lastSeenCompleted by remember { mutableLongStateOf(0L) }
-            var buddyHappy by remember { mutableStateOf(false) }
-            var showGuide by remember { mutableStateOf(false) }
-
-            // Sync system bar icon contrast with Light / Dark mode
-            LaunchedEffect(state.lightMode) {
-                try {
-                    val ctrl = WindowCompat.getInsetsController(window, window.decorView)
-                    ctrl.isAppearanceLightStatusBars = state.lightMode
-                    ctrl.isAppearanceLightNavigationBars = state.lightMode
-                } catch (_: Exception) {}
-            }
-
-            // Show first-launch Study Buddy All-Features Guide once
-            LaunchedEffect(state.guideCompleted) {
-                if (!state.guideCompleted) {
-                    delay(450L)
-                    showGuide = true
-                }
-            }
-
-            // Celebrate session completion + optional Auto-Pomodoro transition
-            LaunchedEffect(timer.sessionCompletedTrigger) {
-                if (timer.sessionCompletedTrigger > 0L && timer.sessionCompletedTrigger != lastSeenCompleted) {
-                    lastSeenCompleted = timer.sessionCompletedTrigger
-                    buddyHappy = true
-                    StudyFlowAnalytics.logEvent(
-                        "session_complete",
-                        mapOf("minutes" to timer.lastCompletedMinutes, "mode" to timer.lastCompletedMode.name)
-                    )
-                    val msg = if (timer.lastCompletedMode == TimerMode.BREAK) {
-                        "Break done! Ready to focus again."
-                    } else {
-                        "Session complete! +${timer.lastCompletedMinutes * 2 + 15} XP"
-                    }
-                    scope.launch { snackbarHostState.showSnackbar(msg) }
-
-                    if (state.autoPomodoro) {
-                        val nextMode = if (timer.lastCompletedMode == TimerMode.BREAK) TimerMode.FOCUS else TimerMode.BREAK
-                        selectedMode = nextMode
-                        draftMinutes = if (nextMode == TimerMode.BREAK) state.defaultBreakMinutes else state.defaultFocusMinutes
-                    }
-                    delay(6000L)
-                    buddyHappy = false
-                }
-            }
-
-            val sendServiceAction: (String, Intent.() -> Unit) -> Unit = { action, configure ->
-                val intent = Intent(this@MainActivity, TimerService::class.java).apply {
-                    this.action = action
-                    configure()
-                }
-                try {
-                    if (action == TimerService.ACTION_START && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        ContextCompat.startForegroundService(this@MainActivity, intent)
-                    } else {
+            StudyFlowTheme(
+                accentTheme = state.accentTheme,
+                surfacePalette = state.surfacePalette,
+                isDark = state.isDarkMode,
+                studyFont = state.studyFont
+            ) {
+                StudyFlowRoot(
+                    activity = this,
+                    state = state,
+                    timer = timer,
+                    onStartService = { mode, mins ->
+                        val fresh = repo.state.value
+                        val intent = Intent(this, TimerService::class.java).apply {
+                            action = TimerService.ACTION_START
+                            putExtra(TimerService.EXTRA_MODE, mode.name)
+                            putExtra(TimerService.EXTRA_TOTAL_SECONDS, mins * 60)
+                            putExtra(TimerService.EXTRA_AMBIENT, fresh.ambientSound.id)
+                            putExtra(TimerService.EXTRA_VOLUME, fresh.ambientVolume)
+                            putExtra(TimerService.EXTRA_CHIME, fresh.chimeSound.id)
+                            putExtra(TimerService.EXTRA_SOUND_ENABLED, fresh.soundEnabled)
+                            putExtra(TimerService.EXTRA_TASK_ID, fresh.activeTaskId)
+                            putExtra(TimerService.EXTRA_SUBJECT_ID, fresh.activeSubjectId)
+                        }
+                        ContextCompat.startForegroundService(this, intent)
+                    },
+                    onServiceAction = { action, record ->
+                        val intent = Intent(this, TimerService::class.java).apply {
+                            this.action = action
+                            putExtra(TimerService.EXTRA_RECORD, record)
+                            putExtra(TimerService.EXTRA_AMBIENT, repo.state.value.ambientSound.id)
+                            putExtra(TimerService.EXTRA_VOLUME, repo.state.value.ambientVolume)
+                            putExtra(TimerService.EXTRA_CHIME, repo.state.value.chimeSound.id)
+                            putExtra(TimerService.EXTRA_SOUND_ENABLED, repo.state.value.soundEnabled)
+                        }
                         startService(intent)
-                    }
-                } catch (_: Exception) {
-                }
-            }
-
-            StudyFlowTheme(palette = state.themePalette, lightMode = state.lightMode) {
-                val colors = LocalStudyFlowColors.current
-
-                Box(modifier = Modifier.fillMaxSize()) {
-                    // Flowing Midnight Aurora (Aurora Peaks) edge-to-edge background
-                    AuroraPeaksBackground()
-
-                    Scaffold(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .statusBarsPadding(),
-                        containerColor = Color.Transparent,
-                        snackbarHost = { SnackbarHost(snackbarHostState) },
-                        bottomBar = {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(if (colors.isLight) Color(0xEEF8FAFC) else Color(0xEB070B14))
-                                    .navigationBarsPadding()
-                            ) {
-                                StudyFlowBottomDock(
-                                    currentTab = currentTab,
-                                    onSelectTab = {
-                                        currentTab = it
-                                        StudyFlowAnalytics.logEvent("tab_view", mapOf("tab" to it.label))
-                                    }
-                                )
-                                // Non-overlapping bottom adaptive banner placed structurally BELOW the dock
-                                AdMobBannerBar(
-                                    containerColor = if (colors.isLight) Color(0xFFF1F5F9) else Color(0xFF070B14)
-                                )
-                            }
-                        }
-                    ) { innerPadding ->
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(innerPadding)
-                        ) {
-                            Crossfade(
-                                targetState = currentTab,
-                                animationSpec = tween(160),
-                                label = "tabCrossfade"
-                            ) { tab ->
-                                when (tab) {
-                                    AppTab.TIMER -> FocusScreen(
-                                        state = state,
-                                        timer = timer,
-                                        selectedMode = selectedMode,
-                                        draftMinutes = draftMinutes,
-                                        onModeSelected = { mode ->
-                                            selectedMode = mode
-                                            draftMinutes = when (mode) {
-                                                TimerMode.FOCUS -> state.defaultFocusMinutes
-                                                TimerMode.BREAK -> state.defaultBreakMinutes
-                                                TimerMode.TIMER -> 10
-                                            }
-                                        },
-                                        onMinutesChanged = { m ->
-                                            draftMinutes = m.coerceIn(selectedMode.minMinutes, selectedMode.maxMinutes)
-                                        },
-                                        onSelectSubject = { subId ->
-                                            repo.update { it.copy(selectedSubjectId = subId) }
-                                        },
-                                        onAddSubject = { name, hex ->
-                                            repo.addSubject(name, hex)
-                                        },
-                                        onRenameSubject = { id, newName, hex ->
-                                            repo.renameSubject(id, newName, hex)
-                                        },
-                                        onDeleteSubject = { id ->
-                                            repo.deleteSubject(id)
-                                        },
-                                        onSelectTask = { taskId ->
-                                            repo.update { it.copy(selectedTaskId = taskId) }
-                                        },
-                                        onManageTasksClick = {
-                                            currentTab = AppTab.TASKS
-                                        },
-                                        onToggleAutoPomodoro = { enabled ->
-                                            repo.update { it.copy(autoPomodoro = enabled) }
-                                        },
-                                        onChangeDefaultBreak = { mins ->
-                                            repo.update { it.copy(defaultBreakMinutes = mins.coerceIn(1, 60)) }
-                                        },
-                                        onStart = {
-                                            val task = state.tasks.firstOrNull { it.id == state.selectedTaskId }
-                                            sendServiceAction(TimerService.ACTION_START) {
-                                                putExtra(TimerService.EXTRA_MODE, selectedMode.name)
-                                                putExtra(TimerService.EXTRA_TOTAL_SECONDS, draftMinutes * 60)
-                                                putExtra(TimerService.EXTRA_AMBIENT, state.ambientSound.id)
-                                                putExtra(TimerService.EXTRA_CHIME, state.chimeSound.id)
-                                                putExtra(TimerService.EXTRA_SOUND_ENABLED, state.soundEnabled)
-                                                putExtra(TimerService.EXTRA_TASK_ID, task?.id)
-                                                putExtra(TimerService.EXTRA_SUBJECT_ID, state.selectedSubjectId ?: task?.subjectId)
-                                            }
-                                            StudyFlowAnalytics.logEvent(
-                                                "timer_start",
-                                                mapOf("mode" to selectedMode.name, "minutes" to draftMinutes)
-                                            )
-                                        },
-                                        onPause = { sendServiceAction(TimerService.ACTION_PAUSE) {} },
-                                        onResume = { sendServiceAction(TimerService.ACTION_RESUME) {} },
-                                        onEnd = { record ->
-                                            sendServiceAction(TimerService.ACTION_STOP) {
-                                                putExtra(TimerService.EXTRA_RECORD, record)
-                                            }
-                                        },
-                                        onToggleSound = {
-                                            val next = !state.soundEnabled
-                                            repo.update { it.copy(soundEnabled = next) }
-                                            sendServiceAction(TimerService.ACTION_UPDATE_AUDIO) {
-                                                putExtra(TimerService.EXTRA_AMBIENT, state.ambientSound.id)
-                                                putExtra(TimerService.EXTRA_CHIME, state.chimeSound.id)
-                                                putExtra(TimerService.EXTRA_SOUND_ENABLED, next)
-                                            }
-                                        },
-                                        onPickAmbient = { amb: AmbientSound ->
-                                            repo.update { it.copy(ambientSound = amb) }
-                                            sendServiceAction(TimerService.ACTION_UPDATE_AUDIO) {
-                                                putExtra(TimerService.EXTRA_AMBIENT, amb.id)
-                                                putExtra(TimerService.EXTRA_CHIME, state.chimeSound.id)
-                                                putExtra(TimerService.EXTRA_SOUND_ENABLED, state.soundEnabled)
-                                            }
-                                        },
-                                        onPickChime = { ch: ChimeSound ->
-                                            repo.update { it.copy(chimeSound = ch) }
-                                            sendServiceAction(TimerService.ACTION_UPDATE_AUDIO) {
-                                                putExtra(TimerService.EXTRA_AMBIENT, state.ambientSound.id)
-                                                putExtra(TimerService.EXTRA_CHIME, ch.id)
-                                                putExtra(TimerService.EXTRA_SOUND_ENABLED, state.soundEnabled)
-                                            }
-                                        }
-                                    )
-
-                                    AppTab.INSIGHTS -> InsightsScreen(state = state)
-
-                                    AppTab.TASKS -> TasksScreen(
-                                        state = state,
-                                        onAddTask = { title, subId, mins, pri ->
-                                            repo.addTask(title, subId, mins, pri)
-                                        },
-                                        onEditTask = { id, title, subId, mins, pri ->
-                                            repo.editTask(id, title, subId, mins, pri)
-                                        },
-                                        onToggleTask = { id -> repo.toggleTask(id) },
-                                        onDeleteTask = { id -> repo.deleteTask(id) },
-                                        onFocusTask = { id, subId, mins ->
-                                            repo.update { it.copy(selectedTaskId = id, selectedSubjectId = subId ?: it.selectedSubjectId) }
-                                            selectedMode = TimerMode.FOCUS
-                                            draftMinutes = mins.coerceIn(1, 180)
-                                            currentTab = AppTab.TIMER
-                                        }
-                                    )
-
-                                    AppTab.PLAN -> PlanScreen(
-                                        state = state,
-                                        onStartBlock = { subId, taskId, mins ->
-                                            repo.update { it.copy(selectedSubjectId = subId, selectedTaskId = taskId) }
-                                            selectedMode = TimerMode.FOCUS
-                                            draftMinutes = mins.coerceIn(1, 180)
-                                            currentTab = AppTab.TIMER
-                                        },
-                                        onChangeDailyGoal = { goal ->
-                                            repo.update { it.copy(dailyGoalMinutes = goal) }
-                                        },
-                                        onGoToCalendar = { currentTab = AppTab.CALENDAR },
-                                        onGoToTasks = { currentTab = AppTab.TASKS }
-                                    )
-
-                                    AppTab.CALENDAR -> CalendarScreen(
-                                        state = state,
-                                        onAddExam = { title, subId, date -> repo.addExam(title, subId, date) },
-                                        onEditExam = { id, title, subId, date -> repo.editExam(id, title, subId, date) },
-                                        onDeleteExam = { id -> repo.deleteExam(id) }
-                                    )
-
-                                    AppTab.MORE -> MoreScreen(
-                                        state = state,
-                                        onSelectTheme = { theme ->
-                                            val key = "theme_${theme.id}"
-                                            if (state.hasUnlocked(key, theme.xpCost) || repo.unlockWithXp(key, theme.xpCost)) {
-                                                repo.update { it.copy(themePalette = theme) }
-                                            } else {
-                                                scope.launch { snackbarHostState.showSnackbar("Need ${theme.xpCost} XP — tap +100 XP or finish a session!") }
-                                            }
-                                        },
-                                        onToggleLightMode = { light -> repo.update { it.copy(lightMode = light) } },
-                                        onSelectClock = { style ->
-                                            val key = "clock_${style.id}"
-                                            if (state.hasUnlocked(key, style.xpCost) || repo.unlockWithXp(key, style.xpCost)) {
-                                                repo.update { it.copy(clockStyle = style) }
-                                            } else {
-                                                scope.launch { snackbarHostState.showSnackbar("Need ${style.xpCost} XP to unlock ${style.label}.") }
-                                            }
-                                        },
-                                        onSelectClockFont = { font ->
-                                            repo.update { it.copy(clockFont = font) }
-                                        },
-                                        onSelectSkin = { skin ->
-                                            val key = "skin_${skin.id}"
-                                            if (state.hasUnlocked(key, skin.xpCost) || repo.unlockWithXp(key, skin.xpCost)) {
-                                                repo.update { it.copy(buddySkin = skin) }
-                                            } else {
-                                                scope.launch { snackbarHostState.showSnackbar("Need ${skin.xpCost} XP to unlock ${skin.label}.") }
-                                            }
-                                        },
-                                        onSelectAccessory = { acc ->
-                                            val key = "acc_${acc.id}"
-                                            if (state.hasUnlocked(key, acc.xpCost) || repo.unlockWithXp(key, acc.xpCost)) {
-                                                repo.update { it.copy(buddyAccessory = acc) }
-                                            } else {
-                                                scope.launch { snackbarHostState.showSnackbar("Need ${acc.xpCost} XP to unlock ${acc.label}.") }
-                                            }
-                                        },
-                                        onToggleBuddy = { vis -> repo.update { it.copy(buddyVisible = vis) } },
-                                        onToggleNotifications = { enabled ->
-                                            repo.update { it.copy(notificationsEnabled = enabled) }
-                                        },
-                                        onSelectLanguage = { lang ->
-                                            repo.update { it.copy(language = lang) }
-                                            scope.launch { snackbarHostState.showSnackbar("Language set to ${lang.label}.") }
-                                        },
-                                        onPickAmbient = { amb ->
-                                            repo.update { it.copy(ambientSound = amb) }
-                                            sendServiceAction(TimerService.ACTION_UPDATE_AUDIO) {
-                                                putExtra(TimerService.EXTRA_AMBIENT, amb.id)
-                                                putExtra(TimerService.EXTRA_CHIME, state.chimeSound.id)
-                                                putExtra(TimerService.EXTRA_SOUND_ENABLED, state.soundEnabled)
-                                            }
-                                        },
-                                        onPickChime = { ch ->
-                                            repo.update { it.copy(chimeSound = ch) }
-                                            sendServiceAction(TimerService.ACTION_UPDATE_AUDIO) {
-                                                putExtra(TimerService.EXTRA_AMBIENT, state.ambientSound.id)
-                                                putExtra(TimerService.EXTRA_CHIME, ch.id)
-                                                putExtra(TimerService.EXTRA_SOUND_ENABLED, state.soundEnabled)
-                                            }
-                                        },
-                                        onChangeDailyGoal = { goal -> repo.update { it.copy(dailyGoalMinutes = goal) } },
-                                        onBuyStreakFreeze = {
-                                            if (repo.buyStreakFreeze(200)) {
-                                                scope.launch { snackbarHostState.showSnackbar("Streak Freeze added!") }
-                                            } else {
-                                                scope.launch { snackbarHostState.showSnackbar("Need 200 XP for a Streak Freeze.") }
-                                            }
-                                        },
-                                        onWatchRewardedXp = {
-                                            AdMobManager.showRewarded(
-                                                activity = this@MainActivity,
-                                                onEarned = {
-                                                    repo.update { it.copy(xp = it.xp + 100) }
-                                                    StudyFlowAnalytics.logEvent("rewarded_ad_earned", mapOf("xp" to 100))
-                                                    scope.launch { snackbarHostState.showSnackbar("+100 XP earned! Thanks for supporting StudyFlow.") }
-                                                },
-                                                onUnavailable = {
-                                                    scope.launch { snackbarHostState.showSnackbar("Ad loading — please try again in a moment.") }
-                                                }
-                                            )
-                                        },
-                                        onExportBackup = { repo.exportJson() },
-                                        onImportBackup = { raw -> repo.importJson(raw) },
-                                        onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
-                                        onReplayGuide = { showGuide = true }
-                                    )
-                                }
-                            }
-
-                            // Floating Draggable StudyFlow Robot Buddy
-                            FloatingStudyBuddyOverlay(
-                                state = state,
-                                mode = if (timer.isRunning || timer.isPaused) timer.mode else selectedMode,
-                                isRunning = timer.isRunning,
-                                isPaused = timer.isPaused,
-                                justCompleted = buddyHappy,
-                                onPositionChanged = { x, y ->
-                                    repo.update { it.copy(buddyXFraction = x, buddyYFraction = y) }
-                                }
-                            )
-                        }
-                    }
-
-                    if (showGuide) {
-                        StudyBuddyGuideModal(
-                            onDismiss = {
-                                showGuide = false
-                                repo.update { it.copy(guideCompleted = true) }
-                            }
-                        )
-                    }
-                }
+                    },
+                    repo = repo
+                )
             }
         }
     }
 }
 
 @Composable
-private fun StudyFlowBottomDock(
-    currentTab: AppTab,
-    onSelectTab: (AppTab) -> Unit
+private fun StudyFlowRoot(
+    activity: ComponentActivity,
+    state: com.mayank.studyflow.data.StudyFlowState,
+    timer: com.mayank.studyflow.service.ActiveTimerSnapshot,
+    onStartService: (TimerMode, Int) -> Unit,
+    onServiceAction: (String, Boolean) -> Unit,
+    repo: com.mayank.studyflow.data.StudyFlowRepository
 ) {
-    val colors = LocalStudyFlowColors.current
-    // Exact original 6-tab order: Timer, Insights, Tasks, Plan, Calendar, More
-    val items: List<Triple<AppTab, ImageVector, String>> = listOf(
-        Triple(AppTab.TIMER, Icons.Rounded.Timer, "Timer"),
-        Triple(AppTab.INSIGHTS, Icons.Rounded.TrendingUp, "Insights"),
-        Triple(AppTab.TASKS, Icons.Rounded.CheckBox, "Tasks"),
-        Triple(AppTab.PLAN, Icons.Rounded.EventNote, "Plan"),
-        Triple(AppTab.CALENDAR, Icons.Rounded.CalendarMonth, "Calendar"),
-        Triple(AppTab.MORE, Icons.Rounded.Tune, "More")
-    )
+    val ctx = LocalContext.current
+    val p = LocalStudyPalette.current
+
+    var currentTab by remember { mutableStateOf(AppTab.TIMER) }
+    var moreInitialSubTab by remember { mutableStateOf(MoreSubTab.REWARDS) }
+    var isScrolling by remember { mutableStateOf(false) }
+    var showBreakCoachDialog by remember { mutableStateOf(false) }
+    var lastCelebratedTrigger by remember { mutableLongStateOf(0L) }
+    var showCompleteSheet by remember { mutableStateOf(false) }
+
+    // Notification permission state
+    var notificationsGranted by remember {
+        mutableStateOf(
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        notificationsGranted = granted
+        repo.setNotificationsEnabled(granted)
+    }
+
+    // Sensor tilt parallax for Clock Dial
+    var tiltX by remember { mutableFloatStateOf(0f) }
+    var tiltY by remember { mutableFloatStateOf(0f) }
+    DisposableEffect(state.clockTiltEnabled) {
+        val sm = ctx.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+        val accel = sm?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent) {
+                tiltX = (tiltX * 0.85f) + ((event.values[0] / 9.8f).coerceIn(-1f, 1f) * 0.15f)
+                tiltY = (tiltY * 0.85f) + ((event.values[1] / 9.8f - 0.5f).coerceIn(-1f, 1f) * 0.15f)
+            }
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+        }
+        if (state.clockTiltEnabled && accel != null) {
+            sm.registerListener(listener, accel, SensorManager.SENSOR_DELAY_UI)
+        }
+        onDispose { sm?.unregisterListener(listener) }
+    }
+
+    // Trigger Session Complete celebration sheet + Auto-Pomodoro transition
+    LaunchedEffect(timer.sessionCompletedTrigger) {
+        if (timer.sessionCompletedTrigger > 0L && timer.sessionCompletedTrigger != lastCelebratedTrigger) {
+            lastCelebratedTrigger = timer.sessionCompletedTrigger
+            showCompleteSheet = true
+            if (state.autoPomodoro && timer.lastCompletedMode == TimerMode.FOCUS) {
+                onStartService(TimerMode.BREAK, state.lastBreakMinutes)
+            }
+        }
+    }
+
+    val buddyMood = when {
+        timer.isPaused -> BuddyMood.PAUSED
+        timer.isRunning -> BuddyMood.FOCUS
+        showCompleteSheet -> BuddyMood.COMPLETED
+        else -> BuddyMood.FOCUS
+    }
+
+    fun sendTestAlert() {
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val chId = "studyflow_alerts"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(chId) == null) {
+            nm.createNotificationChannel(NotificationChannel(chId, "StudyFlow Reminders", NotificationManager.IMPORTANCE_HIGH))
+        }
+        val n = NotificationCompat.Builder(ctx, chId)
+            .setSmallIcon(R.drawable.ic_stat_studyflow)
+            .setContentTitle("StudyFlow Study Alert")
+            .setContentText("Notifications are working! Time to stay consistent.")
+            .setAutoCancel(true)
+            .build()
+        runCatching { nm.notify(2025, n) }
+        Toast.makeText(ctx, "Test alert sent!", Toast.LENGTH_SHORT).show()
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Animated/Procedural 27-wallpaper backdrop
+        StudyFlowBackdrop(wallpaper = state.wallpaper, isDark = state.isDarkMode)
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+        ) {
+            // Persistent Top Header Bar (Logo + StudyFlow + Today + 5-tier Flame + Enable Alerts + XP Strip)
+            TopHeaderBar(
+                state = state,
+                notificationsGranted = notificationsGranted,
+                onRequestAlerts = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationsGranted) {
+                        notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        sendTestAlert()
+                    }
+                },
+                onOpenShop = {
+                    moreInitialSubTab = MoreSubTab.SHOP
+                    currentTab = AppTab.MORE
+                }
+            )
+
+            // Streak Rescue Banner if eligible
+            state.brokenStreakRescueInfo?.let { info ->
+                StreakRescueBanner(
+                    info = info,
+                    spendableXp = state.spendableXp,
+                    onRescue = {
+                        if (repo.rescueBrokenStreak()) Toast.makeText(ctx, "Streak rescued!", Toast.LENGTH_SHORT).show()
+                        else Toast.makeText(ctx, "Need ${info.costXp} XP to rescue", Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
+                )
+            }
+
+            // Active Tab Content (ALL 6 tabs)
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                when (currentTab) {
+                    AppTab.TIMER -> FocusScreen(
+                        state = state,
+                        timer = timer,
+                        tiltX = tiltX,
+                        tiltY = tiltY,
+                        onScrollingChanged = { isScrolling = it },
+                        onStartTimer = { mode, mins -> onStartService(mode, mins) },
+                        onPauseTimer = { onServiceAction(TimerService.ACTION_PAUSE, false) },
+                        onResumeTimer = { onServiceAction(TimerService.ACTION_RESUME, false) },
+                        onStopTimer = { rec -> onServiceAction(TimerService.ACTION_STOP, rec) },
+                        onSelectModeHint = {},
+                        onSelectSubject = repo::selectSubject,
+                        onAddSubject = repo::addSubject,
+                        onUpdateSubject = repo::updateSubject,
+                        onDeleteSubject = repo::deleteSubject,
+                        onSelectTask = repo::selectTask,
+                        onQuickAddTask = repo::addTaskAndSelect,
+                        onOpenTasksTab = { currentTab = AppTab.TASKS },
+                        onFocusMinutesChanged = repo::setLastFocusMinutes,
+                        onBreakMinutesChanged = repo::setLastBreakMinutes,
+                        onAutoPomodoroChanged = repo::setAutoPomodoro,
+                        onToggleSound = {
+                            repo.setSoundEnabled(!state.soundEnabled)
+                            onServiceAction(TimerService.ACTION_UPDATE_AUDIO, false)
+                        },
+                        onSelectAmbient = {
+                            repo.setAmbientSound(it)
+                            if (timer.isRunning && state.soundEnabled) SoundEngine.startAmbient(it, state.ambientVolume)
+                            onServiceAction(TimerService.ACTION_UPDATE_AUDIO, false)
+                        },
+                        onChangeVolume = {
+                            repo.setAmbientVolume(it)
+                            SoundEngine.setAmbientVolume(it)
+                        },
+                        onSelectChime = repo::setChimeSound,
+                        onUnlockSound = { snd ->
+                            if (repo.unlockShopItem("sound:${snd.id}", snd.xpPrice)) {
+                                repo.setAmbientSound(snd)
+                                Toast.makeText(ctx, "${snd.label} unlocked!", Toast.LENGTH_SHORT).show()
+                            } else Toast.makeText(ctx, "Need ${snd.xpPrice} XP", Toast.LENGTH_SHORT).show()
+                        }
+                    )
+
+                    AppTab.INSIGHTS -> InsightsScreen(
+                        state = state,
+                        onScrollingChanged = { isScrolling = it },
+                        onBuyFreeze = {
+                            val ok = repo.buyStreakFreeze()
+                            Toast.makeText(ctx, if (ok) "Streak Freeze Shield added!" else "Max 3 owned or need 300 XP", Toast.LENGTH_SHORT).show()
+                        },
+                        onUseFreezeToday = {
+                            val ok = repo.useStreakFreezeToday()
+                            Toast.makeText(ctx, if (ok) "Today is protected!" else "Already frozen or none left", Toast.LENGTH_SHORT).show()
+                        }
+                    )
+
+                    AppTab.TASKS -> TasksScreen(
+                        state = state,
+                        onScrollingChanged = { isScrolling = it },
+                        onUpdateDailyGoal = { m, t -> repo.setDailyGoal(m, t) },
+                        onLog15Min = {
+                            repo.logQuickMinutes(15)
+                            Toast.makeText(ctx, "+15m logged!", Toast.LENGTH_SHORT).show()
+                        },
+                        onAddTask = repo::addTask,
+                        onEditTask = repo::editTask,
+                        onToggleTask = repo::toggleTaskCompleted,
+                        onDeleteTask = repo::deleteTask,
+                        onFocusTask = { t ->
+                            repo.selectTask(t.id)
+                            repo.setLastFocusMinutes(t.targetMinutes)
+                            currentTab = AppTab.TIMER
+                        }
+                    )
+
+                    AppTab.PLAN -> PlanScreen(
+                        state = state,
+                        onScrollingChanged = { isScrolling = it },
+                        onUpdateConfig = repo::setPlanConfig,
+                        onAddPlanSubject = repo::addPlanSubject,
+                        onRemovePlanSubject = repo::removePlanSubject,
+                        onToggleBlockDone = repo::togglePlanBlockDone,
+                        onStartPlannedBlock = { subj, hrs ->
+                            val mins = (hrs * 60f).toInt().coerceIn(15, 180)
+                            repo.setLastFocusMinutes(mins)
+                            currentTab = AppTab.TIMER
+                            Toast.makeText(ctx, "Loaded ${subj.name} (${mins}m)", Toast.LENGTH_SHORT).show()
+                        },
+                        onClearPlan = repo::clearPlan
+                    )
+
+                    AppTab.CALENDAR -> CalendarScreen(
+                        state = state,
+                        onScrollingChanged = { isScrolling = it },
+                        onAddExam = repo::addExam,
+                        onDeleteExam = repo::deleteExam,
+                        onAddTaskOnDate = { title, mins, date -> repo.addTask(title, mins, state.activeSubjectId, date) }
+                    )
+
+                    AppTab.MORE -> MoreScreen(
+                        state = state,
+                        initialSubTab = moreInitialSubTab,
+                        notificationsGranted = notificationsGranted,
+                        onScrollingChanged = { isScrolling = it },
+                        onClaimDailyQuest = { q -> if (repo.claimDailyQuest(q)) Toast.makeText(ctx, "+${q.xp} XP claimed!", Toast.LENGTH_SHORT).show() },
+                        onClaimWeeklyQuest = { q -> if (repo.claimWeeklyQuest(q)) Toast.makeText(ctx, "+${q.xp} XP claimed!", Toast.LENGTH_SHORT).show() },
+                        onToggleDarkMode = repo::setDarkMode,
+                        onApplyLook = repo::applyCompleteLook,
+                        onSelectPalette = repo::setSurfacePalette,
+                        onSelectAccent = repo::setAccentTheme,
+                        onSelectFont = repo::setStudyFont,
+                        onSelectClock = repo::setClockStyle,
+                        onSelectWallpaper = repo::setWallpaper,
+                        onSelectAmbient = repo::setAmbientSound,
+                        onChangeVolume = { v -> repo.setAmbientVolume(v); SoundEngine.setAmbientVolume(v) },
+                        onSelectBuddySkin = repo::setBuddySkin,
+                        onToggleBuddy = repo::setBuddyEnabled,
+                        onUnlockItem = { k, c -> repo.unlockShopItem(k, c) },
+                        onRedeemCode = repo::redeemCode,
+                        onWatchAdForXp = {
+                            AdMobManager.showRewarded(
+                                activity = activity,
+                                onEarned = {
+                                    repo.grantAdRewardXp(50)
+                                    Toast.makeText(ctx, "+50 XP earned!", Toast.LENGTH_SHORT).show()
+                                },
+                                onUnavailable = {
+                                    Toast.makeText(ctx, "Ad loading — try again in a moment", Toast.LENGTH_SHORT).show()
+                                }
+                            )
+                        },
+                        onAddReminder = repo::addReminder,
+                        onToggleReminder = repo::toggleReminder,
+                        onDeleteReminder = repo::deleteReminder,
+                        onTestAlert = { sendTestAlert() },
+                        onRequestAlerts = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        },
+                        onSelectLanguage = { repo.selectLanguage(it, markPicked = true) },
+                        onToggle24Hour = repo::setUse24HourTime,
+                        onToggleNotifications = repo::setNotificationsEnabled,
+                        onToggleChime = repo::setSoundEnabled,
+                        onSelectChime = repo::setChimeSound,
+                        onToggleClockTilt = repo::setClockTiltEnabled,
+                        onToggleAutoPomodoro = repo::setAutoPomodoro,
+                        onSetBreakMinutes = repo::setLastBreakMinutes,
+                        onSetDailyGoalMinutes = { repo.setDailyGoal(it) },
+                        onExportJson = repo::exportJson,
+                        onImportJson = repo::importJson,
+                        onResetAllData = repo::resetAllData,
+                        onOpenGuide = { showBreakCoachDialog = true }
+                    )
+                }
+            }
+
+            // 6-Tab Bottom Navigation Dock (Timer, Insights, Tasks, Plan, Calendar, More)
+            BottomDockBar(
+                current = currentTab,
+                onSelect = { tab ->
+                    if (tab == AppTab.MORE && currentTab != AppTab.MORE) {
+                        moreInitialSubTab = MoreSubTab.REWARDS
+                    }
+                    currentTab = tab
+                }
+            )
+
+            // Native AdMob adaptive banner strictly BELOW the dock (zero overlap)
+            AdMobBannerBar(
+                modifier = Modifier.fillMaxWidth(),
+                containerColor = p.dockBg
+            )
+        }
+
+        // Floating Draggable Study Buddy with edge snapping & scroll fade
+        if (state.languagePicked && state.onboardingCompleted && !timer.isRunning && !timer.isPaused) {
+            StudyBuddyOverlay(
+                state = state,
+                mood = buddyMood,
+                isScrolling = isScrolling,
+                onSavePosition = repo::saveBuddyPosition,
+                onTriggerBreakCoach = { showBreakCoachDialog = true }
+            )
+        }
+
+        // First-Run Language Picker -> 3-Frame Animated Onboarding
+        if (!state.languagePicked) {
+            LanguagePickerOverlay(
+                selected = state.language,
+                onPick = { repo.selectLanguage(it, markPicked = true) }
+            )
+        } else if (!state.onboardingCompleted) {
+            OnboardingOverlay(
+                initialGoalMinutes = state.dailyGoalMinutes,
+                todayIso = state.todayIso,
+                onComplete = { gMin, exTitle, exDate, exImp ->
+                    repo.completeOnboarding(gMin, exTitle, exDate, exImp)
+                }
+            )
+        }
+    }
+
+    if (showCompleteSheet) {
+        SessionCompleteSheet(
+            minutes = timer.lastCompletedMinutes.coerceAtLeast(1),
+            mode = timer.lastCompletedMode,
+            streak = state.currentStreak,
+            todayMinutes = state.todayMinutes,
+            onDismiss = { showCompleteSheet = false },
+            onStartAnother = {
+                showCompleteSheet = false
+                currentTab = AppTab.TIMER
+            }
+        )
+    }
+
+    if (showBreakCoachDialog) {
+        BreakPostureDialog(
+            onStartBreak = {
+                currentTab = AppTab.TIMER
+                onStartService(TimerMode.BREAK, state.lastBreakMinutes)
+            },
+            onDismiss = { showBreakCoachDialog = false }
+        )
+    }
+}
+
+private data class DockEntry(val tab: AppTab, val icon: ImageVector)
+
+@Composable
+private fun BottomDockBar(
+    current: AppTab,
+    onSelect: (AppTab) -> Unit
+) {
+    val p = LocalStudyPalette.current
+    val items = remember {
+        listOf(
+            DockEntry(AppTab.TIMER, Icons.Rounded.Timer),
+            DockEntry(AppTab.INSIGHTS, Icons.Rounded.ShowChart),
+            DockEntry(AppTab.TASKS, Icons.Rounded.CheckBox),
+            DockEntry(AppTab.PLAN, Icons.Rounded.EventNote),
+            DockEntry(AppTab.CALENDAR, Icons.Rounded.CalendarMonth),
+            DockEntry(AppTab.MORE, Icons.Rounded.MoreHoriz)
+        )
+    }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(colors.surface)
-            .border(1.dp, colors.border, RoundedCornerShape(18.dp))
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(p.dockBg)
+            .border(1.dp, p.border, RoundedCornerShape(24.dp))
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        items.forEach { (tab, icon, label) ->
-            val active = currentTab == tab
+        items.forEach { entry ->
+            val sel = current == entry.tab
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(16.dp))
                     .background(
-                        if (active) Brush.linearGradient(listOf(colors.accent, colors.accentSecondary))
-                        else Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
+                        if (sel) Brush.verticalGradient(listOf(p.accent.copy(alpha = 0.24f), p.accent2.copy(alpha = 0.14f)))
+                        else Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
                     )
-                    .clickable { onSelectTab(tab) }
-                    .padding(vertical = 7.dp, horizontal = 2.dp),
+                    .clickable { onSelect(entry.tab) }
+                    .padding(vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Icon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    tint = if (active) Color.White else colors.textMuted,
-                    modifier = Modifier.size(18.dp)
+                    imageVector = entry.icon,
+                    contentDescription = entry.tab.label,
+                    tint = if (sel) p.accent else p.textMuted,
+                    modifier = Modifier.size(20.dp)
                 )
                 Text(
-                    text = label,
-                    color = if (active) Color.White else colors.textMuted,
+                    text = entry.tab.label,
                     fontSize = 9.5.sp,
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Clip
+                    fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                    color = if (sel) p.accent else p.textMuted,
+                    maxLines = 1
                 )
             }
         }

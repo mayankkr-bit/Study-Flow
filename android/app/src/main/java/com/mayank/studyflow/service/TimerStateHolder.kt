@@ -24,6 +24,7 @@ data class ActiveTimerSnapshot(
     val taskId: String? = null,
     val subjectId: String? = null,
     val ambientSound: AmbientSound = AmbientSound.OFF,
+    val ambientVolume: Float = 0.7f,
     val chimeSound: ChimeSound = ChimeSound.CLASSIC_BELL,
     val soundEnabled: Boolean = true
 )

@@ -56,10 +56,11 @@ class TimerService : Service() {
                     it.id == intent.getStringExtra(EXTRA_CHIME)
                 } ?: ChimeSound.CLASSIC_BELL
                 val soundOn = intent.getBooleanExtra(EXTRA_SOUND_ENABLED, true)
+                val volume = intent.getFloatExtra(EXTRA_VOLUME, 0.7f).coerceIn(0f, 1f)
                 val taskId = intent.getStringExtra(EXTRA_TASK_ID)
                 val subjectId = intent.getStringExtra(EXTRA_SUBJECT_ID)
 
-                startTimer(mode, totalSec, ambient, chime, soundOn, taskId, subjectId)
+                startTimer(mode, totalSec, ambient, volume, chime, soundOn, taskId, subjectId)
             }
             ACTION_PAUSE -> pauseTimer()
             ACTION_RESUME -> resumeTimer()
@@ -72,11 +73,18 @@ class TimerService : Service() {
                     it.id == intent.getStringExtra(EXTRA_CHIME)
                 } ?: ChimeSound.CLASSIC_BELL
                 val soundOn = intent.getBooleanExtra(EXTRA_SOUND_ENABLED, true)
+                val volume = intent.getFloatExtra(EXTRA_VOLUME, 0.7f).coerceIn(0f, 1f)
                 TimerStateHolder.update {
-                    it.copy(ambientSound = ambient, chimeSound = chime, soundEnabled = soundOn)
+                    it.copy(
+                        ambientSound = ambient,
+                        ambientVolume = volume,
+                        chimeSound = chime,
+                        soundEnabled = soundOn
+                    )
                 }
+                SoundEngine.setAmbientVolume(volume)
                 val snap = TimerStateHolder.timer.value
-                if (snap.isRunning && soundOn) SoundEngine.startAmbient(ambient) else SoundEngine.stopAmbient()
+                if (snap.isRunning && soundOn && volume > 0.01f) SoundEngine.startAmbient(ambient, volume) else SoundEngine.stopAmbient()
             }
         }
         return START_STICKY
@@ -86,6 +94,7 @@ class TimerService : Service() {
         mode: TimerMode,
         totalSec: Int,
         ambient: AmbientSound,
+        volume: Float,
         chime: ChimeSound,
         soundOn: Boolean,
         taskId: String?,
@@ -106,13 +115,14 @@ class TimerService : Service() {
                 taskId = taskId,
                 subjectId = subjectId,
                 ambientSound = ambient,
+                ambientVolume = volume,
                 chimeSound = chime,
                 soundEnabled = soundOn
             )
         }
         acquireWakeLock()
         startForegroundSafe(buildOngoingNotification(TimerStateHolder.timer.value))
-        if (soundOn) SoundEngine.startAmbient(ambient) else SoundEngine.stopAmbient()
+        if (soundOn && volume > 0.01f) SoundEngine.startAmbient(ambient, volume) else SoundEngine.stopAmbient()
         if (mode != TimerMode.TIMER) {
             scheduleBackupAlarm(endAt, chime, mode, soundOn, totalSec / 60)
         }
@@ -135,7 +145,7 @@ class TimerService : Service() {
         val newEnd = if (snap.mode == TimerMode.TIMER) 0L else now + snap.remainingSeconds * 1000L
         TimerStateHolder.update { it.copy(isRunning = true, isPaused = false, endAtMs = newEnd) }
         acquireWakeLock()
-        if (snap.soundEnabled) SoundEngine.startAmbient(snap.ambientSound)
+        if (snap.soundEnabled && snap.ambientVolume > 0.01f) SoundEngine.startAmbient(snap.ambientSound, snap.ambientVolume)
         if (snap.mode != TimerMode.TIMER) {
             scheduleBackupAlarm(newEnd, snap.chimeSound, snap.mode, snap.soundEnabled, snap.totalSeconds / 60)
         }
@@ -155,7 +165,8 @@ class TimerService : Service() {
                     minutes = mins,
                     mode = snap.mode,
                     taskId = snap.taskId,
-                    subjectId = snap.subjectId
+                    subjectId = snap.subjectId,
+                    startedAtMs = snap.startedAtMs
                 )
                 TimerStateHolder.update {
                     it.copy(
@@ -222,7 +233,8 @@ class TimerService : Service() {
             minutes = mins,
             mode = snap.mode,
             taskId = snap.taskId,
-            subjectId = snap.subjectId
+            subjectId = snap.subjectId,
+            startedAtMs = snap.startedAtMs
         )
         if (snap.soundEnabled) {
             SoundEngine.playChime(snap.chimeSound)
@@ -409,6 +421,7 @@ class TimerService : Service() {
         const val EXTRA_MODE = "extra_mode"
         const val EXTRA_TOTAL_SECONDS = "extra_total_seconds"
         const val EXTRA_AMBIENT = "extra_ambient"
+        const val EXTRA_VOLUME = "extra_volume"
         const val EXTRA_CHIME = "extra_chime"
         const val EXTRA_SOUND_ENABLED = "extra_sound_enabled"
         const val EXTRA_TASK_ID = "extra_task_id"
