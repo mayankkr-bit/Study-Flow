@@ -185,6 +185,7 @@ class MainActivity : ComponentActivity() {
             textZoom = 100
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             cacheMode = WebSettings.LOAD_DEFAULT
+            setSupportMultipleWindows(false)
             setSupportZoom(false)
             builtInZoomControls = false
             displayZoomControls = false
@@ -268,6 +269,10 @@ class MainActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (!isPageReady) {
+                    if (webView.canGoBack()) {
+                        webView.goBack()
+                        return
+                    }
                     isEnabled = false
                     onBackPressedDispatcher.onBackPressed()
                     return
@@ -276,8 +281,12 @@ class MainActivity : ComponentActivity() {
                     "(function(){try{return window.__sfHandleBack ? !!window.__sfHandleBack() : false;}catch(e){return false;}})()"
                 ) { result ->
                     if (result != "true") {
-                        isEnabled = false
-                        onBackPressedDispatcher.onBackPressed()
+                        if (webView.canGoBack()) {
+                            webView.goBack()
+                        } else {
+                            isEnabled = false
+                            onBackPressedDispatcher.onBackPressed()
+                        }
                     }
                 }
             }
