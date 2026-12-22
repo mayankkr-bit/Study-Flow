@@ -145,6 +145,22 @@ data class DailyReminderState(
 }
 
 @Immutable
+data class PersonalizationState(
+    val lookId: String = "look_midnight",
+    val paletteId: String = "midnight_aurora",
+    val accentId: String = "crimson_rose",
+    val wallpaperId: String = "aurora_peaks",
+    val languageCode: String = "en",
+    val hapticsEnabled: Boolean = true,
+    val allLooksUnlocked: Boolean = false,
+    val unlockedSkins: Set<String> = setOf("classic"),
+    val equippedSkinId: String = "classic",
+    val claimedQuestIds: Set<String> = emptySet(),
+    val claimedBadgeIds: Set<String> = emptySet(),
+    val hasSeenOnboarding: Boolean = false
+)
+
+@Immutable
 data class StudyBlock(
     val id: String,
     val targetId: String,
@@ -405,7 +421,8 @@ data class StudyFlowUiState(
     val dailyGoalTitle: String = "Daily Study Goal",
     val planner: PlannerUiState = PlannerUiState(),
     val dailyReminder: DailyReminderState = DailyReminderState(),
-    val sessionHistory: List<StudySessionLog> = emptyList()
+    val sessionHistory: List<StudySessionLog> = emptyList(),
+    val personalization: PersonalizationState = PersonalizationState()
 ) {
     val rankInfo: RankInfo
         get() = computeRank(lifetimeXp)

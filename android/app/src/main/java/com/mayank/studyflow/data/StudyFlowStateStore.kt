@@ -3,6 +3,8 @@ package com.mayank.studyflow.data
 import android.content.Context
 import android.os.SystemClock
 import com.mayank.studyflow.NotificationHelper
+import com.mayank.studyflow.ui.theme.CompleteLookPreset
+import com.mayank.studyflow.ui.theme.PersonalizationCatalog
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -93,6 +95,9 @@ class StudyFlowStateStore(context: Context) {
             minute = root.optInt("dailyReminderMinute", 0).coerceIn(0, 59)
         )
         val sessionHistory = readSessionHistory(root, todayKey)
+        val personalization = readPersonalization(root, isDark)
+        val resolvedPalette = PersonalizationCatalog.paletteById(personalization.paletteId)
+        val effectiveIsDark = resolvedPalette.isDark
 
         val validSelectedSubject = if (subjects.any { it.id == selectedSubjectId }) selectedSubjectId else null
         val insights = buildInsightsSnapshot(
@@ -105,7 +110,7 @@ class StudyFlowStateStore(context: Context) {
 
         return StudyFlowUiState(
             activeTab = activeTab,
-            isDarkTheme = isDark,
+            isDarkTheme = effectiveIsDark,
             todayMinutes = todayMinutes,
             sessionsToday = sessionsToday,
             dailyGoalMinutes = dailyGoalMinutes,
@@ -144,8 +149,57 @@ class StudyFlowStateStore(context: Context) {
                 generatedBlocks = plannerBlocks
             ),
             dailyReminder = dailyReminder,
-            sessionHistory = sessionHistory
+            sessionHistory = sessionHistory,
+            personalization = personalization
         )
+    }
+
+    private fun readPersonalization(root: JSONObject, fallbackDark: Boolean): PersonalizationState {
+        val defaultPalette = if (fallbackDark) "midnight_aurora" else "clean_light"
+        val pObj = root.optJSONObject("personalization") ?: JSONObject()
+        val lookId = pObj.optString("lookId", "look_midnight").ifBlank { "look_midnight" }
+        val paletteId = pObj.optString("paletteId", defaultPalette).ifBlank { defaultPalette }
+        val accentId = pObj.optString("accentId", "crimson_rose").ifBlank { "crimson_rose" }
+        val wallpaperId = pObj.optString("wallpaperId", "aurora_peaks").ifBlank { "aurora_peaks" }
+        val languageCode = pObj.optString("languageCode", "en").ifBlank { "en" }
+        val hapticsEnabled = pObj.optBoolean("hapticsEnabled", true)
+        val allLooksUnlocked = pObj.optBoolean("allLooksUnlocked", false)
+        val hasSeenOnboarding = pObj.optBoolean("hasSeenOnboarding", false)
+        val unlockedSkins = readStringSet(pObj, "unlockedSkins").toMutableSet().apply { add("classic") }
+        val rawEquipped = pObj.optString("equippedSkinId", "classic").ifBlank { "classic" }
+        val equippedSkinId = if (unlockedSkins.contains(rawEquipped)) rawEquipped else "classic"
+        val claimedQuestIds = readStringSet(pObj, "claimedQuestIds")
+        val claimedBadgeIds = readStringSet(pObj, "claimedBadgeIds")
+        return PersonalizationState(
+            lookId = lookId,
+            paletteId = paletteId,
+            accentId = accentId,
+            wallpaperId = wallpaperId,
+            languageCode = languageCode,
+            hapticsEnabled = hapticsEnabled,
+            allLooksUnlocked = allLooksUnlocked,
+            unlockedSkins = unlockedSkins,
+            equippedSkinId = equippedSkinId,
+            claimedQuestIds = claimedQuestIds,
+            claimedBadgeIds = claimedBadgeIds,
+            hasSeenOnboarding = hasSeenOnboarding
+        )
+    }
+
+    private fun readStringSet(obj: JSONObject, key: String): Set<String> {
+        val arr = obj.optJSONArray(key) ?: return emptySet()
+        val set = mutableSetOf<String>()
+        for (i in 0 until arr.length()) {
+            val s = arr.optString(i, "").trim()
+            if (s.isNotEmpty()) set.add(s)
+        }
+        return set
+    }
+
+    private fun setToJsonArray(set: Set<String>): JSONArray {
+        val arr = JSONArray()
+        set.sorted().forEach { arr.put(it) }
+        return arr
     }
 
     private fun readTodayMinutes(root: JSONObject, todayKey: String): Int {
@@ -356,10 +410,27 @@ class StudyFlowStateStore(context: Context) {
     }
 
     fun toggleTheme() {
-        val nextDark = !_uiState.value.isDarkTheme
+        val current = _uiState.value
+        val nextDark = !current.isDarkTheme
+        val currentPalette = PersonalizationCatalog.paletteById(current.personalization.paletteId)
+        val nextPaletteId = if (currentPalette.isDark == nextDark) {
+            currentPalette.id
+        } else if (nextDark) {
+            "midnight_aurora"
+        } else {
+            "clean_light"
+        }
         updateStateAndPersist(
-            transform = { it.copy(isDarkTheme = nextDark) },
-            persist = { json, _ -> json.put("theme", if (nextDark) "dark" else "light") }
+            transform = {
+                it.copy(
+                    isDarkTheme = nextDark,
+                    personalization = it.personalization.copy(paletteId = nextPaletteId)
+                )
+            },
+            persist = { json, st ->
+                json.put("theme", if (nextDark) "dark" else "light")
+                writePersonalization(json, st.personalization)
+            }
         )
     }
 
@@ -1947,6 +2018,240 @@ class StudyFlowStateStore(context: Context) {
             thisWeekReport = thisWeekReport,
             lastWeekReport = lastWeekReport
         )
+    }
+
+    // --- Step 6: Personalization, Quests, Badges, XP Shop, Language & Reset ---
+
+    fun applyCompleteLook(look: CompleteLookPreset) {
+        val palette = PersonalizationCatalog.paletteById(look.paletteId)
+        updateStateAndPersist(
+            transform = { st ->
+                st.copy(
+                    isDarkTheme = palette.isDark,
+                    personalization = st.personalization.copy(
+                        lookId = look.id,
+                        paletteId = look.paletteId,
+                        accentId = look.accentId,
+                        wallpaperId = look.wallpaperId
+                    )
+                )
+            },
+            persist = { json, st ->
+                json.put("theme", if (palette.isDark) "dark" else "light")
+                writePersonalization(json, st.personalization)
+            }
+        )
+    }
+
+    fun setPalette(paletteId: String) {
+        val palette = PersonalizationCatalog.paletteById(paletteId)
+        updateStateAndPersist(
+            transform = { st ->
+                st.copy(
+                    isDarkTheme = palette.isDark,
+                    personalization = st.personalization.copy(paletteId = palette.id)
+                )
+            },
+            persist = { json, st ->
+                json.put("theme", if (palette.isDark) "dark" else "light")
+                writePersonalization(json, st.personalization)
+            }
+        )
+    }
+
+    fun setAccent(accentId: String) {
+        val accent = PersonalizationCatalog.accentById(accentId)
+        updateStateAndPersist(
+            transform = { st ->
+                st.copy(personalization = st.personalization.copy(accentId = accent.id))
+            },
+            persist = { json, st -> writePersonalization(json, st.personalization) }
+        )
+    }
+
+    fun setWallpaper(wallpaperId: String) {
+        val wp = PersonalizationCatalog.wallpaperById(wallpaperId)
+        updateStateAndPersist(
+            transform = { st ->
+                st.copy(personalization = st.personalization.copy(wallpaperId = wp.id))
+            },
+            persist = { json, st -> writePersonalization(json, st.personalization) }
+        )
+    }
+
+    fun setLanguage(code: String) {
+        val valid = PersonalizationCatalog.LANGUAGES.firstOrNull { it.code == code }?.code ?: "en"
+        updateStateAndPersist(
+            transform = { st ->
+                st.copy(personalization = st.personalization.copy(languageCode = valid))
+            },
+            persist = { json, st -> writePersonalization(json, st.personalization) }
+        )
+    }
+
+    fun setHapticsEnabled(enabled: Boolean) {
+        updateStateAndPersist(
+            transform = { st ->
+                st.copy(personalization = st.personalization.copy(hapticsEnabled = enabled))
+            },
+            persist = { json, st -> writePersonalization(json, st.personalization) }
+        )
+    }
+
+    fun claimQuestXp(questId: String, xpReward: Int): Int {
+        val current = _uiState.value
+        if (xpReward <= 0 || current.personalization.claimedQuestIds.contains(questId)) return 0
+        val newLifetime = current.lifetimeXp + xpReward
+        val newSpendable = current.spendableXp + xpReward
+        val nextClaimed = current.personalization.claimedQuestIds + questId
+        updateStateAndPersist(
+            transform = { st ->
+                st.copy(
+                    lifetimeXp = newLifetime,
+                    spendableXp = newSpendable,
+                    personalization = st.personalization.copy(claimedQuestIds = nextClaimed)
+                )
+            },
+            persist = { json, st ->
+                json.put("xp", newLifetime)
+                json.put("xpBalance", newSpendable)
+                writePersonalization(json, st.personalization)
+            }
+        )
+        return xpReward
+    }
+
+    fun claimBadgeXp(badgeId: String, xpReward: Int): Int {
+        val current = _uiState.value
+        if (xpReward <= 0 || current.personalization.claimedBadgeIds.contains(badgeId)) return 0
+        if (!PersonalizationCatalog.isBadgeUnlocked(badgeId, current)) return 0
+        val newLifetime = current.lifetimeXp + xpReward
+        val newSpendable = current.spendableXp + xpReward
+        val nextClaimed = current.personalization.claimedBadgeIds + badgeId
+        updateStateAndPersist(
+            transform = { st ->
+                st.copy(
+                    lifetimeXp = newLifetime,
+                    spendableXp = newSpendable,
+                    personalization = st.personalization.copy(claimedBadgeIds = nextClaimed)
+                )
+            },
+            persist = { json, st ->
+                json.put("xp", newLifetime)
+                json.put("xpBalance", newSpendable)
+                writePersonalization(json, st.personalization)
+            }
+        )
+        return xpReward
+    }
+
+    /**
+     * Equips a skin if unlocked, otherwise purchases with spendableXp and equips it.
+     * Returns a user-facing status string ("equipped", "purchased", or "insufficient_xp").
+     */
+    fun buyOrEquipBuddySkin(skinId: String, costXp: Int): String {
+        val skin = PersonalizationCatalog.buddySkinById(skinId)
+        val current = _uiState.value
+        if (current.personalization.unlockedSkins.contains(skin.id) || skin.costXp <= 0) {
+            updateStateAndPersist(
+                transform = { st ->
+                    st.copy(
+                        personalization = st.personalization.copy(
+                            unlockedSkins = st.personalization.unlockedSkins + skin.id,
+                            equippedSkinId = skin.id
+                        )
+                    )
+                },
+                persist = { json, st -> writePersonalization(json, st.personalization) }
+            )
+            return "equipped"
+        }
+        if (current.spendableXp < costXp) {
+            return "insufficient_xp"
+        }
+        val nextBalance = current.spendableXp - costXp
+        val nextUnlocked = current.personalization.unlockedSkins + skin.id
+        updateStateAndPersist(
+            transform = { st ->
+                st.copy(
+                    spendableXp = nextBalance,
+                    personalization = st.personalization.copy(
+                        unlockedSkins = nextUnlocked,
+                        equippedSkinId = skin.id
+                    )
+                )
+            },
+            persist = { json, st ->
+                json.put("xpBalance", nextBalance)
+                writePersonalization(json, st.personalization)
+            }
+        )
+        return "purchased"
+    }
+
+    fun purchaseStreakFreeze(costXp: Int = PersonalizationCatalog.STREAK_FREEZE_COST_XP): Boolean {
+        val current = _uiState.value
+        if (current.spendableXp < costXp) return false
+        val nextBalance = current.spendableXp - costXp
+        _uiState.update { it.copy(spendableXp = nextBalance) }
+        mergeJson { json ->
+            val prevFreezes = json.optInt("streakFreezes", 0).coerceAtLeast(0)
+            json.put("streakFreezes", prevFreezes + 1)
+            json.put("xpBalance", nextBalance)
+        }
+        refreshInsights()
+        return true
+    }
+
+    fun unlockAllLooks() {
+        updateStateAndPersist(
+            transform = { st ->
+                st.copy(personalization = st.personalization.copy(allLooksUnlocked = true))
+            },
+            persist = { json, st -> writePersonalization(json, st.personalization) }
+        )
+    }
+
+    fun markOnboardingSeen() {
+        if (_uiState.value.personalization.hasSeenOnboarding) return
+        updateStateAndPersist(
+            transform = { st ->
+                st.copy(personalization = st.personalization.copy(hasSeenOnboarding = true))
+            },
+            persist = { json, st -> writePersonalization(json, st.personalization) }
+        )
+    }
+
+    fun resetAllAppData() {
+        timerAnchorElapsedMs = 0L
+        timerAnchorSeconds = 0
+        prefs.edit().clear().apply()
+        reminderPrefs.edit().clear().apply()
+        runCatching { NotificationHelper.syncReminders(appContext, "[]") }
+        _uiState.value = loadInitialState().copy(
+            personalization = PersonalizationState(hasSeenOnboarding = true)
+        )
+        mergeJson { json ->
+            writePersonalization(json, _uiState.value.personalization)
+        }
+    }
+
+    private fun writePersonalization(json: JSONObject, p: PersonalizationState) {
+        val pObj = JSONObject().apply {
+            put("lookId", p.lookId)
+            put("paletteId", p.paletteId)
+            put("accentId", p.accentId)
+            put("wallpaperId", p.wallpaperId)
+            put("languageCode", p.languageCode)
+            put("hapticsEnabled", p.hapticsEnabled)
+            put("allLooksUnlocked", p.allLooksUnlocked)
+            put("unlockedSkins", setToJsonArray(p.unlockedSkins))
+            put("equippedSkinId", p.equippedSkinId)
+            put("claimedQuestIds", setToJsonArray(p.claimedQuestIds))
+            put("claimedBadgeIds", setToJsonArray(p.claimedBadgeIds))
+            put("hasSeenOnboarding", p.hasSeenOnboarding)
+        }
+        json.put("personalization", pObj)
     }
 
     private fun updateStateAndPersist(

@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mayank.studyflow.data.StudyFlowStateStore
 import com.mayank.studyflow.data.StudyTab
+import com.mayank.studyflow.ui.theme.PersonalizationCatalog
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
 import kotlin.math.roundToInt
 
@@ -84,9 +85,11 @@ fun StudyBuddyOverlay(
     onToggleCollapsed: () -> Unit,
     onToggleBubble: (Boolean) -> Unit,
     onVerticalOffsetChange: (Float, Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    skinId: String = "classic"
 ) {
     val colors = StudyFlowTheme.colors
+    val skin = remember(skinId) { PersonalizationCatalog.buddySkinById(skinId) }
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val latestOffsetDp by rememberUpdatedState(verticalOffsetDp)
@@ -288,7 +291,10 @@ fun StudyBuddyOverlay(
                             border = BorderStroke(1.5.dp, colors.accentStart.copy(alpha = 0.55f)),
                             shadowElevation = 8.dp
                         ) {
-                            BuddyRobotAvatar(modifier = Modifier.padding(6.dp))
+                            BuddyRobotAvatar(
+                                skinId = skin.id,
+                                modifier = Modifier.padding(6.dp)
+                            )
                         }
                     }
                 }
@@ -298,8 +304,16 @@ fun StudyBuddyOverlay(
 }
 
 @Composable
-private fun BuddyRobotAvatar(modifier: Modifier = Modifier) {
-    val colors = StudyFlowTheme.colors
+fun BuddyRobotAvatar(
+    skinId: String = "classic",
+    modifier: Modifier = Modifier
+) {
+    val skin = remember(skinId) { PersonalizationCatalog.buddySkinById(skinId) }
+    val skinAccent = Color(skin.accentHex)
+    val skinEye = Color(skin.eyeHex)
+    val skinSmile = Color(skin.smileHex)
+    val skinTop = Color(skin.chassisTopHex)
+    val skinBottom = Color(skin.chassisBottomHex)
     val blinkTransition = rememberInfiniteTransition(label = "buddyBlink")
     val eyeScaleYState = blinkTransition.animateFloat(
         initialValue = 1f,
@@ -318,14 +332,14 @@ private fun BuddyRobotAvatar(modifier: Modifier = Modifier) {
 
         // Antenna
         drawLine(
-            color = colors.accentStart,
+            color = skinAccent,
             start = Offset(cx, h * 0.24f),
             end = Offset(cx, h * 0.08f),
             strokeWidth = w * 0.07f,
             cap = StrokeCap.Round
         )
         drawCircle(
-            color = colors.accentStart,
+            color = skinAccent,
             radius = w * 0.08f,
             center = Offset(cx, h * 0.08f)
         )
@@ -333,14 +347,14 @@ private fun BuddyRobotAvatar(modifier: Modifier = Modifier) {
         // Head rounded shell
         drawRoundRect(
             brush = Brush.verticalGradient(
-                colors = listOf(Color(0xFF1E293B), Color(0xFF0F172A))
+                colors = listOf(skinTop, skinBottom)
             ),
             topLeft = Offset(w * 0.14f, h * 0.25f),
             size = Size(w * 0.72f, h * 0.56f),
             cornerRadius = CornerRadius(w * 0.20f, w * 0.20f)
         )
         drawRoundRect(
-            color = colors.accentStart.copy(alpha = 0.75f),
+            color = skinAccent.copy(alpha = 0.85f),
             topLeft = Offset(w * 0.14f, h * 0.25f),
             size = Size(w * 0.72f, h * 0.56f),
             cornerRadius = CornerRadius(w * 0.20f, w * 0.20f),
@@ -352,19 +366,19 @@ private fun BuddyRobotAvatar(modifier: Modifier = Modifier) {
         val eyeRadiusY = (h * 0.09f * eyeScaleYState.value).coerceAtLeast(1.5f)
         val eyeY = h * 0.49f
         drawOval(
-            color = Color(0xFF38BDF8),
+            color = skinEye,
             topLeft = Offset(w * 0.34f - eyeRadiusX, eyeY - eyeRadiusY),
             size = Size(eyeRadiusX * 2f, eyeRadiusY * 2f)
         )
         drawOval(
-            color = Color(0xFF38BDF8),
+            color = skinEye,
             topLeft = Offset(w * 0.66f - eyeRadiusX, eyeY - eyeRadiusY),
             size = Size(eyeRadiusX * 2f, eyeRadiusY * 2f)
         )
 
         // Smile bar
         drawLine(
-            color = Color(0xFFF43F5E),
+            color = skinSmile,
             start = Offset(w * 0.39f, h * 0.66f),
             end = Offset(w * 0.61f, h * 0.66f),
             strokeWidth = w * 0.055f,

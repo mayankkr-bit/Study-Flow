@@ -204,6 +204,19 @@ class MainActivity : ComponentActivity() {
                         stateStore.setAlertsEnabled(NotificationHelper.hasNotificationPermission(this))
                     }
                 },
+                onApplyLook = { look -> stateStore.applyCompleteLook(look) },
+                onSelectPalette = { id -> stateStore.setPalette(id) },
+                onSelectAccent = { id -> stateStore.setAccent(id) },
+                onSelectWallpaper = { id -> stateStore.setWallpaper(id) },
+                onClaimQuestXp = { questId, reward -> stateStore.claimQuestXp(questId, reward) },
+                onClaimBadgeXp = { badgeId, reward -> stateStore.claimBadgeXp(badgeId, reward) },
+                onBuyOrEquipSkin = { skinId, cost -> stateStore.buyOrEquipBuddySkin(skinId, cost) },
+                onPurchaseStreakFreeze = { stateStore.purchaseStreakFreeze() },
+                onSelectLanguage = { code -> stateStore.setLanguage(code) },
+                onToggleHaptics = { enabled -> stateStore.setHapticsEnabled(enabled) },
+                onUnlockAllLooks = { stateStore.unlockAllLooks() },
+                onMarkOnboardingSeen = { stateStore.markOnboardingSeen() },
+                onResetAllData = { stateStore.resetAllAppData() },
                 bannerContent = {
                     AdMobAdaptiveBanner(adsInitialized = adsReady)
                 }

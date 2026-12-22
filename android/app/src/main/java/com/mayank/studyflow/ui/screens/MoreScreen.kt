@@ -1,0 +1,1867 @@
+package com.mayank.studyflow.ui.screens
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AcUnit
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CardGiftcard
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.CloudQueue
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PrivacyTip
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.WorkspacePremium
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mayank.studyflow.data.AmbientSound
+import com.mayank.studyflow.data.ChimeTone
+import com.mayank.studyflow.data.ClockFont
+import com.mayank.studyflow.data.ClockStyle
+import com.mayank.studyflow.data.StudyFlowUiState
+import com.mayank.studyflow.ui.components.BuddyRobotAvatar
+import com.mayank.studyflow.ui.theme.BadgeSpec
+import com.mayank.studyflow.ui.theme.CompleteLookPreset
+import com.mayank.studyflow.ui.theme.GlassCard
+import com.mayank.studyflow.ui.theme.GradientPillButton
+import com.mayank.studyflow.ui.theme.PersonalizationCatalog
+import com.mayank.studyflow.ui.theme.StudyFlowTheme
+import com.mayank.studyflow.ui.theme.WallpaperMotif
+import com.mayank.studyflow.ui.theme.WallpaperSpec
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+private const val INVITE_URL = "https://mayankkr-bit.github.io/Study-Flow/"
+private const val PRIVACY_POLICY_URL = "https://mayankkr-bit.github.io/Study-Flow/privacy.html"
+
+@Immutable
+private data class QuestItem(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val periodLabel: String,
+    val current: Int,
+    val target: Int,
+    val xpReward: Int
+)
+
+@Composable
+fun MoreScreen(
+    state: StudyFlowUiState,
+    onApplyLook: (CompleteLookPreset) -> Unit,
+    onSelectPalette: (String) -> Unit,
+    onSelectAccent: (String) -> Unit,
+    onSelectWallpaper: (String) -> Unit,
+    onSelectClockStyle: (ClockStyle) -> Unit,
+    onSelectClockFont: (ClockFont) -> Unit,
+    onClaimQuestXp: (String, Int) -> Int,
+    onClaimBadgeXp: (String, Int) -> Int,
+    onBuyOrEquipSkin: (String, Int) -> String,
+    onPurchaseStreakFreeze: () -> Boolean,
+    onSelectLanguage: (String) -> Unit,
+    onToggleAlerts: () -> Unit,
+    onSelectChimeTone: (ChimeTone) -> Unit,
+    onPreviewChime: (ChimeTone) -> Unit,
+    onSelectAmbientSound: (AmbientSound) -> Unit,
+    onToggleHaptics: (Boolean) -> Unit,
+    onUnlockAllLooks: () -> Unit,
+    onOpenGuide: () -> Unit,
+    onResetAllData: () -> Unit,
+    onShowToast: (String) -> Unit
+) {
+    val colors = StudyFlowTheme.colors
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val p = state.personalization
+    val strings = remember(p.languageCode) { PersonalizationCatalog.stringsFor(p.languageCode) }
+
+    var redeemDialogOpen by remember { mutableStateOf(false) }
+    var redeemInput by remember { mutableStateOf("") }
+    var redeemError by remember { mutableStateOf<String?>(null) }
+    var resetDialogOpen by remember { mutableStateOf(false) }
+
+    val dayStamp = remember { SimpleDateFormat("yyyyMMdd", Locale.US).format(Date()) }
+    val weekStamp = remember {
+        val cal = Calendar.getInstance()
+        "${cal.get(Calendar.YEAR)}W${cal.get(Calendar.WEEK_OF_YEAR)}"
+    }
+
+    val completedTasks = remember(state.tasks) { state.tasks.count { it.completed } }
+    val weekTotalMin = remember(state.insights.thisWeekReport.totalMinutes, state.todayMinutes) {
+        maxOf(state.insights.thisWeekReport.totalMinutes, state.todayMinutes)
+    }
+
+    val quests = remember(
+        dayStamp,
+        weekStamp,
+        state.todayMinutes,
+        completedTasks,
+        state.streakDays,
+        weekTotalMin
+    ) {
+        listOf(
+            QuestItem(
+                id = "q_daily_focus_$dayStamp",
+                title = "Focus Sprint",
+                subtitle = "Log 25 minutes of deep focus today",
+                periodLabel = "DAILY",
+                current = state.todayMinutes.coerceAtMost(25),
+                target = 25,
+                xpReward = 50
+            ),
+            QuestItem(
+                id = "q_daily_tasks_$dayStamp",
+                title = "Checklist Clear",
+                subtitle = "Complete 3 study tasks",
+                periodLabel = "DAILY",
+                current = completedTasks.coerceAtMost(3),
+                target = 3,
+                xpReward = 60
+            ),
+            QuestItem(
+                id = "q_daily_streak_$dayStamp",
+                title = "Streak Keeper",
+                subtitle = "Reach a 3-day study streak",
+                periodLabel = "DAILY",
+                current = state.streakDays.coerceAtMost(3),
+                target = 3,
+                xpReward = 75
+            ),
+            QuestItem(
+                id = "q_weekly_marathon_$weekStamp",
+                title = "Weekly Marathon",
+                subtitle = "Study 5 hours this week",
+                periodLabel = "WEEKLY",
+                current = weekTotalMin.coerceAtMost(300),
+                target = 300,
+                xpReward = 120
+            ),
+            QuestItem(
+                id = "q_weekly_tasks_$weekStamp",
+                title = "Task Master",
+                subtitle = "Complete 10 study tasks overall",
+                periodLabel = "WEEKLY",
+                current = completedTasks.coerceAtMost(10),
+                target = 10,
+                xpReward = 150
+            )
+        )
+    }
+
+    val unlockedBadgeIds = remember(
+        state.insights.totalMinutesAllTime,
+        state.todayMinutes,
+        state.insights.longestStreakDays,
+        state.streakDays,
+        state.tasks,
+        state.sessionsToday,
+        state.sessionHistory.size,
+        state.planner.targets.size,
+        state.subjects.size,
+        state.lifetimeXp,
+        state.dailyGoalPercent
+    ) {
+        PersonalizationCatalog.BADGES
+            .filter { PersonalizationCatalog.isBadgeUnlocked(it.id, state) }
+            .map { it.id }
+            .toSet()
+    }
+
+    fun tapHaptic() {
+        if (p.hapticsEnabled) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 128.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // Screen Title Row
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = strings.moreTitle,
+                        color = colors.textPrimary,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = "Personalize themes, quests, shop & settings",
+                        color = colors.textSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = colors.cardSurfaceElevated,
+                    border = BorderStroke(1.dp, colors.warning.copy(alpha = 0.45f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Star,
+                            contentDescription = null,
+                            tint = colors.warning,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "${state.spendableXp} XP",
+                            color = colors.warning,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+
+        // 1. APPEARANCE & PERSONALIZATION STUDIO
+        item {
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                elevated = true
+            ) {
+                SectionHeader(
+                    icon = Icons.Rounded.Palette,
+                    title = strings.appearanceHeading,
+                    trailingText = if (p.allLooksUnlocked) "All 20 Unlocked" else "4 Free · 16 Pro"
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // 20 Complete Looks
+                SubHeading(
+                    label = "Complete Looks (${PersonalizationCatalog.COMPLETE_LOOKS.size})",
+                    trailing = if (!p.allLooksUnlocked) "Redeem to unlock" else null,
+                    onTrailingClick = if (!p.allLooksUnlocked) {
+                        {
+                            tapHaptic()
+                            redeemError = null
+                            redeemDialogOpen = true
+                        }
+                    } else null
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(PersonalizationCatalog.COMPLETE_LOOKS, key = { it.id }) { look ->
+                        val isLocked = look.isPremium && !p.allLooksUnlocked
+                        val isSelected = p.lookId == look.id
+                        val palette = remember(look.paletteId) { PersonalizationCatalog.paletteById(look.paletteId) }
+                        val accent = remember(look.accentId) { PersonalizationCatalog.accentById(look.accentId) }
+                        val wp = remember(look.wallpaperId) { PersonalizationCatalog.wallpaperById(look.wallpaperId) }
+
+                        Surface(
+                            modifier = Modifier
+                                .width(116.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable {
+                                    tapHaptic()
+                                    if (isLocked) {
+                                        redeemError = null
+                                        redeemDialogOpen = true
+                                    } else {
+                                        onApplyLook(look)
+                                        onShowToast("Applied ${look.name}")
+                                    }
+                                },
+                            shape = RoundedCornerShape(16.dp),
+                            color = Color(palette.cardSurface),
+                            border = BorderStroke(
+                                width = if (isSelected) 2.dp else 1.dp,
+                                color = if (isSelected) Color(accent.startHex) else colors.cardBorder
+                            )
+                        ) {
+                            Column {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                ) {
+                                    MiniWallpaperPreview(
+                                        wallpaper = wp,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomStart)
+                                            .padding(6.dp)
+                                            .size(16.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                Brush.linearGradient(
+                                                    listOf(Color(accent.startHex), Color(accent.endHex))
+                                                )
+                                            )
+                                            .border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape)
+                                    )
+                                    if (isLocked) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(6.dp)
+                                                .size(20.dp)
+                                                .clip(CircleShape)
+                                                .background(Color.Black.copy(alpha = 0.65f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Lock,
+                                                contentDescription = "Locked",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(11.dp)
+                                            )
+                                        }
+                                    } else if (isSelected) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(6.dp)
+                                                .size(20.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(accent.startHex)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription = "Selected",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)) {
+                                    Text(
+                                        text = look.name,
+                                        color = if (palette.isDark) Color(0xFFF1F5F9) else Color(0xFF0F172A),
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = if (palette.isDark) "Dark" else "Light",
+                                        color = if (palette.isDark) Color(0xFF94A3B8) else Color(0xFF475569),
+                                        fontSize = 10.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // 11 Surface Palettes
+                SubHeading(label = "Surface Palettes (${PersonalizationCatalog.PALETTES.size})")
+                Spacer(modifier = Modifier.height(8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(PersonalizationCatalog.PALETTES, key = { it.id }) { palette ->
+                        val isSelected = p.paletteId == palette.id
+                        Surface(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable {
+                                    tapHaptic()
+                                    onSelectPalette(palette.id)
+                                },
+                            shape = RoundedCornerShape(14.dp),
+                            color = Color(palette.cardSurfaceElevated),
+                            border = BorderStroke(
+                                width = if (isSelected) 2.dp else 1.dp,
+                                color = if (isSelected) colors.accentStart else colors.cardBorder
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(palette.bgPrimary))
+                                        .border(1.5.dp, if (palette.isDark) Color.White.copy(0.35f) else Color(0xFF334155), CircleShape)
+                                )
+                                Column {
+                                    Text(
+                                        text = palette.name,
+                                        color = if (palette.isDark) Color(0xFFF1F5F9) else Color(0xFF0F172A),
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = if (palette.isDark) "Dark" else "Light",
+                                        color = if (palette.isDark) Color(0xFF94A3B8) else Color(0xFF475569),
+                                        fontSize = 9.5.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // 16 Accent Colors
+                SubHeading(label = "Accent Colors (${PersonalizationCatalog.ACCENTS.size})")
+                Spacer(modifier = Modifier.height(8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(PersonalizationCatalog.ACCENTS, key = { it.id }) { accent ->
+                        val isSelected = p.accentId == accent.id
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .width(52.dp)
+                                .clickable {
+                                    tapHaptic()
+                                    onSelectAccent(accent.id)
+                                }
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(if (isSelected) 38.dp else 34.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        Brush.linearGradient(
+                                            listOf(Color(accent.startHex), Color(accent.endHex))
+                                        )
+                                    )
+                                    .border(
+                                        width = if (isSelected) 2.5.dp else 1.dp,
+                                        color = if (isSelected) colors.textPrimary else Color.White.copy(alpha = 0.25f),
+                                        shape = CircleShape
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = "Selected",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = accent.name.substringBefore(" "),
+                                color = if (isSelected) colors.textPrimary else colors.textSecondary.copy(alpha = 0.75f),
+                                fontSize = 9.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // 27 Native Wallpapers
+                SubHeading(label = "Wallpapers (${PersonalizationCatalog.WALLPAPERS.size})")
+                Spacer(modifier = Modifier.height(8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    items(PersonalizationCatalog.WALLPAPERS, key = { it.id }) { wp ->
+                        val isSelected = p.wallpaperId == wp.id
+                        Surface(
+                            modifier = Modifier
+                                .width(86.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable {
+                                    tapHaptic()
+                                    onSelectWallpaper(wp.id)
+                                },
+                            shape = RoundedCornerShape(14.dp),
+                            color = colors.pillBg,
+                            border = BorderStroke(
+                                width = if (isSelected) 2.dp else 1.dp,
+                                color = if (isSelected) colors.accentStart else colors.cardBorder
+                            )
+                        ) {
+                            Column {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(54.dp)
+                                ) {
+                                    MiniWallpaperPreview(
+                                        wallpaper = wp,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                    if (isSelected) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(4.dp)
+                                                .size(16.dp)
+                                                .clip(CircleShape)
+                                                .background(colors.accentStart),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription = "Selected",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(10.dp)
+                                            )
+                                        }
+                                    }
+                                    if (wp.isAnimated) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.BottomStart)
+                                                .padding(4.dp)
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(Color.Black.copy(alpha = 0.55f))
+                                                .padding(horizontal = 4.dp, vertical = 1.dp)
+                                        ) {
+                                            Text(
+                                                text = "LIVE",
+                                                color = Color.White,
+                                                fontSize = 7.5.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+                                Text(
+                                    text = wp.name,
+                                    color = colors.textPrimary,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Quick Synced Clock Styles (9)
+                SubHeading(label = "Clock Style (${ClockStyle.entries.size} · synced with Timer)")
+                Spacer(modifier = Modifier.height(8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(ClockStyle.entries, key = { it.key }) { style ->
+                        val selected = state.timer.clockStyle == style
+                        SelectableChip(
+                            label = style.label,
+                            selected = selected,
+                            onClick = {
+                                tapHaptic()
+                                onSelectClockStyle(style)
+                            }
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Quick Synced Clock Fonts (6)
+                SubHeading(label = "Clock Font (${ClockFont.entries.size} · synced with Timer)")
+                Spacer(modifier = Modifier.height(8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(ClockFont.entries, key = { it.key }) { font ->
+                        val selected = state.timer.clockFont == font
+                        val previewFamily = when (font) {
+                            ClockFont.MONO, ClockFont.SPACE_TECH -> FontFamily.Monospace
+                            ClockFont.SERIF, ClockFont.CINZEL -> FontFamily.Serif
+                            ClockFont.SANS, ClockFont.OUTFIT -> FontFamily.SansSerif
+                        }
+                        SelectableChip(
+                            label = font.label,
+                            selected = selected,
+                            fontFamily = previewFamily,
+                            onClick = {
+                                tapHaptic()
+                                onSelectClockFont(font)
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        // 2. DAILY & WEEKLY QUESTS
+        item {
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                elevated = false
+            ) {
+                val claimedToday = quests.count { p.claimedQuestIds.contains(it.id) }
+                SectionHeader(
+                    icon = Icons.Rounded.AutoAwesome,
+                    title = strings.questsHeading,
+                    trailingText = "$claimedToday / ${quests.size} Claimed"
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    quests.forEach { quest ->
+                        val isClaimed = p.claimedQuestIds.contains(quest.id)
+                        val isReady = quest.current >= quest.target && !isClaimed
+                        val progress by animateFloatAsState(
+                            targetValue = (quest.current.toFloat() / quest.target.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f),
+                            animationSpec = tween(420),
+                            label = "questProg_${quest.id}"
+                        )
+
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            color = colors.pillBg,
+                            border = BorderStroke(
+                                width = 1.dp,
+                                color = when {
+                                    isReady -> colors.accentStart.copy(alpha = 0.7f)
+                                    isClaimed -> colors.success.copy(alpha = 0.35f)
+                                    else -> colors.cardBorder
+                                }
+                            )
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                text = quest.periodLabel,
+                                                color = if (quest.periodLabel == "DAILY") colors.accentStart else colors.warning,
+                                                fontSize = 9.5.sp,
+                                                fontWeight = FontWeight.ExtraBold
+                                            )
+                                            Text(
+                                                text = quest.title,
+                                                color = colors.textPrimary,
+                                                fontSize = 13.5.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        Text(
+                                            text = quest.subtitle,
+                                            color = colors.textSecondary,
+                                            fontSize = 11.5.sp
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    when {
+                                        isClaimed -> {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.CheckCircle,
+                                                    contentDescription = "Claimed",
+                                                    tint = colors.success,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Text(
+                                                    text = "Done",
+                                                    color = colors.success,
+                                                    fontSize = 11.5.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                        isReady -> {
+                                            GradientPillButton(
+                                                onClick = {
+                                                    tapHaptic()
+                                                    val gained = onClaimQuestXp(quest.id, quest.xpReward)
+                                                    if (gained > 0) {
+                                                        onShowToast("Claimed +$gained XP!")
+                                                    }
+                                                }
+                                            ) {
+                                                Text(
+                                                    text = "Claim +${quest.xpReward}",
+                                                    color = Color.White,
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                        else -> {
+                                            Text(
+                                                text = "+${quest.xpReward} XP",
+                                                color = colors.warning,
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(6.dp)
+                                            .clip(RoundedCornerShape(50))
+                                            .background(colors.cardBorder)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(progress)
+                                                .height(6.dp)
+                                                .clip(RoundedCornerShape(50))
+                                                .background(
+                                                    Brush.horizontalGradient(
+                                                        listOf(colors.accentStart, colors.accentEnd)
+                                                    )
+                                                )
+                                        )
+                                    }
+                                    Text(
+                                        text = "${quest.current}/${quest.target}",
+                                        color = colors.textSecondary.copy(alpha = 0.75f),
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. BADGES GALLERY (18 Badges)
+        item {
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                elevated = false
+            ) {
+                SectionHeader(
+                    icon = Icons.Rounded.EmojiEvents,
+                    title = strings.badgesHeading,
+                    trailingText = "${unlockedBadgeIds.size} / ${PersonalizationCatalog.BADGES.size}"
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                val rows = remember { PersonalizationCatalog.BADGES.chunked(3) }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rows.forEach { rowBadges ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowBadges.forEach { badge ->
+                                val unlocked = unlockedBadgeIds.contains(badge.id)
+                                val claimed = p.claimedBadgeIds.contains(badge.id)
+                                BadgeTile(
+                                    badge = badge,
+                                    unlocked = unlocked,
+                                    claimed = claimed,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        tapHaptic()
+                                        if (unlocked && !claimed) {
+                                            val gained = onClaimBadgeXp(badge.id, badge.xpReward)
+                                            if (gained > 0) {
+                                                onShowToast("${badge.title} +$gained XP!")
+                                            }
+                                        } else if (unlocked) {
+                                            onShowToast("${badge.title} unlocked")
+                                        } else {
+                                            onShowToast(badge.criteria)
+                                        }
+                                    }
+                                )
+                            }
+                            repeat(3 - rowBadges.size) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. XP SHOP (Buddy Skins & Streak Freeze)
+        item {
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                elevated = true
+            ) {
+                SectionHeader(
+                    icon = Icons.Rounded.Storefront,
+                    title = strings.shopHeading,
+                    trailingText = "${state.spendableXp} XP"
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Streak Freeze Purchase Card
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.pillBg,
+                    border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.45f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFF38BDF8).copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AcUnit,
+                                contentDescription = null,
+                                tint = Color(0xFF38BDF8),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Streak Freeze",
+                                color = colors.textPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Protect your streak for 1 day · Owned: ${state.insights.streakFreezes}",
+                                color = colors.textSecondary,
+                                fontSize = 11.5.sp
+                            )
+                        }
+                        GradientPillButton(
+                            onClick = {
+                                tapHaptic()
+                                val ok = onPurchaseStreakFreeze()
+                                if (ok) {
+                                    onShowToast("Streak Freeze added!")
+                                } else {
+                                    onShowToast("Need ${PersonalizationCatalog.STREAK_FREEZE_COST_XP} XP")
+                                }
+                            }
+                        ) {
+                            Text(
+                                text = "${PersonalizationCatalog.STREAK_FREEZE_COST_XP} XP",
+                                color = Color.White,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+                SubHeading(label = "Study Buddy Skins (${PersonalizationCatalog.BUDDY_SKINS.size})")
+                Spacer(modifier = Modifier.height(8.dp))
+
+                val skinRows = remember { PersonalizationCatalog.BUDDY_SKINS.chunked(2) }
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    skinRows.forEach { pair ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            pair.forEach { skin ->
+                                val unlocked = p.unlockedSkins.contains(skin.id) || skin.costXp <= 0
+                                val equipped = p.equippedSkinId == skin.id
+                                val borderColor by animateColorAsState(
+                                    targetValue = if (equipped) Color(skin.accentHex) else colors.cardBorder,
+                                    animationSpec = tween(220),
+                                    label = "skinBorder_${skin.id}"
+                                )
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .clickable {
+                                            tapHaptic()
+                                            when (onBuyOrEquipSkin(skin.id, skin.costXp)) {
+                                                "purchased" -> onShowToast("${skin.name} unlocked & equipped!")
+                                                "equipped" -> onShowToast("Equipped ${skin.name}")
+                                                else -> onShowToast("Need ${skin.costXp} XP")
+                                            }
+                                        },
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = colors.pillBg,
+                                    border = BorderStroke(if (equipped) 2.dp else 1.dp, borderColor)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(10.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        BuddyRobotAvatar(
+                                            skinId = skin.id,
+                                            modifier = Modifier.size(46.dp)
+                                        )
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Text(
+                                            text = skin.name,
+                                            color = colors.textPrimary,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = skin.tagline,
+                                            color = colors.textSecondary.copy(alpha = 0.75f),
+                                            fontSize = 10.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(modifier = Modifier.height(7.dp))
+                                        Surface(
+                                            shape = RoundedCornerShape(50),
+                                            color = when {
+                                                equipped -> Color(skin.accentHex)
+                                                unlocked -> colors.cardSurfaceElevated
+                                                else -> colors.warning.copy(alpha = 0.16f)
+                                            },
+                                            border = if (unlocked && !equipped) BorderStroke(1.dp, colors.cardBorder) else null
+                                        ) {
+                                            Text(
+                                                text = when {
+                                                    equipped -> "Equipped"
+                                                    unlocked -> "Equip"
+                                                    else -> "${skin.costXp} XP"
+                                                },
+                                                color = when {
+                                                    equipped -> Color.White
+                                                    unlocked -> colors.textPrimary
+                                                    else -> colors.warning
+                                                },
+                                                fontSize = 10.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 5. GENERAL, LANGUAGE & AUDIO SETTINGS
+        item {
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                elevated = false
+            ) {
+                SectionHeader(
+                    icon = Icons.Rounded.Language,
+                    title = strings.settingsHeading
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // 6-language picker
+                SubHeading(label = "Language (${PersonalizationCatalog.LANGUAGES.size})")
+                Spacer(modifier = Modifier.height(8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(PersonalizationCatalog.LANGUAGES, key = { it.code }) { lang ->
+                        SelectableChip(
+                            label = lang.nativeLabel,
+                            selected = p.languageCode == lang.code,
+                            onClick = {
+                                tapHaptic()
+                                onSelectLanguage(lang.code)
+                                onShowToast("Language: ${lang.englishLabel}")
+                            }
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Notifications / Alerts toggle
+                SettingsToggleRow(
+                    icon = Icons.Rounded.NotificationsActive,
+                    title = "Notifications & Alerts",
+                    subtitle = if (state.alertsEnabled) "Reminders enabled" else "Tap to allow reminders",
+                    checked = state.alertsEnabled,
+                    onCheckedChange = {
+                        tapHaptic()
+                        onToggleAlerts()
+                    }
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Haptic feedback toggle
+                SettingsToggleRow(
+                    icon = Icons.Rounded.Vibration,
+                    title = "Haptic Feedback",
+                    subtitle = "Subtle tactile taps on controls",
+                    checked = p.hapticsEnabled,
+                    onCheckedChange = { enabled ->
+                        onToggleHaptics(enabled)
+                        if (enabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Chime Tone (5 tones with preview)
+                SubHeading(label = "Completion Chime (tap to preview)")
+                Spacer(modifier = Modifier.height(8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(ChimeTone.entries, key = { it.key }) { tone ->
+                        SelectableChip(
+                            label = tone.label,
+                            selected = state.timer.chimeTone == tone,
+                            leadingIcon = Icons.Rounded.MusicNote,
+                            onClick = {
+                                tapHaptic()
+                                onSelectChimeTone(tone)
+                                onPreviewChime(tone)
+                            }
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Ambient Sound preview
+                SubHeading(label = "Ambient Soundscape")
+                Spacer(modifier = Modifier.height(8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(AmbientSound.entries, key = { it.key }) { sound ->
+                        SelectableChip(
+                            label = sound.label,
+                            selected = state.timer.ambientSound == sound,
+                            leadingIcon = Icons.Rounded.GraphicEq,
+                            onClick = {
+                                tapHaptic()
+                                onSelectAmbientSound(sound)
+                                onShowToast("Ambient: ${sound.label}")
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        // 6. ACCOUNT, CLOUD SYNC & UTILITIES
+        item {
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                elevated = false
+            ) {
+                SectionHeader(
+                    icon = Icons.Rounded.CloudQueue,
+                    title = strings.accountHeading
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Account & Cloud Sync placeholder card ready for Firebase Auth later
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.pillBg,
+                    border = BorderStroke(1.dp, colors.cardBorder)
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CloudQueue,
+                                contentDescription = null,
+                                tint = colors.accentStart,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Account & Cloud Sync",
+                                color = colors.textPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(5.dp))
+                        Text(
+                            text = "Sign in to sync your study data across devices (Coming Soon)",
+                            color = colors.textSecondary,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(50))
+                                .clickable {
+                                    tapHaptic()
+                                    onShowToast("Google Sign-In Cloud Sync coming soon")
+                                },
+                            shape = RoundedCornerShape(50),
+                            color = Color.White,
+                            border = BorderStroke(1.dp, Color(0xFFCBD5E1))
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 10.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "G",
+                                    color = Color(0xFF4285F4),
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Continue with Google",
+                                    color = Color(0xFF0F172A),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Invite a Friend gradient button
+                GradientPillButton(
+                    onClick = {
+                        tapHaptic()
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(
+                                Intent.EXTRA_TEXT,
+                                "Stay focused and ace exams with StudyFlow: $INVITE_URL"
+                            )
+                        }
+                        val launched = runCatching {
+                            context.startActivity(Intent.createChooser(shareIntent, "Invite a Friend"))
+                        }.isSuccess
+                        if (!launched) {
+                            onShowToast("Share unavailable on this device")
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Share,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Invite a Friend",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                UtilityRow(
+                    icon = Icons.Rounded.CardGiftcard,
+                    title = "Redeem Code",
+                    subtitle = if (p.allLooksUnlocked) "All 20 Complete Looks unlocked" else "Unlock all 20 Complete Looks",
+                    onClick = {
+                        tapHaptic()
+                        redeemError = null
+                        redeemDialogOpen = true
+                    }
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                UtilityRow(
+                    icon = Icons.Rounded.Explore,
+                    title = "All-Features Guide",
+                    subtitle = "Replay the 3-frame quick tour",
+                    onClick = {
+                        tapHaptic()
+                        onOpenGuide()
+                    }
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                UtilityRow(
+                    icon = Icons.Rounded.PrivacyTip,
+                    title = "Privacy Policy",
+                    subtitle = "Read how StudyFlow handles data",
+                    onClick = {
+                        tapHaptic()
+                        val opened = runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_POLICY_URL)))
+                        }.isSuccess
+                        if (!opened) {
+                            onShowToast("Unable to open Privacy Policy link")
+                        }
+                    }
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable {
+                            tapHaptic()
+                            resetDialogOpen = true
+                        }
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = null,
+                            tint = colors.textSecondary.copy(alpha = 0.75f),
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = "Reset App Data",
+                            color = colors.textSecondary.copy(alpha = 0.75f),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // Redeem Code Dialog
+    if (redeemDialogOpen) {
+        AlertDialog(
+            onDismissRequest = { redeemDialogOpen = false },
+            containerColor = colors.cardSurfaceElevated,
+            title = {
+                Text(
+                    text = "Redeem Unlock Code",
+                    color = colors.textPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Enter a valid StudyFlow promo code to unlock all 20 Complete Looks.",
+                        color = colors.textSecondary,
+                        fontSize = 12.5.sp
+                    )
+                    OutlinedTextField(
+                        value = redeemInput,
+                        onValueChange = {
+                            redeemInput = it
+                            redeemError = null
+                        },
+                        singleLine = true,
+                        placeholder = { Text("Enter code") },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = colors.accentStart,
+                            unfocusedBorderColor = colors.cardBorder,
+                            focusedTextColor = colors.textPrimary,
+                            unfocusedTextColor = colors.textPrimary
+                        )
+                    )
+                    if (redeemError != null) {
+                        Text(
+                            text = redeemError.orEmpty(),
+                            color = Color(0xFFFB7185),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (PersonalizationCatalog.verifyRedeemCode(redeemInput)) {
+                            onUnlockAllLooks()
+                            redeemDialogOpen = false
+                            redeemInput = ""
+                            onShowToast("All 20 Complete Looks unlocked!")
+                        } else {
+                            redeemError = "Invalid code. Please double-check and try again."
+                        }
+                    }
+                ) {
+                    Text("Unlock", color = colors.accentStart, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { redeemDialogOpen = false }) {
+                    Text("Cancel", color = colors.textSecondary)
+                }
+            }
+        )
+    }
+
+    // Reset App Data Confirmation Dialog
+    if (resetDialogOpen) {
+        AlertDialog(
+            onDismissRequest = { resetDialogOpen = false },
+            containerColor = colors.cardSurfaceElevated,
+            title = {
+                Text(
+                    text = "Reset App Data?",
+                    color = colors.textPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = "This clears all study logs, tasks, exam targets, reminders, XP, and theme preferences on this device. This cannot be undone.",
+                    color = colors.textSecondary,
+                    fontSize = 12.5.sp
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        resetDialogOpen = false
+                        onResetAllData()
+                        onShowToast("App data reset")
+                    }
+                ) {
+                    Text("Reset", color = Color(0xFFFB7185), fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { resetDialogOpen = false }) {
+                    Text("Cancel", color = colors.textSecondary)
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun SectionHeader(
+    icon: ImageVector,
+    title: String,
+    trailingText: String? = null
+) {
+    val colors = StudyFlowTheme.colors
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = colors.accentStart,
+                modifier = Modifier.size(19.dp)
+            )
+            Text(
+                text = title,
+                color = colors.textPrimary,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        if (trailingText != null) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = colors.pillBg,
+                border = BorderStroke(1.dp, colors.cardBorder)
+            ) {
+                Text(
+                    text = trailingText,
+                    color = colors.textSecondary,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SubHeading(
+    label: String,
+    trailing: String? = null,
+    onTrailingClick: (() -> Unit)? = null
+) {
+    val colors = StudyFlowTheme.colors
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            color = colors.textSecondary,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        if (trailing != null && onTrailingClick != null) {
+            Text(
+                text = trailing,
+                color = colors.accentStart,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.clickable { onTrailingClick() }
+            )
+        }
+    }
+}
+
+@Composable
+private fun SelectableChip(
+    label: String,
+    selected: Boolean,
+    leadingIcon: ImageVector? = null,
+    fontFamily: FontFamily? = null,
+    onClick: () -> Unit
+) {
+    val colors = StudyFlowTheme.colors
+    Surface(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .clickable { onClick() },
+        shape = RoundedCornerShape(50),
+        color = if (selected) colors.accentStart.copy(alpha = 0.22f) else colors.pillBg,
+        border = BorderStroke(
+            width = if (selected) 1.5.dp else 1.dp,
+            color = if (selected) colors.accentStart else colors.cardBorder
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = if (selected) colors.accentStart else colors.textSecondary.copy(alpha = 0.75f),
+                    modifier = Modifier.size(13.dp)
+                )
+            }
+            Text(
+                text = label,
+                color = if (selected) colors.textPrimary else colors.textSecondary,
+                fontSize = 11.5.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                fontFamily = fontFamily,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun BadgeTile(
+    badge: BadgeSpec,
+    unlocked: Boolean,
+    claimed: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val colors = StudyFlowTheme.colors
+    val badgeAccent = Color(badge.accentHex)
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable { onClick() },
+        shape = RoundedCornerShape(16.dp),
+        color = if (unlocked) badgeAccent.copy(alpha = 0.12f) else colors.pillBg,
+        border = BorderStroke(
+            width = if (unlocked) 1.5.dp else 1.dp,
+            color = if (unlocked) badgeAccent.copy(alpha = 0.72f) else colors.cardBorder
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(if (unlocked) badgeAccent.copy(alpha = 0.25f) else colors.cardSurface),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (unlocked) Icons.Rounded.WorkspacePremium else Icons.Rounded.Lock,
+                    contentDescription = badge.title,
+                    tint = if (unlocked) badgeAccent else colors.textSecondary.copy(alpha = 0.75f),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = badge.title,
+                color = if (unlocked) colors.textPrimary else colors.textSecondary.copy(alpha = 0.75f),
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = when {
+                    claimed -> "Claimed"
+                    unlocked -> "Tap +${badge.xpReward} XP"
+                    else -> badge.criteria
+                },
+                color = when {
+                    claimed -> colors.success
+                    unlocked -> badgeAccent
+                    else -> colors.textSecondary.copy(alpha = 0.75f)
+                },
+                fontSize = 8.5.sp,
+                fontWeight = if (unlocked) FontWeight.Bold else FontWeight.Normal,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                lineHeight = 10.5.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsToggleRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val colors = StudyFlowTheme.colors
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = colors.pillBg,
+        border = BorderStroke(1.dp, colors.cardBorder)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = colors.accentStart,
+                modifier = Modifier.size(18.dp)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = colors.textPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = subtitle,
+                    color = colors.textSecondary.copy(alpha = 0.75f),
+                    fontSize = 11.sp
+                )
+            }
+            Switch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color.White,
+                    checkedTrackColor = colors.accentStart
+                )
+            )
+        }
+    }
+}
+
+@Composable
+private fun UtilityRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    val colors = StudyFlowTheme.colors
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable { onClick() },
+        shape = RoundedCornerShape(14.dp),
+        color = colors.pillBg,
+        border = BorderStroke(1.dp, colors.cardBorder)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = colors.accentStart,
+                modifier = Modifier.size(18.dp)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = colors.textPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = subtitle,
+                    color = colors.textSecondary.copy(alpha = 0.75f),
+                    fontSize = 11.sp
+                )
+            }
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = colors.textSecondary.copy(alpha = 0.75f),
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun MiniWallpaperPreview(
+    wallpaper: WallpaperSpec,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val glowA = Color(wallpaper.glowAHex)
+        val glowB = Color(wallpaper.glowBHex)
+
+        drawRect(
+            brush = Brush.verticalGradient(
+                listOf(Color(wallpaper.topHex), Color(wallpaper.midHex), Color(wallpaper.bottomHex))
+            )
+        )
+        when (wallpaper.motif) {
+            WallpaperMotif.AURORA_PEAKS -> {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(glowA.copy(alpha = 0.5f), Color.Transparent),
+                        center = Offset(w * 0.3f, h * 0.2f),
+                        radius = w * 0.7f
+                    ),
+                    radius = w * 0.7f,
+                    center = Offset(w * 0.3f, h * 0.2f)
+                )
+                val peaks = Path().apply {
+                    moveTo(0f, h)
+                    lineTo(0f, h * 0.72f)
+                    lineTo(w * 0.32f, h * 0.48f)
+                    lineTo(w * 0.6f, h * 0.7f)
+                    lineTo(w * 0.85f, h * 0.42f)
+                    lineTo(w, h * 0.65f)
+                    lineTo(w, h)
+                    close()
+                }
+                drawPath(peaks, color = Color.Black.copy(alpha = 0.38f))
+            }
+            WallpaperMotif.DAY_NIGHT_SKY -> {
+                drawCircle(
+                    color = glowB.copy(alpha = 0.75f),
+                    radius = h * 0.22f,
+                    center = Offset(w * 0.72f, h * 0.3f)
+                )
+                drawCircle(
+                    color = glowA.copy(alpha = 0.32f),
+                    radius = w * 0.45f,
+                    center = Offset(w * 0.25f, h * 0.75f)
+                )
+            }
+            WallpaperMotif.STARFIELD -> {
+                for (i in 0..9) {
+                    val sx = ((i * 37) % 100) / 100f * w
+                    val sy = ((i * 53) % 85) / 100f * h
+                    drawCircle(color = Color.White.copy(alpha = 0.65f), radius = 1.6f, center = Offset(sx, sy))
+                }
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(glowA.copy(alpha = 0.36f), Color.Transparent),
+                        center = Offset(w * 0.5f, h * 0.55f),
+                        radius = w * 0.6f
+                    ),
+                    radius = w * 0.6f,
+                    center = Offset(w * 0.5f, h * 0.55f)
+                )
+            }
+            WallpaperMotif.SUNSET_HORIZON -> {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(glowB.copy(alpha = 0.7f), glowA.copy(alpha = 0.25f), Color.Transparent),
+                        center = Offset(w * 0.5f, h * 0.72f),
+                        radius = w * 0.55f
+                    ),
+                    radius = w * 0.55f,
+                    center = Offset(w * 0.5f, h * 0.72f)
+                )
+            }
+            WallpaperMotif.OCEAN_DRIFT -> {
+                val wave = Path().apply {
+                    moveTo(0f, h * 0.6f)
+                    cubicTo(w * 0.3f, h * 0.4f, w * 0.65f, h * 0.85f, w, h * 0.55f)
+                    lineTo(w, h)
+                    lineTo(0f, h)
+                    close()
+                }
+                drawPath(wave, color = glowA.copy(alpha = 0.35f))
+            }
+            WallpaperMotif.CYBER_GRID -> {
+                for (i in 1..3) {
+                    val y = h * (0.45f + i * 0.16f)
+                    drawLine(glowA.copy(alpha = 0.4f), Offset(0f, y), Offset(w, y), strokeWidth = 1f)
+                }
+                for (i in 1..3) {
+                    val x = w * (i / 4f)
+                    drawLine(glowB.copy(alpha = 0.35f), Offset(x, h * 0.45f), Offset(x, h), strokeWidth = 1f)
+                }
+            }
+            WallpaperMotif.NEBULA_ORBS, WallpaperMotif.MINIMAL_GLOW -> {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(glowA.copy(alpha = 0.45f), Color.Transparent),
+                        center = Offset(w * 0.25f, h * 0.3f),
+                        radius = w * 0.55f
+                    ),
+                    radius = w * 0.55f,
+                    center = Offset(w * 0.25f, h * 0.3f)
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(glowB.copy(alpha = 0.38f), Color.Transparent),
+                        center = Offset(w * 0.8f, h * 0.75f),
+                        radius = w * 0.5f
+                    ),
+                    radius = w * 0.5f,
+                    center = Offset(w * 0.8f, h * 0.75f)
+                )
+            }
+        }
+    }
+}

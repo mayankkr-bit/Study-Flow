@@ -239,9 +239,24 @@ private val StudyFlowTypography = Typography(
 @Composable
 fun StudyFlowTheme(
     isDarkTheme: Boolean,
+    paletteId: String = "midnight_aurora",
+    accentId: String = "crimson_rose",
     content: @Composable () -> Unit
 ) {
-    val target = if (isDarkTheme) MidnightAuroraDarkColors else CleanLightGlassColors
+    val paletteSpec = remember(paletteId) { PersonalizationCatalog.paletteById(paletteId) }
+    val accentSpec = remember(accentId) { PersonalizationCatalog.accentById(accentId) }
+    val baseTarget = if (isDarkTheme) MidnightAuroraDarkColors else CleanLightGlassColors
+    val usePalette = paletteSpec.isDark == isDarkTheme
+    val target = baseTarget.copy(
+        bgPrimary = if (usePalette) Color(paletteSpec.bgPrimary) else baseTarget.bgPrimary,
+        bgSecondary = if (usePalette) Color(paletteSpec.bgSecondary) else baseTarget.bgSecondary,
+        cardSurface = if (usePalette) Color(paletteSpec.cardSurface) else baseTarget.cardSurface,
+        cardSurfaceElevated = if (usePalette) Color(paletteSpec.cardSurfaceElevated) else baseTarget.cardSurfaceElevated,
+        bannerBg = if (usePalette) Color(paletteSpec.bannerBg) else baseTarget.bannerBg,
+        accentStart = Color(accentSpec.startHex),
+        accentEnd = Color(accentSpec.endHex),
+        pillActiveBg = Color(accentSpec.startHex).copy(alpha = if (isDarkTheme) 0.17f else 0.12f)
+    )
     val animSpec = tween<Color>(durationMillis = 260, easing = FastOutSlowInEasing)
 
     val bgPrimary by animateColorAsState(target.bgPrimary, animSpec, label = "bgPrimary")
@@ -316,9 +331,11 @@ fun StudyFlowTheme(
  */
 @Composable
 fun AuroraBackdrop(
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    wallpaperId: String = "aurora_peaks"
 ) {
     val colors = StudyFlowTheme.colors
+    val wallpaper = remember(wallpaperId) { PersonalizationCatalog.wallpaperById(wallpaperId) }
     val infiniteTransition = rememberInfiniteTransition(label = "aurora")
     val phaseState = infiniteTransition.animateFloat(
         initialValue = 0f,
@@ -339,57 +356,146 @@ fun AuroraBackdrop(
                 val h = size.height
                 val p = phaseState.value
 
+                val topColor = if (colors.isDark) Color(wallpaper.topHex) else colors.bgSecondary
+                val midColor = if (colors.isDark) Color(wallpaper.midHex) else colors.bgPrimary
+                val botColor = if (colors.isDark) Color(wallpaper.bottomHex) else colors.bgSecondary
+                val glowA = if (colors.isDark) Color(wallpaper.glowAHex) else colors.auroraA
+                val glowB = if (colors.isDark) Color(wallpaper.glowBHex) else colors.auroraB
+                val glowC = colors.accentStart
+
                 drawRect(
                     brush = Brush.verticalGradient(
-                        colors = listOf(colors.bgSecondary, colors.bgPrimary, colors.bgSecondary)
+                        colors = listOf(topColor, midColor, botColor)
                     )
                 )
 
-                val alphaPrimary = if (colors.isDark) 0.16f else 0.18f
-                val alphaSecondary = if (colors.isDark) 0.15f else 0.14f
-                val alphaAccent = if (colors.isDark) 0.11f else 0.10f
+                val drift = if (wallpaper.isAnimated) 1f else 0.15f
+                val alphaPrimary = if (colors.isDark) 0.22f else 0.15f
+                val alphaSecondary = if (colors.isDark) 0.18f else 0.12f
+                val alphaAccent = if (colors.isDark) 0.12f else 0.08f
 
-                val c1 = Offset(
-                    x = w * (0.20f + 0.08f * cos(p)),
-                    y = h * (0.14f + 0.05f * sin(p))
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(colors.auroraA.copy(alpha = alphaPrimary), Color.Transparent),
-                        center = c1,
-                        radius = w * 0.85f
-                    ),
-                    radius = w * 0.85f,
-                    center = c1
-                )
+                when (wallpaper.motif) {
+                    WallpaperMotif.DAY_NIGHT_SKY -> {
+                        val sunX = w * (0.25f + 0.50f * (0.5f + 0.5f * sin(p * 0.5f * drift)))
+                        val sunY = h * (0.22f - 0.08f * cos(p * 0.5f * drift))
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(glowB.copy(alpha = 0.26f), Color.Transparent),
+                                center = Offset(sunX, sunY),
+                                radius = w * 0.55f
+                            ),
+                            radius = w * 0.55f,
+                            center = Offset(sunX, sunY)
+                        )
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(glowA.copy(alpha = alphaPrimary), Color.Transparent),
+                                center = Offset(w * 0.5f, h * 0.85f),
+                                radius = w * 0.85f
+                            ),
+                            radius = w * 0.85f,
+                            center = Offset(w * 0.5f, h * 0.85f)
+                        )
+                    }
+                    WallpaperMotif.STARFIELD -> {
+                        for (i in 0 until 32) {
+                            val sx = ((i * 73 % 100) / 100f) * w
+                            val sy = ((i * 41 % 85) / 100f) * h
+                            val twinkle = 0.25f + 0.55f * (0.5f + 0.5f * sin(p + i * 0.8f))
+                            drawCircle(
+                                color = Color.White.copy(alpha = if (colors.isDark) twinkle * 0.45f else 0.15f),
+                                radius = (1.2f + (i % 3) * 0.6f).dp.toPx(),
+                                center = Offset(sx, sy)
+                            )
+                        }
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(glowA.copy(alpha = alphaPrimary), Color.Transparent),
+                                center = Offset(w * 0.28f, h * 0.20f),
+                                radius = w * 0.72f
+                            ),
+                            radius = w * 0.72f,
+                            center = Offset(w * 0.28f, h * 0.20f)
+                        )
+                    }
+                    WallpaperMotif.CYBER_GRID -> {
+                        val step = 36.dp.toPx()
+                        val gridColor = glowA.copy(alpha = if (colors.isDark) 0.08f else 0.06f)
+                        var x = 0f
+                        while (x < w) {
+                            drawLine(gridColor, Offset(x, 0f), Offset(x, h), strokeWidth = 1f)
+                            x += step
+                        }
+                        var y = 0f
+                        while (y < h) {
+                            drawLine(gridColor, Offset(0f, y), Offset(w, y), strokeWidth = 1f)
+                            y += step
+                        }
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(glowA.copy(alpha = alphaPrimary), Color.Transparent),
+                                center = Offset(w * 0.5f, h * 0.24f),
+                                radius = w * 0.8f
+                            ),
+                            radius = w * 0.8f,
+                            center = Offset(w * 0.5f, h * 0.24f)
+                        )
+                    }
+                    WallpaperMotif.SUNSET_HORIZON -> {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(glowB.copy(alpha = 0.28f), glowA.copy(alpha = 0.12f), Color.Transparent),
+                                center = Offset(w * 0.5f, h * 0.62f),
+                                radius = w * 0.90f
+                            ),
+                            radius = w * 0.90f,
+                            center = Offset(w * 0.5f, h * 0.62f)
+                        )
+                    }
+                    else -> {
+                        val c1 = Offset(
+                            x = w * (0.20f + 0.08f * cos(p) * drift),
+                            y = h * (0.14f + 0.05f * sin(p) * drift)
+                        )
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(glowA.copy(alpha = alphaPrimary), Color.Transparent),
+                                center = c1,
+                                radius = w * 0.85f
+                            ),
+                            radius = w * 0.85f,
+                            center = c1
+                        )
 
-                val c2 = Offset(
-                    x = w * (0.82f + 0.07f * sin(p * 0.9f)),
-                    y = h * (0.36f + 0.06f * cos(p * 0.8f))
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(colors.auroraB.copy(alpha = alphaSecondary), Color.Transparent),
-                        center = c2,
-                        radius = w * 0.90f
-                    ),
-                    radius = w * 0.90f,
-                    center = c2
-                )
+                        val c2 = Offset(
+                            x = w * (0.82f + 0.07f * sin(p * 0.9f) * drift),
+                            y = h * (0.36f + 0.06f * cos(p * 0.8f) * drift)
+                        )
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(glowB.copy(alpha = alphaSecondary), Color.Transparent),
+                                center = c2,
+                                radius = w * 0.90f
+                            ),
+                            radius = w * 0.90f,
+                            center = c2
+                        )
 
-                val c3 = Offset(
-                    x = w * (0.50f + 0.12f * sin(p + 1.4f)),
-                    y = h * (0.88f + 0.04f * cos(p + 0.9f))
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(colors.auroraC.copy(alpha = alphaAccent), Color.Transparent),
-                        center = c3,
-                        radius = w * 0.80f
-                    ),
-                    radius = w * 0.80f,
-                    center = c3
-                )
+                        val c3 = Offset(
+                            x = w * (0.50f + 0.12f * sin(p + 1.4f) * drift),
+                            y = h * (0.88f + 0.04f * cos(p + 0.9f) * drift)
+                        )
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(glowC.copy(alpha = alphaAccent), Color.Transparent),
+                                center = c3,
+                                radius = w * 0.80f
+                            ),
+                            radius = w * 0.80f,
+                            center = c3
+                        )
+                    }
+                }
             }
     )
 }

@@ -58,19 +58,22 @@ import com.mayank.studyflow.data.TaskPriority
 import com.mayank.studyflow.data.TimerMode
 import com.mayank.studyflow.ui.components.FloatingBottomDock
 import com.mayank.studyflow.ui.components.FullscreenFocusOverlay
+import com.mayank.studyflow.ui.components.OnboardingGuideOverlay
 import com.mayank.studyflow.ui.components.SessionCompleteOverlay
 import com.mayank.studyflow.ui.components.SharedTopHeader
 import com.mayank.studyflow.ui.components.SplashScreen
 import com.mayank.studyflow.ui.components.StudyBuddyOverlay
 import com.mayank.studyflow.ui.screens.CalendarScreen
 import com.mayank.studyflow.ui.screens.InsightsScreen
-import com.mayank.studyflow.ui.screens.PlaceholderTabScreen
+import com.mayank.studyflow.ui.screens.MoreScreen
 import com.mayank.studyflow.ui.screens.PlanScreen
 import com.mayank.studyflow.ui.screens.TasksScreen
 import com.mayank.studyflow.ui.screens.TimerScreen
 import com.mayank.studyflow.ui.theme.AuroraBackdrop
+import com.mayank.studyflow.ui.theme.CompleteLookPreset
 import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.GradientPillButton
+import com.mayank.studyflow.ui.theme.PersonalizationCatalog
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
 import kotlinx.coroutines.delay
 
@@ -133,20 +136,39 @@ fun StudyFlowAppRoot(
     onConvertBlockToTask: (StudyBlock) -> Unit,
     onSaveExam: (String?, String, Long, String, String, Boolean) -> Unit,
     onUpdateDailyReminder: (Boolean, Int, Int) -> Unit,
+    onApplyLook: (CompleteLookPreset) -> Unit,
+    onSelectPalette: (String) -> Unit,
+    onSelectAccent: (String) -> Unit,
+    onSelectWallpaper: (String) -> Unit,
+    onClaimQuestXp: (String, Int) -> Int,
+    onClaimBadgeXp: (String, Int) -> Int,
+    onBuyOrEquipSkin: (String, Int) -> String,
+    onPurchaseStreakFreeze: () -> Boolean,
+    onSelectLanguage: (String) -> Unit,
+    onToggleHaptics: (Boolean) -> Unit,
+    onUnlockAllLooks: () -> Unit,
+    onMarkOnboardingSeen: () -> Unit,
+    onResetAllData: () -> Unit,
     bannerContent: @Composable () -> Unit
 ) {
-    StudyFlowTheme(isDarkTheme = state.isDarkTheme) {
+    StudyFlowTheme(
+        isDarkTheme = state.isDarkTheme,
+        paletteId = state.personalization.paletteId,
+        accentId = state.personalization.accentId
+    ) {
         val colors = StudyFlowTheme.colors
         val density = LocalDensity.current
         val tabSlidePx = remember(density) { with(density) { 24.dp.roundToPx() } }
 
         var shopOpen by remember { mutableStateOf(false) }
+        var guideOpen by remember { mutableStateOf(false) }
         var toastMessage by remember { mutableStateOf<String?>(null) }
 
         val activeSubject = remember(state.subjects, state.timer.selectedSubjectId) {
             state.subjects.firstOrNull { it.id == state.timer.selectedSubjectId }
         }
         val activeSubjectColor = activeSubject?.let { Color(it.colorHex) }
+        val showGuide = guideOpen || (!showSplash && !state.personalization.hasSeenOnboarding)
 
         LaunchedEffect(toastMessage) {
             if (toastMessage != null) {
@@ -155,9 +177,10 @@ fun StudyFlowAppRoot(
             }
         }
 
-        // Back-button priority: Splash -> Fullscreen -> SessionComplete -> Shop -> Buddy bubble -> Non-Timer tab -> Exit
+        // Back-button priority: Splash -> Guide -> Fullscreen -> SessionComplete -> Shop -> Buddy bubble -> Non-Timer tab -> Exit
         BackHandler(
             enabled = showSplash ||
+                showGuide ||
                 state.timer.isFullscreen ||
                 state.lastCompletedSession != null ||
                 shopOpen ||
@@ -166,6 +189,10 @@ fun StudyFlowAppRoot(
         ) {
             when {
                 showSplash -> onSplashFinished()
+                showGuide -> {
+                    guideOpen = false
+                    onMarkOnboardingSeen()
+                }
                 state.timer.isFullscreen -> onSetFullscreen(false)
                 state.lastCompletedSession != null -> onDismissSessionComplete()
                 shopOpen -> shopOpen = false
@@ -187,7 +214,10 @@ fun StudyFlowAppRoot(
                         .weight(1f)
                         .fillMaxWidth()
                 ) {
-                    AuroraBackdrop(modifier = Modifier.fillMaxSize())
+                    AuroraBackdrop(
+                        modifier = Modifier.fillMaxSize(),
+                        wallpaperId = state.personalization.wallpaperId
+                    )
 
                     Column(modifier = Modifier.fillMaxSize()) {
                         SharedTopHeader(
@@ -281,11 +311,27 @@ fun StudyFlowAppRoot(
                                     onUpdateDailyReminder = onUpdateDailyReminder,
                                     onShowToast = { toastMessage = it }
                                 )
-                                else -> PlaceholderTabScreen(
-                                    tab = targetTab,
+                                StudyTab.MORE -> MoreScreen(
                                     state = state,
-                                    onToggleTheme = onToggleTheme,
-                                    onToggleBuddyCollapsed = onToggleBuddyCollapsed,
+                                    onApplyLook = onApplyLook,
+                                    onSelectPalette = onSelectPalette,
+                                    onSelectAccent = onSelectAccent,
+                                    onSelectWallpaper = onSelectWallpaper,
+                                    onSelectClockStyle = onSelectClockStyle,
+                                    onSelectClockFont = onSelectClockFont,
+                                    onClaimQuestXp = onClaimQuestXp,
+                                    onClaimBadgeXp = onClaimBadgeXp,
+                                    onBuyOrEquipSkin = onBuyOrEquipSkin,
+                                    onPurchaseStreakFreeze = onPurchaseStreakFreeze,
+                                    onSelectLanguage = onSelectLanguage,
+                                    onToggleAlerts = onToggleAlerts,
+                                    onSelectChimeTone = onSelectChimeTone,
+                                    onPreviewChime = onPreviewChime,
+                                    onSelectAmbientSound = onSelectAmbientSound,
+                                    onToggleHaptics = onToggleHaptics,
+                                    onUnlockAllLooks = onUnlockAllLooks,
+                                    onOpenGuide = { guideOpen = true },
+                                    onResetAllData = onResetAllData,
                                     onShowToast = { toastMessage = it }
                                 )
                             }
@@ -304,7 +350,8 @@ fun StudyFlowAppRoot(
                             onToggleCollapsed = onToggleBuddyCollapsed,
                             onToggleBubble = onSetBuddyBubbleOpen,
                             onVerticalOffsetChange = onBuddyOffsetChange,
-                            modifier = Modifier.align(Alignment.BottomEnd)
+                            modifier = Modifier.align(Alignment.BottomEnd),
+                            skinId = state.personalization.equippedSkinId
                         )
 
                         // Floating 6-tab pill dock inside the weighted area (never under AdMob banner)
@@ -409,22 +456,54 @@ fun StudyFlowAppRoot(
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = "Themes, clock styles, streak freezes, and Study Buddy skins connect to your live Rewarded Ad unit in the upcoming More & Shop step.",
+                                    text = "Streak Freezes owned: ${state.insights.streakFreezes}",
                                     color = colors.textSecondary,
-                                    fontSize = 13.sp,
+                                    fontSize = 12.5.sp,
                                     lineHeight = 18.sp
                                 )
-                                Spacer(modifier = Modifier.height(16.dp))
+                                Spacer(modifier = Modifier.height(14.dp))
                                 GradientPillButton(
-                                    onClick = { shopOpen = false },
+                                    onClick = {
+                                        val ok = onPurchaseStreakFreeze()
+                                        if (ok) {
+                                            toastMessage = "Streak Freeze added!"
+                                        } else {
+                                            toastMessage = "Need ${PersonalizationCatalog.STREAK_FREEZE_COST_XP} XP"
+                                        }
+                                    },
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(
-                                        text = "Got it",
+                                        text = "Buy Streak Freeze (${PersonalizationCatalog.STREAK_FREEZE_COST_XP} XP)",
                                         color = Color.White,
-                                        fontSize = 13.sp,
+                                        fontSize = 12.5.sp,
                                         fontWeight = FontWeight.Bold
                                     )
+                                }
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable {
+                                            shopOpen = false
+                                            onSelectTab(StudyTab.MORE)
+                                        },
+                                    shape = RoundedCornerShape(50),
+                                    color = colors.pillBg,
+                                    border = BorderStroke(1.dp, colors.cardBorder)
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(vertical = 10.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "Open Full XP Shop",
+                                            color = colors.textPrimary,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -472,6 +551,15 @@ fun StudyFlowAppRoot(
             SplashScreen(
                 visible = showSplash,
                 onFinished = onSplashFinished
+            )
+
+            // 3-frame animated onboarding carousel (auto-shown once after splash & replayable from More)
+            OnboardingGuideOverlay(
+                visible = showGuide,
+                onDismiss = {
+                    guideOpen = false
+                    onMarkOnboardingSeen()
+                }
             )
         }
     }
