@@ -1,574 +1,556 @@
 package com.mayank.studyflow
 
 import android.Manifest
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.content.Context
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.AnimatorSet
+import android.animation.ObjectAnimator
+import android.annotation.SuppressLint
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.hardware.Sensor
-import android.hardware.SensorEvent
-import android.hardware.SensorEventListener
-import android.hardware.SensorManager
+import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.widget.Toast
+import android.view.View
+import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.LinearLayout
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.compose.setContent
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.CheckBox
-import androidx.compose.material.icons.rounded.EventNote
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.ShowChart
-import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.core.app.NotificationCompat
-import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import com.mayank.studyflow.ads.AdMobBannerBar
-import com.mayank.studyflow.ads.AdMobManager
-import com.mayank.studyflow.audio.SoundEngine
-import com.mayank.studyflow.data.AppTab
-import com.mayank.studyflow.data.MoreSubTab
-import com.mayank.studyflow.data.TimerMode
-import com.mayank.studyflow.service.TimerService
-import com.mayank.studyflow.service.TimerStateHolder
-import com.mayank.studyflow.ui.components.BreakPostureDialog
-import com.mayank.studyflow.ui.components.BuddyMood
-import com.mayank.studyflow.ui.components.LanguagePickerOverlay
-import com.mayank.studyflow.ui.components.OnboardingOverlay
-import com.mayank.studyflow.ui.components.SessionCompleteSheet
-import com.mayank.studyflow.ui.components.StreakRescueBanner
-import com.mayank.studyflow.ui.components.StudyBuddyOverlay
-import com.mayank.studyflow.ui.components.TopHeaderBar
-import com.mayank.studyflow.ui.screens.CalendarScreen
-import com.mayank.studyflow.ui.screens.FocusScreen
-import com.mayank.studyflow.ui.screens.InsightsScreen
-import com.mayank.studyflow.ui.screens.MoreScreen
-import com.mayank.studyflow.ui.screens.PlanScreen
-import com.mayank.studyflow.ui.screens.TasksScreen
-import com.mayank.studyflow.ui.theme.LocalStudyPalette
-import com.mayank.studyflow.ui.theme.StudyFlowBackdrop
-import com.mayank.studyflow.ui.theme.StudyFlowTheme
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
 
+    private lateinit var webView: WebView
+    private lateinit var bannerContainer: FrameLayout
+    private lateinit var adMobController: AdMobController
+    private var filePathCallback: ValueCallback<Array<Uri>>? = null
+    private var isPageReady = false
+
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            notifyJs("window.__sfOnNotifPermission && window.__sfOnNotifPermission($granted);")
+        }
+
+    private val fileChooserLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val callback = filePathCallback
+            filePathCallback = null
+            if (callback == null) return@registerForActivityResult
+            val uris = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
+            callback.onReceiveValue(uris)
+        }
+
+    @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
+        val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
 
-        AdMobManager.initialize(this)
+        val appBg = Color.parseColor(APP_BG_HEX)
+        val bannerBg = Color.parseColor(BANNER_BG_HEX)
 
-        val repo = (application as StudyFlowApp).repository
-
-        setContent {
-            val state by repo.state.collectAsState()
-            val timer by TimerStateHolder.timer.collectAsState()
-
-            StudyFlowTheme(
-                accentTheme = state.accentTheme,
-                surfacePalette = state.surfacePalette,
-                isDark = state.isDarkMode,
-                studyFont = state.studyFont
-            ) {
-                StudyFlowRoot(
-                    activity = this,
-                    state = state,
-                    timer = timer,
-                    onStartService = { mode, mins ->
-                        val fresh = repo.state.value
-                        val intent = Intent(this, TimerService::class.java).apply {
-                            action = TimerService.ACTION_START
-                            putExtra(TimerService.EXTRA_MODE, mode.name)
-                            putExtra(TimerService.EXTRA_TOTAL_SECONDS, mins * 60)
-                            putExtra(TimerService.EXTRA_AMBIENT, fresh.ambientSound.id)
-                            putExtra(TimerService.EXTRA_VOLUME, fresh.ambientVolume)
-                            putExtra(TimerService.EXTRA_CHIME, fresh.chimeSound.id)
-                            putExtra(TimerService.EXTRA_SOUND_ENABLED, fresh.soundEnabled)
-                            putExtra(TimerService.EXTRA_TASK_ID, fresh.activeTaskId)
-                            putExtra(TimerService.EXTRA_SUBJECT_ID, fresh.activeSubjectId)
-                        }
-                        ContextCompat.startForegroundService(this, intent)
-                    },
-                    onServiceAction = { action, record ->
-                        val intent = Intent(this, TimerService::class.java).apply {
-                            this.action = action
-                            putExtra(TimerService.EXTRA_RECORD, record)
-                            putExtra(TimerService.EXTRA_AMBIENT, repo.state.value.ambientSound.id)
-                            putExtra(TimerService.EXTRA_VOLUME, repo.state.value.ambientVolume)
-                            putExtra(TimerService.EXTRA_CHIME, repo.state.value.chimeSound.id)
-                            putExtra(TimerService.EXTRA_SOUND_ENABLED, repo.state.value.soundEnabled)
-                        }
-                        startService(intent)
-                    },
-                    repo = repo
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun StudyFlowRoot(
-    activity: ComponentActivity,
-    state: com.mayank.studyflow.data.StudyFlowState,
-    timer: com.mayank.studyflow.service.ActiveTimerSnapshot,
-    onStartService: (TimerMode, Int) -> Unit,
-    onServiceAction: (String, Boolean) -> Unit,
-    repo: com.mayank.studyflow.data.StudyFlowRepository
-) {
-    val ctx = LocalContext.current
-    val p = LocalStudyPalette.current
-
-    var currentTab by remember { mutableStateOf(AppTab.TIMER) }
-    var moreInitialSubTab by remember { mutableStateOf(MoreSubTab.REWARDS) }
-    var moreNavVersion by remember { mutableLongStateOf(0L) }
-    var isScrolling by remember { mutableStateOf(false) }
-    var showBreakCoachDialog by remember { mutableStateOf(false) }
-    var lastCelebratedTrigger by remember { mutableLongStateOf(0L) }
-    var showCompleteSheet by remember { mutableStateOf(false) }
-
-    // Notification permission state
-    var notificationsGranted by remember {
-        mutableStateOf(
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-                ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(appBg),
+            navigationBarStyle = SystemBarStyle.dark(appBg)
         )
-    }
-    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        notificationsGranted = granted
-        repo.setNotificationsEnabled(granted)
-    }
-
-    // Sensor tilt parallax for Clock Dial
-    var tiltX by remember { mutableFloatStateOf(0f) }
-    var tiltY by remember { mutableFloatStateOf(0f) }
-    DisposableEffect(state.clockTiltEnabled) {
-        val sm = ctx.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
-        val accel = sm?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-        val listener = object : SensorEventListener {
-            override fun onSensorChanged(event: SensorEvent) {
-                tiltX = (tiltX * 0.85f) + ((event.values[0] / 9.8f).coerceIn(-1f, 1f) * 0.15f)
-                tiltY = (tiltY * 0.85f) + ((event.values[1] / 9.8f - 0.5f).coerceIn(-1f, 1f) * 0.15f)
-            }
-            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+        window.decorView.setBackgroundColor(appBg)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
         }
-        if (state.clockTiltEnabled && accel != null) {
-            sm.registerListener(listener, accel, SensorManager.SENSOR_DELAY_UI)
-        }
-        onDispose { sm?.unregisterListener(listener) }
-    }
 
-    // Trigger Session Complete celebration sheet + Auto-Pomodoro transition
-    LaunchedEffect(timer.sessionCompletedTrigger) {
-        if (timer.sessionCompletedTrigger > 0L && timer.sessionCompletedTrigger != lastCelebratedTrigger) {
-            lastCelebratedTrigger = timer.sessionCompletedTrigger
-            showCompleteSheet = true
-            if (state.autoPomodoro && timer.lastCompletedMode == TimerMode.FOCUS) {
-                onStartService(TimerMode.BREAK, state.lastBreakMinutes)
-            }
-        }
-    }
-
-    val buddyMood = when {
-        timer.isPaused -> BuddyMood.PAUSED
-        timer.isRunning -> BuddyMood.FOCUS
-        showCompleteSheet -> BuddyMood.COMPLETED
-        else -> BuddyMood.FOCUS
-    }
-
-    fun sendTestAlert() {
-        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        val chId = "studyflow_alerts"
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(chId) == null) {
-            nm.createNotificationChannel(NotificationChannel(chId, "StudyFlow Reminders", NotificationManager.IMPORTANCE_HIGH))
-        }
-        val n = NotificationCompat.Builder(ctx, chId)
-            .setSmallIcon(R.drawable.ic_stat_studyflow)
-            .setContentTitle("StudyFlow Study Alert")
-            .setContentText("Notifications are working! Time to stay consistent.")
-            .setAutoCancel(true)
-            .build()
-        runCatching { nm.notify(2025, n) }
-        Toast.makeText(ctx, "Test alert sent!", Toast.LENGTH_SHORT).show()
-    }
-
-    Box(modifier = Modifier.fillMaxSize()) {
-        // Animated/Procedural 27-wallpaper backdrop
-        StudyFlowBackdrop(wallpaper = state.wallpaper, isDark = state.isDarkMode)
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-        ) {
-            // Persistent Top Header Bar (Logo + StudyFlow + Today + 5-tier Flame + Enable Alerts + XP Strip)
-            TopHeaderBar(
-                state = state,
-                notificationsGranted = notificationsGranted,
-                onRequestAlerts = {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationsGranted) {
-                        notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    } else {
-                        sendTestAlert()
+        // Smooth fade-out splash screen with subtle zoom (zero white flash)
+        splashScreen.setOnExitAnimationListener { splashViewProvider ->
+            val icon = splashViewProvider.iconView
+            val root = splashViewProvider.view
+            val fadeOut = ObjectAnimator.ofFloat(root, View.ALPHA, 1f, 0f)
+            val scaleX = ObjectAnimator.ofFloat(icon, View.SCALE_X, 1f, 1.08f)
+            val scaleY = ObjectAnimator.ofFloat(icon, View.SCALE_Y, 1f, 1.08f)
+            AnimatorSet().apply {
+                duration = 280L
+                interpolator = DecelerateInterpolator()
+                playTogether(fadeOut, scaleX, scaleY)
+                addListener(object : AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: Animator) {
+                        splashViewProvider.remove()
                     }
-                },
-                onOpenShop = {
-                    moreInitialSubTab = MoreSubTab.SHOP
-                    moreNavVersion++
-                    currentTab = AppTab.MORE
-                },
-                onOpenSettings = {
-                    moreInitialSubTab = MoreSubTab.GENERAL
-                    moreNavVersion++
-                    currentTab = AppTab.MORE
-                }
-            )
+                })
+                start()
+            }
+        }
 
-            // Streak Rescue Banner if eligible
-            state.brokenStreakRescueInfo?.let { info ->
-                StreakRescueBanner(
-                    info = info,
-                    spendableXp = state.spendableXp,
-                    onRescue = {
-                        if (repo.rescueBrokenStreak()) Toast.makeText(ctx, "Streak rescued!", Toast.LENGTH_SHORT).show()
-                        else Toast.makeText(ctx, "Need ${info.costXp} XP to rescue", Toast.LENGTH_SHORT).show()
+        // Strict vertical stack: WebView fills remaining space, AdMob banner sits BELOW WebView
+        val rootLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(appBg)
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+
+        webView = WebView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            )
+            setBackgroundColor(appBg)
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            overScrollMode = View.OVER_SCROLL_NEVER
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
+            isFocusable = true
+            isFocusableInTouchMode = true
+        }
+
+        bannerContainer = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            setBackgroundColor(bannerBg)
+            visibility = View.GONE
+        }
+
+        rootLayout.addView(webView)
+        rootLayout.addView(bannerContainer)
+        setContentView(rootLayout)
+
+        adMobController = AdMobController(this, bannerContainer)
+
+        // Apply system bar & IME insets cleanly so header, dock, and banner never overlap
+        ViewCompat.setOnApplyWindowInsetsListener(rootLayout) { view, windowInsets ->
+            val systemBars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val cutout = windowInsets.getInsets(WindowInsetsCompat.Type.displayCutout())
+            val ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime())
+            val imeVisible = ime.bottom > systemBars.bottom
+            adMobController.setImeVisible(imeVisible)
+
+            view.setPadding(
+                maxOf(systemBars.left, cutout.left),
+                maxOf(systemBars.top, cutout.top),
+                maxOf(systemBars.right, cutout.right),
+                maxOf(systemBars.bottom, ime.bottom)
+            )
+            windowInsets
+        }
+
+        configureWebView()
+        setupBackNavigation()
+
+        if (savedInstanceState != null) {
+            webView.restoreState(savedInstanceState)
+            isPageReady = true
+            webView.post { webView.evaluateJavascript(NATIVE_BRIDGE_SHIM_JS, null) }
+        } else {
+            webView.loadUrl(ASSET_ENTRY_URL)
+        }
+
+        // Defer AdMob SDK init slightly so the first frame paints immediately
+        rootLayout.post { adMobController.initialize() }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun configureWebView() {
+        webView.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            @Suppress("DEPRECATION")
+            databaseEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            allowFileAccess = true
+            allowContentAccess = true
+            @Suppress("DEPRECATION")
+            allowFileAccessFromFileURLs = false
+            @Suppress("DEPRECATION")
+            allowUniversalAccessFromFileURLs = false
+            loadsImagesAutomatically = true
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            textZoom = 100
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            cacheMode = WebSettings.LOAD_DEFAULT
+            setSupportZoom(false)
+            builtInZoomControls = false
+            displayZoomControls = false
+        }
+
+        webView.addJavascriptInterface(
+            AndroidRewardBridge { rewardKey ->
+                adMobController.showRewardedAd(
+                    rewardKey = rewardKey,
+                    onEarned = { key ->
+                        val quoted = JSONObject.quote(key)
+                        notifyJs("window.__sfOnRewardEarned && window.__sfOnRewardEarned($quoted);")
                     },
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
-                )
-            }
-
-            // Active Tab Content (ALL 6 tabs)
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                when (currentTab) {
-                    AppTab.TIMER -> FocusScreen(
-                        state = state,
-                        timer = timer,
-                        tiltX = tiltX,
-                        tiltY = tiltY,
-                        onScrollingChanged = { isScrolling = it },
-                        onStartTimer = { mode, mins -> onStartService(mode, mins) },
-                        onPauseTimer = { onServiceAction(TimerService.ACTION_PAUSE, false) },
-                        onResumeTimer = { onServiceAction(TimerService.ACTION_RESUME, false) },
-                        onStopTimer = { rec -> onServiceAction(TimerService.ACTION_STOP, rec) },
-                        onSelectModeHint = {},
-                        onSelectSubject = repo::selectSubject,
-                        onAddSubject = repo::addSubject,
-                        onUpdateSubject = repo::updateSubject,
-                        onDeleteSubject = repo::deleteSubject,
-                        onSelectTask = repo::selectTask,
-                        onQuickAddTask = repo::addTaskAndSelect,
-                        onOpenTasksTab = { currentTab = AppTab.TASKS },
-                        onFocusMinutesChanged = repo::setLastFocusMinutes,
-                        onBreakMinutesChanged = repo::setLastBreakMinutes,
-                        onAutoPomodoroChanged = repo::setAutoPomodoro,
-                        onToggleSound = {
-                            repo.setSoundEnabled(!state.soundEnabled)
-                            onServiceAction(TimerService.ACTION_UPDATE_AUDIO, false)
-                        },
-                        onSelectAmbient = {
-                            repo.setAmbientSound(it)
-                            if (timer.isRunning && state.soundEnabled) SoundEngine.startAmbient(it, state.ambientVolume)
-                            onServiceAction(TimerService.ACTION_UPDATE_AUDIO, false)
-                        },
-                        onChangeVolume = {
-                            repo.setAmbientVolume(it)
-                            SoundEngine.setAmbientVolume(it)
-                        },
-                        onSelectChime = repo::setChimeSound,
-                        onUnlockSound = { snd ->
-                            if (repo.unlockShopItem("sound:${snd.id}", snd.xpPrice)) {
-                                repo.setAmbientSound(snd)
-                                Toast.makeText(ctx, "${snd.label} unlocked!", Toast.LENGTH_SHORT).show()
-                            } else Toast.makeText(ctx, "Need ${snd.xpPrice} XP", Toast.LENGTH_SHORT).show()
-                        }
-                    )
-
-                    AppTab.INSIGHTS -> InsightsScreen(
-                        state = state,
-                        onScrollingChanged = { isScrolling = it },
-                        onBuyFreeze = {
-                            val ok = repo.buyStreakFreeze()
-                            Toast.makeText(ctx, if (ok) "Streak Freeze Shield added!" else "Max 3 owned or need 300 XP", Toast.LENGTH_SHORT).show()
-                        },
-                        onUseFreezeToday = {
-                            val ok = repo.useStreakFreezeToday()
-                            Toast.makeText(ctx, if (ok) "Today is protected!" else "Already frozen or none left", Toast.LENGTH_SHORT).show()
-                        }
-                    )
-
-                    AppTab.TASKS -> TasksScreen(
-                        state = state,
-                        onScrollingChanged = { isScrolling = it },
-                        onUpdateDailyGoal = { m, t -> repo.setDailyGoal(m, t) },
-                        onLog15Min = {
-                            repo.logQuickMinutes(15)
-                            Toast.makeText(ctx, "+15m logged!", Toast.LENGTH_SHORT).show()
-                        },
-                        onAddTask = repo::addTask,
-                        onEditTask = repo::editTask,
-                        onToggleTask = repo::toggleTaskCompleted,
-                        onDeleteTask = repo::deleteTask,
-                        onFocusTask = { t ->
-                            repo.selectTask(t.id)
-                            repo.setLastFocusMinutes(t.targetMinutes)
-                            currentTab = AppTab.TIMER
-                        }
-                    )
-
-                    AppTab.PLAN -> PlanScreen(
-                        state = state,
-                        onScrollingChanged = { isScrolling = it },
-                        onUpdateConfig = repo::setPlanConfig,
-                        onAddPlanSubject = repo::addPlanSubject,
-                        onRemovePlanSubject = repo::removePlanSubject,
-                        onToggleBlockDone = repo::togglePlanBlockDone,
-                        onStartPlannedBlock = { subj, hrs ->
-                            val mins = (hrs * 60f).toInt().coerceIn(15, 180)
-                            repo.setLastFocusMinutes(mins)
-                            currentTab = AppTab.TIMER
-                            Toast.makeText(ctx, "Loaded ${subj.name} (${mins}m)", Toast.LENGTH_SHORT).show()
-                        },
-                        onClearPlan = repo::clearPlan
-                    )
-
-                    AppTab.CALENDAR -> CalendarScreen(
-                        state = state,
-                        onScrollingChanged = { isScrolling = it },
-                        onAddExam = repo::addExam,
-                        onDeleteExam = repo::deleteExam,
-                        onAddTaskOnDate = { title, mins, date -> repo.addTask(title, mins, state.activeSubjectId, date) }
-                    )
-
-                    AppTab.MORE -> MoreScreen(
-                        state = state,
-                        initialSubTab = moreInitialSubTab,
-                        navVersion = moreNavVersion,
-                        notificationsGranted = notificationsGranted,
-                        onScrollingChanged = { isScrolling = it },
-                        onClaimDailyQuest = { q -> if (repo.claimDailyQuest(q)) Toast.makeText(ctx, "+${q.xp} XP claimed!", Toast.LENGTH_SHORT).show() },
-                        onClaimWeeklyQuest = { q -> if (repo.claimWeeklyQuest(q)) Toast.makeText(ctx, "+${q.xp} XP claimed!", Toast.LENGTH_SHORT).show() },
-                        onToggleDarkMode = repo::setDarkMode,
-                        onApplyLook = repo::applyCompleteLook,
-                        onSelectPalette = repo::setSurfacePalette,
-                        onSelectAccent = repo::setAccentTheme,
-                        onSelectFont = repo::setStudyFont,
-                        onSelectClock = repo::setClockStyle,
-                        onSelectWallpaper = repo::setWallpaper,
-                        onSelectAmbient = repo::setAmbientSound,
-                        onChangeVolume = { v -> repo.setAmbientVolume(v); SoundEngine.setAmbientVolume(v) },
-                        onSelectBuddySkin = repo::setBuddySkin,
-                        onToggleBuddy = repo::setBuddyEnabled,
-                        onUnlockItem = { k, c -> repo.unlockShopItem(k, c) },
-                        onRedeemCode = repo::redeemCode,
-                        onWatchAdForXp = {
-                            AdMobManager.showRewarded(
-                                activity = activity,
-                                onEarned = {
-                                    repo.grantAdRewardXp(50)
-                                    Toast.makeText(ctx, "+50 XP earned!", Toast.LENGTH_SHORT).show()
-                                },
-                                onUnavailable = {
-                                    Toast.makeText(ctx, "Ad loading — try again in a moment", Toast.LENGTH_SHORT).show()
-                                }
-                            )
-                        },
-                        onAddReminder = repo::addReminder,
-                        onToggleReminder = repo::toggleReminder,
-                        onDeleteReminder = repo::deleteReminder,
-                        onTestAlert = { sendTestAlert() },
-                        onRequestAlerts = {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        },
-                        onSelectLanguage = { repo.selectLanguage(it, markPicked = true) },
-                        onToggle24Hour = repo::setUse24HourTime,
-                        onToggleNotifications = repo::setNotificationsEnabled,
-                        onToggleChime = repo::setSoundEnabled,
-                        onSelectChime = repo::setChimeSound,
-                        onToggleClockTilt = repo::setClockTiltEnabled,
-                        onToggleAutoPomodoro = repo::setAutoPomodoro,
-                        onSetBreakMinutes = repo::setLastBreakMinutes,
-                        onSetDailyGoalMinutes = { repo.setDailyGoal(it) },
-                        onExportJson = repo::exportJson,
-                        onImportJson = repo::importJson,
-                        onResetAllData = repo::resetAllData,
-                        onOpenGuide = { showBreakCoachDialog = true }
-                    )
-                }
-            }
-
-            // 6-Tab Bottom Navigation Dock (Timer, Insights, Tasks, Plan, Calendar, More)
-            BottomDockBar(
-                current = currentTab,
-                onSelect = { tab ->
-                    if (tab == AppTab.MORE && currentTab != AppTab.MORE) {
-                        moreInitialSubTab = MoreSubTab.REWARDS
-                        moreNavVersion++
+                    onFailed = { message ->
+                        val quoted = JSONObject.quote(message)
+                        notifyJs("window.__sfOnRewardFailed && window.__sfOnRewardFailed($quoted);")
                     }
-                    currentTab = tab
-                }
-            )
-
-            // Native AdMob adaptive banner strictly BELOW the dock (zero overlap)
-            AdMobBannerBar(
-                modifier = Modifier.fillMaxWidth(),
-                containerColor = p.dockBg
-            )
-        }
-
-        // Floating Draggable Study Buddy with edge snapping & scroll fade
-        if (state.languagePicked && state.onboardingCompleted && !timer.isRunning && !timer.isPaused) {
-            StudyBuddyOverlay(
-                state = state,
-                mood = buddyMood,
-                isScrolling = isScrolling,
-                onSavePosition = repo::saveBuddyPosition,
-                onTriggerBreakCoach = { showBreakCoachDialog = true }
-            )
-        }
-
-        // First-Run Language Picker -> 3-Frame Animated Onboarding
-        if (!state.languagePicked) {
-            LanguagePickerOverlay(
-                selected = state.language,
-                onPick = { repo.selectLanguage(it, markPicked = true) }
-            )
-        } else if (!state.onboardingCompleted) {
-            OnboardingOverlay(
-                initialGoalMinutes = state.dailyGoalMinutes,
-                todayIso = state.todayIso,
-                onComplete = { gMin, exTitle, exDate, exImp ->
-                    repo.completeOnboarding(gMin, exTitle, exDate, exImp)
-                }
-            )
-        }
-    }
-
-    if (showCompleteSheet) {
-        SessionCompleteSheet(
-            minutes = timer.lastCompletedMinutes.coerceAtLeast(1),
-            mode = timer.lastCompletedMode,
-            streak = state.currentStreak,
-            todayMinutes = state.todayMinutes,
-            onDismiss = { showCompleteSheet = false },
-            onStartAnother = {
-                showCompleteSheet = false
-                currentTab = AppTab.TIMER
-            }
-        )
-    }
-
-    if (showBreakCoachDialog) {
-        BreakPostureDialog(
-            onStartBreak = {
-                currentTab = AppTab.TIMER
-                onStartService(TimerMode.BREAK, state.lastBreakMinutes)
+                )
             },
-            onDismiss = { showBreakCoachDialog = false }
+            "AndroidRewardBridge"
         )
-    }
-}
-
-private data class DockEntry(val tab: AppTab, val icon: ImageVector)
-
-@Composable
-private fun BottomDockBar(
-    current: AppTab,
-    onSelect: (AppTab) -> Unit
-) {
-    val p = LocalStudyPalette.current
-    val items = remember {
-        listOf(
-            DockEntry(AppTab.TIMER, Icons.Rounded.Timer),
-            DockEntry(AppTab.INSIGHTS, Icons.Rounded.ShowChart),
-            DockEntry(AppTab.TASKS, Icons.Rounded.CheckBox),
-            DockEntry(AppTab.PLAN, Icons.Rounded.EventNote),
-            DockEntry(AppTab.CALENDAR, Icons.Rounded.CalendarMonth),
-            DockEntry(AppTab.MORE, Icons.Rounded.Settings)
+        webView.addJavascriptInterface(AndroidShareBridge(this), "AndroidShareBridge")
+        webView.addJavascriptInterface(AndroidBackupBridge(this), "AndroidBackupBridge")
+        webView.addJavascriptInterface(
+            AndroidNotifyBridge(this) { requestNativeNotificationPermission() },
+            "AndroidNotifyBridge"
         )
-    }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .background(p.dockBg)
-            .border(1.dp, p.border, RoundedCornerShape(24.dp))
-            .padding(horizontal = 4.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        items.forEach { entry ->
-            val sel = current == entry.tab
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(
-                        if (sel) Brush.verticalGradient(listOf(p.accent.copy(alpha = 0.24f), p.accent2.copy(alpha = 0.14f)))
-                        else Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
-                    )
-                    .clickable { onSelect(entry.tab) }
-                    .padding(vertical = 6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Icon(
-                    imageVector = entry.icon,
-                    contentDescription = entry.tab.label,
-                    tint = if (sel) p.accent else p.textMuted,
-                    modifier = Modifier.size(20.dp)
-                )
-                Text(
-                    text = entry.tab.label,
-                    fontSize = 9.5.sp,
-                    fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
-                    color = if (sel) p.accent else p.textMuted,
-                    maxLines = 1
-                )
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(
+                view: WebView?,
+                callback: ValueCallback<Array<Uri>>?,
+                fileChooserParams: FileChooserParams?
+            ): Boolean {
+                filePathCallback?.onReceiveValue(null)
+                filePathCallback = callback
+                return try {
+                    val intent = fileChooserParams?.createIntent()
+                        ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "application/json"
+                        }
+                    fileChooserLauncher.launch(intent)
+                    true
+                } catch (_: Exception) {
+                    filePathCallback = null
+                    false
+                }
             }
         }
+
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): Boolean {
+                val uri = request?.url ?: return false
+                val raw = uri.toString()
+                if (raw.startsWith("file:///android_asset/") || raw == "about:blank") {
+                    return false
+                }
+                val scheme = uri.scheme?.lowercase().orEmpty()
+                if (scheme == "http" || scheme == "https" || scheme == "mailto" || scheme == "tel") {
+                    openExternalUri(uri)
+                    return true
+                }
+                return true
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                if (url?.startsWith("file:///android_asset/") == true) {
+                    isPageReady = true
+                    view?.evaluateJavascript(NATIVE_BRIDGE_SHIM_JS, null)
+                }
+            }
+        }
+    }
+
+    private fun setupBackNavigation() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (!isPageReady) {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                    return
+                }
+                webView.evaluateJavascript(
+                    "(function(){try{return window.__sfHandleBack ? !!window.__sfHandleBack() : false;}catch(e){return false;}})()"
+                ) { result ->
+                    if (result != "true") {
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                    }
+                }
+            }
+        })
+    }
+
+    private fun requestNativeNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (NotificationHelper.hasNotificationPermission(this)) {
+                notifyJs("window.__sfOnNotifPermission && window.__sfOnNotifPermission(true);")
+            } else {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        } else {
+            val enabled = NotificationHelper.hasNotificationPermission(this)
+            notifyJs("window.__sfOnNotifPermission && window.__sfOnNotifPermission($enabled);")
+        }
+    }
+
+    private fun openExternalUri(uri: Uri) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun notifyJs(script: String) {
+        if (!::webView.isInitialized) return
+        webView.post { webView.evaluateJavascript(script, null) }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (::webView.isInitialized) {
+            webView.saveState(outState)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::webView.isInitialized) {
+            webView.onResume()
+            webView.resumeTimers()
+        }
+        if (::adMobController.isInitialized) {
+            adMobController.onResume()
+        }
+    }
+
+    override fun onPause() {
+        if (::adMobController.isInitialized) {
+            adMobController.onPause()
+        }
+        if (::webView.isInitialized) {
+            webView.onPause()
+        }
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        filePathCallback?.onReceiveValue(null)
+        filePathCallback = null
+        if (::adMobController.isInitialized) {
+            adMobController.onDestroy()
+        }
+        if (::webView.isInitialized) {
+            (webView.parent as? ViewGroup)?.removeView(webView)
+            webView.destroy()
+        }
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val ASSET_ENTRY_URL = "file:///android_asset/index.html"
+        private const val APP_BG_HEX = "#060912"
+        private const val BANNER_BG_HEX = "#0B0E17"
+
+        // Minimal non-visual bridge shim connecting existing StudyFlow HTML hooks to native Android APIs
+        private const val NATIVE_BRIDGE_SHIM_JS = """
+(function() {
+  if (window.__sfBridgeInstalled) return;
+  window.__sfBridgeInstalled = true;
+
+  // 1) Rewarded ad callbacks
+  window.__sfOnRewardEarned = function(rewardKey) {
+    try {
+      if (typeof state !== 'undefined' && state) {
+        if (!state.unlockedRewards || typeof state.unlockedRewards !== 'object') state.unlockedRewards = {};
+        if (rewardKey) state.unlockedRewards[rewardKey] = true;
+      }
+      var btn = document.getElementById('reward-watch-btn');
+      if (btn) { btn.disabled = false; btn.textContent = 'Watch Ad (3s)'; }
+      var modal = document.getElementById('reward-modal');
+      if (modal) { modal.classList.add('hidden'); modal.classList.remove('flex'); }
+      var cb = null;
+      try {
+        if (typeof pendingRewardAction !== 'undefined' && pendingRewardAction) {
+          if (pendingRewardAction.rewardKey && typeof state !== 'undefined' && state && state.unlockedRewards) {
+            state.unlockedRewards[pendingRewardAction.rewardKey] = true;
+          }
+          cb = pendingRewardAction.onSuccess;
+          pendingRewardAction = null;
+        }
+      } catch (e) {}
+      if (typeof saveState === 'function') saveState(true);
+      if (typeof cb === 'function') cb();
+      if (typeof shopRefresh === 'function') shopRefresh();
+    } catch (e) {}
+  };
+
+  window.__sfOnRewardFailed = function(msg) {
+    try {
+      var btn = document.getElementById('reward-watch-btn');
+      if (btn) { btn.disabled = false; btn.textContent = 'Watch Ad (3s)'; }
+      if (typeof xpToast === 'function') xpToast(msg || 'Ad not available right now. Please try again.');
+    } catch (e) {}
+  };
+
+  // 2) Native Android Notification API bridge (so Enable Alerts / Test Alert / Reminders work natively)
+  if (window.AndroidNotifyBridge) {
+    var pendingPermResolvers = [];
+    window.__sfOnNotifPermission = function(granted) {
+      var res = granted ? 'granted' : 'denied';
+      while (pendingPermResolvers.length) {
+        try { pendingPermResolvers.shift()(res); } catch (e) {}
+      }
+      try { if (typeof updateNotifUI === 'function') updateNotifUI(); } catch (e) {}
+    };
+
+    function NativeNotification(title, opts) {
+      try {
+        window.AndroidNotifyBridge.showNotification(
+          String(title || 'StudyFlow'),
+          String((opts && opts.body) || ''),
+          String((opts && opts.tag) || '')
+        );
+      } catch (e) {}
+      this.close = function() {};
+    }
+    Object.defineProperty(NativeNotification, 'permission', {
+      configurable: true,
+      get: function() {
+        try { return window.AndroidNotifyBridge.getPermissionStatus() || 'default'; } catch (e) { return 'default'; }
+      }
+    });
+    NativeNotification.requestPermission = function(cb) {
+      return new Promise(function(resolve) {
+        pendingPermResolvers.push(function(res) {
+          if (typeof cb === 'function') try { cb(res); } catch (e) {}
+          resolve(res);
+        });
+        try { window.AndroidNotifyBridge.requestPermission(); } catch (e) { window.__sfOnNotifPermission(false); }
+      });
+    };
+    window.Notification = NativeNotification;
+
+    // Sync reminders whenever studyflow_step6_v1 changes in localStorage
+    var lastRemJson = '';
+    function syncRemindersNow() {
+      try {
+        var raw = localStorage.getItem('studyflow_step6_v1');
+        if (!raw) return;
+        var parsed = JSON.parse(raw);
+        var arr = Array.isArray(parsed && parsed.reminders) ? parsed.reminders : [];
+        var s = JSON.stringify(arr);
+        if (s !== lastRemJson) {
+          lastRemJson = s;
+          window.AndroidNotifyBridge.syncReminders(s);
+        }
+      } catch (e) {}
+    }
+    var origSetItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function(key, value) {
+      origSetItem.apply(this, arguments);
+      if (this === window.localStorage && key === 'studyflow_step6_v1') {
+        syncRemindersNow();
+      }
+    };
+    syncRemindersNow();
+  }
+
+  // 3) Intercept <a download href="blob:..."> exports (JSON backup & PNG fallback)
+  var origAnchorClick = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function() {
+    var href = this.getAttribute('href') || this.href || '';
+    var dl = this.getAttribute('download') || this.download || '';
+    if (href.indexOf('blob:') === 0 && dl) {
+      if (/\.json$/i.test(dl) && window.AndroidBackupBridge) {
+        fetch(href).then(function(r) { return r.text(); }).then(function(txt) {
+          window.AndroidBackupBridge.exportJson(txt, dl);
+        }).catch(function() {});
+        return;
+      }
+      if (/\.png$/i.test(dl) && window.AndroidShareBridge) {
+        fetch(href).then(function(r) { return r.blob(); }).then(function(blob) {
+          var fr = new FileReader();
+          fr.onload = function() { window.AndroidShareBridge.saveImage(String(fr.result || ''), dl); };
+          fr.readAsDataURL(blob);
+        }).catch(function() {});
+        return;
+      }
+    }
+    return origAnchorClick.apply(this, arguments);
+  };
+
+  // 4) Native Clipboard fallback when navigator.clipboard.writeText fails under file:///
+  if (window.AndroidBackupBridge && navigator.clipboard && navigator.clipboard.writeText) {
+    var origWriteText = navigator.clipboard.writeText.bind(navigator.clipboard);
+    navigator.clipboard.writeText = function(text) {
+      return origWriteText(text).catch(function() {
+        window.AndroidBackupBridge.copyText(String(text || ''));
+      });
+    };
+  }
+
+  // 5) Back-button overlay/modal/tab handler
+  function isVisible(el) {
+    if (!el) return false;
+    if (el.classList.contains('hidden')) return false;
+    var cs = window.getComputedStyle(el);
+    return cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity || '1') > 0.01;
+  }
+
+  function closeEl(el) {
+    if (!el) return false;
+    var closer = el.querySelector('#reward-cancel-btn, #rp-close, #task-picker-close-btn, #sfd-later, [data-close], [aria-label="Close"]');
+    if (closer) { closer.click(); return true; }
+    el.classList.remove('on', 'open', 'is-open', 'flex');
+    el.classList.add('hidden');
+    el.setAttribute('aria-hidden', 'true');
+    return true;
+  }
+
+  window.__sfHandleBack = function() {
+    var modalIds = [
+      'sf-img-sheet',
+      'sf-fs-sound-modal',
+      'sf-select-modal',
+      'px-color-modal',
+      'shop-sheet',
+      'fs-confirm-modal',
+      'reward-modal',
+      'rp-modal',
+      'task-picker-modal',
+      'sf-done'
+    ];
+    for (var i = 0; i < modalIds.length; i++) {
+      var el = document.getElementById(modalIds[i]);
+      if (isVisible(el)) {
+        if (modalIds[i] === 'sf-img-sheet') {
+          el.remove();
+          return true;
+        }
+        return closeEl(el);
+      }
+    }
+
+    var fs = document.getElementById('focus-fullscreen-overlay');
+    if (fs && !fs.classList.contains('hidden') && isVisible(fs)) {
+      var endBtn = document.getElementById('fs-end-btn');
+      if (endBtn) { endBtn.click(); return true; }
+      if (typeof closeFocusOverlay === 'function') { closeFocusOverlay(); return true; }
+      return closeEl(fs);
+    }
+
+    if (typeof state !== 'undefined' && state && state.activeTab && state.activeTab !== 'timer' && typeof switchTab === 'function') {
+      switchTab('timer');
+      return true;
+    }
+
+    return false;
+  };
+})();
+"""
     }
 }

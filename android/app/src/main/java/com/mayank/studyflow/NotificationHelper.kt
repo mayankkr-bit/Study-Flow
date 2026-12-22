@@ -1,0 +1,195 @@
+package com.mayank.studyflow
+
+import android.Manifest
+import android.app.AlarmManager
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Calendar
+
+object NotificationHelper {
+
+    private const val PREFS_NAME = "studyflow_reminders_prefs"
+    private const val KEY_REMINDERS_JSON = "reminders_json"
+    private const val KEY_SCHEDULED_IDS = "scheduled_request_codes"
+
+    fun hasNotificationPermission(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            return ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        }
+        return NotificationManagerCompat.from(context).areNotificationsEnabled()
+    }
+
+    fun showNotification(
+        context: Context,
+        title: String,
+        body: String,
+        tag: String = "",
+        channelId: String = StudyFlowApp.CHANNEL_ALERTS
+    ) {
+        if (!hasNotificationPermission(context)) return
+
+        val safeTitle = title.ifBlank { "StudyFlow" }.take(120)
+        val safeBody = body.take(360)
+
+        val launchIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val contentIntent = PendingIntent.getActivity(
+            context,
+            0,
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_stat_studyflow)
+            .setContentTitle(safeTitle)
+            .setContentText(safeBody)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(safeBody))
+            .setColor(ContextCompat.getColor(context, R.color.sf_logo_red))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(contentIntent)
+            .build()
+
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            ?: return
+        val notifId = if (tag.isNotBlank()) tag.hashCode() else (System.currentTimeMillis() and 0x7FFFFFFF).toInt()
+        manager.notify(notifId, notification)
+    }
+
+    fun syncReminders(context: Context, jsonArrayString: String) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+
+        // Cancel previously scheduled reminder alarms
+        val previousCodes = prefs.getStringSet(KEY_SCHEDULED_IDS, emptySet()).orEmpty()
+        for (codeStr in previousCodes) {
+            val code = codeStr.toIntOrNull() ?: continue
+            val pi = buildReminderPendingIntent(context, code, "", "", "", false)
+            if (pi != null) {
+                alarmManager.cancel(pi)
+                pi.cancel()
+            }
+        }
+
+        val parsed = try {
+            JSONArray(jsonArrayString)
+        } catch (_: Exception) {
+            JSONArray()
+        }
+
+        val newCodes = mutableSetOf<String>()
+        for (i in 0 until parsed.length()) {
+            val item: JSONObject = parsed.optJSONObject(i) ?: continue
+            val enabled = item.optBoolean("enabled", true)
+            if (!enabled) continue
+
+            val id = item.optString("id", "rem_$i").ifBlank { "rem_$i" }
+            val title = item.optString("title", "Study Session").ifBlank { "Study Session" }.take(100)
+            val time = item.optString("time", "").trim()
+            val triggerAt = nextTriggerMillis(time) ?: continue
+
+            val requestCode = stableRequestCode(id)
+            scheduleAlarm(context, alarmManager, requestCode, id, title, time, triggerAt)
+            newCodes.add(requestCode.toString())
+        }
+
+        prefs.edit()
+            .putString(KEY_REMINDERS_JSON, parsed.toString())
+            .putStringSet(KEY_SCHEDULED_IDS, newCodes)
+            .apply()
+    }
+
+    fun rescheduleSingleReminder(context: Context, id: String, title: String, time: String) {
+        if (time.isBlank()) return
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val triggerAt = nextTriggerMillis(time, forceNextDay = true) ?: return
+        val requestCode = stableRequestCode(id)
+        scheduleAlarm(context, alarmManager, requestCode, id, title, time, triggerAt)
+    }
+
+    private fun scheduleAlarm(
+        context: Context,
+        alarmManager: AlarmManager,
+        requestCode: Int,
+        id: String,
+        title: String,
+        time: String,
+        triggerAtMillis: Long
+    ) {
+        val pi = buildReminderPendingIntent(context, requestCode, id, title, time, true) ?: return
+        try {
+            val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                alarmManager.canScheduleExactAlarms()
+            } else {
+                true
+            }
+            if (canExact) {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
+            } else {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
+            }
+        } catch (_: SecurityException) {
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
+        }
+    }
+
+    private fun buildReminderPendingIntent(
+        context: Context,
+        requestCode: Int,
+        id: String,
+        title: String,
+        time: String,
+        createIfMissing: Boolean
+    ): PendingIntent? {
+        val intent = Intent(context, ReminderReceiver::class.java).apply {
+            action = ReminderReceiver.ACTION_REMINDER
+            putExtra(ReminderReceiver.EXTRA_ID, id)
+            putExtra(ReminderReceiver.EXTRA_TITLE, title)
+            putExtra(ReminderReceiver.EXTRA_TIME, time)
+        }
+        val flags = if (createIfMissing) {
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        } else {
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        }
+        return PendingIntent.getBroadcast(context, requestCode, intent, flags)
+    }
+
+    private fun nextTriggerMillis(time: String, forceNextDay: Boolean = false): Long? {
+        val parts = time.split(":")
+        if (parts.size != 2) return null
+        val hour = parts[0].toIntOrNull() ?: return null
+        val minute = parts[1].toIntOrNull() ?: return null
+        if (hour !in 0..23 || minute !in 0..59) return null
+
+        val now = Calendar.getInstance()
+        val target = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, hour)
+            set(Calendar.MINUTE, minute)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        if (forceNextDay || target.timeInMillis <= now.timeInMillis + 1_000L) {
+            target.add(Calendar.DAY_OF_YEAR, 1)
+        }
+        return target.timeInMillis
+    }
+
+    private fun stableRequestCode(id: String): Int {
+        return 10_000 + ((id.hashCode() and 0x7FFFFFFF) % 80_000)
+    }
+}

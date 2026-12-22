@@ -8,8 +8,6 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
     <application
@@ -49,22 +47,12 @@
             </intent-filter>
         </activity>
 
-        <!-- True Background Timer Foreground Service -->
-        <service
-            android:name=".service.TimerService"
-            android:exported="false"
-            android:foregroundServiceType="specialUse">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Active study focus countdown timer and ambient audio playback" />
-        </service>
-
-        <!-- AlarmManager backup receiver so session-end chime & notification always fire -->
+        <!-- AlarmManager receiver for scheduled daily StudyFlow reminders -->
         <receiver
-            android:name=".service.TimerEndReceiver"
+            android:name=".ReminderReceiver"
             android:exported="false" />
 
-        <!-- FileProvider for sharing generated Weekly Report Card PNGs -->
+        <!-- FileProvider for sharing Weekly Report Card PNGs and JSON backups -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

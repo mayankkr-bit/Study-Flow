@@ -1,16 +1,47 @@
 package com.mayank.studyflow
 
 import android.app.Application
-import com.mayank.studyflow.analytics.StudyFlowAnalytics
-import com.mayank.studyflow.data.StudyFlowRepository
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.os.Build
 
 class StudyFlowApp : Application() {
-    lateinit var repository: StudyFlowRepository
-        private set
 
     override fun onCreate() {
         super.onCreate()
-        repository = StudyFlowRepository(this)
-        StudyFlowAnalytics.init(this)
+        createNotificationChannels()
+    }
+
+    private fun createNotificationChannels() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+
+        val remindersChannel = NotificationChannel(
+            CHANNEL_REMINDERS,
+            "Study Reminders",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Daily study reminder notifications scheduled inside StudyFlow."
+            enableVibration(true)
+            setShowBadge(true)
+        }
+
+        val alertsChannel = NotificationChannel(
+            CHANNEL_ALERTS,
+            "Session Alerts",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Focus timer completion and StudyFlow alert notifications."
+            enableVibration(true)
+            setShowBadge(true)
+        }
+
+        manager.createNotificationChannel(remindersChannel)
+        manager.createNotificationChannel(alertsChannel)
+    }
+
+    companion object {
+        const val CHANNEL_REMINDERS = "studyflow_reminders"
+        const val CHANNEL_ALERTS = "studyflow_alerts"
     }
 }

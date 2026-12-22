@@ -6,7 +6,10 @@
 -keepattributes *Annotation*
 -keep class com.google.firebase.** { *; }
 
-# DataStore & Coroutines
--keep class androidx.datastore.** { *; }
+# Keep JavascriptInterface bridges for release R8 minification
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keep class com.mayank.studyflow.** { *; }
 -dontwarn com.google.errorprone.annotations.**
 -dontwarn javax.annotation.**

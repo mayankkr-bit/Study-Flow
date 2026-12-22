@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Native Compose APK & AAB
+    name: Build StudyFlow APK & AAB
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
