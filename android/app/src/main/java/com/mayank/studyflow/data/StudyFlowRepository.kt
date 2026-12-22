@@ -74,26 +74,59 @@ class StudyFlowRepository(context: Context) {
         update { it.copy(subjects = it.subjects + subject) }
     }
 
+    fun renameSubject(subjectId: String, newName: String, newColorHex: Long) {
+        val trimmed = newName.trim()
+        if (trimmed.isEmpty()) return
+        update { cur ->
+            cur.copy(
+                subjects = cur.subjects.map {
+                    if (it.id == subjectId) it.copy(name = trimmed, colorHex = newColorHex) else it
+                }
+            )
+        }
+    }
+
     fun deleteSubject(subjectId: String) {
         update { cur ->
             cur.copy(
                 subjects = cur.subjects.filterNot { it.id == subjectId },
+                selectedSubjectId = if (cur.selectedSubjectId == subjectId) null else cur.selectedSubjectId,
                 tasks = cur.tasks.map { if (it.subjectId == subjectId) it.copy(subjectId = null) else it },
                 exams = cur.exams.map { if (it.subjectId == subjectId) it.copy(subjectId = null) else it }
             )
         }
     }
 
-    fun addTask(title: String, subjectId: String?, targetMinutes: Int) {
+    fun addTask(title: String, subjectId: String?, targetMinutes: Int, priority: TaskPriority = TaskPriority.NORMAL) {
         val trimmed = title.trim()
         if (trimmed.isEmpty()) return
         val task = StudyTask(
             id = UUID.randomUUID().toString(),
             title = trimmed,
             subjectId = subjectId,
-            targetMinutes = targetMinutes.coerceIn(1, 180)
+            targetMinutes = targetMinutes.coerceIn(1, 180),
+            priority = priority
         )
         update { it.copy(tasks = listOf(task) + it.tasks) }
+    }
+
+    fun editTask(taskId: String, title: String, subjectId: String?, targetMinutes: Int, priority: TaskPriority) {
+        val trimmed = title.trim()
+        if (trimmed.isEmpty()) return
+        update { cur ->
+            cur.copy(
+                tasks = cur.tasks.map {
+                    if (it.id == taskId) {
+                        it.copy(
+                            title = trimmed,
+                            subjectId = subjectId,
+                            targetMinutes = targetMinutes.coerceIn(1, 180),
+                            priority = priority
+                        )
+                    } else it
+                }
+            )
+        }
     }
 
     fun toggleTask(taskId: String) {
@@ -107,9 +140,7 @@ class StudyFlowRepository(context: Context) {
                         completed = nowDone,
                         completedDate = if (nowDone) DateKeys.today() else null
                     )
-                } else {
-                    t
-                }
+                } else t
             }
             cur.copy(tasks = updated, xp = cur.xp + xpDelta)
         }
@@ -131,6 +162,18 @@ class StudyFlowRepository(context: Context) {
         update { it.copy(exams = (it.exams + exam).sortedBy { e -> e.dateKey }) }
     }
 
+    fun editExam(examId: String, title: String, subjectId: String?, dateKey: String) {
+        val trimmed = title.trim()
+        if (trimmed.isEmpty() || dateKey.isBlank()) return
+        update { cur ->
+            cur.copy(
+                exams = cur.exams.map {
+                    if (it.id == examId) it.copy(title = trimmed, subjectId = subjectId, dateKey = dateKey) else it
+                }.sortedBy { e -> e.dateKey }
+            )
+        }
+    }
+
     fun deleteExam(examId: String) {
         update { it.copy(exams = it.exams.filterNot { e -> e.id == examId }) }
     }
@@ -148,15 +191,26 @@ class StudyFlowRepository(context: Context) {
         return true
     }
 
-    fun unlockWithReward(itemKey: String) {
-        update { it.copy(unlockedItems = it.unlockedItems + itemKey) }
-    }
-
     fun buyStreakFreeze(cost: Int = 200): Boolean {
         val cur = _state.value
         if (cur.xp < cost) return false
         update { it.copy(xp = it.xp - cost, streakFreezes = it.streakFreezes + 1) }
         return true
+    }
+
+    fun exportJson(): String = encodeState(_state.value)
+
+    fun importJson(raw: String): Boolean {
+        return try {
+            val test = JSONObject(raw)
+            if (!test.has("dailyGoalMinutes") && !test.has("subjects") && !test.has("tasks")) return false
+            val decoded = decodeState(raw)
+            _state.value = decoded
+            persist(decoded)
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun persist(state: AppState) {
@@ -167,7 +221,6 @@ class StudyFlowRepository(context: Context) {
                     prefs[stateKey] = json
                 }
             } catch (_: Exception) {
-                // Keep UI responsive even if disk write fails transiently
             }
         }
     }
@@ -178,19 +231,24 @@ class StudyFlowRepository(context: Context) {
         root.put("defaultFocusMinutes", s.defaultFocusMinutes)
         root.put("defaultBreakMinutes", s.defaultBreakMinutes)
         root.put("autoPomodoro", s.autoPomodoro)
+        root.put("notificationsEnabled", s.notificationsEnabled)
+        root.put("language", s.language.code)
         root.put("ambientSound", s.ambientSound.id)
         root.put("chimeSound", s.chimeSound.id)
         root.put("soundEnabled", s.soundEnabled)
         root.put("clockStyle", s.clockStyle.id)
+        root.put("clockFont", s.clockFont.id)
         root.put("themePalette", s.themePalette.id)
         root.put("lightMode", s.lightMode)
         root.put("buddySkin", s.buddySkin.id)
+        root.put("buddyAccessory", s.buddyAccessory.id)
         root.put("buddyX", s.buddyXFraction.toDouble())
         root.put("buddyY", s.buddyYFraction.toDouble())
         root.put("buddyVisible", s.buddyVisible)
+        root.put("selectedSubjectId", s.selectedSubjectId ?: JSONObject.NULL)
+        root.put("selectedTaskId", s.selectedTaskId ?: JSONObject.NULL)
         root.put("xp", s.xp)
         root.put("streakFreezes", s.streakFreezes)
-        root.put("selectedTaskId", s.selectedTaskId ?: JSONObject.NULL)
         root.put("guideCompleted", s.guideCompleted)
 
         root.put("unlocked", JSONArray().apply { s.unlockedItems.forEach { put(it) } })
@@ -210,6 +268,7 @@ class StudyFlowRepository(context: Context) {
                     put("title", it.title)
                     put("subjectId", it.subjectId ?: JSONObject.NULL)
                     put("targetMinutes", it.targetMinutes)
+                    put("priority", it.priority.name)
                     put("completed", it.completed)
                     put("completedDate", it.completedDate ?: JSONObject.NULL)
                     put("createdAt", it.createdAt)
@@ -256,12 +315,14 @@ class StudyFlowRepository(context: Context) {
                 val arr = r.optJSONArray("tasks") ?: return@buildList
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
+                    val pri = TaskPriority.entries.firstOrNull { it.name == o.optString("priority") } ?: TaskPriority.NORMAL
                     add(
                         StudyTask(
                             id = o.getString("id"),
                             title = o.getString("title"),
                             subjectId = o.optString("subjectId").takeIf { it.isNotBlank() && it != "null" },
                             targetMinutes = o.optInt("targetMinutes", 25),
+                            priority = pri,
                             completed = o.optBoolean("completed", false),
                             completedDate = o.optString("completedDate").takeIf { it.isNotBlank() && it != "null" },
                             createdAt = o.optLong("createdAt", System.currentTimeMillis())
@@ -313,21 +374,26 @@ class StudyFlowRepository(context: Context) {
                 sessions = sessions,
                 dailyGoalMinutes = r.optInt("dailyGoalMinutes", 120),
                 defaultFocusMinutes = r.optInt("defaultFocusMinutes", 25),
-                defaultBreakMinutes = r.optInt("defaultBreakMinutes", 5),
+                defaultBreakMinutes = r.optInt("defaultBreakMinutes", 10),
                 autoPomodoro = r.optBoolean("autoPomodoro", false),
+                notificationsEnabled = r.optBoolean("notificationsEnabled", true),
+                language = AppLanguage.entries.firstOrNull { it.code == r.optString("language") } ?: AppLanguage.EN,
                 ambientSound = AmbientSound.entries.firstOrNull { it.id == r.optString("ambientSound") } ?: AmbientSound.OFF,
                 chimeSound = ChimeSound.entries.firstOrNull { it.id == r.optString("chimeSound") } ?: ChimeSound.CLASSIC_BELL,
                 soundEnabled = r.optBoolean("soundEnabled", true),
                 clockStyle = ClockStyle.entries.firstOrNull { it.id == r.optString("clockStyle") } ?: ClockStyle.CLASSIC,
+                clockFont = ClockFont.entries.firstOrNull { it.id == r.optString("clockFont") } ?: ClockFont.SANS,
                 themePalette = ThemePalette.entries.firstOrNull { it.id == r.optString("themePalette") } ?: ThemePalette.MIDNIGHT_AURORA,
                 lightMode = r.optBoolean("lightMode", false),
                 buddySkin = BuddySkin.entries.firstOrNull { it.id == r.optString("buddySkin") } ?: BuddySkin.ORBIT,
+                buddyAccessory = BuddyAccessory.entries.firstOrNull { it.id == r.optString("buddyAccessory") } ?: BuddyAccessory.NONE,
                 buddyXFraction = r.optDouble("buddyX", 0.80).toFloat().coerceIn(0.05f, 0.90f),
                 buddyYFraction = r.optDouble("buddyY", 0.72).toFloat().coerceIn(0.08f, 0.84f),
                 buddyVisible = r.optBoolean("buddyVisible", true),
+                selectedSubjectId = r.optString("selectedSubjectId").takeIf { it.isNotBlank() && it != "null" },
+                selectedTaskId = r.optString("selectedTaskId").takeIf { it.isNotBlank() && it != "null" },
                 xp = r.optInt("xp", 0),
                 streakFreezes = r.optInt("streakFreezes", 1),
-                selectedTaskId = r.optString("selectedTaskId").takeIf { it.isNotBlank() && it != "null" },
                 unlockedItems = unlocked,
                 guideCompleted = r.optBoolean("guideCompleted", false)
             )

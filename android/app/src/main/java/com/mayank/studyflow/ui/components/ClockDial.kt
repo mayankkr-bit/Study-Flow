@@ -43,10 +43,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mayank.studyflow.data.ClockFont
 import com.mayank.studyflow.data.ClockStyle
 import com.mayank.studyflow.data.TimerMode
 import com.mayank.studyflow.service.TimerService
 import com.mayank.studyflow.ui.theme.LocalStudyFlowColors
+import com.mayank.studyflow.ui.theme.toFontFamily
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -54,7 +56,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * Interactive high-FPS circular timer dial supporting all 6 StudyFlow clock styles.
+ * Interactive high-FPS circular timer dial supporting all 6 StudyFlow clock styles & 5 clock fonts.
  * Classic style uses a crisp matte dark dial face (no foggy blur), 4.5dp progress stroke
  * over a 3.5dp track, 60 radial ticks, and a slim finger-draggable knob (r=5.5dp) locked
  * tightly to the arc with zero lag during dragging in Focus and Break modes.
@@ -70,6 +72,7 @@ fun StudyFlowClockDial(
     canDrag: Boolean,
     onMinutesDragged: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    clockFont: ClockFont = ClockFont.SANS,
     dialSize: Dp = 276.dp,
     statusLabel: String = ""
 ) {
@@ -356,7 +359,7 @@ fun StudyFlowClockDial(
                                 color = colors.textPrimary,
                                 fontSize = if (parts.size == 3) 26.sp else 36.sp,
                                 fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace
+                                fontFamily = clockFont.toFontFamily()
                             )
                         }
                         if (idx < parts.lastIndex) {
@@ -370,7 +373,7 @@ fun StudyFlowClockDial(
                     color = colors.textPrimary,
                     fontSize = if (displaySeconds >= 3600) 38.sp else 46.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = clockFont.toFontFamily(),
                     letterSpacing = (-1).sp
                 )
             }

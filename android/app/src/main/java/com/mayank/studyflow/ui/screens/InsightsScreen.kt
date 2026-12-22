@@ -36,6 +36,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mayank.studyflow.data.AppState
@@ -66,6 +67,12 @@ fun InsightsScreen(
         dayKeys.map { k ->
             state.tasks.count { it.completed && it.completedDate == k }
         }
+    }
+
+    val subjectMap = remember(state.subjects) { state.subjects.associateBy { it.id } }
+    val taskMap = remember(state.tasks) { state.tasks.associateBy { it.id } }
+    val recentSessions = remember(state.sessions) {
+        state.sessions.sortedByDescending { it.completedAt }.take(20)
     }
 
     var selectedWeekIdx by remember { mutableIntStateOf(6) }
@@ -105,7 +112,7 @@ fun InsightsScreen(
         ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Daily Goal Progress", color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text("${(dailyFraction * 100).toInt()}%", color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("${state.dailyGoalPercent}%", color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
             LinearProgressIndicator(
                 progress = { animatedGoal },
@@ -135,7 +142,7 @@ fun InsightsScreen(
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column {
-                    Text("This Week vs. Last Week", color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("This Week vs. Last Week (Hours)", color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     val curHrs = thisWeekMinutes[selectedWeekIdx] / 60f
                     val prevHrs = lastWeekMinutes[selectedWeekIdx] / 60f
                     Text(
@@ -261,7 +268,7 @@ fun InsightsScreen(
             Text("Subject Breakdown", color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             val totalMin = state.sessions.filter { it.mode != TimerMode.BREAK }.sumOf { it.minutes }.coerceAtLeast(1)
             if (state.subjects.isEmpty()) {
-                Text("Add subjects in the Tasks tab to track per-subject time.", color = colors.textMuted, fontSize = 12.sp)
+                Text("Add subjects on the Timer screen to track per-subject focus time.", color = colors.textMuted, fontSize = 12.sp)
             } else {
                 state.subjects.forEach { sub ->
                     val subMin = state.sessions
@@ -288,7 +295,78 @@ fun InsightsScreen(
             }
         }
 
-        Spacer(Modifier.height(100.dp))
+        // Recent Session History
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(colors.surface)
+                .border(1.dp, colors.border, RoundedCornerShape(18.dp))
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Session History", color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("${state.sessions.size} total", color = colors.textMuted, fontSize = 11.sp)
+            }
+            if (recentSessions.isEmpty()) {
+                Text("Your completed focus, timer, and break sessions will appear here.", color = colors.textMuted, fontSize = 12.sp)
+            } else {
+                recentSessions.forEach { session ->
+                    val sub = session.subjectId?.let { subjectMap[it] }
+                    val task = session.taskId?.let { taskMap[it] }
+                    val dotColor = when {
+                        sub != null -> Color(sub.colorHex)
+                        session.mode == TimerMode.BREAK -> Color(0xFF94A3B8)
+                        else -> colors.accent
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.surfaceVariant)
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(Modifier.size(8.dp).clip(CircleShape).background(dotColor))
+                            Column {
+                                Text(
+                                    text = task?.title ?: sub?.name ?: session.mode.label,
+                                    color = colors.textPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = buildString {
+                                        append(session.mode.label)
+                                        if (sub != null && task != null) append(" • ${sub.name}")
+                                        append(" • ${session.dateKey}")
+                                    },
+                                    color = colors.textMuted,
+                                    fontSize = 10.sp
+                                )
+                            }
+                        }
+                        Text(
+                            text = "${session.minutes}m",
+                            color = if (session.mode == TimerMode.BREAK) colors.textMuted else colors.accent,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(104.dp))
     }
 }
 

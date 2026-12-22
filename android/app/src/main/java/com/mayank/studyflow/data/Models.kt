@@ -8,9 +8,11 @@ import java.util.Date
 import java.util.Locale
 
 enum class AppTab(val label: String) {
-    FOCUS("Focus"),
-    TASKS("Tasks"),
+    TIMER("Timer"),
     INSIGHTS("Insights"),
+    TASKS("Tasks"),
+    PLAN("Plan"),
+    CALENDAR("Calendar"),
     MORE("More")
 }
 
@@ -18,6 +20,12 @@ enum class TimerMode(val label: String, val minMinutes: Int, val maxMinutes: Int
     FOCUS("Focus", 1, 180),
     TIMER("Timer Mode", 10, 180),
     BREAK("Break", 1, 60)
+}
+
+enum class TaskPriority(val label: String, val colorHex: Long) {
+    LOW("Low", 0xFF64748BL),
+    NORMAL("Normal", 0xFF38BDF8L),
+    HIGH("High", 0xFFEF4444L)
 }
 
 enum class ClockStyle(
@@ -32,6 +40,23 @@ enum class ClockStyle(
     FLIP("flip", "Flip Clock", "Split matte retro cards", 350),
     HOURGLASS("hourglass", "Hourglass", "Animated flowing sand", 450),
     PLANET("planet", "Planet Orbit", "Orbital progress ring", 500)
+}
+
+enum class ClockFont(val id: String, val label: String) {
+    SANS("outfit", "Clean Sans"),
+    MONO("jetbrains", "Mono Digits"),
+    SERIF("playfair", "Editorial Serif"),
+    DISPLAY("space", "Bold Geometric"),
+    CURSIVE_CLASSIC("cinzel", "Classic Roman")
+}
+
+enum class AppLanguage(val code: String, val label: String) {
+    EN("en", "English"),
+    HI("hi", "हिन्दी"),
+    ES("es", "Español"),
+    FR("fr", "Français"),
+    DE("de", "Deutsch"),
+    PT("pt", "Português")
 }
 
 enum class AmbientSound(val id: String, val label: String, val emoji: String) {
@@ -57,33 +82,41 @@ enum class ThemePalette(
     val accent: Color,
     val accentSecondary: Color,
     val bgTop: Color,
+    val bgMid: Color,
     val bgBottom: Color,
+    val auroraA: Color,
+    val auroraB: Color,
     val xpCost: Int = 0
 ) {
     MIDNIGHT_AURORA(
-        "aurora_peaks", "Midnight Aurora",
+        "aurora_peaks", "Aurora Peaks",
         Color(0xFF14B8A6), Color(0xFF38BDF8),
-        Color(0xFF061626), Color(0xFF070A12), 0
+        Color(0xFF061A2C), Color(0xFF071122), Color(0xFF04070F),
+        Color(0x5514B8A6), Color(0x4438BDF8), 0
     ),
     CRIMSON_CLOCK(
         "crimson", "StudyFlow Red",
         Color(0xFFDE082C), Color(0xFFFF6B4A),
-        Color(0xFF1C0910), Color(0xFF0B0B0F), 0
+        Color(0xFF200810), Color(0xFF12080D), Color(0xFF0B0B0F),
+        Color(0x4DDE082C), Color(0x3AF97316), 0
     ),
     ROYAL_INDIGO(
         "indigo", "Royal Indigo",
         Color(0xFF818CF8), Color(0xFFC084FC),
-        Color(0xFF141231), Color(0xFF070914), 300
+        Color(0xFF18133A), Color(0xFF0E0B24), Color(0xFF060711),
+        Color(0x4D818CF8), Color(0x3FC084FC), 300
     ),
     SOLAR_AMBER(
         "amber", "Solar Amber",
         Color(0xFFF59E0B), Color(0xFFFB7185),
-        Color(0xFF211408), Color(0xFF0A0908), 300
+        Color(0xFF261507), Color(0xFF150C07), Color(0xFF090707),
+        Color(0x4AF59E0B), Color(0x38FB7185), 300
     ),
     EMERALD_ZEN(
         "emerald", "Emerald Zen",
         Color(0xFF10B981), Color(0xFF6EE7B7),
-        Color(0xFF071F19), Color(0xFF060B0A), 400
+        Color(0xFF06251C), Color(0xFF061411), Color(0xFF040A08),
+        Color(0x4F10B981), Color(0x3634D399), 400
     )
 }
 
@@ -96,8 +129,21 @@ enum class BuddySkin(
 ) {
     ORBIT("orbit", "Aurora Bot", Color(0xFF38BDF8), Color(0xFFF472B6), 0),
     EMBER("ember", "Crimson Spark", Color(0xFFDE082C), Color(0xFFFBBF24), 250),
-    MOSS("moss", "Forest Buddy", Color(0xFF10B981), Color(0xFFFDE68A), 300),
+    MOSS("moss", "Forest Bot", Color(0xFF10B981), Color(0xFFFDE68A), 300),
     LUNA("luna", "Midnight Luna", Color(0xFFA78BFA), Color(0xFF67E8F9), 400)
+}
+
+enum class BuddyAccessory(
+    val id: String,
+    val label: String,
+    val emoji: String,
+    val xpCost: Int
+) {
+    NONE("none", "None", "✨", 0),
+    HEADPHONES("headphones", "Headphones", "🎧", 180),
+    GLASSES("glasses", "Glasses", "👓", 220),
+    GRAD_CAP("grad_cap", "Grad Cap", "🎓", 320),
+    CROWN("crown", "Crown", "👑", 450)
 }
 
 @Immutable
@@ -113,6 +159,7 @@ data class StudyTask(
     val title: String,
     val subjectId: String?,
     val targetMinutes: Int = 25,
+    val priority: TaskPriority = TaskPriority.NORMAL,
     val completed: Boolean = false,
     val completedDate: String? = null,
     val createdAt: Long = System.currentTimeMillis()
@@ -145,21 +192,26 @@ data class AppState(
     val sessions: List<StudySession> = emptyList(),
     val dailyGoalMinutes: Int = 120,
     val defaultFocusMinutes: Int = 25,
-    val defaultBreakMinutes: Int = 5,
+    val defaultBreakMinutes: Int = 10,
     val autoPomodoro: Boolean = false,
+    val notificationsEnabled: Boolean = true,
+    val language: AppLanguage = AppLanguage.EN,
     val ambientSound: AmbientSound = AmbientSound.OFF,
     val chimeSound: ChimeSound = ChimeSound.CLASSIC_BELL,
     val soundEnabled: Boolean = true,
     val clockStyle: ClockStyle = ClockStyle.CLASSIC,
+    val clockFont: ClockFont = ClockFont.SANS,
     val themePalette: ThemePalette = ThemePalette.MIDNIGHT_AURORA,
     val lightMode: Boolean = false,
     val buddySkin: BuddySkin = BuddySkin.ORBIT,
+    val buddyAccessory: BuddyAccessory = BuddyAccessory.NONE,
     val buddyXFraction: Float = 0.80f,
     val buddyYFraction: Float = 0.72f,
     val buddyVisible: Boolean = true,
+    val selectedSubjectId: String? = null,
+    val selectedTaskId: String? = null,
     val xp: Int = 0,
     val streakFreezes: Int = 1,
-    val selectedTaskId: String? = null,
     val unlockedItems: Set<String> = emptySet(),
     val guideCompleted: Boolean = false
 ) {
@@ -174,6 +226,9 @@ data class AppState(
             return sessions.filter { it.dateKey == today && it.mode != TimerMode.BREAK }
                 .sumOf { it.minutes }
         }
+
+    val dailyGoalPercent: Int
+        get() = ((todayMinutes * 100f) / dailyGoalMinutes.coerceAtLeast(1)).toInt().coerceIn(0, 999)
 
     val currentStreak: Int
         get() {
@@ -235,6 +290,24 @@ object DateKeys {
         } catch (_: Exception) {
             ""
         }
+    }
+
+    fun monthLabel(year: Int, monthZeroIndexed: Int): String {
+        val cal = Calendar.getInstance().apply {
+            set(Calendar.YEAR, year)
+            set(Calendar.MONTH, monthZeroIndexed)
+            set(Calendar.DAY_OF_MONTH, 1)
+        }
+        return SimpleDateFormat("MMMM yyyy", Locale.US).format(cal.time)
+    }
+
+    fun keyFor(year: Int, monthZeroIndexed: Int, day: Int): String {
+        val cal = Calendar.getInstance().apply {
+            set(Calendar.YEAR, year)
+            set(Calendar.MONTH, monthZeroIndexed)
+            set(Calendar.DAY_OF_MONTH, day)
+        }
+        return format(cal.time)
     }
 }
 

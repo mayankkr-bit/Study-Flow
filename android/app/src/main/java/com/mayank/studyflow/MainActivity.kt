@@ -29,9 +29,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckBox
+import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
@@ -55,10 +57,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.view.WindowCompat
 import com.mayank.studyflow.ads.AdMobBannerBar
 import com.mayank.studyflow.ads.AdMobManager
 import com.mayank.studyflow.analytics.StudyFlowAnalytics
@@ -70,10 +74,13 @@ import com.mayank.studyflow.service.TimerService
 import com.mayank.studyflow.service.TimerStateHolder
 import com.mayank.studyflow.ui.components.FloatingStudyBuddyOverlay
 import com.mayank.studyflow.ui.components.StudyBuddyGuideModal
+import com.mayank.studyflow.ui.screens.CalendarScreen
 import com.mayank.studyflow.ui.screens.FocusScreen
 import com.mayank.studyflow.ui.screens.InsightsScreen
 import com.mayank.studyflow.ui.screens.MoreScreen
+import com.mayank.studyflow.ui.screens.PlanScreen
 import com.mayank.studyflow.ui.screens.TasksScreen
+import com.mayank.studyflow.ui.theme.AuroraPeaksBackground
 import com.mayank.studyflow.ui.theme.LocalStudyFlowColors
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
 import kotlinx.coroutines.delay
@@ -136,12 +143,21 @@ class MainActivity : ComponentActivity() {
             val snackbarHostState = remember { SnackbarHostState() }
             val scope = rememberCoroutineScope()
 
-            var currentTab by remember { mutableStateOf(AppTab.FOCUS) }
+            var currentTab by remember { mutableStateOf(AppTab.TIMER) }
             var selectedMode by remember { mutableStateOf(TimerMode.FOCUS) }
             var draftMinutes by remember { mutableIntStateOf(state.defaultFocusMinutes) }
             var lastSeenCompleted by remember { mutableLongStateOf(0L) }
             var buddyHappy by remember { mutableStateOf(false) }
             var showGuide by remember { mutableStateOf(false) }
+
+            // Sync system bar icon contrast with Light / Dark mode
+            LaunchedEffect(state.lightMode) {
+                try {
+                    val ctrl = WindowCompat.getInsetsController(window, window.decorView)
+                    ctrl.isAppearanceLightStatusBars = state.lightMode
+                    ctrl.isAppearanceLightNavigationBars = state.lightMode
+                } catch (_: Exception) {}
+            }
 
             // Show first-launch Study Buddy All-Features Guide once
             LaunchedEffect(state.guideCompleted) {
@@ -195,20 +211,21 @@ class MainActivity : ComponentActivity() {
             StudyFlowTheme(palette = state.themePalette, lightMode = state.lightMode) {
                 val colors = LocalStudyFlowColors.current
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Brush.verticalGradient(listOf(colors.bgTop, colors.bgBottom)))
-                        .statusBarsPadding()
-                ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    // Flowing Midnight Aurora (Aurora Peaks) edge-to-edge background
+                    AuroraPeaksBackground()
+
                     Scaffold(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding(),
                         containerColor = Color.Transparent,
                         snackbarHost = { SnackbarHost(snackbarHostState) },
                         bottomBar = {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .background(if (colors.isLight) Color(0xFFF8FAFC) else Color(0xFF0B0E17))
+                                    .background(if (colors.isLight) Color(0xEEF8FAFC) else Color(0xEB070B14))
                                     .navigationBarsPadding()
                             ) {
                                 StudyFlowBottomDock(
@@ -220,7 +237,7 @@ class MainActivity : ComponentActivity() {
                                 )
                                 // Non-overlapping bottom adaptive banner placed structurally BELOW the dock
                                 AdMobBannerBar(
-                                    containerColor = if (colors.isLight) Color(0xFFF1F5F9) else Color(0xFF0B0E17)
+                                    containerColor = if (colors.isLight) Color(0xFFF1F5F9) else Color(0xFF070B14)
                                 )
                             }
                         }
@@ -236,7 +253,7 @@ class MainActivity : ComponentActivity() {
                                 label = "tabCrossfade"
                             ) { tab ->
                                 when (tab) {
-                                    AppTab.FOCUS -> FocusScreen(
+                                    AppTab.TIMER -> FocusScreen(
                                         state = state,
                                         timer = timer,
                                         selectedMode = selectedMode,
@@ -252,11 +269,29 @@ class MainActivity : ComponentActivity() {
                                         onMinutesChanged = { m ->
                                             draftMinutes = m.coerceIn(selectedMode.minMinutes, selectedMode.maxMinutes)
                                         },
+                                        onSelectSubject = { subId ->
+                                            repo.update { it.copy(selectedSubjectId = subId) }
+                                        },
+                                        onAddSubject = { name, hex ->
+                                            repo.addSubject(name, hex)
+                                        },
+                                        onRenameSubject = { id, newName, hex ->
+                                            repo.renameSubject(id, newName, hex)
+                                        },
+                                        onDeleteSubject = { id ->
+                                            repo.deleteSubject(id)
+                                        },
                                         onSelectTask = { taskId ->
                                             repo.update { it.copy(selectedTaskId = taskId) }
                                         },
+                                        onManageTasksClick = {
+                                            currentTab = AppTab.TASKS
+                                        },
                                         onToggleAutoPomodoro = { enabled ->
                                             repo.update { it.copy(autoPomodoro = enabled) }
+                                        },
+                                        onChangeDefaultBreak = { mins ->
+                                            repo.update { it.copy(defaultBreakMinutes = mins.coerceIn(1, 60)) }
                                         },
                                         onStart = {
                                             val task = state.tasks.firstOrNull { it.id == state.selectedTaskId }
@@ -267,7 +302,7 @@ class MainActivity : ComponentActivity() {
                                                 putExtra(TimerService.EXTRA_CHIME, state.chimeSound.id)
                                                 putExtra(TimerService.EXTRA_SOUND_ENABLED, state.soundEnabled)
                                                 putExtra(TimerService.EXTRA_TASK_ID, task?.id)
-                                                putExtra(TimerService.EXTRA_SUBJECT_ID, task?.subjectId)
+                                                putExtra(TimerService.EXTRA_SUBJECT_ID, state.selectedSubjectId ?: task?.subjectId)
                                             }
                                             StudyFlowAnalytics.logEvent(
                                                 "timer_start",
@@ -308,24 +343,47 @@ class MainActivity : ComponentActivity() {
                                         }
                                     )
 
+                                    AppTab.INSIGHTS -> InsightsScreen(state = state)
+
                                     AppTab.TASKS -> TasksScreen(
                                         state = state,
-                                        onAddTask = { title, subId, mins -> repo.addTask(title, subId, mins) },
+                                        onAddTask = { title, subId, mins, pri ->
+                                            repo.addTask(title, subId, mins, pri)
+                                        },
+                                        onEditTask = { id, title, subId, mins, pri ->
+                                            repo.editTask(id, title, subId, mins, pri)
+                                        },
                                         onToggleTask = { id -> repo.toggleTask(id) },
                                         onDeleteTask = { id -> repo.deleteTask(id) },
-                                        onFocusTask = { id, mins ->
-                                            repo.update { it.copy(selectedTaskId = id) }
+                                        onFocusTask = { id, subId, mins ->
+                                            repo.update { it.copy(selectedTaskId = id, selectedSubjectId = subId ?: it.selectedSubjectId) }
                                             selectedMode = TimerMode.FOCUS
                                             draftMinutes = mins.coerceIn(1, 180)
-                                            currentTab = AppTab.FOCUS
-                                        },
-                                        onAddSubject = { name, hex -> repo.addSubject(name, hex) },
-                                        onDeleteSubject = { id -> repo.deleteSubject(id) },
-                                        onAddExam = { title, subId, date -> repo.addExam(title, subId, date) },
-                                        onDeleteExam = { id -> repo.deleteExam(id) }
+                                            currentTab = AppTab.TIMER
+                                        }
                                     )
 
-                                    AppTab.INSIGHTS -> InsightsScreen(state = state)
+                                    AppTab.PLAN -> PlanScreen(
+                                        state = state,
+                                        onStartBlock = { subId, taskId, mins ->
+                                            repo.update { it.copy(selectedSubjectId = subId, selectedTaskId = taskId) }
+                                            selectedMode = TimerMode.FOCUS
+                                            draftMinutes = mins.coerceIn(1, 180)
+                                            currentTab = AppTab.TIMER
+                                        },
+                                        onChangeDailyGoal = { goal ->
+                                            repo.update { it.copy(dailyGoalMinutes = goal) }
+                                        },
+                                        onGoToCalendar = { currentTab = AppTab.CALENDAR },
+                                        onGoToTasks = { currentTab = AppTab.TASKS }
+                                    )
+
+                                    AppTab.CALENDAR -> CalendarScreen(
+                                        state = state,
+                                        onAddExam = { title, subId, date -> repo.addExam(title, subId, date) },
+                                        onEditExam = { id, title, subId, date -> repo.editExam(id, title, subId, date) },
+                                        onDeleteExam = { id -> repo.deleteExam(id) }
+                                    )
 
                                     AppTab.MORE -> MoreScreen(
                                         state = state,
@@ -346,6 +404,9 @@ class MainActivity : ComponentActivity() {
                                                 scope.launch { snackbarHostState.showSnackbar("Need ${style.xpCost} XP to unlock ${style.label}.") }
                                             }
                                         },
+                                        onSelectClockFont = { font ->
+                                            repo.update { it.copy(clockFont = font) }
+                                        },
                                         onSelectSkin = { skin ->
                                             val key = "skin_${skin.id}"
                                             if (state.hasUnlocked(key, skin.xpCost) || repo.unlockWithXp(key, skin.xpCost)) {
@@ -354,7 +415,38 @@ class MainActivity : ComponentActivity() {
                                                 scope.launch { snackbarHostState.showSnackbar("Need ${skin.xpCost} XP to unlock ${skin.label}.") }
                                             }
                                         },
+                                        onSelectAccessory = { acc ->
+                                            val key = "acc_${acc.id}"
+                                            if (state.hasUnlocked(key, acc.xpCost) || repo.unlockWithXp(key, acc.xpCost)) {
+                                                repo.update { it.copy(buddyAccessory = acc) }
+                                            } else {
+                                                scope.launch { snackbarHostState.showSnackbar("Need ${acc.xpCost} XP to unlock ${acc.label}.") }
+                                            }
+                                        },
                                         onToggleBuddy = { vis -> repo.update { it.copy(buddyVisible = vis) } },
+                                        onToggleNotifications = { enabled ->
+                                            repo.update { it.copy(notificationsEnabled = enabled) }
+                                        },
+                                        onSelectLanguage = { lang ->
+                                            repo.update { it.copy(language = lang) }
+                                            scope.launch { snackbarHostState.showSnackbar("Language set to ${lang.label}.") }
+                                        },
+                                        onPickAmbient = { amb ->
+                                            repo.update { it.copy(ambientSound = amb) }
+                                            sendServiceAction(TimerService.ACTION_UPDATE_AUDIO) {
+                                                putExtra(TimerService.EXTRA_AMBIENT, amb.id)
+                                                putExtra(TimerService.EXTRA_CHIME, state.chimeSound.id)
+                                                putExtra(TimerService.EXTRA_SOUND_ENABLED, state.soundEnabled)
+                                            }
+                                        },
+                                        onPickChime = { ch ->
+                                            repo.update { it.copy(chimeSound = ch) }
+                                            sendServiceAction(TimerService.ACTION_UPDATE_AUDIO) {
+                                                putExtra(TimerService.EXTRA_AMBIENT, state.ambientSound.id)
+                                                putExtra(TimerService.EXTRA_CHIME, ch.id)
+                                                putExtra(TimerService.EXTRA_SOUND_ENABLED, state.soundEnabled)
+                                            }
+                                        },
                                         onChangeDailyGoal = { goal -> repo.update { it.copy(dailyGoalMinutes = goal) } },
                                         onBuyStreakFreeze = {
                                             if (repo.buyStreakFreeze(200)) {
@@ -376,12 +468,15 @@ class MainActivity : ComponentActivity() {
                                                 }
                                             )
                                         },
+                                        onExportBackup = { repo.exportJson() },
+                                        onImportBackup = { raw -> repo.importJson(raw) },
+                                        onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
                                         onReplayGuide = { showGuide = true }
                                     )
                                 }
                             }
 
-                            // Floating Draggable Study Buddy
+                            // Floating Draggable StudyFlow Robot Buddy
                             FloatingStudyBuddyOverlay(
                                 state = state,
                                 mode = if (timer.isRunning || timer.isPaused) timer.mode else selectedMode,
@@ -415,22 +510,25 @@ private fun StudyFlowBottomDock(
     onSelectTab: (AppTab) -> Unit
 ) {
     val colors = LocalStudyFlowColors.current
+    // Exact original 6-tab order: Timer, Insights, Tasks, Plan, Calendar, More
     val items: List<Triple<AppTab, ImageVector, String>> = listOf(
-        Triple(AppTab.FOCUS, Icons.Rounded.Timer, "Focus"),
+        Triple(AppTab.TIMER, Icons.Rounded.Timer, "Timer"),
+        Triple(AppTab.INSIGHTS, Icons.Rounded.TrendingUp, "Insights"),
         Triple(AppTab.TASKS, Icons.Rounded.CheckBox, "Tasks"),
-        Triple(AppTab.INSIGHTS, Icons.Rounded.BarChart, "Insights"),
+        Triple(AppTab.PLAN, Icons.Rounded.EventNote, "Plan"),
+        Triple(AppTab.CALENDAR, Icons.Rounded.CalendarMonth, "Calendar"),
         Triple(AppTab.MORE, Icons.Rounded.Tune, "More")
     )
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp)
             .clip(RoundedCornerShape(18.dp))
             .background(colors.surface)
             .border(1.dp, colors.border, RoundedCornerShape(18.dp))
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         items.forEach { (tab, icon, label) ->
             val active = currentTab == tab
@@ -443,7 +541,7 @@ private fun StudyFlowBottomDock(
                         else Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
                     )
                     .clickable { onSelectTab(tab) }
-                    .padding(vertical = 8.dp),
+                    .padding(vertical = 7.dp, horizontal = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
@@ -451,13 +549,16 @@ private fun StudyFlowBottomDock(
                     imageVector = icon,
                     contentDescription = label,
                     tint = if (active) Color.White else colors.textMuted,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(18.dp)
                 )
                 Text(
                     text = label,
                     color = if (active) Color.White else colors.textMuted,
-                    fontSize = 11.sp,
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                    fontSize = 9.5.sp,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip
                 )
             }
         }
