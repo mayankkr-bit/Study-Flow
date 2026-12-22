@@ -78,6 +78,13 @@ class StudyFlowStateStore(context: Context) {
         val reminderCount = readReminderCount()
 
         val validSelectedSubject = if (subjects.any { it.id == selectedSubjectId }) selectedSubjectId else null
+        val insights = buildInsightsSnapshot(
+            root = root,
+            currentStreak = streakDays,
+            lifetimeXp = lifetimeXp,
+            dailyGoalMinutes = dailyGoalMinutes,
+            subjects = subjects
+        )
 
         return StudyFlowUiState(
             activeTab = activeTab,
@@ -110,7 +117,8 @@ class StudyFlowStateStore(context: Context) {
                 chimeTone = chimeTone,
                 autoPomodoroEnabled = autoPomodoro,
                 selectedSubjectId = validSelectedSubject
-            )
+            ),
+            insights = insights
         )
     }
 
@@ -231,6 +239,9 @@ class StudyFlowStateStore(context: Context) {
             transform = { it.copy(activeTab = tab, buddyBubbleOpen = false) },
             persist = { json, _ -> json.put("activeTab", tab.key) }
         )
+        if (tab == StudyTab.INSIGHTS) {
+            refreshInsights()
+        }
     }
 
     fun toggleTheme() {
@@ -566,6 +577,23 @@ class StudyFlowStateStore(context: Context) {
         }
 
         if (isStudyMode) {
+            val subjectObj = prevState.subjects.firstOrNull { it.id == t.selectedSubjectId }
+            val nowMs = System.currentTimeMillis()
+            val hourOfDay = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+            val newLog = JSONObject().apply {
+                put("id", "sess_${UUID.randomUUID().toString().take(8)}")
+                put("timestampMs", nowMs)
+                put("dayKey", todayKey)
+                put("hourOfDay", hourOfDay)
+                put("durationMinutes", minutesCompleted)
+                put("xpEarned", xpEarned)
+                put("subjectId", subjectObj?.id.orEmpty())
+                put("subjectName", subjectObj?.name.orEmpty())
+                if (subjectObj != null) {
+                    put("subjectColor", "#%08X".format(subjectObj.colorHex))
+                }
+                put("taskTitle", t.selectedTaskTitle.orEmpty())
+            }
             mergeJson { json ->
                 json.put("todayMinutes", newTodayMinutes)
                 val dailyMap = json.optJSONObject("dailyMinutes") ?: JSONObject()
@@ -587,8 +615,22 @@ class StudyFlowStateStore(context: Context) {
                 json.put("dailyXpByDate", dailyXpMap)
 
                 json.put("streak", newStreak)
+                val prevLongest = json.optInt("longestStreak", 0)
+                if (newStreak > prevLongest) {
+                    json.put("longestStreak", newStreak)
+                }
                 json.put("lastStudyDate", todayKey)
+
+                val prevHistory = json.optJSONArray("sessionHistory") ?: JSONArray()
+                val nextHistory = JSONArray()
+                nextHistory.put(newLog)
+                val maxKeep = (MAX_SESSION_HISTORY - 1).coerceAtMost(prevHistory.length())
+                for (i in 0 until maxKeep) {
+                    nextHistory.put(prevHistory.optJSONObject(i) ?: continue)
+                }
+                json.put("sessionHistory", nextHistory)
             }
+            refreshInsights()
         }
     }
 
@@ -756,6 +798,358 @@ class StudyFlowStateStore(context: Context) {
         }
     }
 
+    // --- Insights & Streak Rescue ---
+
+    fun refreshInsights() {
+        val raw = prefs.getString(KEY_STATE_JSON, null)
+        val root = try {
+            if (!raw.isNullOrBlank()) JSONObject(raw) else JSONObject()
+        } catch (_: Exception) {
+            JSONObject()
+        }
+        val st = _uiState.value
+        val updated = buildInsightsSnapshot(
+            root = root,
+            currentStreak = st.streakDays,
+            lifetimeXp = st.lifetimeXp,
+            dailyGoalMinutes = st.dailyGoalMinutes,
+            subjects = st.subjects
+        )
+        _uiState.update { it.copy(insights = updated) }
+    }
+
+    /**
+     * Applies one owned Streak Freeze to protect today.
+     * Returns true if a freeze was applied, false if none were available or today is already frozen.
+     */
+    fun applyStreakFreeze(): Boolean {
+        val todayKey = currentDayKey()
+        var applied = false
+        mergeJson { json ->
+            val freezes = json.optInt("streakFreezes", 0).coerceAtLeast(0)
+            val frozenArr = json.optJSONArray("frozenDates") ?: JSONArray()
+            val frozenSet = mutableSetOf<String>()
+            for (i in 0 until frozenArr.length()) {
+                val d = frozenArr.optString(i, "")
+                if (d.isNotBlank()) frozenSet.add(d)
+            }
+            if (freezes > 0 && !frozenSet.contains(todayKey)) {
+                frozenSet.add(todayKey)
+                val updatedArr = JSONArray()
+                frozenSet.sorted().forEach { updatedArr.put(it) }
+                json.put("streakFreezes", freezes - 1)
+                json.put("frozenDates", updatedArr)
+                applied = true
+            }
+        }
+        if (applied) {
+            refreshInsights()
+        }
+        return applied
+    }
+
+    private fun buildInsightsSnapshot(
+        root: JSONObject,
+        currentStreak: Int,
+        lifetimeXp: Int,
+        dailyGoalMinutes: Int,
+        subjects: List<StudySubject>
+    ): InsightsUiState {
+        val todayKey = currentDayKey()
+        val dailyMinutesMap = mutableMapOf<String, Int>()
+        val dmObj = root.optJSONObject("dailyMinutes")
+        if (dmObj != null) {
+            val keys = dmObj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                dailyMinutesMap[k] = dmObj.optInt(k, 0).coerceAtLeast(0)
+            }
+        }
+        // Fallback compatibility with history map
+        val histObj = root.optJSONObject("history")
+        if (histObj != null) {
+            val keys = histObj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                if (!dailyMinutesMap.containsKey(k)) {
+                    val v = histObj.optJSONObject(k)
+                    val mins = v?.optInt("minutes", v.optInt("focusMinutes", 0)) ?: histObj.optInt(k, 0)
+                    dailyMinutesMap[k] = mins.coerceAtLeast(0)
+                }
+            }
+        }
+        val legacyToday = root.optInt("todayMinutes", 0).coerceAtLeast(0)
+        if (legacyToday > 0 && (dailyMinutesMap[todayKey] ?: 0) == 0) {
+            dailyMinutesMap[todayKey] = legacyToday
+        }
+
+        val dailySessionsMap = mutableMapOf<String, Int>()
+        val dsObj = root.optJSONObject("dailySessions")
+        if (dsObj != null) {
+            val keys = dsObj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                dailySessionsMap[k] = dsObj.optInt(k, 0).coerceAtLeast(0)
+            }
+        }
+
+        val frozenDates = mutableSetOf<String>()
+        val fArr = root.optJSONArray("frozenDates")
+        if (fArr != null) {
+            for (i in 0 until fArr.length()) {
+                val d = fArr.optString(i, "")
+                if (d.isNotBlank()) frozenDates.add(d)
+            }
+        }
+        val streakFreezes = root.optInt("streakFreezes", 0).coerceAtLeast(0)
+        val longestStreak = root.optInt("longestStreak", currentStreak).coerceAtLeast(currentStreak)
+
+        // Completed tasks by day key
+        val tasksByDate = mutableMapOf<String, Int>()
+        val ctObj = root.optJSONObject("completedTasksByDate")
+        if (ctObj != null) {
+            val keys = ctObj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                tasksByDate[k] = ctObj.optInt(k, 0).coerceAtLeast(0)
+            }
+        }
+
+        // Session history logs
+        val sessionLogs = mutableListOf<StudySessionLog>()
+        val shArr = root.optJSONArray("sessionHistory")
+        if (shArr != null) {
+            for (i in 0 until shArr.length()) {
+                val obj = shArr.optJSONObject(i) ?: continue
+                val dur = obj.optInt("durationMinutes", 0).coerceAtLeast(0)
+                if (dur <= 0) continue
+                val subColorRaw = obj.opt("subjectColor")
+                val subColorHex = if (subColorRaw != null && subColorRaw.toString().isNotBlank()) {
+                    parseColorHex(subColorRaw, StudyFlowUiState.SUBJECT_PALETTE[0])
+                } else {
+                    null
+                }
+                sessionLogs.add(
+                    StudySessionLog(
+                        id = obj.optString("id", "sess_$i").ifBlank { "sess_$i" },
+                        timestampMs = obj.optLong("timestampMs", 0L),
+                        dayKey = obj.optString("dayKey", todayKey),
+                        hourOfDay = obj.optInt("hourOfDay", 12).coerceIn(0, 23),
+                        durationMinutes = dur,
+                        xpEarned = obj.optInt("xpEarned", 0).coerceAtLeast(0),
+                        subjectId = obj.optString("subjectId", "").ifBlank { null },
+                        subjectName = obj.optString("subjectName", "").ifBlank { null },
+                        subjectColorHex = subColorHex,
+                        taskTitle = obj.optString("taskTitle", "").ifBlank { null }
+                    )
+                )
+            }
+        }
+        val sortedSessions = sessionLogs.sortedByDescending { it.timestampMs }
+
+        // Weekly Mon–Sun keys for This Week & Last Week
+        val dayFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val shortDateFmt = SimpleDateFormat("MMM d", Locale.US)
+        val dayLabels = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+
+        val mondayCal = Calendar.getInstance().apply {
+            firstDayOfWeek = Calendar.MONDAY
+            set(Calendar.HOUR_OF_DAY, 12)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            while (get(Calendar.DAY_OF_WEEK) != Calendar.MONDAY) {
+                add(Calendar.DAY_OF_YEAR, -1)
+            }
+        }
+
+        val thisWeekKeys = List(7) { idx ->
+            (mondayCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, idx) }.time
+        }
+        val lastWeekKeys = List(7) { idx ->
+            (mondayCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, idx - 7) }.time
+        }
+
+        val weeklyComparison = List(7) { idx ->
+            val twKey = dayFmt.format(thisWeekKeys[idx])
+            val lwKey = dayFmt.format(lastWeekKeys[idx])
+            WeeklyDayComparison(
+                dayLabel = dayLabels[idx],
+                thisWeekMinutes = dailyMinutesMap[twKey] ?: 0,
+                lastWeekMinutes = dailyMinutesMap[lwKey] ?: 0,
+                thisWeekDayKey = twKey,
+                lastWeekDayKey = lwKey
+            )
+        }
+
+        // 90-day activity heatmap (chronological oldest -> newest ending today)
+        val maxRecentMin = dailyMinutesMap.values.maxOrNull()?.coerceAtLeast(1) ?: 1
+        val goalRef = dailyGoalMinutes.coerceAtLeast(30)
+        val scaleBase = maxOf(goalRef, maxRecentMin)
+        val heatmapDays = List(90) { idx ->
+            val offset = idx - 89
+            val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, offset) }
+            val key = dayFmt.format(cal.time)
+            val mins = dailyMinutesMap[key] ?: 0
+            val intensity = when {
+                mins <= 0 -> 0
+                mins < scaleBase * 0.22f -> 1
+                mins < scaleBase * 0.48f -> 2
+                mins < scaleBase * 0.78f -> 3
+                else -> 4
+            }
+            HeatmapDayCell(
+                dayKey = key,
+                displayDate = shortDateFmt.format(cal.time),
+                minutes = mins,
+                intensity = intensity,
+                isFrozen = frozenDates.contains(key)
+            )
+        }
+
+        // Time by subject donut slices
+        val subjectLookup = subjects.associateBy { it.id }
+        val subjectMinuteTotals = mutableMapOf<String?, Pair<String, Pair<Long, Int>>>()
+        var totalSessionMinutes = 0
+        sortedSessions.forEach { sess ->
+            val currentSub = sess.subjectId?.let { subjectLookup[it] }
+            val keyId = currentSub?.id ?: sess.subjectId
+            val label = currentSub?.name ?: sess.subjectName ?: "General"
+            val color = currentSub?.colorHex ?: sess.subjectColorHex ?: 0xFF64748BL
+            val existing = subjectMinuteTotals[keyId]
+            val newMins = (existing?.second?.second ?: 0) + sess.durationMinutes
+            subjectMinuteTotals[keyId] = label to (color to newMins)
+            totalSessionMinutes += sess.durationMinutes
+        }
+        val subjectSlices = if (totalSessionMinutes > 0) {
+            subjectMinuteTotals.entries
+                .sortedByDescending { it.value.second.second }
+                .map { (id, info) ->
+                    val mins = info.second.second
+                    SubjectTimeSlice(
+                        subjectId = id,
+                        label = info.first,
+                        colorHex = info.second.first,
+                        minutes = mins,
+                        percentage = ((mins * 100f) / totalSessionMinutes).toInt().coerceIn(0, 100)
+                    )
+                }
+        } else {
+            emptyList()
+        }
+
+        // Peak study hours (Morning 5-11, Afternoon 12-16, Evening 17-21, Late Night 22-4)
+        var morning = 0
+        var afternoon = 0
+        var evening = 0
+        var lateNight = 0
+        sortedSessions.forEach { sess ->
+            when (sess.hourOfDay) {
+                in 5..11 -> morning += sess.durationMinutes
+                in 12..16 -> afternoon += sess.durationMinutes
+                in 17..21 -> evening += sess.durationMinutes
+                else -> lateNight += sess.durationMinutes
+            }
+        }
+        val peakHourBuckets = listOf(
+            PeakHourBucket("Morning", "5a–12p", morning),
+            PeakHourBucket("Afternoon", "12p–5p", afternoon),
+            PeakHourBucket("Evening", "5p–10p", evening),
+            PeakHourBucket("Late Night", "10p–5a", lateNight)
+        )
+        val peakMax = peakHourBuckets.maxOfOrNull { it.minutes } ?: 0
+        val peakHourIndex = if (peakMax > 0) peakHourBuckets.indexOfFirst { it.minutes == peakMax } else -1
+
+        // 7-day completed tasks mini bar chart (past 7 days ending today)
+        val shortDayFmt = SimpleDateFormat("EEE", Locale.US)
+        val weeklyTasksCompleted = List(7) { idx ->
+            val offset = idx - 6
+            val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, offset) }
+            val key = dayFmt.format(cal.time)
+            DailyTaskCount(
+                dayLabel = shortDayFmt.format(cal.time).take(1),
+                dayKey = key,
+                completedCount = tasksByDate[key] ?: 0
+            )
+        }
+
+        // All-time stats & Focus Score (0..100)
+        val totalMinutesAllTime = dailyMinutesMap.values.sum()
+        val activeDaysAllTime = dailyMinutesMap.count { it.value > 0 }
+        val activeLast14 = (0 until 14).count { offset ->
+            (dailyMinutesMap[relativeDayKey(-offset)] ?: 0) > 0
+        }
+        val recent7Min = (0 until 7).sumOf { offset ->
+            dailyMinutesMap[relativeDayKey(-offset)] ?: 0
+        }
+        val goalTarget7 = (dailyGoalMinutes.coerceAtLeast(15) * 7).toFloat()
+        val consistencyScore = ((activeLast14 / 14f) * 40f).coerceIn(0f, 40f)
+        val volumeScore = ((recent7Min / goalTarget7) * 40f).coerceIn(0f, 40f)
+        val streakScore = ((currentStreak / 14f) * 20f).coerceIn(0f, 20f)
+        val focusScore = (consistencyScore + volumeScore + streakScore).toInt().coerceIn(0, 100)
+        val focusTier = when {
+            focusScore >= 85 -> "Elite"
+            focusScore >= 65 -> "Locked In"
+            focusScore >= 35 -> "Steady"
+            else -> "Building"
+        }
+
+        // Weekly Report Card snapshots for This Week & Last Week
+        val rank = StudyFlowUiState.computeRank(lifetimeXp)
+        val thisWeekMinsList = weeklyComparison.map { it.thisWeekMinutes }
+        val lastWeekMinsList = weeklyComparison.map { it.lastWeekMinutes }
+        val thisWeekSessions = weeklyComparison.sumOf { day ->
+            dailySessionsMap[day.thisWeekDayKey] ?: sortedSessions.count { it.dayKey == day.thisWeekDayKey }
+        }
+        val lastWeekSessions = weeklyComparison.sumOf { day ->
+            dailySessionsMap[day.lastWeekDayKey] ?: sortedSessions.count { it.dayKey == day.lastWeekDayKey }
+        }
+
+        val thisWeekReport = WeeklyReportData(
+            title = "This Week",
+            dateRangeLabel = "${shortDateFmt.format(thisWeekKeys.first())} – ${shortDateFmt.format(thisWeekKeys.last())}",
+            totalMinutes = thisWeekMinsList.sum(),
+            sessionsCount = thisWeekSessions,
+            activeDays = thisWeekMinsList.count { it > 0 },
+            streakDays = currentStreak,
+            level = rank.level,
+            rankName = rank.rankName,
+            lifetimeXp = lifetimeXp,
+            dailyMinutes = thisWeekMinsList
+        )
+        val lastWeekReport = WeeklyReportData(
+            title = "Last Week",
+            dateRangeLabel = "${shortDateFmt.format(lastWeekKeys.first())} – ${shortDateFmt.format(lastWeekKeys.last())}",
+            totalMinutes = lastWeekMinsList.sum(),
+            sessionsCount = lastWeekSessions,
+            activeDays = lastWeekMinsList.count { it > 0 },
+            streakDays = longestStreak,
+            level = rank.level,
+            rankName = rank.rankName,
+            lifetimeXp = lifetimeXp,
+            dailyMinutes = lastWeekMinsList
+        )
+
+        return InsightsUiState(
+            focusScore = focusScore,
+            focusTier = focusTier,
+            totalMinutesAllTime = totalMinutesAllTime,
+            activeDaysAllTime = activeDaysAllTime,
+            longestStreakDays = longestStreak,
+            streakFreezes = streakFreezes,
+            isTodayFrozen = frozenDates.contains(todayKey),
+            weeklyComparison = weeklyComparison,
+            heatmapDays = heatmapDays,
+            subjectSlices = subjectSlices,
+            peakHourBuckets = peakHourBuckets,
+            peakHourIndex = peakHourIndex,
+            weeklyTasksCompleted = weeklyTasksCompleted,
+            recentSessions = sortedSessions.take(25),
+            thisWeekReport = thisWeekReport,
+            lastWeekReport = lastWeekReport
+        )
+    }
+
     private fun updateStateAndPersist(
         transform: (StudyFlowUiState) -> StudyFlowUiState,
         persist: (JSONObject, StudyFlowUiState) -> Unit
@@ -792,6 +1186,7 @@ class StudyFlowStateStore(context: Context) {
         const val KEY_STATE_JSON = "studyflow_step6_v1"
         private const val REMINDER_PREFS_NAME = "studyflow_reminders_prefs"
         private const val KEY_REMINDERS_JSON = "reminders_json"
+        private const val MAX_SESSION_HISTORY = 200
 
         const val MIN_BUDDY_OFFSET_DP = -280f
         const val MAX_BUDDY_OFFSET_DP = 0f

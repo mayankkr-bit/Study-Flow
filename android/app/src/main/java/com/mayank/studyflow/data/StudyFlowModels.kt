@@ -198,6 +198,118 @@ data class TimerUiState(
 }
 
 @Immutable
+data class StudySessionLog(
+    val id: String,
+    val timestampMs: Long,
+    val dayKey: String,
+    val hourOfDay: Int,
+    val durationMinutes: Int,
+    val xpEarned: Int,
+    val subjectId: String?,
+    val subjectName: String?,
+    val subjectColorHex: Long?,
+    val taskTitle: String?
+)
+
+@Immutable
+data class WeeklyDayComparison(
+    val dayLabel: String, // Mon..Sun
+    val thisWeekMinutes: Int,
+    val lastWeekMinutes: Int,
+    val thisWeekDayKey: String,
+    val lastWeekDayKey: String
+)
+
+@Immutable
+data class HeatmapDayCell(
+    val dayKey: String,
+    val displayDate: String,
+    val minutes: Int,
+    val intensity: Int, // 0..4
+    val isFrozen: Boolean = false
+)
+
+@Immutable
+data class SubjectTimeSlice(
+    val subjectId: String?,
+    val label: String,
+    val colorHex: Long,
+    val minutes: Int,
+    val percentage: Int
+)
+
+@Immutable
+data class PeakHourBucket(
+    val label: String,
+    val subLabel: String,
+    val minutes: Int
+)
+
+@Immutable
+data class DailyTaskCount(
+    val dayLabel: String,
+    val dayKey: String,
+    val completedCount: Int
+)
+
+@Immutable
+data class WeeklyReportData(
+    val title: String,
+    val dateRangeLabel: String,
+    val totalMinutes: Int,
+    val sessionsCount: Int,
+    val activeDays: Int,
+    val streakDays: Int,
+    val level: Int,
+    val rankName: String,
+    val lifetimeXp: Int,
+    val dailyMinutes: List<Int>, // 7 entries Mon..Sun
+    val dayLabels: List<String> = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+)
+
+@Immutable
+data class InsightsUiState(
+    val focusScore: Int = 0,
+    val focusTier: String = "Building",
+    val totalMinutesAllTime: Int = 0,
+    val activeDaysAllTime: Int = 0,
+    val longestStreakDays: Int = 0,
+    val streakFreezes: Int = 0,
+    val isTodayFrozen: Boolean = false,
+    val weeklyComparison: List<WeeklyDayComparison> = emptyList(),
+    val heatmapDays: List<HeatmapDayCell> = emptyList(),
+    val subjectSlices: List<SubjectTimeSlice> = emptyList(),
+    val peakHourBuckets: List<PeakHourBucket> = emptyList(),
+    val peakHourIndex: Int = -1,
+    val weeklyTasksCompleted: List<DailyTaskCount> = emptyList(),
+    val recentSessions: List<StudySessionLog> = emptyList(),
+    val thisWeekReport: WeeklyReportData = WeeklyReportData(
+        title = "This Week",
+        dateRangeLabel = "",
+        totalMinutes = 0,
+        sessionsCount = 0,
+        activeDays = 0,
+        streakDays = 0,
+        level = 1,
+        rankName = "Beginner",
+        lifetimeXp = 0,
+        dailyMinutes = List(7) { 0 }
+    ),
+    val lastWeekReport: WeeklyReportData = WeeklyReportData(
+        title = "Last Week",
+        dateRangeLabel = "",
+        totalMinutes = 0,
+        sessionsCount = 0,
+        activeDays = 0,
+        streakDays = 0,
+        level = 1,
+        rankName = "Beginner",
+        lifetimeXp = 0,
+        dailyMinutes = List(7) { 0 }
+    )
+)
+
+@Immutable
 data class StudyFlowUiState(
     val activeTab: StudyTab = StudyTab.TIMER,
     val isDarkTheme: Boolean = true,
@@ -217,7 +329,8 @@ data class StudyFlowUiState(
     val subjects: List<StudySubject> = emptyList(),
     val tasks: List<FocusTaskOption> = emptyList(),
     val timer: TimerUiState = TimerUiState(),
-    val lastCompletedSession: SessionCompleteSummary? = null
+    val lastCompletedSession: SessionCompleteSummary? = null,
+    val insights: InsightsUiState = InsightsUiState()
 ) {
     val rankInfo: RankInfo
         get() = computeRank(lifetimeXp)

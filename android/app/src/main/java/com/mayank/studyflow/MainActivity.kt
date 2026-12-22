@@ -150,6 +150,7 @@ class MainActivity : ComponentActivity() {
                 onToggleAutoPomodoro = { enabled -> stateStore.setAutoPomodoroEnabled(enabled) },
                 onStartBreakAfterComplete = { stateStore.startBreakAfterComplete() },
                 onDismissSessionComplete = { stateStore.dismissSessionComplete() },
+                onApplyStreakFreeze = { stateStore.applyStreakFreeze() },
                 bannerContent = {
                     AdMobAdaptiveBanner(adsInitialized = adsReady)
                 }

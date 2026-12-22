@@ -1,0 +1,1743 @@
+package com.mayank.studyflow.ui.screens
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AcUnit
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.PieChart
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mayank.studyflow.data.DailyTaskCount
+import com.mayank.studyflow.data.HeatmapDayCell
+import com.mayank.studyflow.data.InsightsUiState
+import com.mayank.studyflow.data.PeakHourBucket
+import com.mayank.studyflow.data.StudyFlowUiState
+import com.mayank.studyflow.data.StudySessionLog
+import com.mayank.studyflow.data.SubjectTimeSlice
+import com.mayank.studyflow.data.WeeklyDayComparison
+import com.mayank.studyflow.data.WeeklyReportData
+import com.mayank.studyflow.ui.components.StudyFlowLogo
+import com.mayank.studyflow.ui.insights.WeeklyReportCardGenerator
+import com.mayank.studyflow.ui.theme.GlassCard
+import com.mayank.studyflow.ui.theme.GradientPillButton
+import com.mayank.studyflow.ui.theme.StudyFlowTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Pure Kotlin + Jetpack Compose Insights screen for StudyFlow (zero WebView, zero Modifier.blur).
+ * All charts read animation state strictly inside Canvas draw lambdas for smooth 60-120fps rendering.
+ */
+@Composable
+fun InsightsScreen(
+    state: StudyFlowUiState,
+    onApplyStreakFreeze: () -> Boolean,
+    onOpenShop: () -> Unit,
+    onShowToast: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val insights = state.insights
+    val colors = StudyFlowTheme.colors
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 168.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // Screen Title Strip
+        item(key = "insights_header") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = "Study Insights",
+                    color = colors.textPrimary,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.4).sp
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "Consistency trends, peak hours, streak defense & weekly report cards.",
+                    color = colors.textSecondary,
+                    fontSize = 12.5.sp
+                )
+            }
+        }
+
+        // 1. Focus Score Card
+        item(key = "focus_score") {
+            FocusScoreCard(insights = insights)
+        }
+
+        // 2. This Week vs. Last Week Comparative Bar Chart
+        item(key = "weekly_comparison") {
+            WeeklyComparisonChartCard(weeklyComparison = insights.weeklyComparison)
+        }
+
+        // 3. 90-Day Activity Heatmap
+        item(key = "heatmap_90d") {
+            ActivityHeatmapCard(heatmapDays = insights.heatmapDays)
+        }
+
+        // 4. Time by Subject Donut Chart
+        item(key = "subject_donut") {
+            SubjectDonutCard(slices = insights.subjectSlices)
+        }
+
+        // 5. Peak Study Hours & 7-Day Tasks Completed
+        item(key = "peak_hours") {
+            PeakHoursCard(
+                buckets = insights.peakHourBuckets,
+                peakIndex = insights.peakHourIndex
+            )
+        }
+        item(key = "weekly_tasks") {
+            WeeklyTasksCard(days = insights.weeklyTasksCompleted)
+        }
+
+        // 6. Streak Status & Streak Rescue Card
+        item(key = "streak_rescue") {
+            StreakRescueCard(
+                currentStreak = state.streakDays,
+                longestStreak = insights.longestStreakDays,
+                streakFreezes = insights.streakFreezes,
+                isTodayFrozen = insights.isTodayFrozen,
+                onApplyStreakFreeze = onApplyStreakFreeze,
+                onOpenShop = onOpenShop,
+                onShowToast = onShowToast
+            )
+        }
+
+        // 7. Weekly Report Card (PNG) Generator
+        item(key = "weekly_report_png") {
+            WeeklyReportCardSection(
+                thisWeekReport = insights.thisWeekReport,
+                lastWeekReport = insights.lastWeekReport,
+                onShowToast = onShowToast
+            )
+        }
+
+        // 8. Recent Sessions History Header
+        item(key = "recent_sessions_header") {
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
+            ) {
+                SectionHeaderRow(
+                    icon = Icons.Rounded.History,
+                    title = "Recent Sessions",
+                    badgeText = if (insights.recentSessions.isEmpty()) "0 logged" else "${insights.recentSessions.size} recent"
+                )
+                if (insights.recentSessions.isEmpty()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "Complete your first focus session on the Timer tab to build your study log.",
+                        color = colors.textSecondary,
+                        fontSize = 12.5.sp,
+                        lineHeight = 18.sp
+                    )
+                }
+            }
+        }
+
+        if (insights.recentSessions.isNotEmpty()) {
+            items(
+                items = insights.recentSessions,
+                key = { it.id }
+            ) { session ->
+                SessionHistoryRow(session = session)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionHeaderRow(
+    icon: ImageVector,
+    title: String,
+    badgeText: String? = null,
+    badgeColor: Color? = null
+) {
+    val colors = StudyFlowTheme.colors
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(colors.pillActiveBg),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = colors.accentStart,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            Text(
+                text = title,
+                color = colors.textPrimary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        if (!badgeText.isNullOrBlank()) {
+            val tint = badgeColor ?: colors.textSecondary
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = tint.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, tint.copy(alpha = 0.30f))
+            ) {
+                Text(
+                    text = badgeText,
+                    color = tint,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 1. Focus Score Card
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun FocusScoreCard(insights: InsightsUiState) {
+    val colors = StudyFlowTheme.colors
+    val targetFraction = (insights.focusScore / 100f).coerceIn(0f, 1f)
+    val animatedProgress = remember { Animatable(0f) }
+
+    LaunchedEffect(targetFraction) {
+        animatedProgress.animateTo(
+            targetValue = targetFraction,
+            animationSpec = tween(durationMillis = 720, easing = FastOutSlowInEasing)
+        )
+    }
+
+    val tierColor = when (insights.focusTier) {
+        "Elite" -> colors.success
+        "Locked In" -> Color(0xFF38BDF8)
+        "Steady" -> colors.warning
+        else -> colors.accentStart
+    }
+
+    val totalHoursText = remember(insights.totalMinutesAllTime) {
+        StudyFlowUiState.formatMinutesCompact(insights.totalMinutesAllTime)
+    }
+
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        elevated = true
+    ) {
+        SectionHeaderRow(
+            icon = Icons.Rounded.TrendingUp,
+            title = "Focus Score",
+            badgeText = insights.focusTier,
+            badgeColor = tierColor
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            // Animated 0–100 ring read strictly inside Canvas draw lambda
+            Box(
+                modifier = Modifier.size(104.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val strokeW = 10.dp.toPx()
+                    val diameter = minOf(size.width, size.height) - strokeW
+                    val topLeft = Offset((size.width - diameter) / 2f, (size.height - diameter) / 2f)
+                    val arcSize = Size(diameter, diameter)
+
+                    drawArc(
+                        color = colors.pillBg,
+                        startAngle = 135f,
+                        sweepAngle = 270f,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                    )
+
+                    val sweep = 270f * animatedProgress.value
+                    if (sweep > 0.5f) {
+                        drawArc(
+                            brush = Brush.sweepGradient(
+                                colors = listOf(colors.accentStart, tierColor, colors.accentStart)
+                            ),
+                            startAngle = 135f,
+                            sweepAngle = sweep,
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = arcSize,
+                            style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                        )
+                    }
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "${insights.focusScore}",
+                        color = colors.textPrimary,
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.5).sp
+                    )
+                    Text(
+                        text = "/ 100",
+                        color = colors.textSecondary,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = if (insights.totalMinutesAllTime == 0) {
+                        "Log your first focus session to power up your score."
+                    } else {
+                        "Calculated from 14-day consistency, weekly goal progress & streak momentum."
+                    },
+                    color = colors.textSecondary,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    MiniStatPill(
+                        label = "Total",
+                        value = totalHoursText,
+                        modifier = Modifier.weight(1f)
+                    )
+                    MiniStatPill(
+                        label = "Active",
+                        value = "${insights.activeDaysAllTime}d",
+                        modifier = Modifier.weight(1f)
+                    )
+                    MiniStatPill(
+                        label = "Best",
+                        value = "${insights.longestStreakDays}d",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniStatPill(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    val colors = StudyFlowTheme.colors
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        color = colors.pillBg,
+        border = BorderStroke(1.dp, colors.cardBorder)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 7.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = value,
+                color = colors.textPrimary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = label,
+                color = colors.textSecondary,
+                fontSize = 10.sp,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 2. This Week vs. Last Week Comparative Bar Chart (Canvas)
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun WeeklyComparisonChartCard(weeklyComparison: List<WeeklyDayComparison>) {
+    val colors = StudyFlowTheme.colors
+    val haptic = LocalHapticFeedback.current
+
+    val todayWeekdayIndex = remember {
+        val dow = Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
+        if (dow == Calendar.SUNDAY) 6 else (dow - Calendar.MONDAY).coerceIn(0, 6)
+    }
+    var selectedDayIndex by remember { mutableIntStateOf(todayWeekdayIndex) }
+
+    val safeDays = remember(weeklyComparison) {
+        if (weeklyComparison.size == 7) {
+            weeklyComparison
+        } else {
+            listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun").map {
+                WeeklyDayComparison(it, 0, 0, "", "")
+            }
+        }
+    }
+    val hasAnyData = remember(safeDays) {
+        safeDays.any { it.thisWeekMinutes > 0 || it.lastWeekMinutes > 0 }
+    }
+    val maxMinutes = remember(safeDays) {
+        safeDays.maxOf { maxOf(it.thisWeekMinutes, it.lastWeekMinutes) }.coerceAtLeast(30)
+    }
+    val selectedDay = safeDays.getOrElse(selectedDayIndex) { safeDays.first() }
+    val deltaMin = selectedDay.thisWeekMinutes - selectedDay.lastWeekMinutes
+    val deltaColor = when {
+        deltaMin > 0 -> colors.success
+        deltaMin < 0 -> colors.danger
+        else -> colors.textSecondary
+    }
+    val deltaLabel = when {
+        deltaMin > 0 -> "+${deltaMin}m vs last wk"
+        deltaMin < 0 -> "${deltaMin}m vs last wk"
+        else -> "Same as last wk"
+    }
+
+    val lastWeekBarColor = Color(0xFF38BDF8).copy(alpha = if (colors.isDark) 0.52f else 0.62f)
+    val barAnim = remember { Animatable(0f) }
+    LaunchedEffect(safeDays) {
+        barAnim.snapTo(0f)
+        barAnim.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
+    }
+
+    GlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
+        SectionHeaderRow(
+            icon = Icons.Rounded.BarChart,
+            title = "This Week vs. Last Week",
+            badgeText = selectedDay.dayLabel,
+            badgeColor = colors.accentStart
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Legend row
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            LegendDotItem(color = colors.accentStart, label = "This Week")
+            LegendDotItem(color = lastWeekBarColor, label = "Last Week")
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Native Canvas grouped bars
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(132.dp)
+        ) {
+            val w = size.width
+            val h = size.height
+            val colW = w / 7f
+            val baseY = h - 4f
+            val usableH = h - 14f
+            val progress = barAnim.value
+
+            // Subtle guide lines
+            drawLine(
+                color = colors.cardBorder,
+                start = Offset(0f, baseY),
+                end = Offset(w, baseY),
+                strokeWidth = 1.dp.toPx()
+            )
+            drawLine(
+                color = colors.cardBorder.copy(alpha = 0.5f),
+                start = Offset(0f, baseY - usableH * 0.5f),
+                end = Offset(w, baseY - usableH * 0.5f),
+                strokeWidth = 1.dp.toPx()
+            )
+
+            safeDays.forEachIndexed { idx, day ->
+                val cx = colW * (idx + 0.5f)
+                val barW = (colW * 0.28f).coerceIn(6.dp.toPx(), 14.dp.toPx())
+                val gap = 3.dp.toPx()
+                val isSelected = idx == selectedDayIndex
+
+                if (isSelected) {
+                    drawRoundRect(
+                        color = colors.accentStart.copy(alpha = 0.09f),
+                        topLeft = Offset(colW * idx + 2.dp.toPx(), 0f),
+                        size = Size(colW - 4.dp.toPx(), baseY),
+                        cornerRadius = CornerRadius(10.dp.toPx(), 10.dp.toPx())
+                    )
+                }
+
+                // Last Week bar (left)
+                val lwFrac = if (day.lastWeekMinutes > 0) {
+                    (day.lastWeekMinutes.toFloat() / maxMinutes.toFloat()).coerceIn(0.05f, 1f)
+                } else {
+                    0f
+                }
+                val lwH = usableH * lwFrac * progress
+                val lwLeft = cx - gap / 2f - barW
+                if (lwH > 0f) {
+                    drawRoundRect(
+                        color = if (isSelected) Color(0xFF38BDF8) else lastWeekBarColor,
+                        topLeft = Offset(lwLeft, baseY - lwH),
+                        size = Size(barW, lwH),
+                        cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+                    )
+                } else {
+                    drawRoundRect(
+                        color = colors.pillBg,
+                        topLeft = Offset(lwLeft, baseY - 3.dp.toPx()),
+                        size = Size(barW, 3.dp.toPx()),
+                        cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+                    )
+                }
+
+                // This Week bar (right)
+                val twFrac = if (day.thisWeekMinutes > 0) {
+                    (day.thisWeekMinutes.toFloat() / maxMinutes.toFloat()).coerceIn(0.05f, 1f)
+                } else {
+                    0f
+                }
+                val twH = usableH * twFrac * progress
+                val twLeft = cx + gap / 2f
+                if (twH > 0f) {
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(colors.accentStart, colors.accentEnd),
+                            startY = baseY - twH,
+                            endY = baseY
+                        ),
+                        topLeft = Offset(twLeft, baseY - twH),
+                        size = Size(barW, twH),
+                        cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+                    )
+                } else {
+                    drawRoundRect(
+                        color = colors.pillBg,
+                        topLeft = Offset(twLeft, baseY - 3.dp.toPx()),
+                        size = Size(barW, 3.dp.toPx()),
+                        cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+                    )
+                }
+            }
+        }
+
+        // Clickable Mon–Sun day labels for effortless exact-day inspection
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp)
+        ) {
+            safeDays.forEachIndexed { idx, day ->
+                val isSelected = idx == selectedDayIndex
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (isSelected) colors.pillActiveBg else Color.Transparent)
+                        .clickable {
+                            selectedDayIndex = idx
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                        .padding(vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = day.dayLabel,
+                        color = if (isSelected) colors.accentStart else colors.textSecondary,
+                        fontSize = 11.5.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            color = colors.pillBg,
+            border = BorderStroke(1.dp, colors.cardBorder)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "${selectedDay.dayLabel}: ${selectedDay.thisWeekMinutes}m vs ${selectedDay.lastWeekMinutes}m",
+                        color = colors.textPrimary,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    if (!hasAnyData) {
+                        Text(
+                            text = "Start a focus session to compare weeks",
+                            color = colors.textSecondary,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+                Text(
+                    text = deltaLabel,
+                    color = deltaColor,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LegendDotItem(color: Color, label: String) {
+    val colors = StudyFlowTheme.colors
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(color)
+        )
+        Text(
+            text = label,
+            color = colors.textSecondary,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 3. 90-Day Activity Heatmap (15 cols x 6 rows = 90 days)
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun ActivityHeatmapCard(heatmapDays: List<HeatmapDayCell>) {
+    val colors = StudyFlowTheme.colors
+    val haptic = LocalHapticFeedback.current
+    val safeDays = remember(heatmapDays) {
+        if (heatmapDays.size == 90) {
+            heatmapDays
+        } else {
+            List(90) { HeatmapDayCell("", "Day ${it + 1}", 0, 0, false) }
+        }
+    }
+    var selectedIdx by remember { mutableIntStateOf(safeDays.lastIndex.coerceAtLeast(0)) }
+    val selectedCell = safeDays.getOrElse(selectedIdx) { safeDays.last() }
+    val frozenColor = Color(0xFF38BDF8)
+
+    GlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
+        SectionHeaderRow(
+            icon = Icons.Rounded.GridView,
+            title = "90-Day Activity",
+            badgeText = if (selectedCell.isFrozen) {
+                "Frozen"
+            } else {
+                "${selectedCell.minutes}m"
+            },
+            badgeColor = if (selectedCell.isFrozen) frozenColor else colors.accentStart
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // 15 columns × 6 rows fits phone widths cleanly with crisp tap targets
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            for (row in 0 until 6) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    for (col in 0 until 15) {
+                        val idx = row * 15 + col
+                        val cell = safeDays[idx]
+                        val isSelected = idx == selectedIdx
+                        val shadeColor = when (cell.intensity) {
+                            0 -> colors.pillBg
+                            1 -> colors.accentStart.copy(alpha = 0.24f)
+                            2 -> colors.accentStart.copy(alpha = 0.45f)
+                            3 -> colors.accentStart.copy(alpha = 0.72f)
+                            else -> colors.accentStart
+                        }
+                        val borderColor = when {
+                            isSelected -> colors.textPrimary
+                            cell.isFrozen -> frozenColor
+                            else -> Color.Transparent
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .aspectRatio(1f)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(shadeColor)
+                                .then(
+                                    if (borderColor != Color.Transparent) {
+                                        Modifier.border(
+                                            width = if (isSelected) 1.5.dp else 1.2.dp,
+                                            color = borderColor,
+                                            shape = RoundedCornerShape(4.dp)
+                                        )
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                                .clickable {
+                                    selectedIdx = idx
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = when {
+                    selectedCell.isFrozen && selectedCell.minutes > 0 ->
+                        "${selectedCell.displayDate} · ${selectedCell.minutes}m · Freeze applied"
+                    selectedCell.isFrozen ->
+                        "${selectedCell.displayDate} · Freeze applied"
+                    else ->
+                        "${selectedCell.displayDate} · ${StudyFlowUiState.formatMinutesCompact(selectedCell.minutes)} focused"
+                },
+                color = colors.textPrimary,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(text = "Less", color = colors.textSecondary, fontSize = 9.5.sp)
+                listOf(0f, 0.24f, 0.45f, 0.72f, 1f).forEach { alpha ->
+                    Box(
+                        modifier = Modifier
+                            .size(9.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(if (alpha == 0f) colors.pillBg else colors.accentStart.copy(alpha = alpha))
+                    )
+                }
+                Text(text = "More", color = colors.textSecondary, fontSize = 9.5.sp)
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 4. Time by Subject Donut Chart
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun SubjectDonutCard(slices: List<SubjectTimeSlice>) {
+    val colors = StudyFlowTheme.colors
+    val totalMinutes = remember(slices) { slices.sumOf { it.minutes } }
+    val sweepAnim = remember { Animatable(0f) }
+
+    LaunchedEffect(slices) {
+        sweepAnim.snapTo(0f)
+        sweepAnim.animateTo(1f, tween(680, easing = FastOutSlowInEasing))
+    }
+
+    GlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
+        SectionHeaderRow(
+            icon = Icons.Rounded.PieChart,
+            title = "Time by Subject",
+            badgeText = if (slices.isEmpty()) "No logs" else "${slices.size} tracked"
+        )
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Box(
+                modifier = Modifier.size(116.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val strokeW = 14.dp.toPx()
+                    val diameter = minOf(size.width, size.height) - strokeW
+                    val topLeft = Offset((size.width - diameter) / 2f, (size.height - diameter) / 2f)
+                    val arcSize = Size(diameter, diameter)
+
+                    // Base ring
+                    drawArc(
+                        color = colors.pillBg,
+                        startAngle = 0f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = strokeW)
+                    )
+
+                    if (totalMinutes > 0 && slices.isNotEmpty()) {
+                        val animFrac = sweepAnim.value
+                        var startAngle = -90f
+                        val gapDeg = if (slices.size > 1) 2.5f else 0f
+                        slices.forEach { slice ->
+                            val rawSweep = (slice.minutes.toFloat() / totalMinutes.toFloat()) * 360f
+                            val drawnSweep = (rawSweep - gapDeg).coerceAtLeast(1.5f) * animFrac
+                            drawArc(
+                                color = Color(slice.colorHex),
+                                startAngle = startAngle,
+                                sweepAngle = drawnSweep,
+                                useCenter = false,
+                                topLeft = topLeft,
+                                size = arcSize,
+                                style = Stroke(width = strokeW, cap = StrokeCap.Butt)
+                            )
+                            startAngle += rawSweep
+                        }
+                    }
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = StudyFlowUiState.formatMinutesCompact(totalMinutes),
+                        color = colors.textPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "logged",
+                        color = colors.textSecondary,
+                        fontSize = 10.sp
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                if (slices.isEmpty()) {
+                    Text(
+                        text = "Tag your focus sessions with a subject to visualize your study balance here.",
+                        color = colors.textSecondary,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp
+                    )
+                } else {
+                    slices.take(5).forEach { slice ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(9.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(slice.colorHex))
+                                )
+                                Text(
+                                    text = slice.label,
+                                    color = colors.textPrimary,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Text(
+                                text = "${StudyFlowUiState.formatMinutesCompact(slice.minutes)} · ${slice.percentage}%",
+                                color = colors.textSecondary,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                    if (slices.size > 5) {
+                        Text(
+                            text = "+${slices.size - 5} more subjects",
+                            color = colors.textSecondary,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 5A. Peak Study Hours Card
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun PeakHoursCard(
+    buckets: List<PeakHourBucket>,
+    peakIndex: Int
+) {
+    val colors = StudyFlowTheme.colors
+    val safeBuckets = remember(buckets) {
+        if (buckets.size == 4) {
+            buckets
+        } else {
+            listOf(
+                PeakHourBucket("Morning", "5a–12p", 0),
+                PeakHourBucket("Afternoon", "12p–5p", 0),
+                PeakHourBucket("Evening", "5p–10p", 0),
+                PeakHourBucket("Late Night", "10p–5a", 0)
+            )
+        }
+    }
+    val maxMin = remember(safeBuckets) { safeBuckets.maxOf { it.minutes }.coerceAtLeast(30) }
+    val peakLabel = if (peakIndex in safeBuckets.indices) safeBuckets[peakIndex].label else "Not set yet"
+
+    GlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
+        SectionHeaderRow(
+            icon = Icons.Rounded.Schedule,
+            title = "Peak Study Hours",
+            badgeText = peakLabel,
+            badgeColor = if (peakIndex >= 0) colors.warning else colors.textSecondary
+        )
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            safeBuckets.forEachIndexed { idx, bucket ->
+                val isPeak = idx == peakIndex && bucket.minutes > 0
+                val frac = (bucket.minutes.toFloat() / maxMin.toFloat()).coerceIn(0f, 1f)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = bucket.label,
+                                color = if (isPeak) colors.textPrimary else colors.textSecondary,
+                                fontSize = 12.5.sp,
+                                fontWeight = if (isPeak) FontWeight.Bold else FontWeight.Medium
+                            )
+                            Text(
+                                text = bucket.subLabel,
+                                color = colors.textSecondary.copy(alpha = 0.72f),
+                                fontSize = 10.5.sp
+                            )
+                        }
+                        Text(
+                            text = StudyFlowUiState.formatMinutesCompact(bucket.minutes),
+                            color = if (isPeak) colors.warning else colors.textSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(colors.pillBg)
+                    ) {
+                        if (frac > 0f) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(frac.coerceAtLeast(0.04f))
+                                    .clip(RoundedCornerShape(50))
+                                    .background(
+                                        if (isPeak) {
+                                            Brush.horizontalGradient(listOf(colors.warning, colors.accentStart))
+                                        } else {
+                                            Brush.horizontalGradient(
+                                                listOf(
+                                                    colors.accentStart.copy(alpha = 0.6f),
+                                                    colors.accentEnd.copy(alpha = 0.6f)
+                                                )
+                                            )
+                                        }
+                                    )
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 5B. 7-Day Tasks Completed Mini Bar Chart
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun WeeklyTasksCard(days: List<DailyTaskCount>) {
+    val colors = StudyFlowTheme.colors
+    val safeDays = remember(days) {
+        if (days.size == 7) days else List(7) { DailyTaskCount("-", "", 0) }
+    }
+    val totalTasks = remember(safeDays) { safeDays.sumOf { it.completedCount } }
+    val maxCount = remember(safeDays) { safeDays.maxOf { it.completedCount }.coerceAtLeast(3) }
+
+    GlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
+        SectionHeaderRow(
+            icon = Icons.Rounded.TaskAlt,
+            title = "7-Day Tasks Completed",
+            badgeText = "$totalTasks done",
+            badgeColor = if (totalTasks > 0) colors.success else colors.textSecondary
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(86.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            safeDays.forEach { day ->
+                val frac = if (day.completedCount > 0) {
+                    (day.completedCount.toFloat() / maxCount.toFloat()).coerceIn(0.14f, 1f)
+                } else {
+                    0f
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Bottom
+                ) {
+                    if (day.completedCount > 0) {
+                        Text(
+                            text = "${day.completedCount}",
+                            color = colors.success,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentAlignment = Alignment.BottomCenter
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.58f)
+                                .fillMaxHeight(if (frac > 0f) frac else 0.08f)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(
+                                    if (frac > 0f) colors.success else colors.pillBg
+                                )
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(5.dp))
+                    Text(
+                        text = day.dayLabel,
+                        color = colors.textSecondary,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+        }
+        if (totalTasks == 0) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "Completed tasks will appear here as you check them off in the Tasks tab.",
+                color = colors.textSecondary,
+                fontSize = 11.5.sp
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 6. Streak Status & Streak Rescue Card
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun StreakRescueCard(
+    currentStreak: Int,
+    longestStreak: Int,
+    streakFreezes: Int,
+    isTodayFrozen: Boolean,
+    onApplyStreakFreeze: () -> Boolean,
+    onOpenShop: () -> Unit,
+    onShowToast: (String) -> Unit
+) {
+    val colors = StudyFlowTheme.colors
+    val iceBlue = Color(0xFF38BDF8)
+
+    GlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
+        SectionHeaderRow(
+            icon = Icons.Rounded.LocalFireDepartment,
+            title = "Streak & Rescue",
+            badgeText = if (isTodayFrozen) "Protected" else "$streakFreezes Freeze${if (streakFreezes == 1) "" else "s"}",
+            badgeColor = if (isTodayFrozen || streakFreezes > 0) iceBlue else colors.warning
+        )
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            StreakMetricBox(
+                label = "Current",
+                value = "${currentStreak}d",
+                accent = colors.warning,
+                modifier = Modifier.weight(1f)
+            )
+            StreakMetricBox(
+                label = "Longest",
+                value = "${longestStreak}d",
+                accent = colors.accentStart,
+                modifier = Modifier.weight(1f)
+            )
+            StreakMetricBox(
+                label = "Freezes",
+                value = "$streakFreezes",
+                accent = iceBlue,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        when {
+            isTodayFrozen -> {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(50),
+                    color = iceBlue.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, iceBlue.copy(alpha = 0.45f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 11.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            tint = iceBlue,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Protected Today",
+                            color = iceBlue,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+            streakFreezes > 0 -> {
+                GradientPillButton(
+                    onClick = {
+                        val applied = onApplyStreakFreeze()
+                        if (applied) {
+                            onShowToast("Streak Freeze applied for today!")
+                        } else {
+                            onShowToast("Today is already protected.")
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AcUnit,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "Apply Streak Freeze ($streakFreezes left)",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+            else -> {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(50))
+                        .clickable { onOpenShop() },
+                    shape = RoundedCornerShape(50),
+                    color = colors.pillActiveBg,
+                    border = BorderStroke(1.dp, colors.accentStart.copy(alpha = 0.45f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 11.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Storefront,
+                            contentDescription = null,
+                            tint = colors.accentStart,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Get Streak Freeze in XP Shop",
+                            color = colors.accentStart,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StreakMetricBox(
+    label: String,
+    value: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    val colors = StudyFlowTheme.colors
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = colors.pillBg,
+        border = BorderStroke(1.dp, colors.cardBorder)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = value,
+                color = accent,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+            Text(
+                text = label,
+                color = colors.textSecondary,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 7. Weekly Report Card (PNG) Generator — Always Dark Midnight Aurora PNG
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun WeeklyReportCardSection(
+    thisWeekReport: WeeklyReportData,
+    lastWeekReport: WeeklyReportData,
+    onShowToast: (String) -> Unit
+) {
+    val colors = StudyFlowTheme.colors
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var showThisWeek by remember { mutableStateOf(true) }
+    var isExporting by remember { mutableStateOf(false) }
+
+    val selectedReport = if (showThisWeek) thisWeekReport else lastWeekReport
+
+    GlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
+        SectionHeaderRow(
+            icon = Icons.Rounded.Share,
+            title = "Weekly Report Card",
+            badgeText = "1080×1350 PNG"
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // This Week / Last Week Toggle Pills
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(50))
+                .background(colors.pillBg)
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            ReportWeekTogglePill(
+                label = "This Week",
+                selected = showThisWeek,
+                onClick = { showThisWeek = true },
+                modifier = Modifier.weight(1f)
+            )
+            ReportWeekTogglePill(
+                label = "Last Week",
+                selected = !showThisWeek,
+                onClick = { showThisWeek = false },
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Live Dark Midnight Aurora Miniature Preview (matches exported PNG)
+        DarkAuroraReportPreview(report = selectedReport)
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Share PNG & Save Image buttons
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            GradientPillButton(
+                enabled = !isExporting,
+                onClick = {
+                    isExporting = true
+                    scope.launch {
+                        val res = withContext(Dispatchers.Default) {
+                            WeeklyReportCardGenerator.shareReportPng(context, selectedReport)
+                        }
+                        isExporting = false
+                        res.onFailure {
+                            onShowToast("Could not share report image.")
+                        }
+                    }
+                },
+                modifier = Modifier.weight(1f),
+                horizontalPadding = 12.dp
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Share,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(15.dp)
+                )
+                Text(
+                    text = if (isExporting) "Working..." else "Share PNG",
+                    color = Color.White,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Surface(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(50))
+                    .clickable(enabled = !isExporting) {
+                        isExporting = true
+                        scope.launch {
+                            val res = withContext(Dispatchers.IO) {
+                                WeeklyReportCardGenerator.saveReportPngToGallery(context, selectedReport)
+                            }
+                            isExporting = false
+                            res.onSuccess { msg ->
+                                onShowToast(msg)
+                            }.onFailure {
+                                onShowToast("Could not save image to gallery.")
+                            }
+                        }
+                    },
+                shape = RoundedCornerShape(50),
+                color = colors.pillBg,
+                border = BorderStroke(1.dp, colors.cardBorder)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 11.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Download,
+                        contentDescription = null,
+                        tint = colors.textPrimary,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Save Image",
+                        color = colors.textPrimary,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReportWeekTogglePill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = StudyFlowTheme.colors
+    val bg by animateColorAsState(
+        targetValue = if (selected) colors.accentStart else Color.Transparent,
+        animationSpec = tween(180),
+        label = "reportToggleBg"
+    )
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .background(bg)
+            .clickable { onClick() }
+            .padding(vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            color = if (selected) Color.White else colors.textSecondary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+@Composable
+private fun DarkAuroraReportPreview(report: WeeklyReportData) {
+    val maxDayMin = remember(report.dailyMinutes) {
+        (report.dailyMinutes.maxOrNull() ?: 0).coerceAtLeast(30)
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(Color(0xFF060912), Color(0xFF0D1428), Color(0xFF070B14))
+                )
+            )
+            .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(18.dp))
+            .padding(14.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    StudyFlowLogo(size = 24.dp)
+                    Row {
+                        Text("Study", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text("Flow", color = Color(0xFFF43F5E), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = Color(0x26F43F5E),
+                    border = BorderStroke(1.dp, Color(0x66F43F5E))
+                ) {
+                    Text(
+                        text = "Lv ${report.level} · ${report.lifetimeXp} XP",
+                        color = Color(0xFFFBBF24),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom
+            ) {
+                Column {
+                    Text(
+                        text = report.title.uppercase(Locale.US),
+                        color = Color(0xFF94A3B8),
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp
+                    )
+                    Text(
+                        text = StudyFlowUiState.formatMinutesCompact(report.totalMinutes),
+                        color = Color.White,
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = report.dateRangeLabel.ifBlank { "Past 7 Days" },
+                        color = Color(0xFF94A3B8),
+                        fontSize = 10.5.sp
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PreviewStatChip(value = "${report.sessionsCount}", label = "Sess", accent = Color(0xFFF43F5E))
+                    PreviewStatChip(value = "${report.activeDays}/7", label = "Days", accent = Color(0xFF34D399))
+                    PreviewStatChip(value = "${report.streakDays}d", label = "Strk", accent = Color(0xFFFB923C))
+                }
+            }
+
+            // Miniature Mon–Sun bar strip
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(40.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                for (i in 0 until 7) {
+                    val mins = report.dailyMinutes.getOrElse(i) { 0 }
+                    val frac = if (mins > 0) (mins.toFloat() / maxDayMin.toFloat()).coerceIn(0.15f, 1f) else 0f
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            contentAlignment = Alignment.BottomCenter
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.65f)
+                                    .fillMaxHeight(if (frac > 0f) frac else 0.14f)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(
+                                        if (frac > 0f) Color(0xFFF43F5E) else Color(0x1EFFFFFF)
+                                    )
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = report.dayLabels.getOrElse(i) { "" }.take(1),
+                            color = Color(0xFF94A3B8),
+                            fontSize = 9.sp,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewStatChip(value: String, label: String, accent: Color) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = Color(0xAA131A2C),
+        border = BorderStroke(1.dp, Color(0x26FFFFFF))
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(text = value, color = accent, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+            Text(text = label, color = Color(0xFF94A3B8), fontSize = 8.5.sp)
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 8. Recent Sessions History Row
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun SessionHistoryRow(session: StudySessionLog) {
+    val colors = StudyFlowTheme.colors
+    val formatter = remember { SimpleDateFormat("MMM d · h:mm a", Locale.getDefault()) }
+    val dateText = remember(session.timestampMs) {
+        if (session.timestampMs > 0L) formatter.format(Date(session.timestampMs)) else session.dayKey
+    }
+    val subjectColor = session.subjectColorHex?.let { Color(it) } ?: colors.accentStart
+    val titleText = session.taskTitle?.takeIf { it.isNotBlank() }
+        ?: session.subjectName?.takeIf { it.isNotBlank() }
+        ?: "Focus Session"
+
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .background(subjectColor)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = titleText,
+                    color = colors.textPrimary,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (!session.subjectName.isNullOrBlank()) {
+                        Text(
+                            text = session.subjectName,
+                            color = subjectColor,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(text = "·", color = colors.textSecondary, fontSize = 11.sp)
+                    }
+                    Text(
+                        text = dateText,
+                        color = colors.textSecondary,
+                        fontSize = 11.sp
+                    )
+                }
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = StudyFlowUiState.formatMinutesCompact(session.durationMinutes),
+                    color = colors.textPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                if (session.xpEarned > 0) {
+                    Text(
+                        text = "+${session.xpEarned} XP",
+                        color = colors.warning,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}

@@ -59,6 +59,7 @@ import com.mayank.studyflow.ui.components.SessionCompleteOverlay
 import com.mayank.studyflow.ui.components.SharedTopHeader
 import com.mayank.studyflow.ui.components.SplashScreen
 import com.mayank.studyflow.ui.components.StudyBuddyOverlay
+import com.mayank.studyflow.ui.screens.InsightsScreen
 import com.mayank.studyflow.ui.screens.PlaceholderTabScreen
 import com.mayank.studyflow.ui.screens.TimerScreen
 import com.mayank.studyflow.ui.theme.AuroraBackdrop
@@ -111,6 +112,7 @@ fun StudyFlowAppRoot(
     onToggleAutoPomodoro: (Boolean) -> Unit,
     onStartBreakAfterComplete: () -> Unit,
     onDismissSessionComplete: () -> Unit,
+    onApplyStreakFreeze: () -> Boolean,
     bannerContent: @Composable () -> Unit
 ) {
     StudyFlowTheme(isDarkTheme = state.isDarkTheme) {
@@ -196,8 +198,8 @@ fun StudyFlowAppRoot(
                             },
                             label = "tabTransition"
                         ) { targetTab ->
-                            if (targetTab == StudyTab.TIMER) {
-                                TimerScreen(
+                            when (targetTab) {
+                                StudyTab.TIMER -> TimerScreen(
                                     state = state,
                                     onSelectMode = onSelectTimerMode,
                                     onDialDurationChange = onDialDurationChange,
@@ -222,8 +224,13 @@ fun StudyFlowAppRoot(
                                     onPreviewChime = onPreviewChime,
                                     onToggleAutoPomodoro = onToggleAutoPomodoro
                                 )
-                            } else {
-                                PlaceholderTabScreen(
+                                StudyTab.INSIGHTS -> InsightsScreen(
+                                    state = state,
+                                    onApplyStreakFreeze = onApplyStreakFreeze,
+                                    onOpenShop = { shopOpen = true },
+                                    onShowToast = { toastMessage = it }
+                                )
+                                else -> PlaceholderTabScreen(
                                     tab = targetTab,
                                     state = state,
                                     onToggleTheme = onToggleTheme,
