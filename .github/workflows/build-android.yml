@@ -1,0 +1,129 @@
+name: Build StudyFlow Android (APK & AAB)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: "Optional versionCode override (leave blank to use default 20)"
+        required: false
+        type: string
+      version_name:
+        description: "Optional versionName override (leave blank to use default 2.0.0)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build Debug APK & Release AAB
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    env:
+      VERSION_CODE: ${{ github.event.inputs.version_code || '' }}
+      VERSION_NAME: ${{ github.event.inputs.version_name || '' }}
+      ADMOB_BANNER_AD_UNIT_ID: ${{ secrets.ADMOB_BANNER_AD_UNIT_ID }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Sync latest web assets into Android offline bundle
+        run: |
+          mkdir -p android/app/src/main/assets/www
+          cp -f index.html android/app/src/main/assets/www/index.html
+          [ -f privacy.html ] && cp -f privacy.html android/app/src/main/assets/www/privacy.html || true
+          [ -f app-ads.txt ] && cp -f app-ads.txt android/app/src/main/assets/www/app-ads.txt || true
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK (API 36)
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android licenses and install API 36 SDK
+        run: |
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Set up Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Build StudyFlow-debug.apk (uses safe AdMob test ads)
+        working-directory: android
+        run: |
+          gradle --no-daemon --stacktrace :app:assembleDebug
+          mkdir -p ../dist
+          cp app/build/outputs/apk/debug/app-debug.apk ../dist/StudyFlow-debug.apk
+
+      - name: Upload StudyFlow-debug.apk artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: StudyFlow-debug.apk
+          path: dist/StudyFlow-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Check Play Store upload signing secrets
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "All release signing secrets detected. Building signed StudyFlow-release.aab..."
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Release Signing Secrets Missing::StudyFlow-debug.apk built cleanly! To also build signed StudyFlow-release.aab for Google Play Console updates, add GitHub Actions secrets: KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD using your existing Play Store upload keystore."
+          fi
+
+      - name: Build signed StudyFlow-release.aab (Google Play upload)
+        if: steps.signing.outputs.ready == 'true'
+        working-directory: android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          KEYSTORE_FILE="$RUNNER_TEMP/studyflow-upload.jks"
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 --decode > "$KEYSTORE_FILE"
+          export KEYSTORE_PATH="$KEYSTORE_FILE"
+          gradle --no-daemon --stacktrace :app:bundleRelease
+          mkdir -p ../dist
+          cp app/build/outputs/bundle/release/app-release.aab ../dist/StudyFlow-release.aab
+
+      - name: Verify release bundle signature
+        if: steps.signing.outputs.ready == 'true'
+        run: |
+          jarsigner -verify -certs dist/StudyFlow-release.aab | tail -n 5
+
+      - name: Upload StudyFlow-release.aab artifact
+        if: steps.signing.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: StudyFlow-release.aab
+          path: dist/StudyFlow-release.aab
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/studyflow-upload.jks"

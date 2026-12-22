@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">StudyFlow</string>
+    <string name="notif_channel_id">studyflow_reminders</string>
+    <string name="notif_channel_name">Study Reminders</string>
+    <string name="notif_channel_desc">Alerts for study sessions, breaks, and reminders</string>
+</resources>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.StudyFlow.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/sf_logo_bg</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/sf_logo_bg</item>
+        <item name="windowSplashScreenAnimationDuration">300</item>
+        <item name="postSplashScreenTheme">@style/Theme.StudyFlow</item>
+        <item name="android:windowSplashScreenBackground">@color/sf_logo_bg</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/sf_logo_bg</item>
+        <item name="android:windowBackground">@color/sf_logo_bg</item>
+    </style>
+</resources>

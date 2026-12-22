@@ -2138,6 +2138,78 @@ body.theme-light .text-slate-300 {
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
 }</style>
+<style id="sf-android-perf-css">
+/* ---- StudyFlow Android 60fps Polish & Zero-Flicker Layer ---- */
+html, body {
+  background-color: #020617;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+}
+body.sf-web-safe,
+html.sf-android-webview body {
+  padding-bottom: calc(6.75rem + var(--sf-banner-h, 0px));
+}
+/* GPU-only sheen animation on Start button (replaces layout-thrashing left animation) */
+#start-pause-btn::after {
+  left: 0 !important;
+  transform: translate3d(-160%, 0, 0) skewX(-20deg) !important;
+  animation: sfSheenGpu 4.2s 1s ease-in-out infinite !important;
+  will-change: transform;
+}
+@keyframes sfSheenGpu {
+  0% { transform: translate3d(-160%, 0, 0) skewX(-20deg); }
+  45%, 100% { transform: translate3d(320%, 0, 0) skewX(-20deg); }
+}
+/* Zero backdrop-filter lag on interactive buttons, pills, and tabs */
+button,
+.nav-tab,
+.preset-btn,
+.px-chip,
+.set-btn,
+.px-btn,
+.mode-switch-btn,
+#streak-pill,
+#bottom-dock-bar,
+html.sf-android-webview .surface-card,
+html.sf-android-webview .surface-sub {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+/* Crisp thin timer rings & GPU-composited transitions */
+.progress-ring__circle {
+  shape-rendering: geometricPrecision;
+  transform: rotate(-90deg) translateZ(0);
+  will-change: stroke-dashoffset;
+}
+#bottom-dock,
+#app-bg-layer,
+.tab-enter-right,
+.tab-enter-left {
+  transform: translateZ(0);
+  -webkit-transform: translateZ(0);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.tab-enter-right,
+.tab-enter-left {
+  animation-duration: 140ms !important;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+#todo-list,
+#reminder-list,
+.overflow-y-auto {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  contain: layout style;
+}
+@media (prefers-reduced-motion: reduce) {
+  #start-pause-btn::after,
+  .tab-enter-right,
+  .tab-enter-left {
+    animation: none !important;
+  }
+}
+</style>
 </head>
 <body class="min-h-screen p-3 sm:p-6 pb-28">
   <div id="app-bg-layer" class="bg-aurora" aria-hidden="true"></div>
@@ -3582,5 +3654,80 @@ body.theme-light .text-slate-300 {
   </div>
 </div>
 <script>function _0x1b8c(){const _0x3fef06=['classList','clearRect','function','Brilliant\x20focus!','globalAlpha','getElementById','random','vibrate','fillRect','true','new-session','sfShowDone','timerMode','sfd-msg','Great\x20work\x20on\x20','timer','serviceWorker','6mjvrwb','clientWidth','3484cBwFTY','isRunning','devicePixelRatio','add','now','translate','sfd-title','3YHQKEP','focus','sfd-go','querySelector','catch','fillStyle','Outstanding!','sfd-streak','test','#818cf8','round','sf-ready','scale','setAttribute','3449201zRkjlD','sfd-later','627793OGMOcW','#sf-done\x20.sfd-bg','Stand\x20up,\x20stretch,\x20sip\x20water.\x20You\x20earned\x20it.','message','You\x20crushed\x20it!','width','sfd-today','#fff','434068yBNMWe','Deep\x20work\x20done.\x20Your\x20future\x20self\x20says\x20thank\x20you.','sf-done','data','smooth','addEventListener','1059990IYKdJQ','1886368kzliEQ','2360LwttrJ','center','1540188dKVsHE','start-pause-btn','getContext','min','DOMContentLoaded','sw.js','height','search','remove','textContent','readyState','Session\x20complete!','matchMedia','click','#2dd4bf','sfd-min','sfReadyNewSession','That\x20is\x20how\x20toppers\x20are\x20made,\x20one\x20focused\x20block\x20at\x20a\x20time.','save','aria-hidden','scrollIntoView','register'];_0x1b8c=function(){return _0x3fef06;};return _0x1b8c();}function _0x349b(_0x291266,_0x5c44f9){_0x291266=_0x291266-0x1c2;const _0x1b8c61=_0x1b8c();let _0x349b2c=_0x1b8c61[_0x291266];return _0x349b2c;}(function(_0x5480c4,_0xf96215){const _0x265c42=_0x349b,_0x3c57cf=_0x5480c4();while(!![]){try{const _0x30aa47=parseInt(_0x265c42(0x1f9))/0x1+parseInt(_0x265c42(0x201))/0x2*(parseInt(_0x265c42(0x1e9))/0x3)+-parseInt(_0x265c42(0x1e2))/0x4*(-parseInt(_0x265c42(0x209))/0x5)+parseInt(_0x265c42(0x1e0))/0x6*(-parseInt(_0x265c42(0x1f7))/0x7)+-parseInt(_0x265c42(0x208))/0x8+-parseInt(_0x265c42(0x20b))/0x9+parseInt(_0x265c42(0x207))/0xa;if(_0x30aa47===_0xf96215)break;else _0x3c57cf['push'](_0x3c57cf['shift']());}catch(_0x100b54){_0x3c57cf['push'](_0x3c57cf['shift']());}}}(_0x1b8c,0x70dbb),(function(){'use strict';const _0x40ff7d=_0x349b;const _0x1b9ab7=[[_0x40ff7d(0x1d2),'Every\x20minute\x20counts,\x20and\x20you\x20just\x20stacked\x20another\x20one.'],[_0x40ff7d(0x1fd),_0x40ff7d(0x202)],[_0x40ff7d(0x1c4),'Consistency\x20beats\x20intensity,\x20and\x20you\x20are\x20showing\x20up.'],[_0x40ff7d(0x1ef),_0x40ff7d(0x1ca)],['Nailed\x20it!',_0x40ff7d(0x1fb)]],_0x10e918=_0x39767a=>document[_0x40ff7d(0x1d4)](_0x39767a);let _0xea5e4b=0x0;function _0x18cdd4(){const _0x3909a5=_0x40ff7d,_0x17f05=_0x10e918('sfd-confetti');if(!_0x17f05)return;if(window[_0x3909a5(0x1c5)]&&matchMedia('(prefers-reduced-motion:\x20reduce)')['matches'])return;const _0x4b5787=Math[_0x3909a5(0x20e)](0x2,window[_0x3909a5(0x1e4)]||0x1),_0x1e2f81=_0x17f05[_0x3909a5(0x1e1)],_0x275429=_0x17f05['clientHeight'];_0x17f05[_0x3909a5(0x1fe)]=_0x1e2f81*_0x4b5787,_0x17f05[_0x3909a5(0x211)]=_0x275429*_0x4b5787;const _0x34d06c=_0x17f05[_0x3909a5(0x20d)]('2d');_0x34d06c[_0x3909a5(0x1f5)](_0x4b5787,_0x4b5787);const _0x3a7438=[_0x3909a5(0x1c7),_0x3909a5(0x1f2),'#f472b6','#fbbf24','#38bdf8',_0x3909a5(0x200)],_0x11661c=Array['from']({'length':0x46},()=>({'x':_0x1e2f81/0x2+(Math[_0x3909a5(0x1d5)]()-0.5)*0x3c,'y':_0x275429*0.62,'vx':(Math['random']()-0.5)*0x9,'vy':-(0x6+Math[_0x3909a5(0x1d5)]()*0x9),'s':0x4+Math[_0x3909a5(0x1d5)]()*0x5,'r':Math['random']()*0x6,'vr':(Math['random']()-0.5)*0.3,'c':_0x3a7438[Math[_0x3909a5(0x1d5)]()*_0x3a7438['length']|0x0],'life':0x0})),_0x530860=performance[_0x3909a5(0x1e6)]();cancelAnimationFrame(_0xea5e4b),function _0xf80cd0(_0x19cf14){const _0x592eaf=_0x3909a5,_0x2af249=_0x19cf14-_0x530860;_0x34d06c['clearRect'](0x0,0x0,_0x1e2f81,_0x275429);for(const _0x3e61e3 of _0x11661c){_0x3e61e3['vy']+=0.28,_0x3e61e3['x']+=_0x3e61e3['vx'],_0x3e61e3['y']+=_0x3e61e3['vy'],_0x3e61e3['vx']*=0.992,_0x3e61e3['r']+=_0x3e61e3['vr'],_0x34d06c[_0x592eaf(0x1cb)](),_0x34d06c[_0x592eaf(0x1d3)]=Math['max'](0x0,0x1-_0x2af249/0xa28),_0x34d06c[_0x592eaf(0x1e7)](_0x3e61e3['x'],_0x3e61e3['y']),_0x34d06c['rotate'](_0x3e61e3['r']),_0x34d06c[_0x592eaf(0x1ee)]=_0x3e61e3['c'],_0x34d06c[_0x592eaf(0x1d7)](-_0x3e61e3['s']/0x2,-_0x3e61e3['s']/0x4,_0x3e61e3['s'],_0x3e61e3['s']/0x2),_0x34d06c['restore']();}if(_0x2af249<0xa28)_0xea5e4b=requestAnimationFrame(_0xf80cd0);else _0x34d06c[_0x592eaf(0x1d0)](0x0,0x0,_0x1e2f81,_0x275429);}(_0x530860);}window[_0x40ff7d(0x1da)]=function(_0x543da7,_0x4dc9f8){const _0x42d42a=_0x40ff7d;try{const _0x2770b6=_0x10e918('sf-done');if(!_0x2770b6)return;const _0x5a3331=_0x1b9ab7[Math['random']()*_0x1b9ab7['length']|0x0];_0x10e918(_0x42d42a(0x1e8))[_0x42d42a(0x1c2)]=_0x5a3331[0x0],_0x10e918(_0x42d42a(0x1dc))[_0x42d42a(0x1c2)]=(_0x4dc9f8?_0x42d42a(0x1dd)+_0x4dc9f8+'.\x20':'')+_0x5a3331[0x1],_0x10e918(_0x42d42a(0x1c8))['textContent']=Math['round'](_0x543da7||0x0);let _0x46a7be=0x0;try{_0x46a7be=calculateStreak();}catch(_0x76ab8b){}_0x10e918(_0x42d42a(0x1f0))['textContent']=_0x46a7be;let _0x17d135=0x0;try{_0x17d135=Math[_0x42d42a(0x1f3)]((state&&state['studyLog']&&typeof getLocalDateKey===_0x42d42a(0x1d1)?state['studyLog'][getLocalDateKey()]:0x0)||0x0);}catch(_0x425d5f){}_0x10e918(_0x42d42a(0x1ff))[_0x42d42a(0x1c2)]=_0x17d135,_0x2770b6[_0x42d42a(0x1f6)]('aria-hidden','false'),_0x2770b6[_0x42d42a(0x1cf)]['add']('on'),_0x18cdd4();try{navigator[_0x42d42a(0x1d6)]&&navigator[_0x42d42a(0x1d6)]([0x3c,0x28,0x3c]);}catch(_0x2a5ae1){}}catch(_0xedc5ad){}};function _0x5efb2e(){const _0x13ae3a=_0x40ff7d,_0x11e5b9=_0x10e918(_0x13ae3a(0x203));if(!_0x11e5b9)return;_0x11e5b9[_0x13ae3a(0x1cf)]['remove']('on'),_0x11e5b9['setAttribute'](_0x13ae3a(0x1cc),_0x13ae3a(0x1d8)),cancelAnimationFrame(_0xea5e4b);}window[_0x40ff7d(0x1c9)]=function(){const _0x2a1d41=_0x40ff7d;try{_0x5efb2e();if(typeof closeFocusOverlay==='function')closeFocusOverlay();if(typeof switchTab===_0x2a1d41(0x1d1))switchTab(_0x2a1d41(0x1de));try{state&&!state[_0x2a1d41(0x1e3)]&&(state[_0x2a1d41(0x1db)]=_0x2a1d41(0x1ea));}catch(_0x455e8c){}const _0x56cfe8=_0x10e918(_0x2a1d41(0x20c));if(_0x56cfe8){_0x56cfe8['classList'][_0x2a1d41(0x213)](_0x2a1d41(0x1f4)),void _0x56cfe8['offsetWidth'],_0x56cfe8[_0x2a1d41(0x1cf)][_0x2a1d41(0x1e5)](_0x2a1d41(0x1f4));try{_0x56cfe8[_0x2a1d41(0x1cd)]({'block':_0x2a1d41(0x20a),'behavior':_0x2a1d41(0x205)});}catch(_0x57c466){}}try{window['focus']();}catch(_0x295ed8){}}catch(_0xc2e14f){}};function _0x5ccc43(){const _0x75555d=_0x40ff7d,_0x360345=_0x10e918(_0x75555d(0x1eb)),_0x2feb87=_0x10e918(_0x75555d(0x1f8)),_0x9327ad=document[_0x75555d(0x1ec)](_0x75555d(0x1fa));try{if(/[?&]newsession=1/['test'](location[_0x75555d(0x212)]))setTimeout(window[_0x75555d(0x1c9)],0x258);}catch(_0x537bdc){}if(_0x360345)_0x360345[_0x75555d(0x206)](_0x75555d(0x1c6),window[_0x75555d(0x1c9)]);if(_0x2feb87)_0x2feb87[_0x75555d(0x206)](_0x75555d(0x1c6),_0x5efb2e);if(_0x9327ad)_0x9327ad['addEventListener']('click',_0x5efb2e);if(_0x75555d(0x1df)in navigator&&/^https?:$/[_0x75555d(0x1f1)](location['protocol']))try{navigator[_0x75555d(0x1df)][_0x75555d(0x1ce)](_0x75555d(0x210))[_0x75555d(0x1ed)](function(){}),navigator['serviceWorker'][_0x75555d(0x206)](_0x75555d(0x1fc),function(_0x594a3e){const _0x5c3dff=_0x75555d;if(_0x594a3e[_0x5c3dff(0x204)]&&_0x594a3e[_0x5c3dff(0x204)]['sf']===_0x5c3dff(0x1d9))window[_0x5c3dff(0x1c9)]();});}catch(_0x9722b1){}}if(document[_0x40ff7d(0x1c3)]==='loading')document[_0x40ff7d(0x206)](_0x40ff7d(0x20f),_0x5ccc43);else _0x5ccc43();}()));</script>
+<script id="sf-android-bridge-glue">
+(function () {
+  var pendingCb = null;
+  function getNative() {
+    if (window.AndroidBridge && typeof window.AndroidBridge.showRewardedAd === 'function') return window.AndroidBridge;
+    if (window.StudyFlowNative && typeof window.StudyFlowNative.showRewardedAd === 'function') return window.StudyFlowNative;
+    return null;
+  }
+  window.StudyFlowAds = {
+    isAvailable: function () { return !!getNative(); },
+    isReady: function () {
+      var n = getNative();
+      return !!(n && typeof n.isRewardedAdReady === 'function' && n.isRewardedAdReady());
+    },
+    showRewarded: function (rewardKey, cb) {
+      var n = getNative();
+      if (!n) {
+        if (typeof cb === 'function') cb({ status: 'unavailable', rewardKey: rewardKey || '' });
+        return false;
+      }
+      pendingCb = typeof cb === 'function' ? cb : null;
+      n.showRewardedAd(String(rewardKey || ''));
+      return true;
+    },
+    setBannerVisible: function (visible) {
+      var n = getNative();
+      if (n && typeof n.setBannerVisible === 'function') n.setBannerVisible(!!visible);
+    }
+  };
+  window.__sfOnRewardedAd = function (status, rewardKey) {
+    if (typeof pendingCb === 'function' && (status === 'earned' || status === 'dismissed' || status === 'failed' || status === 'not_ready')) {
+      var cb = pendingCb;
+      pendingCb = null;
+      try { cb({ status: status, rewardKey: rewardKey || '' }); } catch (e) {}
+    }
+    if (status === 'earned') {
+      try {
+        if (typeof pendingRewardAction !== 'undefined' && pendingRewardAction) {
+          var action = pendingRewardAction;
+          var key = action.rewardKey || rewardKey;
+          if (typeof state !== 'undefined' && state && key) {
+            state.unlockedRewards = state.unlockedRewards || {};
+            state.unlockedRewards[key] = true;
+            if (typeof saveState === 'function') saveState();
+          }
+          var modal = document.getElementById('reward-modal');
+          if (modal) {
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+          }
+          pendingRewardAction = null;
+          if (typeof action.onSuccess === 'function') action.onSuccess();
+        }
+      } catch (e) {}
+    }
+  };
+  window.__sfHandleBack = function () {
+    var ids = ['sf-fs-sound-modal', 'sf-select-modal'];
+    for (var i = 0; i < ids.length; i++) {
+      var el = document.getElementById(ids[i]);
+      if (el) { el.remove(); return true; }
+    }
+    var hideIds = ['reward-modal', 'shop-sheet'];
+    for (var j = 0; j < hideIds.length; j++) {
+      var m = document.getElementById(hideIds[j]);
+      if (m && !m.classList.contains('hidden')) {
+        m.classList.add('hidden');
+        m.classList.remove('flex');
+        return true;
+      }
+    }
+    return false;
+  };
+})();
+</script>
 </body>
 </html>

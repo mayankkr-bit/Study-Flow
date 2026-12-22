@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Exact sampled dark background from StudyFlow logo -->
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/sf_logo_bg" />
+        </shape>
+    </item>
+    <!-- Subtle crimson radial glow matching the stopwatch red accent -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:type="radial"
+                android:gradientRadius="62%"
+                android:centerX="0.5"
+                android:centerY="0.46"
+                android:startColor="#26DE082C"
+                android:centerColor="#0E5C0915"
+                android:endColor="#000C0C0C" />
+        </shape>
+    </item>
+</layer-list>

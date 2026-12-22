@@ -1,0 +1,23 @@
+# Android / Gradle build outputs
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+android/*.iml
+android/captures/
+android/.cxx/
+
+# Signing keys & secrets — NEVER commit these!
+*.jks
+*.keystore
+*.p12
+*.pepk
+keystore.properties
+upload_cert.pem
+public/assets/aistudio/study_flow_signkey_info_*.txt
+
+# OS / Node
+.DS_Store
+node_modules/
+*.log
