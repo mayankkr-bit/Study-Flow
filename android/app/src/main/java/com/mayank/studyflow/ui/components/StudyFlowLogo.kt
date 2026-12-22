@@ -12,12 +12,21 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.Text
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.sp
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Crisp vector StudyFlow black/white/red stopwatch logo matching the app icon.
+ * Unified NEW StudyFlow vector logo (obsidian black rounded square, crisp white stopwatch
+ * ring & 12 tick marks, red accent crown/arc/needle #F43F5E).
  */
 @Composable
 fun StudyFlowLogo(
@@ -29,19 +38,26 @@ fun StudyFlowLogo(
         val h = this.size.height
         val cx = w / 2f
         val cy = h * 0.54f
-        val dialRadius = w * 0.36f
+        val dialRadius = w * 0.35f
         val ringStroke = (w * 0.068f).coerceAtLeast(1.8f)
 
         val red = Color(0xFFF43F5E)
         val deepRed = Color(0xFFDE082C)
-        val bgDark = Color(0xFF0E0F14)
+        val bgDark = Color(0xFF0B0B0F)
 
-        // Rounded dark badge backing so logo stays crisp on both dark & light themes
+        // Obsidian black rounded badge backing (crisp on both dark & light themes)
         drawRoundRect(
             color = bgDark,
             topLeft = Offset.Zero,
             size = Size(w, h),
             cornerRadius = CornerRadius(w * 0.24f, w * 0.24f)
+        )
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.14f),
+            topLeft = Offset(0.5f, 0.5f),
+            size = Size(w - 1f, h - 1f),
+            cornerRadius = CornerRadius(w * 0.24f, w * 0.24f),
+            style = Stroke(width = 1f)
         )
 
         // Red stopwatch crown stem + top button
@@ -72,7 +88,7 @@ fun StudyFlowLogo(
             style = Stroke(width = ringStroke)
         )
 
-        // Red progress arc accent on upper-right quadrant
+        // Crimson progress arc accent on upper-right quadrant
         drawArc(
             color = red,
             startAngle = -85f,
@@ -127,7 +143,7 @@ fun StudyFlowLogo(
             cap = StrokeCap.Round
         )
 
-        // Crimson second hand
+        // Crimson needle
         drawLine(
             color = red,
             start = Offset(cx, cy),
@@ -140,4 +156,31 @@ fun StudyFlowLogo(
         drawCircle(color = Color.White, radius = ringStroke * 0.72f, center = Offset(cx, cy))
         drawCircle(color = bgDark, radius = ringStroke * 0.32f, center = Offset(cx, cy))
     }
+}
+
+/**
+ * Unified StudyFlow wordmark: "Study" in crisp white (or provided studyColor) + "Flow" in crimson #F43F5E.
+ */
+@Composable
+fun StudyFlowWordmark(
+    fontSize: TextUnit = 18.sp,
+    studyColor: Color = Color.White,
+    flowColor: Color = Color(0xFFF43F5E),
+    modifier: Modifier = Modifier
+) {
+    Text(
+        text = buildAnnotatedString {
+            withStyle(SpanStyle(color = studyColor, fontWeight = FontWeight.ExtraBold)) {
+                append("Study")
+            }
+            withStyle(SpanStyle(color = flowColor, fontWeight = FontWeight.ExtraBold)) {
+                append("Flow")
+            }
+        },
+        fontSize = fontSize,
+        letterSpacing = (-0.5).sp,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+    )
 }

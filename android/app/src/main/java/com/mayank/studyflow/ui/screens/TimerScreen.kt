@@ -542,7 +542,7 @@ fun TimerScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "Cycle Focus ↔ Break automatically",
+                                    text = "Cycle Focus and Break automatically",
                                     color = colors.textSecondary,
                                     fontSize = 11.5.sp
                                 )

@@ -49,7 +49,6 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Vibration
-import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -88,6 +87,10 @@ import com.mayank.studyflow.data.ClockFont
 import com.mayank.studyflow.data.ClockStyle
 import com.mayank.studyflow.data.StudyFlowUiState
 import com.mayank.studyflow.ui.components.BuddyRobotAvatar
+import com.mayank.studyflow.ui.components.StudyFlowLogo
+import com.mayank.studyflow.ui.components.StudyFlowWordmark
+import com.mayank.studyflow.ui.components.badgeVectorFor
+import com.mayank.studyflow.ui.components.questVectorFor
 import com.mayank.studyflow.ui.theme.BadgeSpec
 import com.mayank.studyflow.ui.theme.CompleteLookPreset
 import com.mayank.studyflow.ui.theme.GlassCard
@@ -718,6 +721,12 @@ fun MoreScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
+                                            Icon(
+                                                imageVector = questVectorFor(quest.id),
+                                                contentDescription = null,
+                                                tint = if (quest.periodLabel == "DAILY") colors.accentStart else colors.warning,
+                                                modifier = Modifier.size(14.dp)
+                                            )
                                             Text(
                                                 text = quest.periodLabel,
                                                 color = if (quest.periodLabel == "DAILY") colors.accentStart else colors.warning,
@@ -1169,20 +1178,22 @@ fun MoreScreen(
                     Column(modifier = Modifier.padding(14.dp)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.CloudQueue,
-                                contentDescription = null,
-                                tint = colors.accentStart,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = "Account & Cloud Sync",
-                                color = colors.textPrimary,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                            StudyFlowLogo(size = 34.dp)
+                            Column {
+                                StudyFlowWordmark(
+                                    fontSize = 15.sp,
+                                    studyColor = colors.textPrimary,
+                                    flowColor = colors.accentStart
+                                )
+                                Text(
+                                    text = "Account & Cloud Sync",
+                                    color = colors.textSecondary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
                         Spacer(modifier = Modifier.height(5.dp))
                         Text(
@@ -1601,7 +1612,7 @@ private fun BadgeTile(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = if (unlocked) Icons.Rounded.WorkspacePremium else Icons.Rounded.Lock,
+                    imageVector = if (unlocked) badgeVectorFor(badge.id) else Icons.Rounded.Lock,
                     contentDescription = badge.title,
                     tint = if (unlocked) badgeAccent else colors.textSecondary.copy(alpha = 0.75f),
                     modifier = Modifier.size(16.dp)

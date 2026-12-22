@@ -501,35 +501,34 @@ fun AuroraBackdrop(
 }
 
 /**
- * Translucent glass card using crisp 1dp border instead of expensive GPU blur.
+ * Liquid Glass card with diagonal translucent sheen, top-edge gloss highlight, and
+ * specular rim border — zero `Modifier.blur()` so LazyColumn scrolling stays 60–120fps.
  */
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(20.dp),
+    shape: Shape = RoundedCornerShape(LiquidGlassDefaults.CardCornerRadius),
     elevated: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(18.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val colors = StudyFlowTheme.colors
-    Surface(
-        modifier = modifier,
-        shape = shape,
-        color = if (elevated) colors.cardSurfaceElevated else colors.cardSurface,
-        contentColor = colors.textPrimary,
-        border = BorderStroke(1.dp, colors.cardBorder),
-        tonalElevation = 0.dp,
-        shadowElevation = if (colors.isDark) 0.dp else 4.dp
-    ) {
-        Column(
-            modifier = Modifier.padding(contentPadding),
-            content = content
-        )
+    val radius = if (shape is RoundedCornerShape) {
+        LiquidGlassDefaults.CardCornerRadius
+    } else {
+        22.dp
     }
+    LiquidGlassCard(
+        modifier = modifier,
+        cornerRadius = radius,
+        elevated = elevated,
+        contentPadding = contentPadding,
+        content = content
+    )
 }
 
 /**
- * Smooth gradient pill primary button with spring press-scale (0.96f) and haptic tap feedback.
+ * Liquid Glass gradient primary button with spring press-scale (0.96f),
+ * top-edge specular gloss, press sheen flash, and haptic tap feedback.
  */
 @Composable
 fun GradientPillButton(
@@ -537,7 +536,7 @@ fun GradientPillButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     horizontalPadding: Dp = 18.dp,
-    verticalPadding: Dp = 11.dp,
+    verticalPadding: Dp = 12.dp,
     content: @Composable RowScope.() -> Unit
 ) {
     val colors = StudyFlowTheme.colors
@@ -567,10 +566,24 @@ fun GradientPillButton(
             }
             .clip(shape)
             .background(if (enabled) gradient else Brush.horizontalGradient(listOf(colors.pillBg, colors.pillBg)))
+            .drawBehind {
+                if (enabled) {
+                    // Subtle Liquid Glass top-edge gloss & press flash
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = if (isPressed) 0.34f else 0.22f),
+                                Color.Transparent
+                            ),
+                            endY = size.height * 0.58f
+                        )
+                    )
+                }
+            }
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
-                indication = ripple(color = Color.White.copy(alpha = 0.25f))
+                indication = ripple(color = Color.White.copy(alpha = 0.28f))
             ) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()

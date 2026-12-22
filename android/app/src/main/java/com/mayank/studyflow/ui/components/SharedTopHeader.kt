@@ -28,7 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.LightMode
-import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Settings
@@ -50,15 +49,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mayank.studyflow.data.StudyFlowUiState
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
+import com.mayank.studyflow.ui.theme.liquidGlassSurface
+import com.mayank.studyflow.ui.theme.liquidPressClickable
 
 @Composable
 fun SharedTopHeader(
@@ -110,19 +108,10 @@ fun SharedTopHeader(
             ) {
                 StudyFlowLogo(size = 36.dp)
                 Column {
-                    Text(
-                        text = buildAnnotatedString {
-                            withStyle(SpanStyle(color = colors.textPrimary, fontWeight = FontWeight.ExtraBold)) {
-                                append("Study")
-                            }
-                            withStyle(SpanStyle(color = colors.accentStart, fontWeight = FontWeight.ExtraBold)) {
-                                append("Flow")
-                            }
-                        },
+                    StudyFlowWordmark(
                         fontSize = 18.sp,
-                        letterSpacing = (-0.4).sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        studyColor = colors.textPrimary,
+                        flowColor = colors.accentStart
                     )
                     Text(
                         text = "Today: ${state.formattedTodayShort}",
@@ -153,17 +142,15 @@ fun SharedTopHeader(
                         horizontalArrangement = Arrangement.spacedBy(3.dp),
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.LocalFireDepartment,
-                            contentDescription = "Streak",
-                            tint = if (streakActive) Color(0xFFFF7A18) else colors.textSecondary,
-                            modifier = Modifier
-                                .size(15.dp)
-                                .graphicsLayer {
-                                    val s = flameScaleState.value
-                                    scaleX = s
-                                    scaleY = s
-                                }
+                        StreakFlameVector(
+                            active = streakActive,
+                            size = 15.dp,
+                            inactiveTint = colors.textSecondary,
+                            modifier = Modifier.graphicsLayer {
+                                val s = flameScaleState.value
+                                scaleX = s
+                                scaleY = s
+                            }
                         )
                         Text(
                             text = "${state.streakDays}d",
@@ -240,12 +227,16 @@ fun SharedTopHeader(
             }
         }
 
-        // Row 2: Compact XP Strip inside glass pill container
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            color = colors.cardSurface,
-            border = BorderStroke(1.dp, colors.cardBorder)
+        // Row 2: Compact Liquid Glass XP Strip
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .liquidGlassSurface(
+                    cornerRadius = 18.dp,
+                    elevated = false,
+                    accentTint = colors.accentStart
+                )
         ) {
             Row(
                 modifier = Modifier
@@ -356,26 +347,25 @@ private fun HeaderIconButton(
     onClick: () -> Unit
 ) {
     val colors = StudyFlowTheme.colors
-    Surface(
+    Box(
         modifier = Modifier
-            .size(32.dp)
+            .size(34.dp)
             .clip(CircleShape)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = androidx.compose.material3.ripple(bounded = true, radius = 16.dp),
-                onClick = onClick
-            ),
-        shape = CircleShape,
-        color = colors.pillBg,
-        border = BorderStroke(1.dp, colors.cardBorder)
+            .background(colors.pillBg)
+            .liquidPressClickable(scalePressed = 0.92f, onClick = onClick)
+            .drawBehind {
+                drawCircle(
+                    color = colors.cardBorder,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
+                )
+            },
+        contentAlignment = Alignment.Center
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = colors.textPrimary,
-                modifier = Modifier.size(16.dp)
-            )
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = colors.textPrimary,
+            modifier = Modifier.size(16.dp)
+        )
     }
 }

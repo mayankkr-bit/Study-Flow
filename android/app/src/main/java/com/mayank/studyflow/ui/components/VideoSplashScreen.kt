@@ -44,10 +44,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -322,17 +319,10 @@ private fun AnimatedLogoSplashFallback(
             Spacer(modifier = Modifier.height(22.dp))
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = buildAnnotatedString {
-                        withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.ExtraBold)) {
-                            append("Study")
-                        }
-                        withStyle(SpanStyle(color = Color(0xFFF43F5E), fontWeight = FontWeight.ExtraBold)) {
-                            append("Flow")
-                        }
-                    },
+                StudyFlowWordmark(
                     fontSize = 32.sp,
-                    letterSpacing = (-0.6).sp
+                    studyColor = Color.White,
+                    flowColor = Color(0xFFF43F5E)
                 )
             }
             Spacer(modifier = Modifier.height(6.dp))

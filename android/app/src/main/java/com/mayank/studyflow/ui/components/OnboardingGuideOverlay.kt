@@ -2,9 +2,13 @@ package com.mayank.studyflow.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -45,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.GradientPillButton
+import com.mayank.studyflow.ui.theme.LiquidModalBackdrop
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
 import kotlinx.coroutines.launch
 
@@ -87,23 +92,32 @@ fun OnboardingGuideOverlay(
 ) {
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(240, easing = FastOutSlowInEasing)),
-        exit = fadeOut(tween(200, easing = FastOutSlowInEasing))
+        enter = fadeIn(tween(240, easing = FastOutSlowInEasing)) +
+            slideInVertically(
+                initialOffsetY = { it / 12 },
+                animationSpec = spring(
+                    dampingRatio = 0.82f,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            ),
+        exit = fadeOut(tween(180, easing = FastOutSlowInEasing)) +
+            slideOutVertically(
+                targetOffsetY = { it / 14 },
+                animationSpec = tween(180)
+            )
     ) {
         val colors = StudyFlowTheme.colors
         val pagerState = rememberPagerState(pageCount = { GUIDE_SLIDES.size })
         val scope = rememberCoroutineScope()
         val isLast = pagerState.currentPage == GUIDE_SLIDES.lastIndex
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.72f))
-                .clickable(enabled = false) {},
-            contentAlignment = Alignment.Center
+        LiquidModalBackdrop(
+            onDismiss = {},
+            modifier = Modifier.fillMaxSize()
         ) {
             GlassCard(
                 modifier = Modifier
+                    .align(Alignment.Center)
                     .fillMaxWidth()
                     .padding(horizontal = 22.dp)
                     .widthIn(max = 380.dp),
@@ -119,12 +133,11 @@ fun OnboardingGuideOverlay(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        StudyFlowLogo(size = 24.dp)
-                        Text(
-                            text = "StudyFlow Guide",
-                            color = colors.textPrimary,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Bold
+                        StudyFlowLogo(size = 26.dp)
+                        StudyFlowWordmark(
+                            fontSize = 15.sp,
+                            studyColor = colors.textPrimary,
+                            flowColor = colors.accentStart
                         )
                     }
                     Text(

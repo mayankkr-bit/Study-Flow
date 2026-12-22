@@ -402,26 +402,65 @@ object WeeklyReportCardGenerator {
             style = Paint.Style.FILL
             color = fillColor
         }
+        canvas.drawRoundRect(rect, cornerRadius, cornerRadius, fillPaint)
+
+        // Liquid Glass layered diagonal sheen fill
+        val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            shader = LinearGradient(
+                rect.left,
+                rect.top,
+                rect.right,
+                rect.bottom,
+                intArrayOf(
+                    Color.argb(32, 255, 255, 255),
+                    Color.argb(10, 255, 255, 255),
+                    Color.argb(28, 244, 63, 94)
+                ),
+                floatArrayOf(0f, 0.48f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRoundRect(rect, cornerRadius, cornerRadius, sheenPaint)
+
+        // Specular diagonal rim stroke
         val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 2f
-            color = strokeColor
+            strokeWidth = 2.4f
+            shader = LinearGradient(
+                rect.left,
+                rect.top,
+                rect.right,
+                rect.bottom,
+                intArrayOf(
+                    Color.argb(96, 255, 255, 255),
+                    strokeColor,
+                    Color.argb(46, 255, 255, 255)
+                ),
+                floatArrayOf(0f, 0.5f, 1f),
+                Shader.TileMode.CLAMP
+            )
         }
-        canvas.drawRoundRect(rect, cornerRadius, cornerRadius, fillPaint)
         canvas.drawRoundRect(rect, cornerRadius, cornerRadius, strokePaint)
     }
 
     private fun drawStudyFlowLogo(canvas: Canvas, left: Float, top: Float, size: Float) {
         val cx = left + size / 2f
         val cy = top + size * 0.54f
-        val r = size * 0.36f
+        val r = size * 0.35f
         val stroke = (size * 0.068f).coerceAtLeast(3f)
         val red = Color.parseColor("#F43F5E")
         val deepRed = Color.parseColor("#DE082C")
 
-        // Rounded backing
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#0E0F14") }
+        // Obsidian black rounded backing matching unified logo
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#0B0B0F") }
         canvas.drawRoundRect(RectF(left, top, left + size, top + size), size * 0.24f, size * 0.24f, bgPaint)
+        val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 2f
+            color = Color.argb(40, 255, 255, 255)
+        }
+        canvas.drawRoundRect(RectF(left, top, left + size, top + size), size * 0.24f, size * 0.24f, rimPaint)
 
         // Crown
         val crownPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = deepRed }

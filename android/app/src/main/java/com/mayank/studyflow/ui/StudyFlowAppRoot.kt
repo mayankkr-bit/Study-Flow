@@ -3,11 +3,15 @@ package com.mayank.studyflow.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -73,8 +77,10 @@ import com.mayank.studyflow.ui.theme.AuroraBackdrop
 import com.mayank.studyflow.ui.theme.CompleteLookPreset
 import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.GradientPillButton
+import com.mayank.studyflow.ui.theme.LiquidModalBackdrop
 import com.mayank.studyflow.ui.theme.PersonalizationCatalog
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
+import com.mayank.studyflow.ui.theme.liquidGlassSurface
 import kotlinx.coroutines.delay
 
 /**
@@ -238,13 +244,13 @@ fun StudyFlowAppRoot(
                                 val forward = tabs.indexOf(targetState) >= tabs.indexOf(initialState)
                                 val shift = if (forward) 1 else -1
                                 (slideInHorizontally(
-                                    animationSpec = tween(220, easing = FastOutSlowInEasing),
+                                    animationSpec = tween(240, easing = FastOutSlowInEasing),
                                     initialOffsetX = { shift * tabSlidePx }
-                                ) + fadeIn(tween(220, easing = FastOutSlowInEasing))) togetherWith
+                                ) + fadeIn(tween(240, easing = FastOutSlowInEasing))) togetherWith
                                     (slideOutHorizontally(
-                                        animationSpec = tween(220, easing = FastOutSlowInEasing),
+                                        animationSpec = tween(240, easing = FastOutSlowInEasing),
                                         targetOffsetX = { -shift * tabSlidePx }
-                                    ) + fadeOut(tween(220, easing = FastOutSlowInEasing)))
+                                    ) + fadeOut(tween(240, easing = FastOutSlowInEasing)))
                             },
                             label = "tabTransition"
                         ) { targetTab ->
@@ -371,11 +377,14 @@ fun StudyFlowAppRoot(
                             .align(Alignment.BottomCenter)
                             .padding(bottom = 86.dp, start = 24.dp, end = 24.dp)
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = colors.cardSurfaceElevated,
-                            border = BorderStroke(1.dp, colors.accentStart.copy(alpha = 0.45f)),
-                            shadowElevation = 6.dp
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .liquidGlassSurface(
+                                    cornerRadius = 50.dp,
+                                    elevated = true,
+                                    accentTint = colors.accentStart
+                                )
                         ) {
                             Text(
                                 text = toastMessage.orEmpty(),
@@ -387,22 +396,31 @@ fun StudyFlowAppRoot(
                         }
                     }
 
-                    // Compact XP Shop preview modal sheet
+                    // Compact Liquid Glass XP Shop modal with spring slide-up + frosted backdrop fade
                     androidx.compose.animation.AnimatedVisibility(
                         visible = shopOpen,
-                        enter = fadeIn(tween(180)),
-                        exit = fadeOut(tween(160)),
+                        enter = fadeIn(tween(200, easing = FastOutSlowInEasing)) +
+                            slideInVertically(
+                                initialOffsetY = { it / 10 },
+                                animationSpec = spring(
+                                    dampingRatio = 0.82f,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            ),
+                        exit = fadeOut(tween(170, easing = FastOutSlowInEasing)) +
+                            slideOutVertically(
+                                targetOffsetY = { it / 12 },
+                                animationSpec = tween(170)
+                            ),
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.55f))
-                                .clickable { shopOpen = false },
-                            contentAlignment = Alignment.Center
+                        LiquidModalBackdrop(
+                            onDismiss = { shopOpen = false },
+                            modifier = Modifier.fillMaxSize()
                         ) {
                             GlassCard(
                                 modifier = Modifier
+                                    .align(Alignment.Center)
                                     .widthIn(max = 340.dp)
                                     .padding(horizontal = 20.dp)
                                     .clickable(enabled = false) {},
