@@ -4,15 +4,18 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +23,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,6 +32,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -38,17 +43,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mayank.studyflow.data.ClockFont
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -79,8 +89,8 @@ val MidnightAuroraDarkColors = StudyFlowColors(
     bgPrimary = Color(0xFF060912),
     bgSecondary = Color(0xFF0B1020),
     cardSurface = Color(0xCC131A2C),
-    cardSurfaceElevated = Color(0xE01A233A),
-    cardBorder = Color(0x1FFFFFFF),
+    cardSurfaceElevated = Color(0xE61A233A),
+    cardBorder = Color(0x21FFFFFF),
     textPrimary = Color(0xFFF8FAFC),
     textSecondary = Color(0xFF94A3B8),
     accentStart = Color(0xFFF43F5E),
@@ -100,8 +110,8 @@ val MidnightAuroraDarkColors = StudyFlowColors(
 val CleanLightGlassColors = StudyFlowColors(
     bgPrimary = Color(0xFFF3F6FC),
     bgSecondary = Color(0xFFE7EEF9),
-    cardSurface = Color(0xE6FFFFFF),
-    cardSurfaceElevated = Color(0xF5FFFFFF),
+    cardSurface = Color(0xEBFFFFFF),
+    cardSurfaceElevated = Color(0xF7FFFFFF),
     cardBorder = Color(0x1C0F172A),
     textPrimary = Color(0xFF0F172A),
     textSecondary = Color(0xFF475569),
@@ -124,6 +134,63 @@ val LocalStudyFlowColors = staticCompositionLocalOf { MidnightAuroraDarkColors }
 object StudyFlowTheme {
     val colors: StudyFlowColors
         @Composable get() = LocalStudyFlowColors.current
+}
+
+/**
+ * Maps all 6 StudyFlow clock fonts to crisp native typographic styles with tabular figures.
+ */
+fun ClockFont.toClockTextStyle(
+    fontSize: TextUnit,
+    color: Color
+): TextStyle = when (this) {
+    ClockFont.SANS -> TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontSize = fontSize,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-1.2).sp,
+        fontFeatureSettings = "tnum",
+        color = color
+    )
+    ClockFont.MONO -> TextStyle(
+        fontFamily = FontFamily.Monospace,
+        fontSize = fontSize * 0.90f,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.5).sp,
+        fontFeatureSettings = "tnum",
+        color = color
+    )
+    ClockFont.SERIF -> TextStyle(
+        fontFamily = FontFamily.Serif,
+        fontSize = fontSize * 0.96f,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.2.sp,
+        fontFeatureSettings = "tnum",
+        color = color
+    )
+    ClockFont.SPACE_TECH -> TextStyle(
+        fontFamily = FontFamily.Monospace,
+        fontSize = fontSize * 0.88f,
+        fontWeight = FontWeight.ExtraBold,
+        letterSpacing = 2.4.sp,
+        fontFeatureSettings = "tnum",
+        color = color
+    )
+    ClockFont.OUTFIT -> TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontSize = fontSize * 1.02f,
+        fontWeight = FontWeight.Light,
+        letterSpacing = (-0.8).sp,
+        fontFeatureSettings = "tnum",
+        color = color
+    )
+    ClockFont.CINZEL -> TextStyle(
+        fontFamily = FontFamily.Serif,
+        fontSize = fontSize * 0.92f,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 3.0.sp,
+        fontFeatureSettings = "tnum",
+        color = color
+    )
 }
 
 private val StudyFlowTypography = Typography(
@@ -175,7 +242,7 @@ fun StudyFlowTheme(
     content: @Composable () -> Unit
 ) {
     val target = if (isDarkTheme) MidnightAuroraDarkColors else CleanLightGlassColors
-    val animSpec = tween<Color>(durationMillis = 280, easing = FastOutSlowInEasing)
+    val animSpec = tween<Color>(durationMillis = 260, easing = FastOutSlowInEasing)
 
     val bgPrimary by animateColorAsState(target.bgPrimary, animSpec, label = "bgPrimary")
     val bgSecondary by animateColorAsState(target.bgSecondary, animSpec, label = "bgSecondary")
@@ -243,7 +310,9 @@ fun StudyFlowTheme(
 }
 
 /**
- * Low-GPU-cost flowing Midnight Aurora radial glow backdrop clipped strictly inside its container.
+ * Zero-recomposition, low-GPU-cost Midnight Aurora radial glow backdrop.
+ * Reads animated phase strictly inside `drawBehind {}` so only pixels update at 60–120fps.
+ * Uses zero `Modifier.blur()` calls.
  */
 @Composable
 fun AuroraBackdrop(
@@ -251,82 +320,83 @@ fun AuroraBackdrop(
 ) {
     val colors = StudyFlowTheme.colors
     val infiniteTransition = rememberInfiniteTransition(label = "aurora")
-    val phase by infiniteTransition.animateFloat(
+    val phaseState = infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = (Math.PI * 2.0).toFloat(),
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 18_000, easing = LinearEasing),
+            animation = tween(durationMillis = 20_000, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "auroraPhase"
     )
 
-    Canvas(
+    Spacer(
         modifier = modifier
             .fillMaxSize()
             .clipToBounds()
-    ) {
-        val w = size.width
-        val h = size.height
+            .drawBehind {
+                val w = size.width
+                val h = size.height
+                val p = phaseState.value
 
-        // Base vertical gradient
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(colors.bgSecondary, colors.bgPrimary, colors.bgSecondary)
-            )
-        )
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(colors.bgSecondary, colors.bgPrimary, colors.bgSecondary)
+                    )
+                )
 
-        val alphaPrimary = if (colors.isDark) 0.16f else 0.18f
-        val alphaSecondary = if (colors.isDark) 0.15f else 0.14f
-        val alphaAccent = if (colors.isDark) 0.11f else 0.10f
+                val alphaPrimary = if (colors.isDark) 0.16f else 0.18f
+                val alphaSecondary = if (colors.isDark) 0.15f else 0.14f
+                val alphaAccent = if (colors.isDark) 0.11f else 0.10f
 
-        // Smooth top-left teal/sky aurora glow
-        val c1 = Offset(
-            x = w * (0.20f + 0.08f * cos(phase)),
-            y = h * (0.14f + 0.05f * sin(phase))
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(colors.auroraA.copy(alpha = alphaPrimary), Color.Transparent),
-                center = c1,
-                radius = w * 0.85f
-            ),
-            radius = w * 0.85f,
-            center = c1
-        )
+                val c1 = Offset(
+                    x = w * (0.20f + 0.08f * cos(p)),
+                    y = h * (0.14f + 0.05f * sin(p))
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(colors.auroraA.copy(alpha = alphaPrimary), Color.Transparent),
+                        center = c1,
+                        radius = w * 0.85f
+                    ),
+                    radius = w * 0.85f,
+                    center = c1
+                )
 
-        // Smooth mid-right indigo aurora glow
-        val c2 = Offset(
-            x = w * (0.82f + 0.07f * sin(phase * 0.9f)),
-            y = h * (0.36f + 0.06f * cos(phase * 0.8f))
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(colors.auroraB.copy(alpha = alphaSecondary), Color.Transparent),
-                center = c2,
-                radius = w * 0.90f
-            ),
-            radius = w * 0.90f,
-            center = c2
-        )
+                val c2 = Offset(
+                    x = w * (0.82f + 0.07f * sin(p * 0.9f)),
+                    y = h * (0.36f + 0.06f * cos(p * 0.8f))
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(colors.auroraB.copy(alpha = alphaSecondary), Color.Transparent),
+                        center = c2,
+                        radius = w * 0.90f
+                    ),
+                    radius = w * 0.90f,
+                    center = c2
+                )
 
-        // Soft bottom crimson-rose ember glow
-        val c3 = Offset(
-            x = w * (0.50f + 0.12f * sin(phase + 1.4f)),
-            y = h * (0.88f + 0.04f * cos(phase + 0.9f))
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(colors.auroraC.copy(alpha = alphaAccent), Color.Transparent),
-                center = c3,
-                radius = w * 0.80f
-            ),
-            radius = w * 0.80f,
-            center = c3
-        )
-    }
+                val c3 = Offset(
+                    x = w * (0.50f + 0.12f * sin(p + 1.4f)),
+                    y = h * (0.88f + 0.04f * cos(p + 0.9f))
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(colors.auroraC.copy(alpha = alphaAccent), Color.Transparent),
+                        center = c3,
+                        radius = w * 0.80f
+                    ),
+                    radius = w * 0.80f,
+                    center = c3
+                )
+            }
+    )
 }
 
+/**
+ * Translucent glass card using crisp 1dp border instead of expensive GPU blur.
+ */
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
@@ -352,17 +422,31 @@ fun GlassCard(
     }
 }
 
+/**
+ * Smooth gradient pill primary button with spring press-scale (0.96f) and haptic tap feedback.
+ */
 @Composable
 fun GradientPillButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     horizontalPadding: Dp = 18.dp,
-    verticalPadding: Dp = 10.dp,
+    verticalPadding: Dp = 11.dp,
     content: @Composable RowScope.() -> Unit
 ) {
     val colors = StudyFlowTheme.colors
     val haptic = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScaleState = animateFloatAsState(
+        targetValue = if (isPressed && enabled) 0.96f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "btnPressScale"
+    )
+
     val shape = RoundedCornerShape(50)
     val gradient = Brush.horizontalGradient(
         colors = listOf(colors.accentStart, colors.accentEnd)
@@ -370,12 +454,17 @@ fun GradientPillButton(
 
     Box(
         modifier = modifier
+            .graphicsLayer {
+                val s = pressScaleState.value
+                scaleX = s
+                scaleY = s
+            }
             .clip(shape)
             .background(if (enabled) gradient else Brush.horizontalGradient(listOf(colors.pillBg, colors.pillBg)))
             .clickable(
                 enabled = enabled,
-                interactionSource = remember { MutableInteractionSource() },
-                indication = androidx.compose.material3.ripple(color = Color.White.copy(alpha = 0.25f))
+                interactionSource = interactionSource,
+                indication = ripple(color = Color.White.copy(alpha = 0.25f))
             ) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()

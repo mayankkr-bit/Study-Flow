@@ -1,0 +1,1453 @@
+package com.mayank.studyflow.ui.screens
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Autorenew
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mayank.studyflow.data.AmbientSound
+import com.mayank.studyflow.data.ChimeTone
+import com.mayank.studyflow.data.ClockFont
+import com.mayank.studyflow.data.ClockStyle
+import com.mayank.studyflow.data.FocusTaskOption
+import com.mayank.studyflow.data.StudyFlowUiState
+import com.mayank.studyflow.data.StudySubject
+import com.mayank.studyflow.data.TimerMode
+import com.mayank.studyflow.ui.components.InteractiveTimerDial
+import com.mayank.studyflow.ui.components.SoundAndChimeSheet
+import com.mayank.studyflow.ui.theme.GlassCard
+import com.mayank.studyflow.ui.theme.GradientPillButton
+import com.mayank.studyflow.ui.theme.StudyFlowTheme
+import com.mayank.studyflow.ui.theme.toClockTextStyle
+
+/**
+ * Complete pure Kotlin + Jetpack Compose Timer screen matching the original StudyFlow web app.
+ * Zero `Modifier.blur()`, GPU `graphicsLayer` sliding indicators, generous bottom padding
+ * so the floating Study Buddy never overlaps the Auto-Pomodoro card.
+ */
+@Composable
+fun TimerScreen(
+    state: StudyFlowUiState,
+    onSelectMode: (TimerMode) -> Unit,
+    onDialDurationChange: (Int, Boolean) -> Unit,
+    onSetFocusPreset: (Int) -> Unit,
+    onSetBreakDuration: (Int) -> Unit,
+    onStartOrResume: () -> Unit,
+    onPause: () -> Unit,
+    onReset: () -> Unit,
+    onFinishCountUp: () -> Unit,
+    onEnterFullscreen: () -> Unit,
+    onSelectSubject: (String?) -> Unit,
+    onAddSubject: (String, Long) -> Unit,
+    onDeleteSubject: (String) -> Unit,
+    onSelectTask: (FocusTaskOption?) -> Unit,
+    onAddQuickTask: (String, Int, String?) -> Unit,
+    onNavigateToTasks: () -> Unit,
+    onSelectClockStyle: (ClockStyle) -> Unit,
+    onSelectClockFont: (ClockFont) -> Unit,
+    onSelectAmbientSound: (AmbientSound) -> Unit,
+    onAmbientVolumeChange: (Float, Boolean) -> Unit,
+    onSelectChimeTone: (ChimeTone) -> Unit,
+    onPreviewChime: (ChimeTone) -> Unit,
+    onToggleAutoPomodoro: (Boolean) -> Unit
+) {
+    val colors = StudyFlowTheme.colors
+    val haptic = LocalHapticFeedback.current
+    val timer = state.timer
+
+    val selectedSubject by remember(state.subjects, timer.selectedSubjectId) {
+        derivedStateOf { state.subjects.firstOrNull { it.id == timer.selectedSubjectId } }
+    }
+    val selectedSubjectColor = selectedSubject?.let { Color(it.colorHex) }
+
+    var addSubjectOpen by remember { mutableStateOf(false) }
+    var styleSheetOpen by remember { mutableStateOf(false) }
+    var audioSheetOpen by remember { mutableStateOf(false) }
+    var taskPickerOpen by remember { mutableStateOf(false) }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 168.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // 1. Top Stats Strip (3 clean glass cards)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                TimerStatCard(
+                    icon = Icons.Rounded.Schedule,
+                    label = "Daily Study",
+                    value = state.formattedTodayShort,
+                    accent = colors.accentStart,
+                    modifier = Modifier.weight(1f)
+                )
+                TimerStatCard(
+                    icon = Icons.Rounded.TrendingUp,
+                    label = "Sessions",
+                    value = state.sessionsToday.toString(),
+                    accent = colors.accentEnd,
+                    modifier = Modifier.weight(1f)
+                )
+                TimerStatCard(
+                    icon = Icons.Rounded.Flag,
+                    label = "Daily Goal",
+                    value = "${state.dailyGoalPercent}%",
+                    accent = colors.success,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            // 2. Mode Switcher Pill (GPU graphicsLayer sliding active pill)
+            ModeSwitcherPill(
+                activeMode = timer.mode,
+                breakMinutes = timer.breakDurationMinutes,
+                onSelectMode = { mode ->
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onSelectMode(mode)
+                }
+            )
+
+            // 3. Subject Filter Row ("All", user subjects, "+ Add" — zero hardcoded defaults)
+            SubjectFilterRow(
+                subjects = state.subjects,
+                selectedSubjectId = timer.selectedSubjectId,
+                onSelectSubject = { id ->
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onSelectSubject(id)
+                },
+                onDeleteSubject = { id ->
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onDeleteSubject(id)
+                },
+                onOpenAddDialog = { addSubjectOpen = true }
+            )
+
+            // 4. Quick Clock Style & Font Pill
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = colors.pillBg,
+                    border = BorderStroke(1.dp, colors.cardBorder),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            styleSheetOpen = true
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Palette,
+                            contentDescription = null,
+                            tint = colors.accentStart,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "${timer.clockStyle.label} · ${timer.clockFont.label}",
+                            color = colors.textPrimary,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            // 5. Interactive 60-120fps Drag-Ring Timer Dial
+            InteractiveTimerDial(
+                timer = timer,
+                subjectName = selectedSubject?.name,
+                subjectColor = selectedSubjectColor,
+                onDragDurationChange = onDialDurationChange,
+                dialSize = 264.dp,
+                isFullscreen = false
+            )
+
+            // 6. Focus Task Card
+            GlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        taskPickerOpen = true
+                    },
+                shape = RoundedCornerShape(18.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                    horizontal = 14.dp,
+                    vertical = 11.dp
+                )
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(colors.accentStart.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.TaskAlt,
+                                contentDescription = null,
+                                tint = colors.accentStart,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = timer.selectedTaskTitle ?: "Free Focus — tap to pick",
+                                color = colors.textPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (timer.selectedTaskTitle != null) {
+                                    "Tap to switch or clear focus task"
+                                } else {
+                                    "Link a task to lock in your goal"
+                                },
+                                color = colors.textSecondary,
+                                fontSize = 11.sp,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = colors.accentStart.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, colors.accentStart.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                taskPickerOpen = true
+                            }
+                    ) {
+                        Text(
+                            text = "+ Manage",
+                            color = colors.accentStart,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+            }
+
+            // 7. Primary Controls Row (Start/Pause/Resume + Reset/Finish + Fullscreen + Ambient Audio)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                GradientPillButton(
+                    onClick = {
+                        if (timer.isRunning) onPause() else onStartOrResume()
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = if (timer.isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(19.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = when {
+                            timer.isRunning -> "Pause"
+                            timer.isPaused -> "Resume"
+                            timer.mode == TimerMode.BREAK -> "Start Break"
+                            timer.mode == TimerMode.COUNT_UP -> "Start Timer"
+                            else -> "Start Focus"
+                        },
+                        color = Color.White,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+
+                // Reset / Finish button
+                val showFinish = timer.mode == TimerMode.COUNT_UP && (timer.isRunning || timer.isPaused)
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = colors.cardSurface,
+                    border = BorderStroke(1.dp, colors.cardBorder),
+                    modifier = Modifier
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(50))
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (showFinish) onFinishCountUp() else onReset()
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (showFinish) Icons.Rounded.Stop else Icons.Rounded.Refresh,
+                            contentDescription = if (showFinish) "Finish" else "Reset",
+                            tint = colors.textPrimary,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Text(
+                            text = if (showFinish) "Finish" else "Reset",
+                            color = colors.textPrimary,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
+                // Ambient Audio Picker icon button
+                val soundActive = timer.ambientSound != AmbientSound.OFF
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(if (soundActive) colors.accentStart.copy(alpha = 0.18f) else colors.cardSurface)
+                        .border(
+                            1.dp,
+                            if (soundActive) colors.accentStart else colors.cardBorder,
+                            CircleShape
+                        )
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            audioSheetOpen = true
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (soundActive) Icons.Rounded.GraphicEq else Icons.Rounded.MusicNote,
+                        contentDescription = "Ambient sound",
+                        tint = if (soundActive) colors.accentStart else colors.textPrimary,
+                        modifier = Modifier.size(19.dp)
+                    )
+                    if (soundActive) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(7.dp)
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(colors.success)
+                        )
+                    }
+                }
+
+                // Fullscreen Focus icon button
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(colors.cardSurface)
+                        .border(1.dp, colors.cardBorder, CircleShape)
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onEnterFullscreen()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.OpenInFull,
+                        contentDescription = "Fullscreen Focus",
+                        tint = colors.textPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            // 8. Quick Duration Presets (Focus mode)
+            if (timer.mode == TimerMode.FOCUS) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(25, 50, 120).forEach { mins ->
+                        val active = timer.focusDurationMinutes == mins
+                        val enabled = !timer.isRunning
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (active) colors.accentStart.copy(alpha = 0.18f) else colors.cardSurface,
+                            border = BorderStroke(
+                                1.dp,
+                                if (active) colors.accentStart else colors.cardBorder
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable(enabled = enabled) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSetFocusPreset(mins)
+                                }
+                        ) {
+                            Text(
+                                text = "$mins min",
+                                color = when {
+                                    active -> colors.accentStart
+                                    enabled -> colors.textPrimary
+                                    else -> colors.textSecondary
+                                },
+                                fontSize = 12.5.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
+                                maxLines = 1,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 10.dp)
+                                    .graphicsLayer { alpha = if (enabled) 1f else 0.55f }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 9. Auto-Pomodoro Card (generous bottom scroll padding prevents Study Buddy overlap)
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                    horizontal = 16.dp,
+                    vertical = 14.dp
+                )
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(colors.accentEnd.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Autorenew,
+                                    contentDescription = null,
+                                    tint = colors.accentEnd,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = "Auto-Pomodoro",
+                                    color = colors.textPrimary,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Cycle Focus ↔ Break automatically",
+                                    color = colors.textSecondary,
+                                    fontSize = 11.5.sp
+                                )
+                            }
+                        }
+
+                        Switch(
+                            checked = timer.autoPomodoroEnabled,
+                            onCheckedChange = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onToggleAutoPomodoro(it)
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = colors.accentStart,
+                                uncheckedThumbColor = colors.textSecondary,
+                                uncheckedTrackColor = colors.pillBg,
+                                uncheckedBorderColor = colors.cardBorder
+                            )
+                        )
+                    }
+
+                    // Break duration selector chips (5m / 10m / 15m)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Break:",
+                            color = colors.textSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        listOf(5, 10, 15).forEach { bMin ->
+                            val selected = timer.breakDurationMinutes == bMin
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = if (selected) colors.accentEnd.copy(alpha = 0.22f) else colors.pillBg,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (selected) colors.accentEnd else colors.cardBorder
+                                ),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSetBreakDuration(bMin)
+                                    }
+                            ) {
+                                Text(
+                                    text = "${bMin}m",
+                                    color = if (selected) colors.textPrimary else colors.textSecondary,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // --- Modal Sheets ---
+
+        // Add Subject Dialog
+        AddSubjectDialog(
+            visible = addSubjectOpen,
+            onDismiss = { addSubjectOpen = false },
+            onAdd = { name, colorHex ->
+                onAddSubject(name, colorHex)
+                addSubjectOpen = false
+            }
+        )
+
+        // Clock Style & Font Picker Sheet (All 9 styles + All 6 fonts)
+        ClockStyleAndFontSheet(
+            visible = styleSheetOpen,
+            activeStyle = timer.clockStyle,
+            activeFont = timer.clockFont,
+            onSelectStyle = onSelectClockStyle,
+            onSelectFont = onSelectClockFont,
+            onDismiss = { styleSheetOpen = false }
+        )
+
+        // Shared Ambient Sound & Chime Picker Sheet (6 sounds + 5 chimes)
+        SoundAndChimeSheet(
+            visible = audioSheetOpen,
+            ambientSound = timer.ambientSound,
+            ambientVolume = timer.ambientVolume,
+            chimeTone = timer.chimeTone,
+            onSelectAmbientSound = onSelectAmbientSound,
+            onAmbientVolumeChange = onAmbientVolumeChange,
+            onSelectChimeTone = onSelectChimeTone,
+            onPreviewChime = onPreviewChime,
+            onDismiss = { audioSheetOpen = false }
+        )
+
+        // Quick Task Picker / Quick Add Sheet
+        FocusTaskPickerSheet(
+            visible = taskPickerOpen,
+            tasks = state.tasks,
+            selectedTaskId = timer.selectedTaskId,
+            onSelectTask = { task ->
+                onSelectTask(task)
+                taskPickerOpen = false
+            },
+            onAddQuickTask = { title, duration ->
+                onAddQuickTask(title, duration, timer.selectedSubjectId)
+                taskPickerOpen = false
+            },
+            onOpenFullTasksTab = {
+                taskPickerOpen = false
+                onNavigateToTasks()
+            },
+            onDismiss = { taskPickerOpen = false }
+        )
+    }
+}
+
+@Composable
+private fun TimerStatCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    value: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    val colors = StudyFlowTheme.colors
+    GlassCard(
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            horizontal = 10.dp,
+            vertical = 10.dp
+        )
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = value,
+                color = colors.textPrimary,
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+            Text(
+                text = label,
+                color = colors.textSecondary,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun ModeSwitcherPill(
+    activeMode: TimerMode,
+    breakMinutes: Int,
+    onSelectMode: (TimerMode) -> Unit
+) {
+    val colors = StudyFlowTheme.colors
+    val modes = TimerMode.entries
+    val selectedIndex = modes.indexOf(activeMode).coerceAtLeast(0)
+    val animatedIndexState = animateFloatAsState(
+        targetValue = selectedIndex.toFloat(),
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "modeIndicator"
+    )
+    val density = LocalDensity.current
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .clip(RoundedCornerShape(50))
+            .background(colors.cardSurface)
+            .border(1.dp, colors.cardBorder, RoundedCornerShape(50))
+            .padding(4.dp)
+    ) {
+        val segmentWidthPx = with(density) { (maxWidth / modes.size).toPx() }
+
+        // GPU-translated sliding gradient pill (zero layout thrash)
+        Box(
+            modifier = Modifier
+                .width(maxWidth / modes.size)
+                .height(36.dp)
+                .graphicsLayer {
+                    translationX = animatedIndexState.value * segmentWidthPx
+                }
+                .clip(RoundedCornerShape(50))
+                .background(Brush.horizontalGradient(listOf(colors.accentStart, colors.accentEnd)))
+        )
+
+        Row(modifier = Modifier.fillMaxSize()) {
+            modes.forEach { mode ->
+                val isSelected = mode == activeMode
+                val label = when (mode) {
+                    TimerMode.FOCUS -> "Focus"
+                    TimerMode.COUNT_UP -> "Timer Mode"
+                    TimerMode.BREAK -> "Break (${breakMinutes}m)"
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(50))
+                        .clickable { onSelectMode(mode) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        color = if (isSelected) Color.White else colors.textSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SubjectFilterRow(
+    subjects: List<StudySubject>,
+    selectedSubjectId: String?,
+    onSelectSubject: (String?) -> Unit,
+    onDeleteSubject: (String) -> Unit,
+    onOpenAddDialog: () -> Unit
+) {
+    val colors = StudyFlowTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        val allSelected = selectedSubjectId == null
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = if (allSelected) colors.accentStart.copy(alpha = 0.20f) else colors.pillBg,
+            border = BorderStroke(1.dp, if (allSelected) colors.accentStart else colors.cardBorder),
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .clickable { onSelectSubject(null) }
+        ) {
+            Text(
+                text = "All",
+                color = if (allSelected) colors.textPrimary else colors.textSecondary,
+                fontSize = 12.sp,
+                fontWeight = if (allSelected) FontWeight.Bold else FontWeight.Medium,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+            )
+        }
+
+        subjects.forEach { subject ->
+            val selected = subject.id == selectedSubjectId
+            val dotColor = Color(subject.colorHex)
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = if (selected) dotColor.copy(alpha = 0.20f) else colors.pillBg,
+                border = BorderStroke(1.dp, if (selected) dotColor else colors.cardBorder),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .clickable { onSelectSubject(subject.id) }
+            ) {
+                Row(
+                    modifier = Modifier.padding(
+                        start = 11.dp,
+                        end = if (selected) 8.dp else 12.dp,
+                        top = 7.dp,
+                        bottom = 7.dp
+                    ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(dotColor)
+                    )
+                    Text(
+                        text = subject.name,
+                        color = if (selected) colors.textPrimary else colors.textSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1
+                    )
+                    if (selected) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Remove subject",
+                            tint = colors.textSecondary,
+                            modifier = Modifier
+                                .size(14.dp)
+                                .clickable { onDeleteSubject(subject.id) }
+                        )
+                    }
+                }
+            }
+        }
+
+        // "+ Add" chip to create a custom color-tagged subject
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = Color.Transparent,
+            border = BorderStroke(1.dp, colors.accentStart.copy(alpha = 0.55f)),
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .clickable(onClick = onOpenAddDialog)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = null,
+                    tint = colors.accentStart,
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = "Add",
+                    color = colors.accentStart,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AddSubjectDialog(
+    visible: Boolean,
+    onDismiss: () -> Unit,
+    onAdd: (String, Long) -> Unit
+) {
+    val colors = StudyFlowTheme.colors
+    var name by remember { mutableStateOf("") }
+    var chosenColorHex by remember { mutableLongStateOf(StudyFlowUiState.SUBJECT_PALETTE.first()) }
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(180)),
+        exit = fadeOut(tween(160)),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.62f))
+                .clickable(onClick = onDismiss),
+            contentAlignment = Alignment.Center
+        ) {
+            GlassCard(
+                modifier = Modifier
+                    .widthIn(max = 340.dp)
+                    .padding(horizontal = 20.dp)
+                    .clickable(enabled = false) {},
+                shape = RoundedCornerShape(24.dp),
+                elevated = true
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = "New Subject",
+                        color = colors.textPrimary,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { if (it.length <= 24) name = it },
+                        placeholder = { Text("e.g. Physics, Coding, History", color = colors.textSecondary) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = colors.textPrimary,
+                            unfocusedTextColor = colors.textPrimary,
+                            focusedBorderColor = colors.accentStart,
+                            unfocusedBorderColor = colors.cardBorder,
+                            cursorColor = colors.accentStart
+                        )
+                    )
+                    Text(
+                        text = "Pick Color",
+                        color = colors.textSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        StudyFlowUiState.SUBJECT_PALETTE.forEach { hex ->
+                            val selected = hex == chosenColorHex
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(hex))
+                                    .border(
+                                        width = if (selected) 2.5.dp else 0.dp,
+                                        color = Color.White,
+                                        shape = CircleShape
+                                    )
+                                    .clickable { chosenColorHex = hex },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (selected) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = colors.pillBg,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(50))
+                                .clickable(onClick = onDismiss)
+                        ) {
+                            Text(
+                                text = "Cancel",
+                                color = colors.textSecondary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 11.dp),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                        }
+                        GradientPillButton(
+                            onClick = {
+                                if (name.trim().isNotEmpty()) {
+                                    onAdd(name.trim(), chosenColorHex)
+                                    name = ""
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = "Add",
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ClockStyleAndFontSheet(
+    visible: Boolean,
+    activeStyle: ClockStyle,
+    activeFont: ClockFont,
+    onSelectStyle: (ClockStyle) -> Unit,
+    onSelectFont: (ClockFont) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = StudyFlowTheme.colors
+    val haptic = LocalHapticFeedback.current
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(180)),
+        exit = fadeOut(tween(160)),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.62f))
+                .clickable(onClick = onDismiss),
+            contentAlignment = Alignment.Center
+        ) {
+            GlassCard(
+                modifier = Modifier
+                    .widthIn(max = 360.dp)
+                    .padding(horizontal = 18.dp, vertical = 24.dp)
+                    .clickable(enabled = false) {},
+                shape = RoundedCornerShape(24.dp),
+                elevated = true
+            ) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Palette,
+                                contentDescription = null,
+                                tint = colors.accentStart,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = "Clock Style & Font",
+                                color = colors.textPrimary,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(colors.pillBg)
+                                .clickable(onClick = onDismiss),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Close",
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "9 Clock Styles",
+                        color = colors.textSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ClockStyle.entries.forEach { style ->
+                            val selected = style == activeStyle
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (selected) colors.accentStart.copy(alpha = 0.20f) else colors.pillBg,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (selected) colors.accentStart else colors.cardBorder
+                                ),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSelectStyle(style)
+                                    }
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                ) {
+                                    Text(
+                                        text = style.label,
+                                        color = if (selected) colors.textPrimary else colors.textSecondary,
+                                        fontSize = 12.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = style.shortHint,
+                                        color = colors.textSecondary,
+                                        fontSize = 10.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(2.dp))
+
+                    Text(
+                        text = "6 Clock Fonts",
+                        color = colors.textSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ClockFont.entries.forEach { font ->
+                            val selected = font == activeFont
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (selected) colors.accentEnd.copy(alpha = 0.20f) else colors.pillBg,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (selected) colors.accentEnd else colors.cardBorder
+                                ),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSelectFont(font)
+                                    }
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = "25:00",
+                                        style = font.toClockTextStyle(
+                                            fontSize = 15.sp,
+                                            color = if (selected) colors.textPrimary else colors.textSecondary
+                                        )
+                                    )
+                                    Text(
+                                        text = font.label,
+                                        color = colors.textSecondary,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    GradientPillButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Done",
+                            color = Color.White,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FocusTaskPickerSheet(
+    visible: Boolean,
+    tasks: List<FocusTaskOption>,
+    selectedTaskId: String?,
+    onSelectTask: (FocusTaskOption?) -> Unit,
+    onAddQuickTask: (String, Int) -> Unit,
+    onOpenFullTasksTab: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = StudyFlowTheme.colors
+    var quickTitle by remember { mutableStateOf("") }
+    var quickDuration by remember { mutableIntStateOf(25) }
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(180)),
+        exit = fadeOut(tween(160)),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.62f))
+                .clickable(onClick = onDismiss),
+            contentAlignment = Alignment.Center
+        ) {
+            GlassCard(
+                modifier = Modifier
+                    .widthIn(max = 360.dp)
+                    .padding(horizontal = 18.dp, vertical = 24.dp)
+                    .clickable(enabled = false) {},
+                shape = RoundedCornerShape(24.dp),
+                elevated = true
+            ) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Pick Focus Task",
+                            color = colors.textPrimary,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(colors.pillBg)
+                                .clickable(onClick = onDismiss),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Close",
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+
+                    // Free Focus option
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (selectedTaskId == null) colors.accentStart.copy(alpha = 0.18f) else colors.pillBg,
+                        border = BorderStroke(1.dp, if (selectedTaskId == null) colors.accentStart else colors.cardBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onSelectTask(null) }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Free Focus (No Task)",
+                                color = colors.textPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            if (selectedTaskId == null) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = colors.accentStart,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // Existing saved tasks
+                    tasks.filter { !it.completed }.take(6).forEach { task ->
+                        val selected = task.id == selectedTaskId
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (selected) colors.accentEnd.copy(alpha = 0.18f) else colors.pillBg,
+                            border = BorderStroke(1.dp, if (selected) colors.accentEnd else colors.cardBorder),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { onSelectTask(task) }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = task.title,
+                                        color = colors.textPrimary,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${task.durationMinutes} min",
+                                        color = colors.textSecondary,
+                                        fontSize = 11.sp
+                                    )
+                                }
+                                if (selected) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = null,
+                                        tint = colors.accentEnd,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Quick add task right from Timer screen
+                    Text(
+                        text = "Quick Add Task",
+                        color = colors.textSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    OutlinedTextField(
+                        value = quickTitle,
+                        onValueChange = { if (it.length <= 60) quickTitle = it },
+                        placeholder = { Text("What are you studying?", color = colors.textSecondary) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = colors.textPrimary,
+                            unfocusedTextColor = colors.textPrimary,
+                            focusedBorderColor = colors.accentStart,
+                            unfocusedBorderColor = colors.cardBorder,
+                            cursorColor = colors.accentStart
+                        )
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        listOf(25, 45, 60).forEach { mins ->
+                            val active = quickDuration == mins
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = if (active) colors.accentStart.copy(alpha = 0.20f) else colors.pillBg,
+                                border = BorderStroke(1.dp, if (active) colors.accentStart else colors.cardBorder),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable { quickDuration = mins }
+                            ) {
+                                Text(
+                                    text = "${mins}m",
+                                    color = if (active) colors.textPrimary else colors.textSecondary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = colors.pillBg,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(50))
+                                .clickable(onClick = onOpenFullTasksTab)
+                        ) {
+                            Text(
+                                text = "Open Tasks",
+                                color = colors.textPrimary,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                modifier = Modifier.padding(vertical = 11.dp)
+                            )
+                        }
+                        GradientPillButton(
+                            onClick = {
+                                if (quickTitle.trim().isNotEmpty()) {
+                                    onAddQuickTask(quickTitle.trim(), quickDuration)
+                                    quickTitle = ""
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = "Add & Lock",
+                                color = Color.White,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

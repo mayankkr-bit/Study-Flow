@@ -10,6 +10,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -17,8 +18,11 @@ import androidx.compose.runtime.setValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mayank.studyflow.audio.StudyFlowAudioEngine
+import com.mayank.studyflow.data.AmbientSound
 import com.mayank.studyflow.data.StudyFlowStateStore
 import com.mayank.studyflow.ui.StudyFlowAppRoot
+import kotlinx.coroutines.delay
 
 /**
  * Pure Kotlin + Jetpack Compose MainActivity for StudyFlow (NO WebView).
@@ -29,6 +33,7 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var stateStore: StudyFlowStateStore
     private lateinit var adMobController: AdMobController
+    private lateinit var audioEngine: StudyFlowAudioEngine
     private var adsReady by mutableStateOf(false)
 
     private val notificationPermissionLauncher =
@@ -46,6 +51,7 @@ class MainActivity : ComponentActivity() {
         stateStore = StudyFlowStateStore(applicationContext)
         stateStore.syncNotificationPermission(NotificationHelper.hasNotificationPermission(this))
         adMobController = AdMobController(this)
+        audioEngine = StudyFlowAudioEngine()
 
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
@@ -56,13 +62,44 @@ class MainActivity : ComponentActivity() {
             val uiState by stateStore.uiState.collectAsStateWithLifecycle()
             var showSplash by rememberSaveable { mutableStateOf(true) }
 
-            // Keep system status/navigation bar icons legible across Dark & Light mode
-            DisposableEffect(uiState.isDarkTheme) {
+            // Keep system status/navigation bar icons legible across Dark & Light mode (and dark fullscreen)
+            DisposableEffect(uiState.isDarkTheme, uiState.timer.isFullscreen) {
+                val forceLightIcons = uiState.isDarkTheme || uiState.timer.isFullscreen
                 WindowInsetsControllerCompat(window, window.decorView).apply {
-                    isAppearanceLightStatusBars = !uiState.isDarkTheme
-                    isAppearanceLightNavigationBars = !uiState.isDarkTheme
+                    isAppearanceLightStatusBars = !forceLightIcons
+                    isAppearanceLightNavigationBars = !forceLightIcons
                 }
                 onDispose {}
+            }
+
+            // Drift-free monotonic timer ticker (only emits when second value changes)
+            LaunchedEffect(uiState.timer.isRunning) {
+                while (uiState.timer.isRunning) {
+                    val completed = stateStore.tickTimer()
+                    if (completed) {
+                        audioEngine.playChime(stateStore.uiState.value.timer.chimeTone)
+                        break
+                    }
+                    delay(250L)
+                }
+            }
+
+            // Keep offline synthesized ambient audio synced cleanly with timer running state
+            LaunchedEffect(
+                uiState.timer.isRunning,
+                uiState.timer.ambientSound,
+                uiState.timer.ambientVolume
+            ) {
+                val sound = uiState.timer.ambientSound
+                val volume = uiState.timer.ambientVolume
+                if (uiState.timer.isRunning && sound != AmbientSound.OFF) {
+                    audioEngine.startAmbient(sound, volume)
+                } else {
+                    audioEngine.setVolume(volume)
+                    if (!uiState.timer.isRunning || sound == AmbientSound.OFF) {
+                        audioEngine.stopAmbient()
+                    }
+                }
             }
 
             StudyFlowAppRoot(
@@ -77,6 +114,42 @@ class MainActivity : ComponentActivity() {
                 onBuddyOffsetChange = { offsetDp, persistNow ->
                     stateStore.setBuddyVerticalOffset(offsetDp, persistNow)
                 },
+                onSelectTimerMode = { mode -> stateStore.selectTimerMode(mode) },
+                onDialDurationChange = { minutes, persistNow ->
+                    stateStore.setActiveDialDurationMinutes(minutes, persistNow)
+                },
+                onSetFocusPreset = { minutes -> stateStore.setFocusDurationMinutes(minutes, persistNow = true) },
+                onSetBreakDuration = { minutes -> stateStore.setBreakDurationMinutes(minutes) },
+                onStartOrResumeTimer = { stateStore.startOrResumeTimer() },
+                onPauseTimer = { stateStore.pauseTimer() },
+                onResetTimer = { stateStore.resetTimer() },
+                onFinishCountUp = {
+                    stateStore.finishCountUpSessionEarly()
+                    val summary = stateStore.uiState.value.lastCompletedSession
+                    if (summary != null && summary.counted) {
+                        audioEngine.playChime(stateStore.uiState.value.timer.chimeTone)
+                    }
+                },
+                onSetFullscreen = { fullscreen -> stateStore.setFullscreen(fullscreen) },
+                onSelectSubject = { subjectId -> stateStore.selectSubject(subjectId) },
+                onAddSubject = { name, colorHex -> stateStore.addSubject(name, colorHex) },
+                onDeleteSubject = { subjectId -> stateStore.deleteSubject(subjectId) },
+                onSelectTask = { task -> stateStore.selectFocusTask(task) },
+                onAddQuickTask = { title, duration, subjectId ->
+                    stateStore.addQuickTask(title, duration, subjectId)
+                },
+                onSelectClockStyle = { style -> stateStore.setClockStyle(style) },
+                onSelectClockFont = { font -> stateStore.setClockFont(font) },
+                onSelectAmbientSound = { sound -> stateStore.setAmbientSound(sound) },
+                onAmbientVolumeChange = { volume, persistNow ->
+                    stateStore.setAmbientVolume(volume, persistNow)
+                    audioEngine.setVolume(volume)
+                },
+                onSelectChimeTone = { tone -> stateStore.setChimeTone(tone) },
+                onPreviewChime = { tone -> audioEngine.playChime(tone) },
+                onToggleAutoPomodoro = { enabled -> stateStore.setAutoPomodoroEnabled(enabled) },
+                onStartBreakAfterComplete = { stateStore.startBreakAfterComplete() },
+                onDismissSessionComplete = { stateStore.dismissSessionComplete() },
                 bannerContent = {
                     AdMobAdaptiveBanner(adsInitialized = adsReady)
                 }
@@ -115,10 +188,19 @@ class MainActivity : ComponentActivity() {
         if (::stateStore.isInitialized) {
             stateStore.refreshReminderCount()
             stateStore.syncNotificationPermission(NotificationHelper.hasNotificationPermission(this))
+            if (stateStore.uiState.value.timer.isRunning) {
+                val completed = stateStore.tickTimer()
+                if (completed && ::audioEngine.isInitialized) {
+                    audioEngine.playChime(stateStore.uiState.value.timer.chimeTone)
+                }
+            }
         }
     }
 
     override fun onDestroy() {
+        if (::audioEngine.isInitialized) {
+            audioEngine.release()
+        }
         if (::adMobController.isInitialized) {
             adMobController.onDestroy()
         }

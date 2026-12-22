@@ -46,6 +46,77 @@ enum class StudyTab(
     )
 }
 
+enum class TimerMode(val key: String, val label: String) {
+    FOCUS("focus", "Focus"),
+    COUNT_UP("countup", "Timer Mode"),
+    BREAK("break", "Break")
+}
+
+enum class ClockStyle(val key: String, val label: String, val shortHint: String) {
+    CLASSIC_RING("classic", "Classic Ring", "Refined thin dial"),
+    NEON_GLOW("neon", "Neon Glow", "Cyber luminescent arc"),
+    MINIMAL_DIAL("minimal", "Minimal Dial", "Clean airy focus"),
+    FLIP_CLOCK("flip", "Flip Clock", "Split retro digits"),
+    HOURGLASS("hourglass", "Hourglass", "Flowing sand chamber"),
+    PLANET_ORBIT("orbit", "Planet Orbit", "Orbital path motion"),
+    LIQUID_WAVE("wave", "Liquid Wave", "Rising tidal fill"),
+    SUNRISE_ARC("sunrise", "Sunrise Arc", "Golden horizon sweep"),
+    BREATHING_PULSE("pulse", "Breathing Pulse", "Calm expanding halo")
+}
+
+enum class ClockFont(val key: String, val label: String) {
+    SANS("sans", "Sans"),
+    MONO("mono", "Mono"),
+    SERIF("serif", "Serif"),
+    SPACE_TECH("space_tech", "Space Tech"),
+    OUTFIT("outfit", "Outfit"),
+    CINZEL("cinzel", "Cinzel")
+}
+
+enum class AmbientSound(val key: String, val label: String, val description: String) {
+    OFF("off", "Off", "Silent focus"),
+    RAIN("rain", "Rain", "Soft filtered rainfall"),
+    LOFI_HUM("lofi", "Lo-Fi Hum", "Warm analog chord drone"),
+    WHITE_NOISE("white", "White Noise", "Balanced masking static"),
+    FOREST_WIND("forest", "Forest Wind", "Gentle sweeping breeze"),
+    CAFE_BROWN("cafe", "Cafe / Brown", "Deep warm rumble")
+}
+
+enum class ChimeTone(val key: String, val label: String) {
+    SOFT_BELL("bell", "Soft Bell"),
+    CRYSTAL_PING("crystal", "Crystal Ping"),
+    WARM_GONG("gong", "Warm Gong"),
+    WOOD_CHIME("wood", "Wood Chime"),
+    ASCENDING_CHORD("chord", "Ascending Chord")
+}
+
+@Immutable
+data class StudySubject(
+    val id: String,
+    val name: String,
+    val colorHex: Long
+)
+
+@Immutable
+data class FocusTaskOption(
+    val id: String,
+    val title: String,
+    val subjectId: String? = null,
+    val durationMinutes: Int = 25,
+    val completed: Boolean = false
+)
+
+@Immutable
+data class SessionCompleteSummary(
+    val mode: TimerMode,
+    val minutesCompleted: Int,
+    val xpEarned: Int,
+    val newStreakDays: Int,
+    val subjectName: String?,
+    val taskTitle: String?,
+    val counted: Boolean = true
+)
+
 @Immutable
 data class RankInfo(
     val level: Int,
@@ -60,10 +131,79 @@ data class RankInfo(
 }
 
 @Immutable
+data class TimerUiState(
+    val mode: TimerMode = TimerMode.FOCUS,
+    val focusDurationMinutes: Int = 25,
+    val breakDurationMinutes: Int = 10,
+    val remainingSeconds: Int = 25 * 60,
+    val elapsedSeconds: Int = 0,
+    val isRunning: Boolean = false,
+    val isPaused: Boolean = false,
+    val isFullscreen: Boolean = false,
+    val clockStyle: ClockStyle = ClockStyle.CLASSIC_RING,
+    val clockFont: ClockFont = ClockFont.SANS,
+    val ambientSound: AmbientSound = AmbientSound.OFF,
+    val ambientVolume: Float = 0.55f,
+    val chimeTone: ChimeTone = ChimeTone.SOFT_BELL,
+    val autoPomodoroEnabled: Boolean = false,
+    val selectedSubjectId: String? = null, // null == "All"
+    val selectedTaskId: String? = null,
+    val selectedTaskTitle: String? = null
+) {
+    val activeTargetMinutes: Int
+        get() = when (mode) {
+            TimerMode.FOCUS -> focusDurationMinutes
+            TimerMode.BREAK -> breakDurationMinutes
+            TimerMode.COUNT_UP -> MAX_COUNT_UP_MINUTES
+        }
+
+    val displaySeconds: Int
+        get() = when (mode) {
+            TimerMode.COUNT_UP -> elapsedSeconds
+            TimerMode.FOCUS, TimerMode.BREAK -> remainingSeconds
+        }
+
+    val progress: Float
+        get() = when (mode) {
+            TimerMode.COUNT_UP -> (elapsedSeconds.toFloat() / (MAX_COUNT_UP_MINUTES * 60f)).coerceIn(0f, 1f)
+            TimerMode.FOCUS, TimerMode.BREAK -> {
+                val total = (activeTargetMinutes * 60).coerceAtLeast(60)
+                ((total - remainingSeconds).toFloat() / total.toFloat()).coerceIn(0f, 1f)
+            }
+        }
+
+    val formattedClock: String
+        get() = formatClockSeconds(displaySeconds)
+
+    companion object {
+        const val MIN_FOCUS_MINUTES = 1
+        const val MAX_FOCUS_MINUTES = 180
+        const val MIN_BREAK_MINUTES = 1
+        const val MAX_BREAK_MINUTES = 60
+        const val MAX_COUNT_UP_MINUTES = 180
+        const val MIN_COUNT_UP_SAVE_MINUTES = 10
+
+        fun formatClockSeconds(totalSeconds: Int): String {
+            val safe = totalSeconds.coerceAtLeast(0)
+            val hours = safe / 3600
+            val minutes = (safe % 3600) / 60
+            val seconds = safe % 60
+            return if (hours > 0) {
+                "%d:%02d:%02d".format(hours, minutes, seconds)
+            } else {
+                "%02d:%02d".format(minutes, seconds)
+            }
+        }
+    }
+}
+
+@Immutable
 data class StudyFlowUiState(
     val activeTab: StudyTab = StudyTab.TIMER,
     val isDarkTheme: Boolean = true,
     val todayMinutes: Int = 0,
+    val sessionsToday: Int = 0,
+    val dailyGoalMinutes: Int = 180,
     val streakDays: Int = 0,
     val lifetimeXp: Int = 0,
     val dailyXp: Int = 0,
@@ -73,10 +213,20 @@ data class StudyFlowUiState(
     val buddyCollapsed: Boolean = false,
     val buddyBubbleOpen: Boolean = false,
     val buddyVerticalOffsetDp: Float = 0f,
-    val reminderCount: Int = 0
+    val reminderCount: Int = 0,
+    val subjects: List<StudySubject> = emptyList(),
+    val tasks: List<FocusTaskOption> = emptyList(),
+    val timer: TimerUiState = TimerUiState(),
+    val lastCompletedSession: SessionCompleteSummary? = null
 ) {
     val rankInfo: RankInfo
         get() = computeRank(lifetimeXp)
+
+    val dailyGoalPercent: Int
+        get() {
+            val goal = dailyGoalMinutes.coerceAtLeast(15)
+            return ((todayMinutes * 100f) / goal).toInt().coerceIn(0, 999)
+        }
 
     val formattedTodayShort: String
         get() = formatMinutesCompact(todayMinutes)
@@ -92,6 +242,17 @@ data class StudyFlowUiState(
             3200 to "Master",
             4600 to "Grandmaster",
             6400 to "Legend"
+        )
+
+        val SUBJECT_PALETTE = listOf(
+            0xFFF43F5EL,
+            0xFF38BDF8L,
+            0xFF34D399L,
+            0xFFA78BFAL,
+            0xFFFBBF24L,
+            0xFFFB923CL,
+            0xFF2DD4BFL,
+            0xFFEC4899L
         )
 
         fun computeRank(totalXp: Int): RankInfo {

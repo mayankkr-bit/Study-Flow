@@ -301,7 +301,7 @@ fun StudyBuddyOverlay(
 private fun BuddyRobotAvatar(modifier: Modifier = Modifier) {
     val colors = StudyFlowTheme.colors
     val blinkTransition = rememberInfiniteTransition(label = "buddyBlink")
-    val eyeScaleY by blinkTransition.animateFloat(
+    val eyeScaleYState = blinkTransition.animateFloat(
         initialValue = 1f,
         targetValue = 0.25f,
         animationSpec = infiniteRepeatable(
@@ -347,9 +347,9 @@ private fun BuddyRobotAvatar(modifier: Modifier = Modifier) {
             style = Stroke(width = w * 0.05f)
         )
 
-        // Glowing eyes
+        // Glowing eyes (read animation strictly in draw phase)
         val eyeRadiusX = w * 0.09f
-        val eyeRadiusY = (h * 0.09f * eyeScaleY).coerceAtLeast(1.5f)
+        val eyeRadiusY = (h * 0.09f * eyeScaleYState.value).coerceAtLeast(1.5f)
         val eyeY = h * 0.49f
         drawOval(
             color = Color(0xFF38BDF8),

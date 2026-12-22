@@ -2,7 +2,6 @@ package com.mayank.studyflow.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -42,16 +41,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mayank.studyflow.data.AmbientSound
+import com.mayank.studyflow.data.ChimeTone
+import com.mayank.studyflow.data.ClockFont
+import com.mayank.studyflow.data.ClockStyle
+import com.mayank.studyflow.data.FocusTaskOption
 import com.mayank.studyflow.data.StudyFlowUiState
 import com.mayank.studyflow.data.StudyTab
+import com.mayank.studyflow.data.TimerMode
 import com.mayank.studyflow.ui.components.FloatingBottomDock
+import com.mayank.studyflow.ui.components.FullscreenFocusOverlay
+import com.mayank.studyflow.ui.components.SessionCompleteOverlay
 import com.mayank.studyflow.ui.components.SharedTopHeader
 import com.mayank.studyflow.ui.components.SplashScreen
 import com.mayank.studyflow.ui.components.StudyBuddyOverlay
 import com.mayank.studyflow.ui.screens.PlaceholderTabScreen
+import com.mayank.studyflow.ui.screens.TimerScreen
 import com.mayank.studyflow.ui.theme.AuroraBackdrop
 import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.GradientPillButton
@@ -62,10 +71,11 @@ import kotlinx.coroutines.delay
  * Root Compose shell for StudyFlow (100% pure Kotlin + Jetpack Compose, NO WebView).
  *
  * Vertical layout contract:
- *  - Top `Modifier.weight(1f)`: Aurora backdrop, SharedTopHeader, AnimatedContent 6 tabs,
- *    FloatingBottomDock, StudyBuddyOverlay (anchored bottom-right above dock).
+ *  - Top `Modifier.weight(1f)`: Aurora backdrop, SharedTopHeader, AnimatedContent 6 tabs
+ *    (220ms fade + subtle 24dp slide), FloatingBottomDock, StudyBuddyOverlay.
  *  - Bottom `Modifier.fillMaxWidth().navigationBarsPadding()`: Native AdMob Adaptive Banner
  *    placed strictly BELOW the dock so it NEVER overlaps any button or navigation item.
+ *  - FullscreenFocusOverlay, SessionCompleteOverlay & SplashScreen cleanly layer at root level.
  */
 @Composable
 fun StudyFlowAppRoot(
@@ -78,12 +88,43 @@ fun StudyFlowAppRoot(
     onToggleBuddyCollapsed: () -> Unit,
     onSetBuddyBubbleOpen: (Boolean) -> Unit,
     onBuddyOffsetChange: (Float, Boolean) -> Unit,
+    onSelectTimerMode: (TimerMode) -> Unit,
+    onDialDurationChange: (Int, Boolean) -> Unit,
+    onSetFocusPreset: (Int) -> Unit,
+    onSetBreakDuration: (Int) -> Unit,
+    onStartOrResumeTimer: () -> Unit,
+    onPauseTimer: () -> Unit,
+    onResetTimer: () -> Unit,
+    onFinishCountUp: () -> Unit,
+    onSetFullscreen: (Boolean) -> Unit,
+    onSelectSubject: (String?) -> Unit,
+    onAddSubject: (String, Long) -> Unit,
+    onDeleteSubject: (String) -> Unit,
+    onSelectTask: (FocusTaskOption?) -> Unit,
+    onAddQuickTask: (String, Int, String?) -> Unit,
+    onSelectClockStyle: (ClockStyle) -> Unit,
+    onSelectClockFont: (ClockFont) -> Unit,
+    onSelectAmbientSound: (AmbientSound) -> Unit,
+    onAmbientVolumeChange: (Float, Boolean) -> Unit,
+    onSelectChimeTone: (ChimeTone) -> Unit,
+    onPreviewChime: (ChimeTone) -> Unit,
+    onToggleAutoPomodoro: (Boolean) -> Unit,
+    onStartBreakAfterComplete: () -> Unit,
+    onDismissSessionComplete: () -> Unit,
     bannerContent: @Composable () -> Unit
 ) {
     StudyFlowTheme(isDarkTheme = state.isDarkTheme) {
         val colors = StudyFlowTheme.colors
+        val density = LocalDensity.current
+        val tabSlidePx = remember(density) { with(density) { 24.dp.roundToPx() } }
+
         var shopOpen by remember { mutableStateOf(false) }
         var toastMessage by remember { mutableStateOf<String?>(null) }
+
+        val activeSubject = remember(state.subjects, state.timer.selectedSubjectId) {
+            state.subjects.firstOrNull { it.id == state.timer.selectedSubjectId }
+        }
+        val activeSubjectColor = activeSubject?.let { Color(it.colorHex) }
 
         LaunchedEffect(toastMessage) {
             if (toastMessage != null) {
@@ -92,10 +133,19 @@ fun StudyFlowAppRoot(
             }
         }
 
-        // Back-button priority: Splash (consume) -> Shop sheet -> Buddy bubble -> Non-Timer tab -> Exit
-        BackHandler(enabled = showSplash || shopOpen || state.buddyBubbleOpen || state.activeTab != StudyTab.TIMER) {
+        // Back-button priority: Splash -> Fullscreen -> SessionComplete -> Shop -> Buddy bubble -> Non-Timer tab -> Exit
+        BackHandler(
+            enabled = showSplash ||
+                state.timer.isFullscreen ||
+                state.lastCompletedSession != null ||
+                shopOpen ||
+                state.buddyBubbleOpen ||
+                state.activeTab != StudyTab.TIMER
+        ) {
             when {
                 showSplash -> onSplashFinished()
+                state.timer.isFullscreen -> onSetFullscreen(false)
+                state.lastCompletedSession != null -> onDismissSessionComplete()
                 shopOpen -> shopOpen = false
                 state.buddyBubbleOpen -> onSetBuddyBubbleOpen(false)
                 state.activeTab != StudyTab.TIMER -> onSelectTab(StudyTab.TIMER)
@@ -136,46 +186,76 @@ fun StudyFlowAppRoot(
                                 val forward = tabs.indexOf(targetState) >= tabs.indexOf(initialState)
                                 val shift = if (forward) 1 else -1
                                 (slideInHorizontally(
-                                    animationSpec = tween(240, easing = FastOutSlowInEasing),
-                                    initialOffsetX = { fullWidth -> shift * (fullWidth / 10) }
-                                ) + fadeIn(tween(240, easing = FastOutSlowInEasing))) togetherWith
+                                    animationSpec = tween(220, easing = FastOutSlowInEasing),
+                                    initialOffsetX = { shift * tabSlidePx }
+                                ) + fadeIn(tween(220, easing = FastOutSlowInEasing))) togetherWith
                                     (slideOutHorizontally(
-                                        animationSpec = tween(200, easing = FastOutSlowInEasing),
-                                        targetOffsetX = { fullWidth -> -shift * (fullWidth / 12) }
-                                    ) + fadeOut(tween(180, easing = FastOutSlowInEasing)))
+                                        animationSpec = tween(220, easing = FastOutSlowInEasing),
+                                        targetOffsetX = { -shift * tabSlidePx }
+                                    ) + fadeOut(tween(220, easing = FastOutSlowInEasing)))
                             },
                             label = "tabTransition"
                         ) { targetTab ->
-                            PlaceholderTabScreen(
-                                tab = targetTab,
-                                state = state,
-                                onToggleTheme = onToggleTheme,
-                                onToggleBuddyCollapsed = onToggleBuddyCollapsed,
-                                onShowToast = { toastMessage = it }
-                            )
+                            if (targetTab == StudyTab.TIMER) {
+                                TimerScreen(
+                                    state = state,
+                                    onSelectMode = onSelectTimerMode,
+                                    onDialDurationChange = onDialDurationChange,
+                                    onSetFocusPreset = onSetFocusPreset,
+                                    onSetBreakDuration = onSetBreakDuration,
+                                    onStartOrResume = onStartOrResumeTimer,
+                                    onPause = onPauseTimer,
+                                    onReset = onResetTimer,
+                                    onFinishCountUp = onFinishCountUp,
+                                    onEnterFullscreen = { onSetFullscreen(true) },
+                                    onSelectSubject = onSelectSubject,
+                                    onAddSubject = onAddSubject,
+                                    onDeleteSubject = onDeleteSubject,
+                                    onSelectTask = onSelectTask,
+                                    onAddQuickTask = onAddQuickTask,
+                                    onNavigateToTasks = { onSelectTab(StudyTab.TASKS) },
+                                    onSelectClockStyle = onSelectClockStyle,
+                                    onSelectClockFont = onSelectClockFont,
+                                    onSelectAmbientSound = onSelectAmbientSound,
+                                    onAmbientVolumeChange = onAmbientVolumeChange,
+                                    onSelectChimeTone = onSelectChimeTone,
+                                    onPreviewChime = onPreviewChime,
+                                    onToggleAutoPomodoro = onToggleAutoPomodoro
+                                )
+                            } else {
+                                PlaceholderTabScreen(
+                                    tab = targetTab,
+                                    state = state,
+                                    onToggleTheme = onToggleTheme,
+                                    onToggleBuddyCollapsed = onToggleBuddyCollapsed,
+                                    onShowToast = { toastMessage = it }
+                                )
+                            }
                         }
                     }
 
-                    // Collapsible Study Buddy anchored cleanly above the floating dock
-                    StudyBuddyOverlay(
-                        activeTab = state.activeTab,
-                        isCollapsed = state.buddyCollapsed,
-                        isBubbleOpen = state.buddyBubbleOpen,
-                        verticalOffsetDp = state.buddyVerticalOffsetDp,
-                        todayMinutes = state.todayMinutes,
-                        streakDays = state.streakDays,
-                        onToggleCollapsed = onToggleBuddyCollapsed,
-                        onToggleBubble = onSetBuddyBubbleOpen,
-                        onVerticalOffsetChange = onBuddyOffsetChange,
-                        modifier = Modifier.align(Alignment.BottomEnd)
-                    )
+                    // Collapsible Study Buddy anchored cleanly above the floating dock (hidden in fullscreen)
+                    if (!state.timer.isFullscreen) {
+                        StudyBuddyOverlay(
+                            activeTab = state.activeTab,
+                            isCollapsed = state.buddyCollapsed,
+                            isBubbleOpen = state.buddyBubbleOpen,
+                            verticalOffsetDp = state.buddyVerticalOffsetDp,
+                            todayMinutes = state.todayMinutes,
+                            streakDays = state.streakDays,
+                            onToggleCollapsed = onToggleBuddyCollapsed,
+                            onToggleBubble = onSetBuddyBubbleOpen,
+                            onVerticalOffsetChange = onBuddyOffsetChange,
+                            modifier = Modifier.align(Alignment.BottomEnd)
+                        )
 
-                    // Floating 6-tab pill dock inside the weighted area (never under AdMob banner)
-                    FloatingBottomDock(
-                        activeTab = state.activeTab,
-                        onSelectTab = onSelectTab,
-                        modifier = Modifier.align(Alignment.BottomCenter)
-                    )
+                        // Floating 6-tab pill dock inside the weighted area (never under AdMob banner)
+                        FloatingBottomDock(
+                            activeTab = state.activeTab,
+                            onSelectTab = onSelectTab,
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                        )
+                    }
 
                     // Subtle inline toast pill above the dock
                     androidx.compose.animation.AnimatedVisibility(
@@ -304,6 +384,31 @@ fun StudyFlowAppRoot(
                     bannerContent()
                 }
             }
+
+            // Immersive Fullscreen Focus overlay (covers header, dock, buddy, and banner)
+            FullscreenFocusOverlay(
+                visible = state.timer.isFullscreen,
+                timer = state.timer,
+                subjectName = activeSubject?.name,
+                subjectColor = activeSubjectColor,
+                onStartOrResume = onStartOrResumeTimer,
+                onPause = onPauseTimer,
+                onReset = onResetTimer,
+                onFinishCountUp = onFinishCountUp,
+                onExitFullscreen = { onSetFullscreen(false) },
+                onSelectAmbientSound = onSelectAmbientSound,
+                onAmbientVolumeChange = onAmbientVolumeChange,
+                onSelectChimeTone = onSelectChimeTone,
+                onPreviewChime = onPreviewChime
+            )
+
+            // 60-120fps Confetti celebration + Session Complete summary sheet
+            SessionCompleteOverlay(
+                summary = state.lastCompletedSession,
+                breakDurationMinutes = state.timer.breakDurationMinutes,
+                onStartBreak = onStartBreakAfterComplete,
+                onDismiss = onDismissSessionComplete
+            )
 
             // Full-screen video splash (or animated StudyFlow logo fallback) on cold launch
             SplashScreen(

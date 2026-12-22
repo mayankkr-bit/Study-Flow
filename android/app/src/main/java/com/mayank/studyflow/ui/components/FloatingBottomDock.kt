@@ -2,7 +2,7 @@ package com.mayank.studyflow.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -40,8 +39,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -91,19 +92,20 @@ fun FloatingBottomDock(
                 .padding(horizontal = 6.dp, vertical = 6.dp)
         ) {
             val slotWidth = maxWidth / tabs.size
-            val indicatorOffset by animateDpAsState(
-                targetValue = slotWidth * selectedIndex,
+            val slotWidthPx = with(LocalDensity.current) { slotWidth.toPx() }
+            val indicatorXState = animateFloatAsState(
+                targetValue = slotWidthPx * selectedIndex,
                 animationSpec = spring(
-                    dampingRatio = 0.78f,
+                    dampingRatio = 0.80f,
                     stiffness = Spring.StiffnessMediumLow
                 ),
                 label = "dockIndicatorOffset"
             )
 
-            // Animated active indicator pill behind icons
+            // Animated active indicator pill rendered strictly via GPU graphicsLayer
             Box(
                 modifier = Modifier
-                    .offset(x = indicatorOffset)
+                    .graphicsLayer { translationX = indicatorXState.value }
                     .width(slotWidth)
                     .fillMaxHeight()
                     .padding(horizontal = 2.dp)

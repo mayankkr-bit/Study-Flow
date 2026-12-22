@@ -42,9 +42,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.SpanStyle
@@ -69,15 +72,15 @@ fun SharedTopHeader(
     val colors = StudyFlowTheme.colors
     val haptic = LocalHapticFeedback.current
     val rank = state.rankInfo
-    val animatedXpProgress by animateFloatAsState(
+    val animatedXpProgressState = animateFloatAsState(
         targetValue = rank.progressFor(state.lifetimeXp),
         animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
         label = "xpProgress"
     )
 
-    // Subtle alive pulse on active flame streak icon
+    // Subtle alive pulse on active flame streak icon (read only inside graphicsLayer)
     val flamePulseTransition = rememberInfiniteTransition(label = "flamePulse")
-    val flameScale by flamePulseTransition.animateFloat(
+    val flameScaleState = flamePulseTransition.animateFloat(
         initialValue = 1f,
         targetValue = if (state.streakDays > 0) 1.12f else 1f,
         animationSpec = infiniteRepeatable(
@@ -156,7 +159,11 @@ fun SharedTopHeader(
                             tint = if (streakActive) Color(0xFFFF7A18) else colors.textSecondary,
                             modifier = Modifier
                                 .size(15.dp)
-                                .scale(flameScale)
+                                .graphicsLayer {
+                                    val s = flameScaleState.value
+                                    scaleX = s
+                                    scaleY = s
+                                }
                         )
                         Text(
                             text = "${state.streakDays}d",
@@ -273,29 +280,28 @@ fun SharedTopHeader(
                         )
                     }
 
-                    // Smooth animated XP progress track
+                    // Smooth animated XP progress track drawn strictly in draw phase
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(6.dp)
                             .clip(RoundedCornerShape(50))
-                            .background(colors.pillBg)
-                    ) {
-                        val fillFraction = animatedXpProgress.coerceIn(0f, 1f)
-                        if (fillFraction > 0.005f) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(fillFraction)
-                                    .fillMaxHeight()
-                                    .clip(RoundedCornerShape(50))
-                                    .background(
-                                        Brush.horizontalGradient(
-                                            colors = listOf(colors.accentStart, colors.warning)
-                                        )
+                            .drawBehind {
+                                val r = CornerRadius(size.height / 2f, size.height / 2f)
+                                drawRoundRect(color = colors.pillBg, cornerRadius = r)
+                                val fill = animatedXpProgressState.value.coerceIn(0f, 1f)
+                                if (fill > 0.005f) {
+                                    drawRoundRect(
+                                        brush = Brush.horizontalGradient(
+                                            colors = listOf(colors.accentStart, colors.warning),
+                                            endX = size.width * fill
+                                        ),
+                                        size = Size(size.width * fill, size.height),
+                                        cornerRadius = r
                                     )
-                            )
-                        }
-                    }
+                                }
+                            }
+                    )
                 }
 
                 // Compact XP Shop pill button

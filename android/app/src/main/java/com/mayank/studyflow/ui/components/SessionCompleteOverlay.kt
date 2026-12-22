@@ -1,0 +1,403 @@
+package com.mayank.studyflow.ui.components
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Coffee
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mayank.studyflow.data.SessionCompleteSummary
+import com.mayank.studyflow.data.TimerMode
+import com.mayank.studyflow.ui.theme.GlassCard
+import com.mayank.studyflow.ui.theme.GradientPillButton
+import com.mayank.studyflow.ui.theme.StudyFlowTheme
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.random.Random
+
+@Immutable
+private data class ConfettiParticle(
+    val originX: Float,
+    val angleRad: Float,
+    val speed: Float,
+    val gravity: Float,
+    val rotationSpeed: Float,
+    val widthDp: Float,
+    val heightDp: Float,
+    val color: Color,
+    val delay: Float
+)
+
+/**
+ * Native 60–120fps Canvas confetti celebration overlay + Session Complete modal card.
+ * All animation values are read strictly inside the Canvas draw scope (zero recomposition).
+ */
+@Composable
+fun SessionCompleteOverlay(
+    summary: SessionCompleteSummary?,
+    breakDurationMinutes: Int,
+    onStartBreak: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = StudyFlowTheme.colors
+    val confettiProgress = remember { Animatable(0f) }
+
+    val particles = remember(summary) {
+        if (summary == null || !summary.counted) {
+            emptyList()
+        } else {
+            val palette = listOf(
+                Color(0xFFF43F5E),
+                Color(0xFF38BDF8),
+                Color(0xFF34D399),
+                Color(0xFFFBBF24),
+                Color(0xFFA78BFA),
+                Color(0xFFFB923C),
+                Color(0xFFFFFFFF)
+            )
+            val rng = Random(summary.hashCode() + summary.minutesCompleted * 31)
+            List(72) { idx ->
+                val spreadDeg = rng.nextFloat() * 140f - 70f
+                val angle = (-90f + spreadDeg) * (PI.toFloat() / 180f)
+                ConfettiParticle(
+                    originX = 0.2f + rng.nextFloat() * 0.6f,
+                    angleRad = angle,
+                    speed = 0.55f + rng.nextFloat() * 0.85f,
+                    gravity = 1.15f + rng.nextFloat() * 0.65f,
+                    rotationSpeed = (rng.nextFloat() * 540f - 270f),
+                    widthDp = 6f + rng.nextFloat() * 5f,
+                    heightDp = 9f + rng.nextFloat() * 6f,
+                    color = palette[idx % palette.size],
+                    delay = rng.nextFloat() * 0.14f
+                )
+            }
+        }
+    }
+
+    LaunchedEffect(summary) {
+        if (summary != null && summary.counted) {
+            confettiProgress.snapTo(0f)
+            confettiProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 2_600, easing = LinearEasing)
+            )
+        }
+    }
+
+    AnimatedVisibility(
+        visible = summary != null,
+        enter = fadeIn(tween(200, easing = FastOutSlowInEasing)),
+        exit = fadeOut(tween(180, easing = FastOutSlowInEasing)),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        val data = summary ?: return@AnimatedVisibility
+        val isStudy = data.mode == TimerMode.FOCUS || data.mode == TimerMode.COUNT_UP
+        val showStartBreak = isStudy && data.counted
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.68f))
+                .clickable(onClick = onDismiss),
+            contentAlignment = Alignment.Center
+        ) {
+            // 60-120fps Confetti layer (read strictly inside Canvas draw lambda)
+            if (particles.isNotEmpty()) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val tGlobal = confettiProgress.value
+                    if (tGlobal <= 0f || tGlobal >= 1f) return@Canvas
+                    val w = size.width
+                    val h = size.height
+                    particles.forEach { p ->
+                        val localT = ((tGlobal - p.delay) / (1f - p.delay)).coerceIn(0f, 1f)
+                        if (localT <= 0f) return@forEach
+                        val alpha = (1f - localT * localT).coerceIn(0f, 1f)
+                        val vx = cos(p.angleRad) * p.speed * w * 0.72f
+                        val vy = sin(p.angleRad) * p.speed * h * 0.78f
+                        val x = p.originX * w + vx * localT
+                        val y = h * 0.45f + vy * localT + 0.5f * p.gravity * h * localT * localT
+                        val pw = p.widthDp.dp.toPx()
+                        val ph = p.heightDp.dp.toPx()
+                        rotate(
+                            degrees = p.rotationSpeed * localT,
+                            pivot = Offset(x, y)
+                        ) {
+                            drawRect(
+                                color = p.color.copy(alpha = alpha),
+                                topLeft = Offset(x - pw / 2f, y - ph / 2f),
+                                size = Size(pw, ph)
+                            )
+                        }
+                    }
+                }
+            }
+
+            AnimatedVisibility(
+                visible = true,
+                enter = scaleIn(initialScale = 0.9f, animationSpec = tween(260, easing = FastOutSlowInEasing)),
+                exit = scaleOut(targetScale = 0.94f, animationSpec = tween(160))
+            ) {
+                GlassCard(
+                    modifier = Modifier
+                        .widthIn(max = 350.dp)
+                        .padding(horizontal = 20.dp)
+                        .clickable(enabled = false) {},
+                    shape = RoundedCornerShape(26.dp),
+                    elevated = true
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(62.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.linearGradient(
+                                        if (data.counted) {
+                                            listOf(colors.accentStart, colors.accentEnd)
+                                        } else {
+                                            listOf(Color(0xFF475569), Color(0xFF64748B))
+                                        }
+                                    )
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = when {
+                                    !data.counted -> Icons.Rounded.Timer
+                                    data.mode == TimerMode.BREAK -> Icons.Rounded.Coffee
+                                    else -> Icons.Rounded.EmojiEvents
+                                },
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(30.dp)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        Text(
+                            text = when {
+                                !data.counted -> "Under 10m — Not Logged"
+                                data.mode == TimerMode.BREAK -> "Break Complete!"
+                                else -> "Session Complete!"
+                            },
+                            color = colors.textPrimary,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        Text(
+                            text = when {
+                                !data.counted -> "Timer Mode sessions must be at least 10 minutes to count toward your daily total and XP."
+                                data.mode == TimerMode.BREAK -> "You're recharged and ready to jump back into deep focus."
+                                else -> "Awesome work staying locked in. Keep the momentum going!"
+                            },
+                            color = colors.textSecondary,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            textAlign = TextAlign.Center
+                        )
+
+                        if (!data.subjectName.isNullOrBlank() || !data.taskTitle.isNullOrBlank()) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = colors.pillBg,
+                                border = BorderStroke(1.dp, colors.cardBorder)
+                            ) {
+                                Text(
+                                    text = listOfNotNull(data.subjectName, data.taskTitle).joinToString(" · "),
+                                    color = colors.textPrimary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        // 3 compact reward tiles
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            SessionStatTile(
+                                icon = Icons.Rounded.Schedule,
+                                value = "${data.minutesCompleted}m",
+                                label = "Focused",
+                                tint = colors.accentStart,
+                                modifier = Modifier.weight(1f)
+                            )
+                            SessionStatTile(
+                                icon = Icons.Rounded.AutoAwesome,
+                                value = "+${data.xpEarned}",
+                                label = "XP",
+                                tint = colors.warning,
+                                modifier = Modifier.weight(1f)
+                            )
+                            SessionStatTile(
+                                icon = Icons.Rounded.LocalFireDepartment,
+                                value = "${data.newStreakDays}d",
+                                label = "Streak",
+                                tint = Color(0xFFFB923C),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(18.dp))
+
+                        if (showStartBreak) {
+                            GradientPillButton(
+                                onClick = onStartBreak,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Coffee,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Start Break (${breakDurationMinutes}m)",
+                                    color = Color.White,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = colors.pillBg,
+                                border = BorderStroke(1.dp, colors.cardBorder),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable(onClick = onDismiss)
+                            ) {
+                                Text(
+                                    text = "Done",
+                                    color = colors.textPrimary,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(vertical = 11.dp)
+                                )
+                            }
+                        } else {
+                            GradientPillButton(
+                                onClick = onDismiss,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "Done",
+                                    color = Color.White,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SessionStatTile(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    value: String,
+    label: String,
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    val colors = StudyFlowTheme.colors
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.pillBg)
+            .padding(vertical = 10.dp, horizontal = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(16.dp)
+        )
+        Text(
+            text = value,
+            color = colors.textPrimary,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
+        )
+        Text(
+            text = label,
+            color = colors.textSecondary,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1
+        )
+    }
+}
