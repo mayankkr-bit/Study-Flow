@@ -6,10 +6,14 @@
 -keepattributes *Annotation*
 -keep class com.google.firebase.** { *; }
 
-# Media3 / ExoPlayer
+# Media3 / ExoPlayer & optional transitive references
 -keep class androidx.media3.exoplayer.** { *; }
 -keep class androidx.media3.ui.** { *; }
 -dontwarn androidx.media3.**
+-dontwarn com.google.android.exoplayer2.**
+-dontwarn com.google.common.util.concurrent.**
+-dontwarn org.checkerframework.**
+-dontwarn com.google.j2objc.annotations.**
 
 # App models and classes
 -keep class com.mayank.studyflow.** { *; }
