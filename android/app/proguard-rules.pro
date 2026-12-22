@@ -6,10 +6,12 @@
 -keepattributes *Annotation*
 -keep class com.google.firebase.** { *; }
 
-# Keep JavascriptInterface bridges for release R8 minification
--keepclassmembers class * {
-    @android.webkit.JavascriptInterface <methods>;
-}
+# Media3 / ExoPlayer
+-keep class androidx.media3.exoplayer.** { *; }
+-keep class androidx.media3.ui.** { *; }
+-dontwarn androidx.media3.**
+
+# App models and classes
 -keep class com.mayank.studyflow.** { *; }
 -dontwarn com.google.errorprone.annotations.**
 -dontwarn javax.annotation.**
