@@ -137,10 +137,15 @@ fun AdMobAdaptiveBanner(
     modifier: Modifier = Modifier
 ) {
     val unitId = remember { BuildConfig.BANNER_AD_UNIT_ID.trim() }
+    val isValidUnitId = remember(unitId) {
+        unitId.startsWith("ca-app-pub-") &&
+            unitId.contains("/") &&
+            !unitId.contains("YOUR_REAL_BANNER_AD_UNIT_ID")
+    }
     val imeBottomPx = WindowInsets.ime.getBottom(LocalDensity.current)
     val isImeVisible = imeBottomPx > 0
 
-    if (!adsInitialized || unitId.isBlank() || isImeVisible) {
+    if (!adsInitialized || !isValidUnitId || isImeVisible) {
         return
     }
 

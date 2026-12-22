@@ -151,6 +151,32 @@ class MainActivity : ComponentActivity() {
                 onStartBreakAfterComplete = { stateStore.startBreakAfterComplete() },
                 onDismissSessionComplete = { stateStore.dismissSessionComplete() },
                 onApplyStreakFreeze = { stateStore.applyStreakFreeze() },
+                onUpdateGoalTitle = { title -> stateStore.updateDailyGoalTitle(title) },
+                onLogQuickMinutes = { mins -> stateStore.logQuickFocusMinutes(mins) },
+                onSaveTask = { existingId, title, subjectId, priority, duration, due ->
+                    stateStore.saveTask(existingId, title, subjectId, priority, duration, due)
+                },
+                onToggleTaskCompleted = { taskId -> stateStore.toggleTaskCompleted(taskId) },
+                onDeleteTask = { taskId -> stateStore.deleteTask(taskId) },
+                onFocusTask = { task -> stateStore.startFocusForTask(task) },
+                onSetPlannerDailyHours = { hours, persistNow ->
+                    stateStore.setPlannerDailyHours(hours, persistNow)
+                },
+                onTogglePlannerRestDay = { dayIdx -> stateStore.togglePlannerRestDay(dayIdx) },
+                onSavePlannerTarget = { existingId, name, colorHex, examDateKey, difficulty, totalHours, doneHours ->
+                    stateStore.savePlannerTarget(
+                        existingId = existingId,
+                        name = name,
+                        colorHex = colorHex,
+                        examDateKey = examDateKey,
+                        difficulty = difficulty,
+                        totalHoursNeeded = totalHours,
+                        hoursCompleted = doneHours
+                    )
+                },
+                onDeletePlannerTarget = { targetId -> stateStore.deletePlannerTarget(targetId) },
+                onStartStudyBlock = { block -> stateStore.startFocusForStudyBlock(block) },
+                onConvertBlockToTask = { block -> stateStore.convertBlockToTask(block) },
                 bannerContent = {
                     AdMobAdaptiveBanner(adsInitialized = adsReady)
                 }

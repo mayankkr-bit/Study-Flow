@@ -50,8 +50,11 @@ import com.mayank.studyflow.data.ChimeTone
 import com.mayank.studyflow.data.ClockFont
 import com.mayank.studyflow.data.ClockStyle
 import com.mayank.studyflow.data.FocusTaskOption
+import com.mayank.studyflow.data.StudyBlock
 import com.mayank.studyflow.data.StudyFlowUiState
 import com.mayank.studyflow.data.StudyTab
+import com.mayank.studyflow.data.SubjectDifficulty
+import com.mayank.studyflow.data.TaskPriority
 import com.mayank.studyflow.data.TimerMode
 import com.mayank.studyflow.ui.components.FloatingBottomDock
 import com.mayank.studyflow.ui.components.FullscreenFocusOverlay
@@ -61,6 +64,8 @@ import com.mayank.studyflow.ui.components.SplashScreen
 import com.mayank.studyflow.ui.components.StudyBuddyOverlay
 import com.mayank.studyflow.ui.screens.InsightsScreen
 import com.mayank.studyflow.ui.screens.PlaceholderTabScreen
+import com.mayank.studyflow.ui.screens.PlanScreen
+import com.mayank.studyflow.ui.screens.TasksScreen
 import com.mayank.studyflow.ui.screens.TimerScreen
 import com.mayank.studyflow.ui.theme.AuroraBackdrop
 import com.mayank.studyflow.ui.theme.GlassCard
@@ -113,6 +118,18 @@ fun StudyFlowAppRoot(
     onStartBreakAfterComplete: () -> Unit,
     onDismissSessionComplete: () -> Unit,
     onApplyStreakFreeze: () -> Boolean,
+    onUpdateGoalTitle: (String) -> Unit,
+    onLogQuickMinutes: (Int) -> Unit,
+    onSaveTask: (String?, String, String?, TaskPriority, Int, String?) -> Unit,
+    onToggleTaskCompleted: (String) -> Int,
+    onDeleteTask: (String) -> Unit,
+    onFocusTask: (FocusTaskOption) -> Unit,
+    onSetPlannerDailyHours: (Float, Boolean) -> Unit,
+    onTogglePlannerRestDay: (Int) -> Unit,
+    onSavePlannerTarget: (String?, String, Long, String, SubjectDifficulty, Float, Float) -> Unit,
+    onDeletePlannerTarget: (String) -> Unit,
+    onStartStudyBlock: (StudyBlock) -> Unit,
+    onConvertBlockToTask: (StudyBlock) -> Unit,
     bannerContent: @Composable () -> Unit
 ) {
     StudyFlowTheme(isDarkTheme = state.isDarkTheme) {
@@ -228,6 +245,27 @@ fun StudyFlowAppRoot(
                                     state = state,
                                     onApplyStreakFreeze = onApplyStreakFreeze,
                                     onOpenShop = { shopOpen = true },
+                                    onShowToast = { toastMessage = it }
+                                )
+                                StudyTab.TASKS -> TasksScreen(
+                                    state = state,
+                                    onUpdateGoalTitle = onUpdateGoalTitle,
+                                    onLogQuickMinutes = onLogQuickMinutes,
+                                    onSaveTask = onSaveTask,
+                                    onToggleTaskCompleted = onToggleTaskCompleted,
+                                    onDeleteTask = onDeleteTask,
+                                    onFocusTask = onFocusTask,
+                                    onAddSubject = onAddSubject,
+                                    onShowToast = { toastMessage = it }
+                                )
+                                StudyTab.PLAN -> PlanScreen(
+                                    state = state,
+                                    onSetDailyHours = onSetPlannerDailyHours,
+                                    onToggleRestDay = onTogglePlannerRestDay,
+                                    onSaveTarget = onSavePlannerTarget,
+                                    onDeleteTarget = onDeletePlannerTarget,
+                                    onStartStudyBlock = onStartStudyBlock,
+                                    onConvertBlockToTask = onConvertBlockToTask,
                                     onShowToast = { toastMessage = it }
                                 )
                                 else -> PlaceholderTabScreen(

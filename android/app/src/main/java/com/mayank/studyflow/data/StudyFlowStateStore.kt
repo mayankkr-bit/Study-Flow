@@ -77,6 +77,16 @@ class StudyFlowStateStore(context: Context) {
         val tasks = readTasks(root)
         val reminderCount = readReminderCount()
 
+        val dailyGoalTitle = root.optString("dailyGoalTitle", "Daily Study Goal").ifBlank { "Daily Study Goal" }
+        val plannerDailyHours = root.optDouble("plannerDailyHours", 4.0).toFloat().coerceIn(1f, 12f)
+        val plannerRestDays = readPlannerRestDays(root)
+        val plannerTargets = readPlannerTargets(root)
+        val plannerBlocks = generateAdaptiveStudyBlocks(
+            dailyHoursLimit = plannerDailyHours,
+            restDays = plannerRestDays,
+            targets = plannerTargets
+        )
+
         val validSelectedSubject = if (subjects.any { it.id == selectedSubjectId }) selectedSubjectId else null
         val insights = buildInsightsSnapshot(
             root = root,
@@ -118,7 +128,14 @@ class StudyFlowStateStore(context: Context) {
                 autoPomodoroEnabled = autoPomodoro,
                 selectedSubjectId = validSelectedSubject
             ),
-            insights = insights
+            insights = insights,
+            dailyGoalTitle = dailyGoalTitle,
+            planner = PlannerUiState(
+                dailyHoursLimit = plannerDailyHours,
+                restDays = plannerRestDays,
+                targets = plannerTargets,
+                generatedBlocks = plannerBlocks
+            )
         )
     }
 
@@ -187,13 +204,63 @@ class StudyFlowStateStore(context: Context) {
             val subjectId = obj.optString("subjectId", "").ifBlank { null }
             val duration = obj.optInt("durationMinutes", obj.optInt("minutes", 25)).coerceIn(1, 180)
             val completed = obj.optBoolean("completed", obj.optBoolean("done", false))
+            val priorityKey = obj.optString("priority", TaskPriority.MEDIUM.key)
+            val priority = TaskPriority.entries.firstOrNull { it.key == priorityKey } ?: TaskPriority.MEDIUM
+            val dueDateKey = obj.optString("dueDateKey", "").ifBlank { null }
+            val xpAwarded = obj.optBoolean("xpAwarded", completed)
             list.add(
                 FocusTaskOption(
                     id = id,
                     title = title,
                     subjectId = subjectId,
                     durationMinutes = duration,
-                    completed = completed
+                    completed = completed,
+                    priority = priority,
+                    dueDateKey = dueDateKey,
+                    xpAwarded = xpAwarded
+                )
+            )
+        }
+        return list
+    }
+
+    private fun readPlannerRestDays(root: JSONObject): Set<Int> {
+        val arr = root.optJSONArray("plannerRestDays") ?: return setOf(0)
+        val result = mutableSetOf<Int>()
+        for (i in 0 until arr.length()) {
+            val d = arr.optInt(i, -1)
+            if (d in 0..6) result.add(d)
+        }
+        return result
+    }
+
+    private fun readPlannerTargets(root: JSONObject): List<PlannerTarget> {
+        val arr = root.optJSONArray("plannerTargets") ?: return emptyList()
+        val list = mutableListOf<PlannerTarget>()
+        val fallbackDate = relativeDayKey(14)
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val name = obj.optString("name", "").trim()
+            if (name.isEmpty()) continue
+            val id = obj.optString("id", "tgt_$i").ifBlank { "tgt_$i" }
+            val colorLong = parseColorHex(
+                obj.opt("color"),
+                StudyFlowUiState.SUBJECT_PALETTE[i % StudyFlowUiState.SUBJECT_PALETTE.size]
+            )
+            val examDateKey = obj.optString("examDateKey", fallbackDate).ifBlank { fallbackDate }
+            val diffKey = obj.optString("difficulty", SubjectDifficulty.MEDIUM.key)
+            val difficulty = SubjectDifficulty.entries.firstOrNull { it.key == diffKey } ?: SubjectDifficulty.MEDIUM
+            val totalHours = obj.optDouble("totalHoursNeeded", 10.0).toFloat().coerceIn(0.5f, 500f)
+            val completedHours = obj.optDouble("hoursCompleted", 0.0).toFloat().coerceIn(0f, totalHours)
+            list.add(
+                PlannerTarget(
+                    id = id,
+                    name = name,
+                    colorHex = colorLong,
+                    examDateKey = examDateKey,
+                    difficulty = difficulty,
+                    totalHoursNeeded = totalHours,
+                    hoursCompleted = completedHours
                 )
             )
         }
@@ -781,20 +848,594 @@ class StudyFlowStateStore(context: Context) {
         val nextTasks = listOf(newTask) + _uiState.value.tasks
         _uiState.update { it.copy(tasks = nextTasks) }
         selectFocusTask(newTask)
+        persistTasks(nextTasks)
+    }
+
+    // --- Tasks CRUD, Daily Goal & Quick Log ---
+
+    fun updateDailyGoalTitle(title: String) {
+        val cleaned = title.trim().take(40).ifBlank { "Daily Study Goal" }
+        _uiState.update { it.copy(dailyGoalTitle = cleaned) }
+        mergeJson { json -> json.put("dailyGoalTitle", cleaned) }
+    }
+
+    fun logQuickFocusMinutes(minutes: Int = 15) {
+        val safeMin = minutes.coerceIn(1, 180)
+        val todayKey = currentDayKey()
+        val prevState = _uiState.value
+        val xpRaw = (safeMin * 2).coerceAtLeast(5)
+        val remainingDailyXp = (prevState.dailyXpCap - prevState.dailyXp).coerceAtLeast(0)
+        val xpEarned = xpRaw.coerceAtMost(remainingDailyXp)
+
+        val newTodayMinutes = prevState.todayMinutes + safeMin
+        val newSessionsToday = prevState.sessionsToday + 1
+        val newLifetimeXp = prevState.lifetimeXp + xpEarned
+        val newSpendableXp = prevState.spendableXp + xpEarned
+        val newDailyXp = prevState.dailyXp + xpEarned
+
+        val raw = prefs.getString(KEY_STATE_JSON, null)
+        val root = try { if (!raw.isNullOrBlank()) JSONObject(raw) else JSONObject() } catch (_: Exception) { JSONObject() }
+        val lastStudyDate = root.optString("lastStudyDate", "")
+        val yesterdayKey = relativeDayKey(-1)
+        val newStreak = when (lastStudyDate) {
+            todayKey -> prevState.streakDays.coerceAtLeast(1)
+            yesterdayKey -> (prevState.streakDays + 1).coerceAtLeast(1)
+            else -> 1
+        }
+
+        _uiState.update { st ->
+            st.copy(
+                todayMinutes = newTodayMinutes,
+                sessionsToday = newSessionsToday,
+                streakDays = newStreak,
+                lifetimeXp = newLifetimeXp,
+                spendableXp = newSpendableXp,
+                dailyXp = newDailyXp
+            )
+        }
+
+        val nowMs = System.currentTimeMillis()
+        val hourOfDay = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        val newLog = JSONObject().apply {
+            put("id", "quick_${UUID.randomUUID().toString().take(8)}")
+            put("timestampMs", nowMs)
+            put("dayKey", todayKey)
+            put("hourOfDay", hourOfDay)
+            put("durationMinutes", safeMin)
+            put("xpEarned", xpEarned)
+            put("subjectId", "")
+            put("subjectName", "")
+            put("taskTitle", "Quick Log")
+        }
+
+        mergeJson { json ->
+            json.put("todayMinutes", newTodayMinutes)
+            val dailyMap = json.optJSONObject("dailyMinutes") ?: JSONObject()
+            dailyMap.put(todayKey, newTodayMinutes)
+            json.put("dailyMinutes", dailyMap)
+
+            json.put("sessionsToday", newSessionsToday)
+            json.put("sessionsDate", todayKey)
+            val sessionsMap = json.optJSONObject("dailySessions") ?: JSONObject()
+            sessionsMap.put(todayKey, newSessionsToday)
+            json.put("dailySessions", sessionsMap)
+
+            json.put("xp", newLifetimeXp)
+            json.put("xpBalance", newSpendableXp)
+            json.put("dailyXp", newDailyXp)
+            json.put("dailyXpDate", todayKey)
+            val dailyXpMap = json.optJSONObject("dailyXpByDate") ?: JSONObject()
+            dailyXpMap.put(todayKey, newDailyXp)
+            json.put("dailyXpByDate", dailyXpMap)
+
+            json.put("streak", newStreak)
+            val prevLongest = json.optInt("longestStreak", 0)
+            if (newStreak > prevLongest) {
+                json.put("longestStreak", newStreak)
+            }
+            json.put("lastStudyDate", todayKey)
+
+            val prevHistory = json.optJSONArray("sessionHistory") ?: JSONArray()
+            val nextHistory = JSONArray()
+            nextHistory.put(newLog)
+            val maxKeep = (MAX_SESSION_HISTORY - 1).coerceAtMost(prevHistory.length())
+            for (i in 0 until maxKeep) {
+                nextHistory.put(prevHistory.optJSONObject(i) ?: continue)
+            }
+            json.put("sessionHistory", nextHistory)
+        }
+        refreshInsights()
+    }
+
+    fun saveTask(
+        existingId: String?,
+        title: String,
+        subjectId: String?,
+        priority: TaskPriority,
+        durationMinutes: Int,
+        dueDateKey: String?
+    ) {
+        val trimmed = title.trim().take(60)
+        if (trimmed.isEmpty()) return
+        val safeDur = durationMinutes.coerceIn(5, 180)
+        val cleanDue = dueDateKey?.trim()?.ifBlank { null }
+
+        val currentTasks = _uiState.value.tasks
+        val nextTasks = if (existingId != null && currentTasks.any { it.id == existingId }) {
+            currentTasks.map { task ->
+                if (task.id == existingId) {
+                    task.copy(
+                        title = trimmed,
+                        subjectId = subjectId,
+                        priority = priority,
+                        durationMinutes = safeDur,
+                        dueDateKey = cleanDue
+                    )
+                } else {
+                    task
+                }
+            }
+        } else {
+            val newTask = FocusTaskOption(
+                id = "task_${UUID.randomUUID().toString().take(8)}",
+                title = trimmed,
+                subjectId = subjectId,
+                durationMinutes = safeDur,
+                completed = false,
+                priority = priority,
+                dueDateKey = cleanDue,
+                xpAwarded = false
+            )
+            listOf(newTask) + currentTasks
+        }
+
+        _uiState.update { it.copy(tasks = nextTasks) }
+        persistTasks(nextTasks)
+    }
+
+    /**
+     * Toggles a task completed/active, updates today's completedTasksByDate for Insights,
+     * and awards XP once per task (+15 XP capped by dailyXpCap). Returns XP earned.
+     */
+    fun toggleTaskCompleted(taskId: String): Int {
+        val todayKey = currentDayKey()
+        val prevState = _uiState.value
+        val target = prevState.tasks.firstOrNull { it.id == taskId } ?: return 0
+        val nextCompleted = !target.completed
+        var xpEarned = 0
+
+        if (nextCompleted && !target.xpAwarded) {
+            val remainingDailyXp = (prevState.dailyXpCap - prevState.dailyXp).coerceAtLeast(0)
+            xpEarned = 15.coerceAtMost(remainingDailyXp)
+        }
+
+        val nextTasks = prevState.tasks.map { t ->
+            if (t.id == taskId) {
+                t.copy(
+                    completed = nextCompleted,
+                    xpAwarded = t.xpAwarded || (nextCompleted && xpEarned > 0)
+                )
+            } else {
+                t
+            }
+        }
+
+        val newLifetimeXp = prevState.lifetimeXp + xpEarned
+        val newSpendableXp = prevState.spendableXp + xpEarned
+        val newDailyXp = prevState.dailyXp + xpEarned
+
+        _uiState.update { st ->
+            st.copy(
+                tasks = nextTasks,
+                lifetimeXp = newLifetimeXp,
+                spendableXp = newSpendableXp,
+                dailyXp = newDailyXp
+            )
+        }
+
+        mergeJson { json ->
+            json.put("tasks", tasksToJsonArray(nextTasks))
+            if (xpEarned > 0) {
+                json.put("xp", newLifetimeXp)
+                json.put("xpBalance", newSpendableXp)
+                json.put("dailyXp", newDailyXp)
+                json.put("dailyXpDate", todayKey)
+                val dailyXpMap = json.optJSONObject("dailyXpByDate") ?: JSONObject()
+                dailyXpMap.put(todayKey, newDailyXp)
+                json.put("dailyXpByDate", dailyXpMap)
+            }
+            val ctMap = json.optJSONObject("completedTasksByDate") ?: JSONObject()
+            val prevCount = ctMap.optInt(todayKey, 0)
+            val nextCount = if (nextCompleted) prevCount + 1 else (prevCount - 1).coerceAtLeast(0)
+            ctMap.put(todayKey, nextCount)
+            json.put("completedTasksByDate", ctMap)
+        }
+        refreshInsights()
+        return xpEarned
+    }
+
+    fun deleteTask(taskId: String) {
+        val nextTasks = _uiState.value.tasks.filterNot { it.id == taskId }
+        _uiState.update { st ->
+            st.copy(
+                tasks = nextTasks,
+                timer = if (st.timer.selectedTaskId == taskId) {
+                    st.timer.copy(selectedTaskId = null, selectedTaskTitle = null)
+                } else {
+                    st.timer
+                }
+            )
+        }
+        persistTasks(nextTasks)
+    }
+
+    fun startFocusForTask(task: FocusTaskOption) {
+        selectFocusTask(task)
+        _uiState.update { st ->
+            val targetMin = task.durationMinutes.coerceIn(
+                TimerUiState.MIN_FOCUS_MINUTES,
+                TimerUiState.MAX_FOCUS_MINUTES
+            )
+            timerAnchorElapsedMs = 0L
+            timerAnchorSeconds = 0
+            st.copy(
+                activeTab = StudyTab.TIMER,
+                buddyBubbleOpen = false,
+                timer = st.timer.copy(
+                    mode = TimerMode.FOCUS,
+                    focusDurationMinutes = targetMin,
+                    remainingSeconds = targetMin * 60,
+                    elapsedSeconds = 0,
+                    isRunning = false,
+                    isPaused = false,
+                    selectedTaskId = task.id,
+                    selectedTaskTitle = task.title,
+                    selectedSubjectId = task.subjectId ?: st.timer.selectedSubjectId
+                )
+            )
+        }
+        mergeJson { json ->
+            json.put("activeTab", StudyTab.TIMER.key)
+            json.put("focusMinutes", task.durationMinutes.coerceIn(1, 180))
+        }
+    }
+
+    private fun persistTasks(tasks: List<FocusTaskOption>) {
+        mergeJson { json -> json.put("tasks", tasksToJsonArray(tasks)) }
+    }
+
+    private fun tasksToJsonArray(tasks: List<FocusTaskOption>): JSONArray {
+        val arr = JSONArray()
+        tasks.forEach { task ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", task.id)
+                    put("title", task.title)
+                    put("subjectId", task.subjectId.orEmpty())
+                    put("durationMinutes", task.durationMinutes)
+                    put("completed", task.completed)
+                    put("priority", task.priority.key)
+                    put("dueDateKey", task.dueDateKey.orEmpty())
+                    put("xpAwarded", task.xpAwarded)
+                }
+            )
+        }
+        return arr
+    }
+
+    // --- Adaptive Study Planner ---
+
+    fun setPlannerDailyHours(hours: Float, persistNow: Boolean = true) {
+        val snapped = (Math.round(hours * 2f) / 2f).coerceIn(1f, 12f)
+        _uiState.update { st ->
+            val blocks = generateAdaptiveStudyBlocks(
+                dailyHoursLimit = snapped,
+                restDays = st.planner.restDays,
+                targets = st.planner.targets
+            )
+            st.copy(
+                planner = st.planner.copy(
+                    dailyHoursLimit = snapped,
+                    generatedBlocks = blocks
+                )
+            )
+        }
+        if (persistNow) {
+            mergeJson { json -> json.put("plannerDailyHours", snapped.toDouble()) }
+        }
+    }
+
+    fun togglePlannerRestDay(dayIndex: Int) {
+        if (dayIndex !in 0..6) return
+        val current = _uiState.value.planner.restDays
+        val next = if (current.contains(dayIndex)) {
+            current - dayIndex
+        } else {
+            // Keep at least 1 active study day per week
+            if (current.size >= 6) current else current + dayIndex
+        }
+        _uiState.update { st ->
+            val blocks = generateAdaptiveStudyBlocks(
+                dailyHoursLimit = st.planner.dailyHoursLimit,
+                restDays = next,
+                targets = st.planner.targets
+            )
+            st.copy(
+                planner = st.planner.copy(
+                    restDays = next,
+                    generatedBlocks = blocks
+                )
+            )
+        }
         mergeJson { json ->
             val arr = JSONArray()
-            nextTasks.forEach { task ->
+            next.sorted().forEach { arr.put(it) }
+            json.put("plannerRestDays", arr)
+        }
+    }
+
+    fun savePlannerTarget(
+        existingId: String?,
+        name: String,
+        colorHex: Long,
+        examDateKey: String,
+        difficulty: SubjectDifficulty,
+        totalHoursNeeded: Float,
+        hoursCompleted: Float
+    ) {
+        val trimmed = name.trim().take(30)
+        if (trimmed.isEmpty()) return
+        val safeTotal = totalHoursNeeded.coerceIn(0.5f, 500f)
+        val safeDone = hoursCompleted.coerceIn(0f, safeTotal)
+        val cleanDate = examDateKey.trim().ifBlank { relativeDayKey(14) }
+
+        val currentTargets = _uiState.value.planner.targets
+        val nextTargets = if (existingId != null && currentTargets.any { it.id == existingId }) {
+            currentTargets.map { tgt ->
+                if (tgt.id == existingId) {
+                    tgt.copy(
+                        name = trimmed,
+                        colorHex = colorHex,
+                        examDateKey = cleanDate,
+                        difficulty = difficulty,
+                        totalHoursNeeded = safeTotal,
+                        hoursCompleted = safeDone
+                    )
+                } else {
+                    tgt
+                }
+            }
+        } else {
+            val newTarget = PlannerTarget(
+                id = "tgt_${UUID.randomUUID().toString().take(8)}",
+                name = trimmed,
+                colorHex = colorHex,
+                examDateKey = cleanDate,
+                difficulty = difficulty,
+                totalHoursNeeded = safeTotal,
+                hoursCompleted = safeDone
+            )
+            currentTargets + newTarget
+        }
+
+        _uiState.update { st ->
+            val blocks = generateAdaptiveStudyBlocks(
+                dailyHoursLimit = st.planner.dailyHoursLimit,
+                restDays = st.planner.restDays,
+                targets = nextTargets
+            )
+            st.copy(
+                planner = st.planner.copy(
+                    targets = nextTargets,
+                    generatedBlocks = blocks
+                )
+            )
+        }
+        persistPlannerTargets(nextTargets)
+    }
+
+    fun deletePlannerTarget(targetId: String) {
+        val nextTargets = _uiState.value.planner.targets.filterNot { it.id == targetId }
+        _uiState.update { st ->
+            val blocks = generateAdaptiveStudyBlocks(
+                dailyHoursLimit = st.planner.dailyHoursLimit,
+                restDays = st.planner.restDays,
+                targets = nextTargets
+            )
+            st.copy(
+                planner = st.planner.copy(
+                    targets = nextTargets,
+                    generatedBlocks = blocks
+                )
+            )
+        }
+        persistPlannerTargets(nextTargets)
+    }
+
+    private fun persistPlannerTargets(targets: List<PlannerTarget>) {
+        mergeJson { json ->
+            val arr = JSONArray()
+            targets.forEach { t ->
                 arr.put(
                     JSONObject().apply {
-                        put("id", task.id)
-                        put("title", task.title)
-                        put("subjectId", task.subjectId.orEmpty())
-                        put("durationMinutes", task.durationMinutes)
-                        put("completed", task.completed)
+                        put("id", t.id)
+                        put("name", t.name)
+                        put("color", "#%08X".format(t.colorHex))
+                        put("examDateKey", t.examDateKey)
+                        put("difficulty", t.difficulty.key)
+                        put("totalHoursNeeded", t.totalHoursNeeded.toDouble())
+                        put("hoursCompleted", t.hoursCompleted.toDouble())
                     }
                 )
             }
-            json.put("tasks", arr)
+            json.put("plannerTargets", arr)
+        }
+    }
+
+    fun startFocusForStudyBlock(block: StudyBlock) {
+        val matchingSubject = _uiState.value.subjects.firstOrNull {
+            it.name.equals(block.subjectName, ignoreCase = true)
+        }
+        val subjectId = matchingSubject?.id ?: run {
+            val newSub = StudySubject(
+                id = "sub_${UUID.randomUUID().toString().take(8)}",
+                name = block.subjectName.take(24),
+                colorHex = block.colorHex
+            )
+            val nextSubjects = _uiState.value.subjects + newSub
+            _uiState.update { it.copy(subjects = nextSubjects) }
+            persistSubjects(nextSubjects, newSub.id)
+            newSub.id
+        }
+        val safeMin = block.recommendedMinutes.coerceIn(
+            TimerUiState.MIN_FOCUS_MINUTES,
+            TimerUiState.MAX_FOCUS_MINUTES
+        )
+        timerAnchorElapsedMs = 0L
+        timerAnchorSeconds = 0
+        _uiState.update { st ->
+            st.copy(
+                activeTab = StudyTab.TIMER,
+                buddyBubbleOpen = false,
+                timer = st.timer.copy(
+                    mode = TimerMode.FOCUS,
+                    focusDurationMinutes = safeMin,
+                    remainingSeconds = safeMin * 60,
+                    elapsedSeconds = 0,
+                    isRunning = false,
+                    isPaused = false,
+                    selectedSubjectId = subjectId,
+                    selectedTaskId = null,
+                    selectedTaskTitle = "Study: ${block.subjectName}"
+                )
+            )
+        }
+        mergeJson { json ->
+            json.put("activeTab", StudyTab.TIMER.key)
+            json.put("focusMinutes", safeMin)
+            json.put("selectedSubjectId", subjectId)
+        }
+    }
+
+    fun convertBlockToTask(block: StudyBlock) {
+        val matchingSubject = _uiState.value.subjects.firstOrNull {
+            it.name.equals(block.subjectName, ignoreCase = true)
+        }
+        val subjectId = matchingSubject?.id ?: run {
+            val newSub = StudySubject(
+                id = "sub_${UUID.randomUUID().toString().take(8)}",
+                name = block.subjectName.take(24),
+                colorHex = block.colorHex
+            )
+            val nextSubjects = _uiState.value.subjects + newSub
+            _uiState.update { it.copy(subjects = nextSubjects) }
+            persistSubjects(nextSubjects, newSub.id)
+            newSub.id
+        }
+        val priority = when (block.difficulty) {
+            SubjectDifficulty.HARD -> TaskPriority.HIGH
+            SubjectDifficulty.MEDIUM -> TaskPriority.MEDIUM
+            SubjectDifficulty.EASY -> TaskPriority.LOW
+        }
+        saveTask(
+            existingId = null,
+            title = "${block.subjectName} Session",
+            subjectId = subjectId,
+            priority = priority,
+            durationMinutes = block.recommendedMinutes,
+            dueDateKey = block.dayKey
+        )
+    }
+
+    private fun generateAdaptiveStudyBlocks(
+        dailyHoursLimit: Float,
+        restDays: Set<Int>,
+        targets: List<PlannerTarget>
+    ): List<StudyBlock> {
+        if (targets.isEmpty()) return emptyList()
+        val dayFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val labelFmt = SimpleDateFormat("EEE, MMM d", Locale.US)
+        val dailyBudgetMin = (dailyHoursLimit.coerceIn(1f, 12f) * 60f).toInt()
+
+        val remainingByTarget = targets
+            .filter { it.remainingHours > 0.05f }
+            .associate { it.id to (it.remainingHours * 60f).toInt() }
+            .toMutableMap()
+
+        if (remainingByTarget.isEmpty()) return emptyList()
+
+        val blocks = mutableListOf<StudyBlock>()
+        for (dayOffset in 0 until 7) {
+            val cal = Calendar.getInstance().apply {
+                set(Calendar.HOUR_OF_DAY, 12)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+                add(Calendar.DAY_OF_YEAR, dayOffset)
+            }
+            // Calendar.SUNDAY == 1 -> map to 0=Su..6=Sa
+            val restIdx = cal.get(Calendar.DAY_OF_WEEK) - Calendar.SUNDAY
+            if (restDays.contains(restIdx)) continue
+
+            val dayKey = dayFmt.format(cal.time)
+            val dayLabel = when (dayOffset) {
+                0 -> "Today · ${labelFmt.format(cal.time)}"
+                1 -> "Tomorrow · ${labelFmt.format(cal.time)}"
+                else -> labelFmt.format(cal.time)
+            }
+
+            // Active targets whose exam date is today or in the future and still need minutes
+            val eligible = targets.mapNotNull { tgt ->
+                val remMin = remainingByTarget[tgt.id] ?: 0
+                if (remMin < 10) return@mapNotNull null
+                val daysLeft = daysBetween(dayKey, tgt.examDateKey)
+                if (daysLeft < 0) return@mapNotNull null
+                val urgencyWeight = (remMin.toFloat() / (daysLeft.coerceAtLeast(1) * 60f)) * tgt.difficulty.weight
+                Triple(tgt, daysLeft, urgencyWeight.coerceAtLeast(0.1f))
+            }.sortedByDescending { it.third }.take(4)
+
+            if (eligible.isEmpty()) continue
+            val totalWeight = eligible.sumOf { it.third.toDouble() }.toFloat().coerceAtLeast(0.1f)
+            var allocatedToday = 0
+
+            eligible.forEach { (tgt, daysLeft, weight) ->
+                val remMin = remainingByTarget[tgt.id] ?: 0
+                val leftInBudget = (dailyBudgetMin - allocatedToday).coerceAtLeast(0)
+                if (leftInBudget < 15 || remMin < 10) return@forEach
+
+                val rawShare = ((weight / totalWeight) * dailyBudgetMin).toInt()
+                val rounded = ((rawShare + 7) / 15) * 15
+                val mins = rounded.coerceIn(20, 120).coerceAtMost(remMin).coerceAtMost(leftInBudget)
+                if (mins >= 15) {
+                    blocks.add(
+                        StudyBlock(
+                            id = "blk_${dayKey}_${tgt.id}",
+                            targetId = tgt.id,
+                            subjectName = tgt.name,
+                            colorHex = tgt.colorHex,
+                            dayKey = dayKey,
+                            dayLabel = dayLabel,
+                            recommendedMinutes = mins,
+                            difficulty = tgt.difficulty,
+                            daysUntilExam = daysLeft
+                        )
+                    )
+                    remainingByTarget[tgt.id] = (remMin - mins).coerceAtLeast(0)
+                    allocatedToday += mins
+                }
+            }
+        }
+        return blocks
+    }
+
+    private fun daysBetween(fromDayKey: String, toDayKey: String): Int {
+        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        return try {
+            val from = fmt.parse(fromDayKey) ?: return 14
+            val to = fmt.parse(toDayKey) ?: return 14
+            ((to.time - from.time) / 86_400_000L).toInt()
+        } catch (_: Exception) {
+            14
         }
     }
 

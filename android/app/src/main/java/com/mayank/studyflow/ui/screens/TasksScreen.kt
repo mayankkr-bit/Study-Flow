@@ -1,0 +1,1319 @@
+package com.mayank.studyflow.ui.screens
+
+import android.app.DatePickerDialog
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.mayank.studyflow.data.FocusTaskOption
+import com.mayank.studyflow.data.StudyFlowUiState
+import com.mayank.studyflow.data.StudySubject
+import com.mayank.studyflow.data.TaskFilter
+import com.mayank.studyflow.data.TaskPriority
+import com.mayank.studyflow.ui.theme.GlassCard
+import com.mayank.studyflow.ui.theme.GradientPillButton
+import com.mayank.studyflow.ui.theme.StudyFlowTheme
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
+
+/**
+ * Pure Kotlin + Jetpack Compose Tasks screen for StudyFlow.
+ * Replaces all placeholder cards with Daily Study Goal, Quick Log +15m, Filter Bar,
+ * full Task CRUD with inline subject creation, XP completion toggle, and direct Focus launch.
+ */
+@Composable
+fun TasksScreen(
+    state: StudyFlowUiState,
+    onUpdateGoalTitle: (String) -> Unit,
+    onLogQuickMinutes: (Int) -> Unit,
+    onSaveTask: (existingId: String?, title: String, subjectId: String?, priority: TaskPriority, durationMinutes: Int, dueDateKey: String?) -> Unit,
+    onToggleTaskCompleted: (String) -> Int,
+    onDeleteTask: (String) -> Unit,
+    onFocusTask: (FocusTaskOption) -> Unit,
+    onAddSubject: (String, Long) -> Unit,
+    onShowToast: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = StudyFlowTheme.colors
+    var selectedFilter by remember { mutableStateOf(TaskFilter.ALL) }
+    var selectedSubjectFilter by remember { mutableStateOf<String?>(null) }
+    var showGoalEditDialog by remember { mutableStateOf(false) }
+    var taskModalOpen by remember { mutableStateOf(false) }
+    var editingTask by remember { mutableStateOf<FocusTaskOption?>(null) }
+
+    val pendingCount = remember(state.tasks) { state.tasks.count { !it.completed } }
+    val subjectLookup = remember(state.subjects) { state.subjects.associateBy { it.id } }
+
+    val filteredTasks = remember(state.tasks, selectedFilter, selectedSubjectFilter) {
+        state.tasks.filter { task ->
+            val statusOk = when (selectedFilter) {
+                TaskFilter.ALL -> true
+                TaskFilter.ACTIVE -> !task.completed
+                TaskFilter.DONE -> task.completed
+            }
+            val subjectOk = selectedSubjectFilter == null || task.subjectId == selectedSubjectFilter
+            statusOk && subjectOk
+        }
+    }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 128.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // 1. Daily Study Goal Card
+        item(key = "daily_goal_card") {
+            DailyStudyGoalCard(
+                goalTitle = state.dailyGoalTitle,
+                todayMinutes = state.todayMinutes,
+                dailyGoalMinutes = state.dailyGoalMinutes,
+                dailyGoalPercent = state.dailyGoalPercent,
+                onEditTitle = { showGoalEditDialog = true },
+                onLogQuick15 = {
+                    onLogQuickMinutes(15)
+                    onShowToast("+15 min logged! XP & Insights updated.")
+                }
+            )
+        }
+
+        // 2. Quick Add & Filter Bar
+        item(key = "tasks_header_filters") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Study To-Do List",
+                            color = colors.textPrimary,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.3).sp
+                        )
+                        Text(
+                            text = "$pendingCount pending · ${state.tasks.size} total",
+                            color = colors.textSecondary,
+                            fontSize = 12.sp
+                        )
+                    }
+                    GradientPillButton(
+                        onClick = {
+                            editingTask = null
+                            taskModalOpen = true
+                        },
+                        horizontalPadding = 14.dp,
+                        verticalPadding = 9.dp
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "New Task",
+                            color = Color.White,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                // Status filter chips: All, Active, Done
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    TaskFilter.entries.forEach { filter ->
+                        val active = filter == selectedFilter
+                        val chipBg by animateColorAsState(
+                            targetValue = if (active) colors.accentStart else colors.pillBg,
+                            animationSpec = tween(180),
+                            label = "taskFilterBg"
+                        )
+                        Surface(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable { selectedFilter = filter },
+                            shape = RoundedCornerShape(50),
+                            color = chipBg,
+                            border = BorderStroke(
+                                1.dp,
+                                if (active) colors.accentStart else colors.cardBorder
+                            )
+                        ) {
+                            Text(
+                                text = filter.label,
+                                color = if (active) Color.White else colors.textSecondary,
+                                fontSize = 12.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Optional Subject filter chips
+                if (state.subjects.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        SubjectFilterChip(
+                            label = "All Subjects",
+                            dotColor = null,
+                            selected = selectedSubjectFilter == null,
+                            onClick = { selectedSubjectFilter = null }
+                        )
+                        state.subjects.forEach { sub ->
+                            SubjectFilterChip(
+                                label = sub.name,
+                                dotColor = Color(sub.colorHex),
+                                selected = selectedSubjectFilter == sub.id,
+                                onClick = {
+                                    selectedSubjectFilter = if (selectedSubjectFilter == sub.id) null else sub.id
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Task Cards or Clean Empty State
+        if (filteredTasks.isEmpty()) {
+            item(key = "tasks_empty_state") {
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 18.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(colors.pillActiveBg),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.TaskAlt,
+                                contentDescription = null,
+                                tint = colors.accentStart,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                        Text(
+                            text = if (state.tasks.isEmpty()) "No study tasks yet" else "No matching tasks",
+                            color = colors.textPrimary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = if (state.tasks.isEmpty()) {
+                                "Tap + New Task to add your first goal, tag a subject, and launch straight into focus mode."
+                            } else {
+                                "Try switching filters or add a new task for this view."
+                            },
+                            color = colors.textSecondary,
+                            fontSize = 12.5.sp,
+                            lineHeight = 18.sp,
+                            modifier = Modifier.padding(horizontal = 12.dp)
+                        )
+                    }
+                }
+            }
+        } else {
+            items(
+                items = filteredTasks,
+                key = { it.id }
+            ) { task ->
+                TaskCardItem(
+                    task = task,
+                    subject = task.subjectId?.let { subjectLookup[it] },
+                    onToggleDone = {
+                        val xp = onToggleTaskCompleted(task.id)
+                        if (xp > 0) {
+                            onShowToast("Task completed! +$xp XP")
+                        }
+                    },
+                    onEdit = {
+                        editingTask = task
+                        taskModalOpen = true
+                    },
+                    onDelete = {
+                        onDeleteTask(task.id)
+                        onShowToast("Task deleted.")
+                    },
+                    onFocus = {
+                        onFocusTask(task)
+                        onShowToast("Loaded into Focus Timer")
+                    }
+                )
+            }
+        }
+    }
+
+    if (showGoalEditDialog) {
+        EditGoalTitleDialog(
+            currentTitle = state.dailyGoalTitle,
+            onDismiss = { showGoalEditDialog = false },
+            onSave = { newTitle ->
+                onUpdateGoalTitle(newTitle)
+                showGoalEditDialog = false
+                onShowToast("Goal title updated.")
+            }
+        )
+    }
+
+    if (taskModalOpen) {
+        TaskEditorDialog(
+            existingTask = editingTask,
+            subjects = state.subjects,
+            onAddSubject = onAddSubject,
+            onDismiss = { taskModalOpen = false },
+            onSave = { title, subjectId, priority, durationMinutes, dueDateKey ->
+                onSaveTask(editingTask?.id, title, subjectId, priority, durationMinutes, dueDateKey)
+                taskModalOpen = false
+                onShowToast(if (editingTask == null) "Task added!" else "Task updated!")
+            }
+        )
+    }
+}
+
+@Composable
+private fun DailyStudyGoalCard(
+    goalTitle: String,
+    todayMinutes: Int,
+    dailyGoalMinutes: Int,
+    dailyGoalPercent: Int,
+    onEditTitle: () -> Unit,
+    onLogQuick15: () -> Unit
+) {
+    val colors = StudyFlowTheme.colors
+    val targetFrac = (dailyGoalPercent / 100f).coerceIn(0f, 1f)
+    val animatedFrac by animateFloatAsState(
+        targetValue = targetFrac,
+        animationSpec = tween(durationMillis = 560, easing = FastOutSlowInEasing),
+        label = "goalBarProgress"
+    )
+    val formattedToday = remember(todayMinutes) { StudyFlowUiState.formatMinutesCompact(todayMinutes) }
+    val formattedGoal = remember(dailyGoalMinutes) { StudyFlowUiState.formatMinutesCompact(dailyGoalMinutes) }
+
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        elevated = true
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    text = goalTitle,
+                    color = colors.textPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(colors.pillBg)
+                        .clickable { onEditTitle() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = "Rename Goal",
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = colors.pillActiveBg,
+                border = BorderStroke(1.dp, colors.accentStart.copy(alpha = 0.35f))
+            ) {
+                Text(
+                    text = "$dailyGoalPercent%",
+                    color = colors.accentStart,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Bottom
+        ) {
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text(
+                    text = formattedToday,
+                    color = colors.textPrimary,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.5).sp
+                )
+                Text(
+                    text = "/ $formattedGoal",
+                    color = colors.textSecondary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(bottom = 3.dp)
+                )
+            }
+            GradientPillButton(
+                onClick = onLogQuick15,
+                horizontalPadding = 13.dp,
+                verticalPadding = 8.dp
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(15.dp)
+                )
+                Text(
+                    text = "Log 15 min",
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(9.dp)
+                .clip(RoundedCornerShape(50))
+                .background(colors.pillBg)
+        ) {
+            if (animatedFrac > 0.005f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(animatedFrac.coerceAtLeast(0.03f))
+                        .clip(RoundedCornerShape(50))
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = if (dailyGoalPercent >= 100) {
+                                    listOf(colors.success, Color(0xFF38BDF8))
+                                } else {
+                                    listOf(colors.accentStart, colors.accentEnd)
+                                }
+                            )
+                        )
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SubjectFilterChip(
+    label: String,
+    dotColor: Color?,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = StudyFlowTheme.colors
+    Surface(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .clickable { onClick() },
+        shape = RoundedCornerShape(50),
+        color = if (selected) colors.pillActiveBg else colors.cardSurface,
+        border = BorderStroke(
+            1.dp,
+            if (selected) colors.accentStart.copy(alpha = 0.55f) else colors.cardBorder
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            if (dotColor != null) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(dotColor)
+                )
+            }
+            Text(
+                text = label,
+                color = if (selected) colors.accentStart else colors.textSecondary,
+                fontSize = 11.5.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun TaskCardItem(
+    task: FocusTaskOption,
+    subject: StudySubject?,
+    onToggleDone: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onFocus: () -> Unit
+) {
+    val colors = StudyFlowTheme.colors
+    val haptic = LocalHapticFeedback.current
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    val checkScale by animateFloatAsState(
+        targetValue = if (task.completed) 1f else 0.92f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "taskCheckScale"
+    )
+    val checkBg by animateColorAsState(
+        targetValue = if (task.completed) colors.success else Color.Transparent,
+        animationSpec = tween(180),
+        label = "taskCheckBg"
+    )
+    val priorityColor = Color(task.priority.colorHex)
+    val dueDisplay = remember(task.dueDateKey) { formatDueDateShort(task.dueDateKey) }
+
+    GlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .alpha(if (task.completed) 0.72f else 1f),
+        shape = RoundedCornerShape(18.dp),
+        contentPadding = PaddingValues(horizontal = 13.dp, vertical = 12.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Animated circular checkbox
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
+                    .graphicsLayer {
+                        scaleX = checkScale
+                        scaleY = checkScale
+                    }
+                    .clip(CircleShape)
+                    .background(checkBg)
+                    .border(
+                        width = 1.6.dp,
+                        color = if (task.completed) colors.success else colors.textSecondary.copy(alpha = 0.55f),
+                        shape = CircleShape
+                    )
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onToggleDone()
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                if (task.completed) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = "Completed",
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
+            // Title + meta badges
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text(
+                    text = task.title,
+                    color = colors.textPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textDecoration = if (task.completed) TextDecoration.LineThrough else TextDecoration.None,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (subject != null) {
+                        val subColor = Color(subject.colorHex)
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = subColor.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, subColor.copy(alpha = 0.35f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(subColor)
+                                )
+                                Text(
+                                    text = subject.name,
+                                    color = subColor,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+
+                    // Priority pill
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = priorityColor.copy(alpha = 0.14f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Flag,
+                                contentDescription = null,
+                                tint = priorityColor,
+                                modifier = Modifier.size(10.dp)
+                            )
+                            Text(
+                                text = task.priority.label,
+                                color = priorityColor,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+
+                    // Duration pill
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = colors.pillBg
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Schedule,
+                                contentDescription = null,
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(10.dp)
+                            )
+                            Text(
+                                text = "${task.durationMinutes}m",
+                                color = colors.textSecondary,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+
+                    if (!dueDisplay.isNullOrBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = colors.pillBg
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CalendarToday,
+                                    contentDescription = null,
+                                    tint = colors.textSecondary,
+                                    modifier = Modifier.size(9.dp)
+                                )
+                                Text(
+                                    text = dueDisplay,
+                                    color = colors.textSecondary,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Focus Play button + overflow menu
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onFocus()
+                        },
+                    shape = RoundedCornerShape(50),
+                    color = colors.pillActiveBg,
+                    border = BorderStroke(1.dp, colors.accentStart.copy(alpha = 0.45f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = "Focus",
+                            tint = colors.accentStart,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "Focus",
+                            color = colors.accentStart,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                Box {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .clickable { menuExpanded = true },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MoreVert,
+                            contentDescription = "Task Options",
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                        containerColor = colors.cardSurfaceElevated
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Edit", color = colors.textPrimary, fontSize = 13.sp) },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Rounded.Edit,
+                                    contentDescription = null,
+                                    tint = colors.textSecondary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onEdit()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Delete", color = colors.danger, fontSize = 13.sp) },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Rounded.Delete,
+                                    contentDescription = null,
+                                    tint = colors.danger,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onDelete()
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditGoalTitleDialog(
+    currentTitle: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit
+) {
+    val colors = StudyFlowTheme.colors
+    var draft by remember(currentTitle) { mutableStateOf(currentTitle) }
+
+    Dialog(onDismissRequest = onDismiss) {
+        GlassCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 340.dp),
+            shape = RoundedCornerShape(24.dp),
+            elevated = true
+        ) {
+            Text(
+                text = "Rename Daily Goal",
+                color = colors.textPrimary,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { if (it.length <= 40) draft = it },
+                placeholder = { Text("e.g., Deep Study Goal", color = colors.textSecondary) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = studyFlowTextFieldColors()
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(50))
+                        .clickable { onDismiss() },
+                    shape = RoundedCornerShape(50),
+                    color = colors.pillBg,
+                    border = BorderStroke(1.dp, colors.cardBorder)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Cancel", color = colors.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                GradientPillButton(
+                    onClick = { onSave(draft) },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Save", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TaskEditorDialog(
+    existingTask: FocusTaskOption?,
+    subjects: List<StudySubject>,
+    onAddSubject: (String, Long) -> Unit,
+    onDismiss: () -> Unit,
+    onSave: (title: String, subjectId: String?, priority: TaskPriority, durationMinutes: Int, dueDateKey: String?) -> Unit
+) {
+    val colors = StudyFlowTheme.colors
+    val context = LocalContext.current
+
+    var title by remember(existingTask) { mutableStateOf(existingTask?.title.orEmpty()) }
+    var selectedSubjectId by remember(existingTask) { mutableStateOf(existingTask?.subjectId) }
+    var priority by remember(existingTask) { mutableStateOf(existingTask?.priority ?: TaskPriority.MEDIUM) }
+    var durationMinutes by remember(existingTask) { mutableIntStateOf(existingTask?.durationMinutes ?: 25) }
+    var customDurationText by remember(existingTask) { mutableStateOf((existingTask?.durationMinutes ?: 25).toString()) }
+    var dueDateKey by remember(existingTask) { mutableStateOf(existingTask?.dueDateKey) }
+
+    var showInlineSubject by remember { mutableStateOf(false) }
+    var newSubName by remember { mutableStateOf("") }
+    var newSubColor by remember { mutableLongStateOf(StudyFlowUiState.SUBJECT_PALETTE[0]) }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        GlassCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp)
+                .widthIn(max = 420.dp),
+            shape = RoundedCornerShape(24.dp),
+            elevated = true
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (existingTask == null) "New Study Task" else "Edit Task",
+                        color = colors.textPrimary,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(colors.pillBg)
+                            .clickable { onDismiss() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Close",
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+
+                // Task Title
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { if (it.length <= 60) title = it },
+                    label = { Text("Task Title") },
+                    placeholder = { Text("e.g., Chapter 4 practice problems") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = studyFlowTextFieldColors()
+                )
+
+                // Subject Selector + Inline "+ New"
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Subject", color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = if (showInlineSubject) "Hide" else "+ New Subject",
+                            color = colors.accentStart,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clickable { showInlineSubject = !showInlineSubject }
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        SubjectFilterChip(
+                            label = "None",
+                            dotColor = null,
+                            selected = selectedSubjectId == null,
+                            onClick = { selectedSubjectId = null }
+                        )
+                        subjects.forEach { sub ->
+                            SubjectFilterChip(
+                                label = sub.name,
+                                dotColor = Color(sub.colorHex),
+                                selected = selectedSubjectId == sub.id,
+                                onClick = { selectedSubjectId = sub.id }
+                            )
+                        }
+                    }
+                    if (showInlineSubject) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(colors.pillBg)
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = newSubName,
+                                onValueChange = { if (it.length <= 24) newSubName = it },
+                                placeholder = { Text("Subject name", fontSize = 12.sp) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = studyFlowTextFieldColors()
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    StudyFlowUiState.SUBJECT_PALETTE.take(6).forEach { hex ->
+                                        val isPicked = hex == newSubColor
+                                        Box(
+                                            modifier = Modifier
+                                                .size(22.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(hex))
+                                                .border(
+                                                    width = if (isPicked) 2.dp else 0.dp,
+                                                    color = if (isPicked) Color.White else Color.Transparent,
+                                                    shape = CircleShape
+                                                )
+                                                .clickable { newSubColor = hex }
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable {
+                                            if (newSubName.isNotBlank()) {
+                                                onAddSubject(newSubName.trim(), newSubColor)
+                                                newSubName = ""
+                                                showInlineSubject = false
+                                            }
+                                        },
+                                    shape = RoundedCornerShape(50),
+                                    color = colors.accentStart
+                                ) {
+                                    Text(
+                                        text = "Add",
+                                        color = Color.White,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Priority chips
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Priority", color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        TaskPriority.entries.forEach { p ->
+                            val selected = p == priority
+                            val pColor = Color(p.colorHex)
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable { priority = p },
+                                shape = RoundedCornerShape(50),
+                                color = if (selected) pColor.copy(alpha = 0.22f) else colors.pillBg,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (selected) pColor else colors.cardBorder
+                                )
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = p.label,
+                                        color = if (selected) pColor else colors.textSecondary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Estimated Minutes
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Estimated Duration", color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(25, 45, 60, 90).forEach { preset ->
+                            val selected = durationMinutes == preset
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable {
+                                        durationMinutes = preset
+                                        customDurationText = preset.toString()
+                                    },
+                                shape = RoundedCornerShape(50),
+                                color = if (selected) colors.pillActiveBg else colors.pillBg,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (selected) colors.accentStart else colors.cardBorder
+                                )
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 7.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "${preset}m",
+                                        color = if (selected) colors.accentStart else colors.textSecondary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = customDurationText,
+                        onValueChange = { raw ->
+                            val digits = raw.filter { it.isDigit() }.take(3)
+                            customDurationText = digits
+                            digits.toIntOrNull()?.let { durationMinutes = it.coerceIn(5, 180) }
+                        },
+                        label = { Text("Custom minutes (5–180)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = studyFlowTextFieldColors()
+                    )
+                }
+
+                // Optional Due Date Picker
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Due Date (Optional)", color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable {
+                                    val cal = Calendar.getInstance()
+                                    dueDateKey?.let { key ->
+                                        try {
+                                            SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(key)?.let { cal.time = it }
+                                        } catch (_: Exception) {
+                                        }
+                                    }
+                                    DatePickerDialog(
+                                        context,
+                                        { _, year, month, dayOfMonth ->
+                                            val picked = Calendar.getInstance().apply {
+                                                set(year, month, dayOfMonth, 12, 0, 0)
+                                            }
+                                            dueDateKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(picked.time)
+                                        },
+                                        cal.get(Calendar.YEAR),
+                                        cal.get(Calendar.MONTH),
+                                        cal.get(Calendar.DAY_OF_MONTH)
+                                    ).show()
+                                },
+                            shape = RoundedCornerShape(14.dp),
+                            color = colors.pillBg,
+                            border = BorderStroke(1.dp, colors.cardBorder)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CalendarToday,
+                                    contentDescription = null,
+                                    tint = colors.accentStart,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = formatDueDateShort(dueDateKey) ?: "Pick a due date",
+                                    color = if (dueDateKey != null) colors.textPrimary else colors.textSecondary,
+                                    fontSize = 13.sp
+                                )
+                            }
+                        }
+                        if (dueDateKey != null) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(colors.pillBg)
+                                    .clickable { dueDateKey = null },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Clear Date",
+                                    tint = colors.textSecondary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Actions
+                Spacer(modifier = Modifier.height(4.dp))
+                GradientPillButton(
+                    enabled = title.isNotBlank(),
+                    onClick = {
+                        onSave(
+                            title.trim(),
+                            selectedSubjectId,
+                            priority,
+                            durationMinutes.coerceIn(5, 180),
+                            dueDateKey
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = if (existingTask == null) "Save Task" else "Update Task",
+                        color = Color.White,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun studyFlowTextFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = StudyFlowTheme.colors.accentStart,
+    unfocusedBorderColor = StudyFlowTheme.colors.cardBorder,
+    focusedTextColor = StudyFlowTheme.colors.textPrimary,
+    unfocusedTextColor = StudyFlowTheme.colors.textPrimary,
+    focusedLabelColor = StudyFlowTheme.colors.accentStart,
+    unfocusedLabelColor = StudyFlowTheme.colors.textSecondary,
+    cursorColor = StudyFlowTheme.colors.accentStart,
+    focusedContainerColor = StudyFlowTheme.colors.pillBg,
+    unfocusedContainerColor = StudyFlowTheme.colors.pillBg
+)
+
+private fun formatDueDateShort(dayKey: String?): String? {
+    if (dayKey.isNullOrBlank()) return null
+    return try {
+        val parsed = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(dayKey) ?: return null
+        SimpleDateFormat("MMM d", Locale.US).format(parsed)
+    } catch (_: Exception) {
+        null
+    }
+}

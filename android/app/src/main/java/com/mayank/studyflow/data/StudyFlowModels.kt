@@ -97,13 +97,72 @@ data class StudySubject(
     val colorHex: Long
 )
 
+enum class TaskPriority(val key: String, val label: String, val colorHex: Long) {
+    LOW("low", "Low", 0xFF34D399L),
+    MEDIUM("medium", "Medium", 0xFFFBBF24L),
+    HIGH("high", "High", 0xFFFB7185L)
+}
+
+enum class TaskFilter(val label: String) {
+    ALL("All"),
+    ACTIVE("Active"),
+    DONE("Done")
+}
+
+enum class SubjectDifficulty(val key: String, val label: String, val weight: Float, val colorHex: Long) {
+    EASY("easy", "Easy", 0.8f, 0xFF34D399L),
+    MEDIUM("medium", "Medium", 1.0f, 0xFF38BDF8L),
+    HARD("hard", "Hard", 1.35f, 0xFFFB7185L)
+}
+
+@Immutable
+data class PlannerTarget(
+    val id: String,
+    val name: String,
+    val colorHex: Long,
+    val examDateKey: String,
+    val difficulty: SubjectDifficulty = SubjectDifficulty.MEDIUM,
+    val totalHoursNeeded: Float = 10f,
+    val hoursCompleted: Float = 0f
+) {
+    val remainingHours: Float
+        get() = (totalHoursNeeded - hoursCompleted).coerceAtLeast(0f)
+
+    val progressFraction: Float
+        get() = if (totalHoursNeeded <= 0f) 0f else (hoursCompleted / totalHoursNeeded).coerceIn(0f, 1f)
+}
+
+@Immutable
+data class StudyBlock(
+    val id: String,
+    val targetId: String,
+    val subjectName: String,
+    val colorHex: Long,
+    val dayKey: String,
+    val dayLabel: String,
+    val recommendedMinutes: Int,
+    val difficulty: SubjectDifficulty,
+    val daysUntilExam: Int
+)
+
+@Immutable
+data class PlannerUiState(
+    val dailyHoursLimit: Float = 4f,
+    val restDays: Set<Int> = setOf(0), // 0=Su..6=Sa
+    val targets: List<PlannerTarget> = emptyList(),
+    val generatedBlocks: List<StudyBlock> = emptyList()
+)
+
 @Immutable
 data class FocusTaskOption(
     val id: String,
     val title: String,
     val subjectId: String? = null,
     val durationMinutes: Int = 25,
-    val completed: Boolean = false
+    val completed: Boolean = false,
+    val priority: TaskPriority = TaskPriority.MEDIUM,
+    val dueDateKey: String? = null,
+    val xpAwarded: Boolean = false
 )
 
 @Immutable
@@ -330,7 +389,9 @@ data class StudyFlowUiState(
     val tasks: List<FocusTaskOption> = emptyList(),
     val timer: TimerUiState = TimerUiState(),
     val lastCompletedSession: SessionCompleteSummary? = null,
-    val insights: InsightsUiState = InsightsUiState()
+    val insights: InsightsUiState = InsightsUiState(),
+    val dailyGoalTitle: String = "Daily Study Goal",
+    val planner: PlannerUiState = PlannerUiState()
 ) {
     val rankInfo: RankInfo
         get() = computeRank(lifetimeXp)
