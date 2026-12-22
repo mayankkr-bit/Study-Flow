@@ -3,35 +3,46 @@ import java.io.File
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val releaseKeystorePath: String? = System.getenv("KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+// Activate Firebase Google Services automatically once app/google-services.json is placed
+val hasGoogleServicesJson = file("google-services.json").exists()
+if (hasGoogleServicesJson) {
+    apply(plugin = "com.google.gms.google-services")
+} else {
+    logger.lifecycle(
+        "[StudyFlow Firebase] app/google-services.json not found yet — building with " +
+            "safe Measurement Protocol / no-op analytics adapter for project studyflowmk (G-RRLBPW4NXY). " +
+            "Drop google-services.json into android/app/ to enable native Firebase Analytics SDK automatically."
+    )
+}
+
+// Release signing reads ONLY from environment variables / GitHub Actions Secrets.
+// NEVER generates a random keystore or commits signing credentials.
+val releaseKeystoreFile: File = file(
+    System.getenv("KEYSTORE_PATH")?.takeIf { it.isNotBlank() } ?: "release-keystore.jks"
+)
 val releaseKeystorePassword: String? = System.getenv("KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() }
 val releaseKeyAlias: String? = System.getenv("KEY_ALIAS")?.takeIf { it.isNotBlank() }
 val releaseKeyPassword: String? = System.getenv("KEY_PASSWORD")?.takeIf { it.isNotBlank() }
 
 val hasReleaseSigning: Boolean =
-    !releaseKeystorePath.isNullOrBlank() &&
-        File(releaseKeystorePath).exists() &&
+    releaseKeystoreFile.exists() &&
         !releaseKeystorePassword.isNullOrBlank() &&
         !releaseKeyAlias.isNullOrBlank() &&
         !releaseKeyPassword.isNullOrBlank()
 
 if (!hasReleaseSigning) {
     logger.lifecycle(
-        "[StudyFlow Signing] Release keystore environment variables are not configured. " +
-            "Debug APK builds will work normally. For Google Play release AAB builds, add " +
-            "GitHub Actions secrets: KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD."
+        "[StudyFlow Signing] Release signing secrets not set. Debug APK builds cleanly. " +
+            "Add KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD in GitHub Secrets " +
+            "to produce signed Play Store AAB/APK updates for com.mayank.studyflow."
     )
 }
 
-val appVersionCode: Int = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 20
+val appVersionCode: Int = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 2
 val appVersionName: String = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "2.0.0"
-
-// Optional separate release banner unit ID from CI secret or env.
-// If unset, release builds keep the rewarded unit active and hide the banner slot safely
-// instead of risking a mismatched ad format policy issue.
-val releaseBannerAdUnitId: String = System.getenv("ADMOB_BANNER_AD_UNIT_ID")?.trim().orEmpty()
 
 android {
     namespace = "com.mayank.studyflow"
@@ -44,14 +55,16 @@ android {
         versionCode = appVersionCode
         versionName = appVersionName
 
-        // AdMob App ID (live ID configured in manifest as requested)
         manifestPlaceholders["admobAppId"] = "ca-app-pub-5819250339610214~3108625355"
+        buildConfigField("String", "FIREBASE_PROJECT_ID", "\"studyflowmk\"")
+        buildConfigField("String", "GA_MEASUREMENT_ID", "\"G-RRLBPW4NXY\"")
+        buildConfigField("boolean", "HAS_GOOGLE_SERVICES", hasGoogleServicesJson.toString())
     }
 
     signingConfigs {
         if (hasReleaseSigning) {
             create("release") {
-                storeFile = file(releaseKeystorePath!!)
+                storeFile = releaseKeystoreFile
                 storePassword = releaseKeystorePassword
                 keyAlias = releaseKeyAlias
                 keyPassword = releaseKeyPassword
@@ -67,7 +80,7 @@ android {
             isMinifyEnabled = false
             isDebuggable = true
             buildConfigField("boolean", "USE_TEST_ADS", "true")
-            // Google official test ad unit IDs keep your AdMob account safe during testing
+            // Official Google Mobile Ads test IDs keep your AdMob account safe during testing
             buildConfigField("String", "REWARDED_AD_UNIT_ID", "\"ca-app-pub-3940256099942544/5224354917\"")
             buildConfigField("String", "BANNER_AD_UNIT_ID", "\"ca-app-pub-3940256099942544/9214589741\"")
         }
@@ -80,7 +93,11 @@ android {
             )
             buildConfigField("boolean", "USE_TEST_ADS", "false")
             buildConfigField("String", "REWARDED_AD_UNIT_ID", "\"ca-app-pub-5819250339610214/3124613828\"")
-            buildConfigField("String", "BANNER_AD_UNIT_ID", "\"$releaseBannerAdUnitId\"")
+            buildConfigField(
+                "String",
+                "BANNER_AD_UNIT_ID",
+                "\"${System.getenv("ADMOB_BANNER_AD_UNIT_ID")?.trim().orEmpty()}\""
+            )
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }
@@ -88,8 +105,8 @@ android {
     }
 
     buildFeatures {
+        compose = true
         buildConfig = true
-        viewBinding = false
     }
 
     compileOptions {
@@ -114,10 +131,34 @@ android {
 }
 
 dependencies {
+    // Jetpack Compose BOM (pairs cleanly with Kotlin 2.1.21 + AGP 8.11.1 + API 36)
+    val composeBom = platform("androidx.compose:compose-bom:2025.02.00")
+    implementation(composeBom)
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.ui:ui-graphics")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.animation:animation")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended")
+    debugImplementation("androidx.compose.ui:ui-tooling")
+
+    // Core AndroidX
     implementation("androidx.core:core-ktx:1.15.0")
-    implementation("androidx.appcompat:appcompat:1.7.0")
-    implementation("androidx.activity:activity-ktx:1.10.1")
     implementation("androidx.core:core-splashscreen:1.0.1")
-    implementation("androidx.webkit:webkit:1.12.1")
+    implementation("androidx.activity:activity-compose:1.10.1")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+
+    // Local persistence (fast, zero KSP overhead)
+    implementation("androidx.datastore:datastore-preferences:1.1.3")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+
+    // Google Mobile Ads (AdMob)
     implementation("com.google.android.gms:play-services-ads:23.6.0")
+
+    // Firebase Analytics SDK (active when app/google-services.json is provided)
+    implementation(platform("com.google.firebase:firebase-bom:33.10.0"))
+    implementation("com.google.firebase:firebase-analytics-ktx")
 }

@@ -7,11 +7,11 @@ on:
   workflow_dispatch:
     inputs:
       version_code:
-        description: "Optional versionCode override (leave blank to use default 20)"
+        description: "Optional versionCode override (default: 2)"
         required: false
         type: string
       version_name:
-        description: "Optional versionName override (leave blank to use default 2.0.0)"
+        description: "Optional versionName override (default: 2.0.0)"
         required: false
         type: string
 
@@ -24,9 +24,9 @@ concurrency:
 
 jobs:
   build:
-    name: Build Debug APK & Release AAB
+    name: Build Native Compose APK & AAB
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
 
     env:
       VERSION_CODE: ${{ github.event.inputs.version_code || '' }}
@@ -37,48 +37,77 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Sync latest web assets into Android offline bundle
-        run: |
-          mkdir -p android/app/src/main/assets/www
-          cp -f index.html android/app/src/main/assets/www/index.html
-          [ -f privacy.html ] && cp -f privacy.html android/app/src/main/assets/www/privacy.html || true
-          [ -f app-ads.txt ] && cp -f app-ads.txt android/app/src/main/assets/www/app-ads.txt || true
-
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Android SDK (API 36)
-        uses: android-actions/setup-android@v3
-
-      - name: Accept Android licenses and install API 36 SDK
+      - name: Configure Android SDK (API 36)
+        shell: bash
         run: |
-          yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+          set -e
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$SDK_ROOT" ]; then
+            echo "Android SDK not found at $SDK_ROOT"
+            exit 1
+          fi
 
-      - name: Set up Gradle 8.11.1
+          SDKMANAGER=""
+          for candidate in \
+            "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" \
+            "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager \
+            "$SDK_ROOT/tools/bin/sdkmanager"; do
+            if [ -x "$candidate" ]; then
+              SDKMANAGER="$candidate"
+              break
+            fi
+          done
+
+          if [ -z "$SDKMANAGER" ]; then
+            mkdir -p "$SDK_ROOT/cmdline-tools"
+            curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o "$RUNNER_TEMP/cmdline-tools.zip"
+            unzip -q "$RUNNER_TEMP/cmdline-tools.zip" -d "$RUNNER_TEMP/cmdline-tools-extract"
+            rm -rf "$SDK_ROOT/cmdline-tools/latest"
+            mv "$RUNNER_TEMP/cmdline-tools-extract/cmdline-tools" "$SDK_ROOT/cmdline-tools/latest"
+            rm -rf "$RUNNER_TEMP/cmdline-tools.zip" "$RUNNER_TEMP/cmdline-tools-extract"
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          fi
+
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          printf 'sdk.dir=%s\n' "$SDK_ROOT" > android/local.properties
+
+          set +o pipefail
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null 2>&1 || true
+          set -o pipefail
+
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Set up Gradle 8.13
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.11.1"
+          gradle-version: "8.13"
+          validate-wrappers: false
+          gradle-home-cache-cleanup: true
 
-      - name: Build StudyFlow-debug.apk (uses safe AdMob test ads)
+      - name: Build Debug APK (official AdMob test ads)
         working-directory: android
         run: |
           gradle --no-daemon --stacktrace :app:assembleDebug
-          mkdir -p ../dist
-          cp app/build/outputs/apk/debug/app-debug.apk ../dist/StudyFlow-debug.apk
+          ls -lh app/build/outputs/apk/debug/app-debug.apk
 
-      - name: Upload StudyFlow-debug.apk artifact
+      - name: Upload StudyFlow-debug-apk artifact
         uses: actions/upload-artifact@v4
         with:
-          name: StudyFlow-debug.apk
-          path: dist/StudyFlow-debug.apk
+          name: StudyFlow-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
 
-      - name: Check Play Store upload signing secrets
+      - name: Check Play Store signing secrets
         id: signing
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -88,13 +117,13 @@ jobs:
         run: |
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
-            echo "All release signing secrets detected. Building signed StudyFlow-release.aab..."
+            echo "All 4 signing secrets found. Building signed Play Store AAB & APK..."
           else
             echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "::warning title=Release Signing Secrets Missing::StudyFlow-debug.apk built cleanly! To also build signed StudyFlow-release.aab for Google Play Console updates, add GitHub Actions secrets: KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD using your existing Play Store upload keystore."
+            echo "::warning title=Release Signing Secrets Missing::StudyFlow-debug-apk built cleanly! To build signed StudyFlow-release-aab and StudyFlow-release-apk matching your existing Play Store key, add KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD in GitHub Secrets."
           fi
 
-      - name: Build signed StudyFlow-release.aab (Google Play upload)
+      - name: Decode keystore and build signed Release AAB & APK
         if: steps.signing.outputs.ready == 'true'
         working-directory: android
         env:
@@ -103,27 +132,34 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          KEYSTORE_FILE="$RUNNER_TEMP/studyflow-upload.jks"
-          printf '%s' "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 --decode > "$KEYSTORE_FILE"
-          export KEYSTORE_PATH="$KEYSTORE_FILE"
-          gradle --no-daemon --stacktrace :app:bundleRelease
-          mkdir -p ../dist
-          cp app/build/outputs/bundle/release/app-release.aab ../dist/StudyFlow-release.aab
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 --decode > app/release-keystore.jks
+          export KEYSTORE_PATH="$(pwd)/app/release-keystore.jks"
+          gradle --no-daemon --stacktrace :app:bundleRelease :app:assembleRelease
+          ls -lh app/build/outputs/bundle/release/app-release.aab app/build/outputs/apk/release/app-release.apk
 
       - name: Verify release bundle signature
         if: steps.signing.outputs.ready == 'true'
         run: |
-          jarsigner -verify -certs dist/StudyFlow-release.aab | tail -n 5
+          jarsigner -verify -certs android/app/build/outputs/bundle/release/app-release.aab | tail -n 5
 
-      - name: Upload StudyFlow-release.aab artifact
+      - name: Upload StudyFlow-release-aab artifact
         if: steps.signing.outputs.ready == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: StudyFlow-release.aab
-          path: dist/StudyFlow-release.aab
+          name: StudyFlow-release-aab
+          path: android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 30
 
-      - name: Clean up temporary keystore
+      - name: Upload StudyFlow-release-apk artifact
+        if: steps.signing.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: StudyFlow-release-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Remove temporary release-keystore.jks
         if: always()
-        run: rm -f "$RUNNER_TEMP/studyflow-upload.jks"
+        run: rm -f android/app/release-keystore.jks

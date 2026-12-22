@@ -1,16 +1,12 @@
-# Keep JavaScript interface methods callable from StudyFlow WebView
--keepattributes *Annotation*
--keepclassmembers class com.mayank.studyflow.StudyFlowJsBridge {
-    @android.webkit.JavascriptInterface <methods>;
-}
--keepclassmembers class * {
-    @android.webkit.JavascriptInterface <methods>;
-}
-
 # Google Mobile Ads SDK
 -keep public class com.google.android.gms.ads.** { public *; }
 -keep public class com.google.ads.** { public *; }
 
-# Suppress optional Play Core / annotation warnings during R8 shrinking
+# Firebase Analytics
+-keepattributes *Annotation*
+-keep class com.google.firebase.** { *; }
+
+# DataStore & Coroutines
+-keep class androidx.datastore.** { *; }
 -dontwarn com.google.errorprone.annotations.**
 -dontwarn javax.annotation.**

@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">StudyFlow</string>
+    <string name="timer_channel_id">studyflow_timer</string>
+    <string name="timer_channel_name">Active Focus Timer</string>
+    <string name="timer_channel_desc">Shows live countdown progress while a focus or break session runs</string>
     <string name="notif_channel_id">studyflow_reminders</string>
-    <string name="notif_channel_name">Study Reminders</string>
-    <string name="notif_channel_desc">Alerts for study sessions, breaks, and reminders</string>
+    <string name="notif_channel_name">Study Reminders &amp; Alerts</string>
+    <string name="notif_channel_desc">Session-end chimes and reminders even when the app is closed</string>
 </resources>

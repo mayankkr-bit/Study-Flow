@@ -1,19 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.StudyFlow" parent="Theme.AppCompat.NoActionBar">
+    <style name="Theme.StudyFlow" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/sf_app_bg</item>
         <item name="android:colorBackground">@color/sf_app_bg</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@color/sf_banner_bg</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowDisablePreview">false</item>
-        <item name="android:enforceNavigationBarContrast">false</item>
     </style>
 
     <style name="Theme.StudyFlow.Splash" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/sf_logo_bg</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo</item>
-        <item name="windowSplashScreenAnimationDuration">300</item>
+        <item name="windowSplashScreenAnimationDuration">280</item>
         <item name="postSplashScreenTheme">@style/Theme.StudyFlow</item>
         <item name="android:windowBackground">@drawable/splash_background</item>
     </style>

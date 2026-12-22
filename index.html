@@ -2139,7 +2139,7 @@ body.theme-light .text-slate-300 {
   -webkit-backface-visibility: hidden;
 }</style>
 <style id="sf-android-perf-css">
-/* ---- StudyFlow Android 60fps Polish & Zero-Flicker Layer ---- */
+/* ---- StudyFlow Cross-Device 60/120fps Polish & Zero-Flicker Layer ---- */
 html, body {
   background-color: #020617;
   -webkit-overflow-scrolling: touch;
@@ -2149,18 +2149,49 @@ body.sf-web-safe,
 html.sf-android-webview body {
   padding-bottom: calc(6.75rem + var(--sf-banner-h, 0px));
 }
+/* Eliminate 300ms tap delay & keep interactive press feedback GPU-only */
+button,
+a,
+.nav-tab,
+[role="button"] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+button,
+.nav-tab,
+.preset-btn,
+.px-chip,
+.set-btn,
+.px-btn,
+.mode-switch-btn {
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease !important;
+}
+button:not(:disabled):active,
+.nav-tab:active {
+  transform: scale(0.968) translateZ(0);
+}
+/* Isolate ambient background layers so they never trigger page-wide repaints */
+#app-bg-layer,
+#sf-sky-fx {
+  contain: strict;
+  pointer-events: none;
+  transform: translateZ(0);
+  -webkit-transform: translateZ(0);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
 /* GPU-only sheen animation on Start button (replaces layout-thrashing left animation) */
 #start-pause-btn::after {
   left: 0 !important;
   transform: translate3d(-160%, 0, 0) skewX(-20deg) !important;
-  animation: sfSheenGpu 4.2s 1s ease-in-out infinite !important;
+  animation: sfSheenGpu 4.4s 1s ease-in-out infinite !important;
   will-change: transform;
 }
 @keyframes sfSheenGpu {
   0% { transform: translate3d(-160%, 0, 0) skewX(-20deg); }
-  45%, 100% { transform: translate3d(320%, 0, 0) skewX(-20deg); }
+  42%, 100% { transform: translate3d(320%, 0, 0) skewX(-20deg); }
 }
-/* Zero backdrop-filter lag on interactive buttons, pills, and tabs */
+/* Zero backdrop-filter lag on interactive buttons, pills, tabs & Android WebView */
 button,
 .nav-tab,
 .preset-btn,
@@ -2182,7 +2213,6 @@ html.sf-android-webview .surface-sub {
   will-change: stroke-dashoffset;
 }
 #bottom-dock,
-#app-bg-layer,
 .tab-enter-right,
 .tab-enter-left {
   transform: translateZ(0);
@@ -2192,9 +2222,10 @@ html.sf-android-webview .surface-sub {
 }
 .tab-enter-right,
 .tab-enter-left {
-  animation-duration: 140ms !important;
+  animation-duration: 145ms !important;
   animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
+/* Smooth scroll containers without cross-tree layout invalidation */
 #todo-list,
 #reminder-list,
 .overflow-y-auto {
@@ -2202,11 +2233,39 @@ html.sf-android-webview .surface-sub {
   overscroll-behavior-y: contain;
   contain: layout style;
 }
+/* Pause decorative infinite loops while scrolling or backgrounded (saves CPU & battery) */
+body.is-scrolling .sf-cloud,
+body.is-scrolling .sf-stars i,
+body.is-scrolling .fl,
+body.is-scrolling .ember,
+body.is-scrolling .flame-glow,
+body.is-scrolling #streak-pill::after,
+body.sf-app-paused .sf-cloud,
+body.sf-app-paused .sf-stars i,
+body.sf-app-paused .fl,
+body.sf-app-paused .ember,
+body.sf-app-paused .flame-glow,
+body.sf-app-paused #streak-pill::after,
+body.sf-app-paused #start-pause-btn::after {
+  animation-play-state: paused !important;
+}
+/* Accessibility & ultra-low-motion support */
 @media (prefers-reduced-motion: reduce) {
   #start-pause-btn::after,
   .tab-enter-right,
-  .tab-enter-left {
+  .tab-enter-left,
+  .sf-cloud,
+  .sf-stars i,
+  .fl,
+  .ember,
+  .flame-glow,
+  #streak-pill::after {
     animation: none !important;
+  }
+  button,
+  .nav-tab,
+  .surface-card {
+    transition: none !important;
   }
 }
 </style>
@@ -3662,6 +3721,15 @@ html.sf-android-webview .surface-sub {
     if (window.StudyFlowNative && typeof window.StudyFlowNative.showRewardedAd === 'function') return window.StudyFlowNative;
     return null;
   }
+  function syncVisibilityPause() {
+    if (!document.body) return;
+    if (document.hidden) {
+      document.body.classList.add('sf-app-paused');
+    } else {
+      document.body.classList.remove('sf-app-paused');
+    }
+  }
+  document.addEventListener('visibilitychange', syncVisibilityPause, { passive: true });
   window.StudyFlowAds = {
     isAvailable: function () { return !!getNative(); },
     isReady: function () {
