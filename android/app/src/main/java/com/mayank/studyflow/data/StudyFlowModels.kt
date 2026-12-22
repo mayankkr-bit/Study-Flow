@@ -123,13 +123,25 @@ data class PlannerTarget(
     val examDateKey: String,
     val difficulty: SubjectDifficulty = SubjectDifficulty.MEDIUM,
     val totalHoursNeeded: Float = 10f,
-    val hoursCompleted: Float = 0f
+    val hoursCompleted: Float = 0f,
+    val targetNotes: String = "",
+    val dailyReminderEnabled: Boolean = false
 ) {
     val remainingHours: Float
         get() = (totalHoursNeeded - hoursCompleted).coerceAtLeast(0f)
 
     val progressFraction: Float
         get() = if (totalHoursNeeded <= 0f) 0f else (hoursCompleted / totalHoursNeeded).coerceIn(0f, 1f)
+}
+
+@Immutable
+data class DailyReminderState(
+    val enabled: Boolean = false,
+    val hour: Int = 19,
+    val minute: Int = 0
+) {
+    val formatted24h: String
+        get() = "%02d:%02d".format(hour.coerceIn(0, 23), minute.coerceIn(0, 59))
 }
 
 @Immutable
@@ -391,7 +403,9 @@ data class StudyFlowUiState(
     val lastCompletedSession: SessionCompleteSummary? = null,
     val insights: InsightsUiState = InsightsUiState(),
     val dailyGoalTitle: String = "Daily Study Goal",
-    val planner: PlannerUiState = PlannerUiState()
+    val planner: PlannerUiState = PlannerUiState(),
+    val dailyReminder: DailyReminderState = DailyReminderState(),
+    val sessionHistory: List<StudySessionLog> = emptyList()
 ) {
     val rankInfo: RankInfo
         get() = computeRank(lifetimeXp)

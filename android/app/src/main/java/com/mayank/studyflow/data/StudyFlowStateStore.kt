@@ -2,6 +2,7 @@ package com.mayank.studyflow.data
 
 import android.content.Context
 import android.os.SystemClock
+import com.mayank.studyflow.NotificationHelper
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -86,6 +87,12 @@ class StudyFlowStateStore(context: Context) {
             restDays = plannerRestDays,
             targets = plannerTargets
         )
+        val dailyReminder = DailyReminderState(
+            enabled = root.optBoolean("dailyReminderEnabled", false),
+            hour = root.optInt("dailyReminderHour", 19).coerceIn(0, 23),
+            minute = root.optInt("dailyReminderMinute", 0).coerceIn(0, 59)
+        )
+        val sessionHistory = readSessionHistory(root, todayKey)
 
         val validSelectedSubject = if (subjects.any { it.id == selectedSubjectId }) selectedSubjectId else null
         val insights = buildInsightsSnapshot(
@@ -135,7 +142,9 @@ class StudyFlowStateStore(context: Context) {
                 restDays = plannerRestDays,
                 targets = plannerTargets,
                 generatedBlocks = plannerBlocks
-            )
+            ),
+            dailyReminder = dailyReminder,
+            sessionHistory = sessionHistory
         )
     }
 
@@ -252,6 +261,8 @@ class StudyFlowStateStore(context: Context) {
             val difficulty = SubjectDifficulty.entries.firstOrNull { it.key == diffKey } ?: SubjectDifficulty.MEDIUM
             val totalHours = obj.optDouble("totalHoursNeeded", 10.0).toFloat().coerceIn(0.5f, 500f)
             val completedHours = obj.optDouble("hoursCompleted", 0.0).toFloat().coerceIn(0f, totalHours)
+            val targetNotes = obj.optString("targetNotes", "").take(160)
+            val dailyReminderEnabled = obj.optBoolean("dailyReminderEnabled", false)
             list.add(
                 PlannerTarget(
                     id = id,
@@ -260,11 +271,44 @@ class StudyFlowStateStore(context: Context) {
                     examDateKey = examDateKey,
                     difficulty = difficulty,
                     totalHoursNeeded = totalHours,
-                    hoursCompleted = completedHours
+                    hoursCompleted = completedHours,
+                    targetNotes = targetNotes,
+                    dailyReminderEnabled = dailyReminderEnabled
                 )
             )
         }
         return list
+    }
+
+    private fun readSessionHistory(root: JSONObject, todayKey: String): List<StudySessionLog> {
+        val list = mutableListOf<StudySessionLog>()
+        val shArr = root.optJSONArray("sessionHistory") ?: return list
+        for (i in 0 until shArr.length()) {
+            val obj = shArr.optJSONObject(i) ?: continue
+            val dur = obj.optInt("durationMinutes", 0).coerceAtLeast(0)
+            if (dur <= 0) continue
+            val subColorRaw = obj.opt("subjectColor")
+            val subColorHex = if (subColorRaw != null && subColorRaw.toString().isNotBlank()) {
+                parseColorHex(subColorRaw, StudyFlowUiState.SUBJECT_PALETTE[0])
+            } else {
+                null
+            }
+            list.add(
+                StudySessionLog(
+                    id = obj.optString("id", "sess_$i").ifBlank { "sess_$i" },
+                    timestampMs = obj.optLong("timestampMs", 0L),
+                    dayKey = obj.optString("dayKey", todayKey),
+                    hourOfDay = obj.optInt("hourOfDay", 12).coerceIn(0, 23),
+                    durationMinutes = dur,
+                    xpEarned = obj.optInt("xpEarned", 0).coerceAtLeast(0),
+                    subjectId = obj.optString("subjectId", "").ifBlank { null },
+                    subjectName = obj.optString("subjectName", "").ifBlank { null },
+                    subjectColorHex = subColorHex,
+                    taskTitle = obj.optString("taskTitle", "").ifBlank { null }
+                )
+            )
+        }
+        return list.sortedByDescending { it.timestampMs }
     }
 
     private fun parseColorHex(raw: Any?, fallback: Long): Long {
@@ -1232,6 +1276,70 @@ class StudyFlowStateStore(context: Context) {
             )
         }
         persistPlannerTargets(nextTargets)
+        syncAllReminders()
+    }
+
+    /**
+     * Unified Exam CRUD synced directly with Plan tab's `planner.targets` and AlarmManager reminders.
+     */
+    fun saveExam(
+        existingId: String?,
+        name: String,
+        colorHex: Long,
+        examDateKey: String,
+        targetNotes: String,
+        dailyReminderEnabled: Boolean
+    ) {
+        val trimmed = name.trim().take(36)
+        if (trimmed.isEmpty()) return
+        val cleanDate = examDateKey.trim().ifBlank { relativeDayKey(14) }
+        val cleanNotes = targetNotes.trim().take(160)
+
+        val currentTargets = _uiState.value.planner.targets
+        val nextTargets = if (existingId != null && currentTargets.any { it.id == existingId }) {
+            currentTargets.map { tgt ->
+                if (tgt.id == existingId) {
+                    tgt.copy(
+                        name = trimmed,
+                        colorHex = colorHex,
+                        examDateKey = cleanDate,
+                        targetNotes = cleanNotes,
+                        dailyReminderEnabled = dailyReminderEnabled
+                    )
+                } else {
+                    tgt
+                }
+            }
+        } else {
+            val newTarget = PlannerTarget(
+                id = "tgt_${UUID.randomUUID().toString().take(8)}",
+                name = trimmed,
+                colorHex = colorHex,
+                examDateKey = cleanDate,
+                difficulty = SubjectDifficulty.MEDIUM,
+                totalHoursNeeded = 12f,
+                hoursCompleted = 0f,
+                targetNotes = cleanNotes,
+                dailyReminderEnabled = dailyReminderEnabled
+            )
+            currentTargets + newTarget
+        }
+
+        _uiState.update { st ->
+            val blocks = generateAdaptiveStudyBlocks(
+                dailyHoursLimit = st.planner.dailyHoursLimit,
+                restDays = st.planner.restDays,
+                targets = nextTargets
+            )
+            st.copy(
+                planner = st.planner.copy(
+                    targets = nextTargets,
+                    generatedBlocks = blocks
+                )
+            )
+        }
+        persistPlannerTargets(nextTargets)
+        syncAllReminders()
     }
 
     fun deletePlannerTarget(targetId: String) {
@@ -1250,6 +1358,53 @@ class StudyFlowStateStore(context: Context) {
             )
         }
         persistPlannerTargets(nextTargets)
+        syncAllReminders()
+    }
+
+    fun setDailyReminder(enabled: Boolean, hour: Int, minute: Int) {
+        val safeHour = hour.coerceIn(0, 23)
+        val safeMin = minute.coerceIn(0, 59)
+        val updated = DailyReminderState(
+            enabled = enabled,
+            hour = safeHour,
+            minute = safeMin
+        )
+        _uiState.update { it.copy(dailyReminder = updated) }
+        mergeJson { json ->
+            json.put("dailyReminderEnabled", enabled)
+            json.put("dailyReminderHour", safeHour)
+            json.put("dailyReminderMinute", safeMin)
+        }
+        syncAllReminders()
+    }
+
+    private fun syncAllReminders() {
+        val st = _uiState.value
+        val arr = JSONArray()
+        if (st.dailyReminder.enabled) {
+            arr.put(
+                JSONObject().apply {
+                    put("id", "daily_study_reminder")
+                    put("title", "Daily Study Session")
+                    put("time", st.dailyReminder.formatted24h)
+                    put("enabled", true)
+                }
+            )
+        }
+        val examTime = st.dailyReminder.formatted24h
+        st.planner.targets.filter { it.dailyReminderEnabled }.forEach { tgt ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", "exam_${tgt.id}")
+                    put("title", "${tgt.name} Exam Prep")
+                    put("time", examTime)
+                    put("enabled", true)
+                }
+            )
+        }
+        NotificationHelper.syncReminders(appContext, arr.toString())
+        val activeCount = arr.length()
+        _uiState.update { it.copy(reminderCount = activeCount) }
     }
 
     private fun persistPlannerTargets(targets: List<PlannerTarget>) {
@@ -1265,6 +1420,8 @@ class StudyFlowStateStore(context: Context) {
                         put("difficulty", t.difficulty.key)
                         put("totalHoursNeeded", t.totalHoursNeeded.toDouble())
                         put("hoursCompleted", t.hoursCompleted.toDouble())
+                        put("targetNotes", t.targetNotes)
+                        put("dailyReminderEnabled", t.dailyReminderEnabled)
                     }
                 )
             }
@@ -1456,7 +1613,8 @@ class StudyFlowStateStore(context: Context) {
             dailyGoalMinutes = st.dailyGoalMinutes,
             subjects = st.subjects
         )
-        _uiState.update { it.copy(insights = updated) }
+        val refreshedSessions = readSessionHistory(root, currentDayKey())
+        _uiState.update { it.copy(insights = updated, sessionHistory = refreshedSessions) }
     }
 
     /**

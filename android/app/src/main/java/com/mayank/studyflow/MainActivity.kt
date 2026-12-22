@@ -177,6 +177,33 @@ class MainActivity : ComponentActivity() {
                 onDeletePlannerTarget = { targetId -> stateStore.deletePlannerTarget(targetId) },
                 onStartStudyBlock = { block -> stateStore.startFocusForStudyBlock(block) },
                 onConvertBlockToTask = { block -> stateStore.convertBlockToTask(block) },
+                onSaveExam = { existingId, name, colorHex, examDateKey, targetNotes, dailyReminderEnabled ->
+                    stateStore.saveExam(
+                        existingId = existingId,
+                        name = name,
+                        colorHex = colorHex,
+                        examDateKey = examDateKey,
+                        targetNotes = targetNotes,
+                        dailyReminderEnabled = dailyReminderEnabled
+                    )
+                    if (dailyReminderEnabled &&
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        !NotificationHelper.hasNotificationPermission(this)
+                    ) {
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                },
+                onUpdateDailyReminder = { enabled, hour, minute ->
+                    stateStore.setDailyReminder(enabled, hour, minute)
+                    if (enabled &&
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        !NotificationHelper.hasNotificationPermission(this)
+                    ) {
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else if (enabled) {
+                        stateStore.setAlertsEnabled(NotificationHelper.hasNotificationPermission(this))
+                    }
+                },
                 bannerContent = {
                     AdMobAdaptiveBanner(adsInitialized = adsReady)
                 }

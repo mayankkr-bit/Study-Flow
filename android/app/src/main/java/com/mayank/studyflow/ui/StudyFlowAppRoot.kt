@@ -62,6 +62,7 @@ import com.mayank.studyflow.ui.components.SessionCompleteOverlay
 import com.mayank.studyflow.ui.components.SharedTopHeader
 import com.mayank.studyflow.ui.components.SplashScreen
 import com.mayank.studyflow.ui.components.StudyBuddyOverlay
+import com.mayank.studyflow.ui.screens.CalendarScreen
 import com.mayank.studyflow.ui.screens.InsightsScreen
 import com.mayank.studyflow.ui.screens.PlaceholderTabScreen
 import com.mayank.studyflow.ui.screens.PlanScreen
@@ -130,6 +131,8 @@ fun StudyFlowAppRoot(
     onDeletePlannerTarget: (String) -> Unit,
     onStartStudyBlock: (StudyBlock) -> Unit,
     onConvertBlockToTask: (StudyBlock) -> Unit,
+    onSaveExam: (String?, String, Long, String, String, Boolean) -> Unit,
+    onUpdateDailyReminder: (Boolean, Int, Int) -> Unit,
     bannerContent: @Composable () -> Unit
 ) {
     StudyFlowTheme(isDarkTheme = state.isDarkTheme) {
@@ -266,6 +269,16 @@ fun StudyFlowAppRoot(
                                     onDeleteTarget = onDeletePlannerTarget,
                                     onStartStudyBlock = onStartStudyBlock,
                                     onConvertBlockToTask = onConvertBlockToTask,
+                                    onShowToast = { toastMessage = it }
+                                )
+                                StudyTab.CALENDAR -> CalendarScreen(
+                                    state = state,
+                                    onSaveTask = onSaveTask,
+                                    onToggleTaskCompleted = onToggleTaskCompleted,
+                                    onFocusTask = onFocusTask,
+                                    onSaveExam = onSaveExam,
+                                    onDeleteExam = onDeletePlannerTarget,
+                                    onUpdateDailyReminder = onUpdateDailyReminder,
                                     onShowToast = { toastMessage = it }
                                 )
                                 else -> PlaceholderTabScreen(
