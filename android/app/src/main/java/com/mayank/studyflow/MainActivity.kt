@@ -263,14 +263,6 @@ class MainActivity : ComponentActivity() {
                         audioEngine.playChime(t.chimeTone)
                     }
                 },
-                onEndAndSaveSession = {
-                    stateStore.endAndSaveActiveSession()
-                    val summary = stateStore.uiState.value.lastCompletedSession
-                    val t = stateStore.uiState.value.timer
-                    if (summary != null && summary.counted && !t.soundMuted) {
-                        audioEngine.playChime(t.chimeTone)
-                    }
-                },
                 onSetFullscreen = { fullscreen -> stateStore.setFullscreen(fullscreen) },
                 onSelectSubject = { subjectId -> stateStore.selectSubject(subjectId) },
                 onAddSubject = { name, colorHex -> stateStore.addSubject(name, colorHex) },

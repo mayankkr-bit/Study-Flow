@@ -1152,7 +1152,7 @@ private fun ClockStyleAndFontSheet(
 ) {
     val colors = StudyFlowTheme.colors
     val strings = LocalAppStrings.current
-    val haptic = LocalHapticFeedback.current
+    val haptics = LocalHapticsHelper.current
     var previewLockedStyle by remember { mutableStateOf<ClockStyle?>(null) }
 
     AnimatedVisibility(
@@ -1393,7 +1393,7 @@ private fun ClockStyleAndFontSheet(
                                     )
                                     GradientPillButton(
                                         onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            haptics.tick()
                                             if (onUnlockClockStyle(lockedPreview)) {
                                                 previewLockedStyle = null
                                             }
@@ -1448,7 +1448,7 @@ private fun ClockStyleAndFontSheet(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(14.dp))
                                     .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        haptics.tick()
                                         onSelectFont(font)
                                     }
                             ) {

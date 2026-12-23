@@ -251,6 +251,7 @@ fun MoreScreen(
     val colors = StudyFlowTheme.colors
     val context = LocalContext.current
     val haptics = LocalHapticsHelper.current
+    val haptic = LocalHapticFeedback.current
     val p = state.personalization
     val strings = LocalAppStrings.current
 

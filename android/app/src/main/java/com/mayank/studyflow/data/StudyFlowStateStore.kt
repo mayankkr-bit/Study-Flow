@@ -776,32 +776,6 @@ class StudyFlowStateStore(context: Context) {
         }
     }
 
-    /**
-     * Saves elapsed progress when the user chooses "End & Save Progress" in Fullscreen Focus
-     * for either FOCUS countdown or COUNT_UP stopwatch modes.
-     */
-    fun endAndSaveActiveSession() {
-        val t = _uiState.value.timer
-        when (t.mode) {
-            TimerMode.COUNT_UP -> finishCountUpSessionEarly()
-            TimerMode.FOCUS -> {
-                val totalSeconds = t.focusDurationMinutes * 60
-                val elapsedSeconds = (totalSeconds - t.remainingSeconds).coerceAtLeast(0)
-                val minutes = elapsedSeconds / 60
-                if (minutes >= TimerUiState.MIN_COUNT_UP_SAVE_MINUTES) {
-                    completeCurrentSession(minutes)
-                } else {
-                    resetTimer()
-                    setFullscreen(false)
-                }
-            }
-            TimerMode.BREAK -> {
-                resetTimer()
-                setFullscreen(false)
-            }
-        }
-    }
-
     private fun completeCurrentSession(minutesCompleted: Int) {
         val todayKey = currentDayKey()
         val prevState = _uiState.value
