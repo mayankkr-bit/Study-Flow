@@ -24,6 +24,7 @@ import com.mayank.studyflow.data.AmbientSound
 import com.mayank.studyflow.data.FirebaseSyncManager
 import com.mayank.studyflow.data.StudyFlowStateStore
 import com.mayank.studyflow.ui.StudyFlowAppRoot
+import com.mayank.studyflow.ui.theme.appStringsFor
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -39,12 +40,20 @@ class MainActivity : ComponentActivity() {
     private lateinit var syncManager: FirebaseSyncManager
     private lateinit var adMobController: AdMobController
     private lateinit var audioEngine: StudyFlowAudioEngine
+    private lateinit var updateChecker: AppUpdateChecker
     private var autoSyncJob: Job? = null
     private var adsReady by mutableStateOf(false)
+    private var availableUpdate by mutableStateOf<AvailableUpdate?>(null)
+    private var updateNotice by mutableStateOf<String?>(null)
 
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             stateStore.setAlertsEnabled(granted)
+        }
+
+    private val updateFlowLauncher =
+        registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
+            // Flexible updates run in background; completion is handled via InstallStateUpdatedListener
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -60,6 +69,7 @@ class MainActivity : ComponentActivity() {
         stateStore.syncNotificationPermission(NotificationHelper.hasNotificationPermission(this))
         adMobController = AdMobController(this)
         audioEngine = StudyFlowAudioEngine()
+        updateChecker = AppUpdateChecker(this)
 
         // Mirror cloud account updates cleanly into UI state
         lifecycleScope.launch {
@@ -271,6 +281,11 @@ class MainActivity : ComponentActivity() {
                 onSignOut = { handleSignOut() },
                 onMarkOnboardingSeen = { stateStore.markOnboardingSeen() },
                 onResetAllData = { stateStore.resetAllAppData() },
+                availableUpdate = availableUpdate,
+                onDismissUpdate = { availableUpdate = null },
+                onCheckForUpdates = { handleCheckForUpdates() },
+                updateNotice = updateNotice,
+                onClearUpdateNotice = { updateNotice = null },
                 bannerContent = {
                     AdMobAdaptiveBanner(adsInitialized = adsReady)
                 }
@@ -281,6 +296,20 @@ class MainActivity : ComponentActivity() {
         window.decorView.post {
             adMobController.initialize {
                 adsReady = true
+            }
+        }
+
+        // Silent background cold-launch update check (Play Store FLEXIBLE + itch.io version.json)
+        lifecycleScope.launch {
+            updateChecker.checkPlayInAppUpdate(
+                activity = this@MainActivity,
+                launcher = updateFlowLauncher,
+                onDownloaded = { updateChecker.completeDownloadedPlayUpdate() }
+            )
+            delay(1_200L)
+            val result = updateChecker.checkRemoteManifest(BuildConfig.VERSION_NAME)
+            if (result is UpdateCheckResult.UpdateFound) {
+                availableUpdate = result.update
             }
         }
     }
@@ -323,15 +352,45 @@ class MainActivity : ComponentActivity() {
 
     private fun handleManualSyncNow() {
         lifecycleScope.launch {
+            val prevSyncedMs = syncManager.getLastSyncedAtMs()
             val pulled = syncManager.pullState().getOrNull()
-            if (pulled != null && pulled.proUnlocked && !stateStore.uiState.value.personalization.proUnlocked) {
-                stateStore.applyRemoteCloudState(null, true)
+            if (pulled != null) {
+                val shouldApplyRemote = !pulled.stateJson.isNullOrBlank() &&
+                    (prevSyncedMs <= 0L || pulled.updatedAtMs > prevSyncedMs)
+                if (shouldApplyRemote) {
+                    stateStore.applyRemoteCloudState(pulled.stateJson, pulled.proUnlocked)
+                } else if (pulled.proUnlocked && !stateStore.uiState.value.personalization.proUnlocked) {
+                    stateStore.applyRemoteCloudState(null, true)
+                }
             }
             syncManager.pushState(
                 rawStateJson = stateStore.exportRawStateJson(),
                 proUnlocked = stateStore.uiState.value.personalization.proUnlocked,
                 silent = false
             )
+        }
+    }
+
+    private fun handleCheckForUpdates() {
+        val strings = appStringsFor(stateStore.uiState.value.personalization.languageCode)
+        updateNotice = strings.updateChecking
+        lifecycleScope.launch {
+            updateChecker.checkPlayInAppUpdate(
+                activity = this@MainActivity,
+                launcher = updateFlowLauncher,
+                onDownloaded = { updateChecker.completeDownloadedPlayUpdate() }
+            )
+            when (val result = updateChecker.checkRemoteManifest(BuildConfig.VERSION_NAME)) {
+                is UpdateCheckResult.UpdateFound -> {
+                    availableUpdate = result.update
+                }
+                UpdateCheckResult.UpToDate -> {
+                    updateNotice = String.format(strings.moreUpToDateFmt, BuildConfig.VERSION_NAME)
+                }
+                else -> {
+                    updateNotice = strings.updateOfflineToast
+                }
+            }
         }
     }
 
@@ -350,6 +409,11 @@ class MainActivity : ComponentActivity() {
             if (::syncManager.isInitialized) {
                 syncManager.refreshSessionState()
             }
+            if (::updateChecker.isInitialized) {
+                updateChecker.resumeIfDownloaded {
+                    updateChecker.completeDownloadedPlayUpdate()
+                }
+            }
             if (stateStore.uiState.value.timer.isRunning) {
                 val completed = stateStore.tickTimer()
                 val t = stateStore.uiState.value.timer
@@ -361,6 +425,9 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        if (::updateChecker.isInitialized) {
+            updateChecker.release()
+        }
         if (::audioEngine.isInitialized) {
             audioEngine.release()
         }

@@ -1,5 +1,7 @@
 package com.mayank.studyflow.ui
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -32,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -46,10 +49,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mayank.studyflow.AvailableUpdate
 import com.mayank.studyflow.data.AmbientSound
 import com.mayank.studyflow.data.ChimeTone
 import com.mayank.studyflow.data.ClockFont
@@ -164,6 +169,11 @@ fun StudyFlowAppRoot(
     onSignOut: () -> Unit,
     onMarkOnboardingSeen: () -> Unit,
     onResetAllData: () -> Unit,
+    availableUpdate: AvailableUpdate? = null,
+    onDismissUpdate: () -> Unit = {},
+    onCheckForUpdates: () -> Unit = {},
+    updateNotice: String? = null,
+    onClearUpdateNotice: () -> Unit = {},
     bannerContent: @Composable () -> Unit
 ) {
     val appStrings = remember(state.personalization.languageCode) {
@@ -177,6 +187,7 @@ fun StudyFlowAppRoot(
     ) {
         val colors = StudyFlowTheme.colors
         val strings = LocalAppStrings.current
+        val context = LocalContext.current
         val density = LocalDensity.current
         val tabSlidePx = remember(density) { with(density) { 24.dp.roundToPx() } }
 
@@ -204,10 +215,18 @@ fun StudyFlowAppRoot(
             }
         }
 
-        // Back-button priority: Splash -> Guide -> Fullscreen -> SessionComplete -> Shop -> Buddy bubble -> Non-Timer tab -> Exit
+        LaunchedEffect(updateNotice) {
+            if (!updateNotice.isNullOrBlank()) {
+                toastMessage = updateNotice
+                onClearUpdateNotice()
+            }
+        }
+
+        // Back-button priority: Splash -> Guide -> Update -> Fullscreen -> SessionComplete -> Shop -> Buddy bubble -> Non-Timer tab -> Exit
         BackHandler(
             enabled = showSplash ||
                 showGuide ||
+                availableUpdate != null ||
                 (state.timer.isFullscreen && !state.timer.isRunning) ||
                 state.lastCompletedSession != null ||
                 shopOpen ||
@@ -220,6 +239,7 @@ fun StudyFlowAppRoot(
                     guideOpen = false
                     onMarkOnboardingSeen()
                 }
+                availableUpdate != null -> onDismissUpdate()
                 state.timer.isFullscreen -> onSetFullscreen(false)
                 state.lastCompletedSession != null -> onDismissSessionComplete()
                 shopOpen -> shopOpen = false
@@ -365,6 +385,7 @@ fun StudyFlowAppRoot(
                                     onSyncNow = onSyncNow,
                                     onSignOut = onSignOut,
                                     onOpenGuide = { guideOpen = true },
+                                    onCheckForUpdates = onCheckForUpdates,
                                     onResetAllData = onResetAllData,
                                     onShowToast = { toastMessage = it }
                                 )
@@ -553,6 +574,157 @@ fun StudyFlowAppRoot(
                                             maxLines = 1,
                                             softWrap = false
                                         )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    // Liquid Glass "Update Available" dialog (Play / itch.io version.json check)
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = availableUpdate != null && !showSplash,
+                        enter = fadeIn(tween(200, easing = FastOutSlowInEasing)) +
+                            slideInVertically(
+                                initialOffsetY = { it / 12 },
+                                animationSpec = spring(
+                                    dampingRatio = 0.82f,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            ),
+                        exit = fadeOut(tween(170, easing = FastOutSlowInEasing)) +
+                            slideOutVertically(
+                                targetOffsetY = { it / 14 },
+                                animationSpec = tween(170)
+                            ),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        val updateInfo = availableUpdate
+                        if (updateInfo != null) {
+                            LiquidModalBackdrop(
+                                onDismiss = onDismissUpdate,
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                GlassCard(
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .widthIn(max = 340.dp)
+                                        .padding(horizontal = 20.dp)
+                                        .clickable(enabled = false) {},
+                                    shape = RoundedCornerShape(24.dp),
+                                    elevated = true
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.SystemUpdate,
+                                                contentDescription = null,
+                                                tint = colors.accentStart,
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                            Text(
+                                                text = strings.updateAvailableTitle,
+                                                color = colors.textPrimary,
+                                                fontSize = 18.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .size(28.dp)
+                                                .clip(RoundedCornerShape(50))
+                                                .background(colors.pillBg)
+                                                .clickable { onDismissUpdate() },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Close,
+                                                contentDescription = strings.commonClose,
+                                                tint = colors.textSecondary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Text(
+                                        text = String.format(
+                                            strings.updateAvailableBodyFmt,
+                                            updateInfo.latestVersion,
+                                            updateInfo.currentVersion
+                                        ),
+                                        color = colors.textSecondary,
+                                        fontSize = 13.sp,
+                                        lineHeight = 19.sp
+                                    )
+                                    if (!updateInfo.releaseNotes.isNullOrBlank()) {
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Surface(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = colors.pillBg,
+                                            border = BorderStroke(1.dp, colors.cardBorder)
+                                        ) {
+                                            Text(
+                                                text = updateInfo.releaseNotes,
+                                                color = colors.textPrimary,
+                                                fontSize = 12.sp,
+                                                lineHeight = 17.sp,
+                                                modifier = Modifier.padding(12.dp)
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(14.dp))
+                                    GradientPillButton(
+                                        onClick = {
+                                            val opened = runCatching {
+                                                context.startActivity(
+                                                    Intent(Intent.ACTION_VIEW, Uri.parse(updateInfo.downloadUrl))
+                                                )
+                                            }.isSuccess
+                                            if (!opened) {
+                                                toastMessage = strings.updateOfflineToast
+                                            }
+                                            onDismissUpdate()
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            text = strings.updateOnItchBtn,
+                                            color = Color.White,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Surface(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(50))
+                                            .clickable { onDismissUpdate() },
+                                        shape = RoundedCornerShape(50),
+                                        color = colors.pillBg,
+                                        border = BorderStroke(1.dp, colors.cardBorder)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier.padding(vertical = 10.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = strings.updateLaterBtn,
+                                                color = colors.textPrimary,
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
                                     }
                                 }
                             }

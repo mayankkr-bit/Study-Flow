@@ -147,7 +147,6 @@ import java.util.Locale
 
 private const val INVITE_URL = "https://mayankkr-bit.github.io/Study-Flow/"
 private const val PRIVACY_POLICY_URL = "https://mayankkr-bit.github.io/Study-Flow/privacy.html"
-private const val RELEASES_URL = "https://github.com/mayankkr-bit/Study-Flow/releases"
 
 @Immutable
 private data class QuestItem(
@@ -240,6 +239,7 @@ fun MoreScreen(
     onSyncNow: () -> Unit,
     onSignOut: () -> Unit,
     onOpenGuide: () -> Unit,
+    onCheckForUpdates: () -> Unit,
     onResetAllData: () -> Unit,
     onShowToast: (String) -> Unit
 ) {
@@ -1922,10 +1922,7 @@ fun MoreScreen(
                     subtitle = String.format(strings.moreInstalledVersionFmt, BuildConfig.VERSION_NAME),
                     onClick = {
                         tapHaptic()
-                        onShowToast(String.format(strings.moreUpToDateFmt, BuildConfig.VERSION_NAME))
-                        runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(RELEASES_URL)))
-                        }
+                        onCheckForUpdates()
                     }
                 )
                 Spacer(modifier = Modifier.height(8.dp))

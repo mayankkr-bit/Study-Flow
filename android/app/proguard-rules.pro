@@ -19,6 +19,11 @@
 -dontwarn org.checkerframework.**
 -dontwarn com.google.j2objc.annotations.**
 
+# Google Play In-App Updates
+-keep class com.google.android.play.core.appupdate.** { *; }
+-keep class com.google.android.play.core.install.** { *; }
+-dontwarn com.google.android.play.core.**
+
 # App models and classes
 -keep class com.mayank.studyflow.** { *; }
 -dontwarn com.google.errorprone.annotations.**

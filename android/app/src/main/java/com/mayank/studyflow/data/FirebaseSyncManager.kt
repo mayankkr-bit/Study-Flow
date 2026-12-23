@@ -18,6 +18,8 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreSettings
+import com.google.firebase.firestore.PersistentCacheSettings
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -66,6 +68,25 @@ class FirebaseSyncManager(context: Context) {
 
     private val _accountState = MutableStateFlow(readInitialAccountState())
     val accountState: StateFlow<CloudAccountState> = _accountState.asStateFlow()
+
+    @Volatile
+    private var offlineCacheConfigured = false
+
+    private fun firestoreDb(): FirebaseFirestore {
+        val db = FirebaseFirestore.getInstance()
+        if (!offlineCacheConfigured) {
+            offlineCacheConfigured = true
+            runCatching {
+                val settings = FirebaseFirestoreSettings.Builder()
+                    .setLocalCacheSettings(PersistentCacheSettings.newBuilder().build())
+                    .build()
+                db.firestoreSettings = settings
+            }
+        }
+        return db
+    }
+
+    fun getLastSyncedAtMs(): Long = prefs.getLong(KEY_LAST_SYNCED_MS, 0L)
 
     private fun readInitialAccountState(): CloudAccountState {
         val configured = isFirebaseConfigured()
@@ -248,7 +269,7 @@ class FirebaseSyncManager(context: Context) {
 
         return try {
             val nowMs = System.currentTimeMillis()
-            val docRef = FirebaseFirestore.getInstance()
+            val docRef = firestoreDb()
                 .collection("users")
                 .document(user.uid)
                 .collection("studyflow")
@@ -297,7 +318,7 @@ class FirebaseSyncManager(context: Context) {
         _accountState.update { it.copy(isBusy = true, statusMessage = null) }
 
         return try {
-            val docRef = FirebaseFirestore.getInstance()
+            val docRef = firestoreDb()
                 .collection("users")
                 .document(user.uid)
                 .collection("studyflow")
