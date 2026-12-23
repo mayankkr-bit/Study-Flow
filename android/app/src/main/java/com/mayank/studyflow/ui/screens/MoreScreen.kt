@@ -1568,7 +1568,8 @@ fun MoreScreen(
                                     ) {
                                         BuddyRobotAvatar(
                                             skinId = skin.id,
-                                            modifier = Modifier.size(46.dp)
+                                            level = state.rankInfo.level,
+                                            modifier = Modifier.size(48.dp)
                                         )
                                         Spacer(modifier = Modifier.height(6.dp))
                                         Text(

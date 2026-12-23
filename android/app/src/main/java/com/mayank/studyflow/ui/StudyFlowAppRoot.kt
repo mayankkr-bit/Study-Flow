@@ -74,7 +74,9 @@ import com.mayank.studyflow.ui.components.OnboardingGuideOverlay
 import com.mayank.studyflow.ui.components.SessionCompleteOverlay
 import com.mayank.studyflow.ui.components.SharedTopHeader
 import com.mayank.studyflow.ui.components.SplashScreen
+import com.mayank.studyflow.ui.components.StudyBuddyCoachSheet
 import com.mayank.studyflow.ui.components.StudyBuddyOverlay
+import com.mayank.studyflow.ui.components.StudyBuddyTourOverlay
 import com.mayank.studyflow.ui.screens.CalendarScreen
 import com.mayank.studyflow.ui.screens.InsightsScreen
 import com.mayank.studyflow.ui.screens.MoreScreen
@@ -171,11 +173,17 @@ fun StudyFlowAppRoot(
     onUnlockCustomization: (String, String, Int) -> String,
     onUnlockAllLooks: () -> Unit,
     onGoogleSignIn: () -> Unit,
+    onEmailSignIn: (String, String) -> Unit = { _, _ -> },
+    onEmailSignUp: (String, String, String) -> Unit = { _, _, _ -> },
+    onEmailForgotPassword: (String) -> Unit = {},
     onSyncNow: () -> Unit,
     onSignOut: () -> Unit,
     onDeleteAccount: () -> Unit = {},
     onCompleteOnboardingSetup: (Int, List<String>) -> Unit = { _, _ -> },
     onMarkOnboardingSeen: () -> Unit,
+    onMarkTourCompleted: () -> Unit = {},
+    onStart25mSprint: () -> Unit = {},
+    onUiClick: () -> Unit = {},
     onResetAllData: () -> Unit,
     availableUpdate: AvailableUpdate? = null,
     onDismissUpdate: () -> Unit = {},
@@ -193,7 +201,13 @@ fun StudyFlowAppRoot(
     val appStrings = remember(state.personalization.languageCode) {
         appStringsFor(state.personalization.languageCode)
     }
-    val hapticsHelper = rememberHapticsHelper(enabled = state.personalization.hapticsEnabled)
+    val clickSoundCallback = remember(state.timer.soundMuted, onUiClick) {
+        if (state.timer.soundMuted) null else onUiClick
+    }
+    val hapticsHelper = rememberHapticsHelper(
+        enabled = state.personalization.hapticsEnabled,
+        onClickSound = clickSoundCallback
+    )
     CompositionLocalProvider(
         LocalAppStrings provides appStrings,
         LocalHapticsHelper provides hapticsHelper
@@ -211,13 +225,24 @@ fun StudyFlowAppRoot(
 
         var shopOpen by remember { mutableStateOf(false) }
         var guideOpen by remember { mutableStateOf(false) }
+        var replayTourOpen by remember { mutableStateOf(false) }
         var toastMessage by remember { mutableStateOf<String?>(null) }
+        var pendingAuthOnboarding by remember { mutableStateOf(false) }
+        var pendingAuthHours by remember { mutableStateOf(2) }
+        var pendingAuthTags by remember { mutableStateOf<List<String>>(emptyList()) }
 
         val activeSubject = remember(state.subjects, state.timer.selectedSubjectId) {
             state.subjects.firstOrNull { it.id == state.timer.selectedSubjectId }
         }
         val activeSubjectColor = activeSubject?.let { Color(it.colorHex) }
         val showGuide = guideOpen || (!showSplash && !state.personalization.hasSeenOnboarding)
+        val showTour = replayTourOpen || (
+            !showSplash &&
+                !showGuide &&
+                state.personalization.hasSeenOnboarding &&
+                !state.personalization.tourCompleted &&
+                !state.timer.isFullscreen
+            )
 
         var lastSeenLevel by remember { mutableStateOf(state.rankInfo.level) }
         LaunchedEffect(state.rankInfo.level) {
@@ -243,6 +268,14 @@ fun StudyFlowAppRoot(
             }
         }
 
+        LaunchedEffect(state.cloudAccount.isSignedIn, pendingAuthOnboarding) {
+            if (pendingAuthOnboarding && state.cloudAccount.isSignedIn) {
+                pendingAuthOnboarding = false
+                guideOpen = false
+                onCompleteOnboardingSetup(pendingAuthHours, pendingAuthTags)
+            }
+        }
+
         LaunchedEffect(updateNotice) {
             if (!updateNotice.isNullOrBlank()) {
                 toastMessage = updateNotice
@@ -257,10 +290,11 @@ fun StudyFlowAppRoot(
             }
         }
 
-        // Back-button priority: Splash -> Guide -> Update -> Fullscreen -> SessionComplete -> Shop -> Buddy bubble -> Non-Timer tab -> Exit
+        // Back-button priority: Splash -> Guide -> Tour -> Update -> Fullscreen -> SessionComplete -> Shop -> Coach Hub -> Non-Timer tab -> Exit
         BackHandler(
             enabled = showSplash ||
                 showGuide ||
+                showTour ||
                 availableUpdate != null ||
                 (state.timer.isFullscreen && !state.timer.isRunning) ||
                 state.lastCompletedSession != null ||
@@ -273,6 +307,10 @@ fun StudyFlowAppRoot(
                 showGuide -> {
                     guideOpen = false
                     onMarkOnboardingSeen()
+                }
+                showTour -> {
+                    replayTourOpen = false
+                    onMarkTourCompleted()
                 }
                 availableUpdate != null -> onDismissUpdate()
                 state.timer.isFullscreen -> onSetFullscreen(false)
@@ -319,13 +357,19 @@ fun StudyFlowAppRoot(
                                 val forward = tabs.indexOf(targetState) >= tabs.indexOf(initialState)
                                 val shift = if (forward) 1 else -1
                                 (slideInHorizontally(
-                                    animationSpec = tween(240, easing = FastOutSlowInEasing),
+                                    animationSpec = spring(
+                                        dampingRatio = 0.80f,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    ),
                                     initialOffsetX = { shift * tabSlidePx }
-                                ) + fadeIn(tween(240, easing = FastOutSlowInEasing))) togetherWith
+                                ) + fadeIn(tween(220, easing = FastOutSlowInEasing))) togetherWith
                                     (slideOutHorizontally(
-                                        animationSpec = tween(240, easing = FastOutSlowInEasing),
+                                        animationSpec = spring(
+                                            dampingRatio = 0.86f,
+                                            stiffness = Spring.StiffnessMediumLow
+                                        ),
                                         targetOffsetX = { -shift * tabSlidePx }
-                                    ) + fadeOut(tween(240, easing = FastOutSlowInEasing)))
+                                    ) + fadeOut(tween(180, easing = FastOutSlowInEasing)))
                             },
                             label = "tabTransition"
                         ) { targetTab ->
@@ -422,7 +466,7 @@ fun StudyFlowAppRoot(
                                     onSyncNow = onSyncNow,
                                     onSignOut = onSignOut,
                                     onDeleteAccount = onDeleteAccount,
-                                    onOpenGuide = { guideOpen = true },
+                                    onOpenGuide = { replayTourOpen = true },
                                     onCheckForUpdates = onCheckForUpdates,
                                     onResetAllData = onResetAllData,
                                     onWatchXpAd = onWatchXpAd,
@@ -432,8 +476,8 @@ fun StudyFlowAppRoot(
                         }
                     }
 
-                    // Collapsible Study Buddy anchored cleanly above the floating dock (hidden in fullscreen)
-                    if (!state.timer.isFullscreen) {
+                    // Collapsible Study Buddy anchored cleanly above the floating dock (hidden in fullscreen or tour)
+                    if (!state.timer.isFullscreen && !showTour) {
                         StudyBuddyOverlay(
                             activeTab = state.activeTab,
                             isCollapsed = state.buddyCollapsed,
@@ -445,7 +489,10 @@ fun StudyFlowAppRoot(
                             onToggleBubble = onSetBuddyBubbleOpen,
                             onVerticalOffsetChange = onBuddyOffsetChange,
                             modifier = Modifier.align(Alignment.BottomEnd),
-                            skinId = state.personalization.equippedSkinId
+                            skinId = state.personalization.equippedSkinId,
+                            userLevel = state.rankInfo.level,
+                            isTimerRunning = state.timer.isRunning,
+                            justCompletedSession = state.lastCompletedSession != null
                         )
 
                         // Floating 6-tab pill dock inside the weighted area (never under AdMob banner)
@@ -877,24 +924,72 @@ fun StudyFlowAppRoot(
                 onDoubleXpWithAd = onWatchDoubleXpAd
             )
 
-            // Full-screen video splash (or animated StudyFlow logo fallback) on cold launch
+            // Smart Coach Hub Bottom Sheet opened when tapping Study Buddy
+            StudyBuddyCoachSheet(
+                visible = state.buddyBubbleOpen && !state.timer.isFullscreen && !showTour,
+                skinId = state.personalization.equippedSkinId,
+                userLevel = state.rankInfo.level,
+                rankName = state.rankInfo.rankName,
+                todayMinutes = state.todayMinutes,
+                dailyGoalMinutes = state.dailyGoalMinutes,
+                streakDays = state.streakDays,
+                isTimerRunning = state.timer.isRunning,
+                tasks = state.tasks,
+                targets = state.planner.targets,
+                onStart25mSprint = onStart25mSprint,
+                onReplayTour = { replayTourOpen = true },
+                onDismiss = { onSetBuddyBubbleOpen(false) }
+            )
+
+            // Full-screen 3s video/logo splash (no skip button)
             SplashScreen(
                 visible = showSplash,
                 onFinished = onSplashFinished
             )
 
-            // 3-step professional onboarding & setup flow (auto-shown once after splash & replayable from More)
+            // Automatic full-page guided feature tour hosted by Study Buddy (Timer -> More)
+            StudyBuddyTourOverlay(
+                visible = showTour,
+                skinId = state.personalization.equippedSkinId,
+                userLevel = state.rankInfo.level,
+                onSelectTab = onSelectTab,
+                onFinished = {
+                    replayTourOpen = false
+                    onMarkTourCompleted()
+                }
+            )
+
+            // Full-screen editorial Red & White welcome & auth page (Google + Email + Guest)
             OnboardingGuideOverlay(
                 visible = showGuide,
                 isSigningIn = state.cloudAccount.isBusy,
+                authErrorMessage = state.cloudAccount.statusMessage,
                 onContinueGoogle = { hours, tags ->
-                    onCompleteOnboardingSetup(hours, tags)
+                    pendingAuthHours = hours
+                    pendingAuthTags = tags
+                    pendingAuthOnboarding = true
                     onGoogleSignIn()
                 },
+                onEmailSignIn = { email, password ->
+                    pendingAuthHours = 2
+                    pendingAuthTags = emptyList()
+                    pendingAuthOnboarding = true
+                    onEmailSignIn(email, password)
+                },
+                onEmailSignUp = { name, email, password ->
+                    pendingAuthHours = 2
+                    pendingAuthTags = emptyList()
+                    pendingAuthOnboarding = true
+                    onEmailSignUp(name, email, password)
+                },
+                onEmailForgotPassword = onEmailForgotPassword,
                 onCompleteGuest = { hours, tags ->
+                    pendingAuthOnboarding = false
+                    guideOpen = false
                     onCompleteOnboardingSetup(hours, tags)
                 },
                 onDismiss = {
+                    pendingAuthOnboarding = false
                     guideOpen = false
                     onMarkOnboardingSeen()
                 }

@@ -225,6 +225,9 @@ class MainActivity : ComponentActivity() {
                     stateStore.selectTab(tab)
                     if (changed) {
                         val t = stateStore.uiState.value.timer
+                        if (!t.soundMuted && ::audioEngine.isInitialized) {
+                            audioEngine.playUiClick()
+                        }
                         adManager.onTabSwitched(
                             isTimerRunning = t.isRunning,
                             isFullscreen = t.isFullscreen
@@ -373,6 +376,9 @@ class MainActivity : ComponentActivity() {
                     }
                 },
                 onGoogleSignIn = { handleGoogleSignIn() },
+                onEmailSignIn = { email, password -> handleEmailSignIn(email, password) },
+                onEmailSignUp = { name, email, password -> handleEmailSignUp(name, email, password) },
+                onEmailForgotPassword = { email -> handleEmailForgotPassword(email) },
                 onSyncNow = { handleManualSyncNow() },
                 onSignOut = { handleSignOut() },
                 onDeleteAccount = { handleDeleteAccount() },
@@ -380,6 +386,18 @@ class MainActivity : ComponentActivity() {
                     stateStore.completeOnboardingSetup(hours, tags)
                 },
                 onMarkOnboardingSeen = { stateStore.markOnboardingSeen() },
+                onMarkTourCompleted = { stateStore.markTourCompleted() },
+                onStart25mSprint = {
+                    stateStore.selectTimerMode(com.mayank.studyflow.data.TimerMode.FOCUS)
+                    stateStore.setFocusDurationMinutes(25, persistNow = true)
+                    stateStore.startOrResumeTimer()
+                    stateStore.setFullscreen(true)
+                },
+                onUiClick = {
+                    if (::audioEngine.isInitialized) {
+                        audioEngine.playUiClick()
+                    }
+                },
                 onResetAllData = { stateStore.resetAllAppData() },
                 availableUpdate = availableUpdate,
                 onDismissUpdate = { availableUpdate = null },
@@ -473,6 +491,42 @@ class MainActivity : ComponentActivity() {
                     silent = false
                 )
             }
+        }
+    }
+
+    private fun handleEmailSignIn(email: String, password: String) {
+        lifecycleScope.launch {
+            val result = syncManager.signInWithEmail(email, password)
+            if (result.isSuccess) {
+                val pulled = syncManager.pullState().getOrNull()
+                if (pulled != null && !pulled.stateJson.isNullOrBlank()) {
+                    stateStore.applyRemoteCloudState(pulled.stateJson, pulled.proUnlocked)
+                }
+                syncManager.pushState(
+                    rawStateJson = stateStore.exportRawStateJson(),
+                    proUnlocked = stateStore.uiState.value.personalization.proUnlocked,
+                    silent = false
+                )
+            }
+        }
+    }
+
+    private fun handleEmailSignUp(name: String, email: String, password: String) {
+        lifecycleScope.launch {
+            val result = syncManager.createAccountWithEmail(name, email, password)
+            if (result.isSuccess) {
+                syncManager.pushState(
+                    rawStateJson = stateStore.exportRawStateJson(),
+                    proUnlocked = stateStore.uiState.value.personalization.proUnlocked,
+                    silent = false
+                )
+            }
+        }
+    }
+
+    private fun handleEmailForgotPassword(email: String) {
+        lifecycleScope.launch {
+            syncManager.sendPasswordReset(email)
         }
     }
 

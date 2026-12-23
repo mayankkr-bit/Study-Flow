@@ -84,7 +84,11 @@ fun SplashScreen(
 
     AnimatedVisibility(
         visible = visible,
-        exit = fadeOut(animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing))
+        exit = fadeOut(animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing)) +
+            androidx.compose.animation.scaleOut(
+                targetScale = 1.06f,
+                animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing)
+            )
     ) {
         Box(
             modifier = Modifier
@@ -188,9 +192,9 @@ private fun VideoSplashPlayer(
         }
     }
 
-    // Safety cap: auto-advance after 4 seconds max
+    // Auto-advance after 3 seconds (no skip button)
     LaunchedEffect(Unit) {
-        delay(4_000L)
+        delay(3_000L)
         onComplete()
     }
 
@@ -242,8 +246,8 @@ private fun AnimatedLogoSplashFallback(
         logoScale.animateTo(1f, tween(durationMillis = 560, easing = FastOutSlowInEasing))
     }
     LaunchedEffect(Unit) {
-        ringProgress.animateTo(1f, tween(durationMillis = 1_550, easing = LinearEasing))
-        delay(50L)
+        ringProgress.animateTo(1f, tween(durationMillis = 2_900, easing = LinearEasing))
+        delay(100L)
         onComplete()
     }
 

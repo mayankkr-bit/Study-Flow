@@ -54,14 +54,14 @@ enum class TimerMode(val key: String, val label: String) {
 
 enum class ClockStyle(val key: String, val label: String, val shortHint: String, val costXp: Int = 0) {
     CLASSIC_RING("classic", "Classic Ring", "Bold gradient ring", 0),
-    NEON_GLOW("neon", "Neon Glow", "Cyber luminescent arc", 100),
     MINIMAL_DIAL("minimal", "Minimal Dial", "Clean airy focus", 0),
     FLIP_CLOCK("flip", "Flip Clock", "Split retro digits", 0),
-    HOURGLASS("hourglass", "Hourglass", "Flowing sand chamber", 120),
-    PLANET_ORBIT("orbit", "Planet Orbit", "Orbital path motion", 150),
-    LIQUID_WAVE("wave", "Liquid Wave", "Rising tidal fill", 140),
-    SUNRISE_ARC("sunrise", "Sunrise Arc", "Golden horizon sweep", 110),
-    BREATHING_PULSE("pulse", "Breathing Pulse", "Calm expanding halo", 0)
+    BREATHING_PULSE("pulse", "Breathing Pulse", "Calm expanding halo", 0),
+    SUNRISE_ARC("sunrise", "Sunrise Arc", "Golden horizon sweep", 350),
+    NEON_GLOW("neon", "Neon Glow", "Cyber luminescent arc", 550),
+    HOURGLASS("hourglass", "Hourglass", "Flowing sand chamber", 950),
+    LIQUID_WAVE("wave", "Liquid Wave", "Rising tidal fill", 1350),
+    PLANET_ORBIT("orbit", "Planet Orbit", "Orbital path motion", 1600)
 }
 
 enum class ClockFont(val key: String, val label: String) {
@@ -146,10 +146,10 @@ data class DailyReminderState(
 
 @Immutable
 data class PersonalizationState(
-    val lookId: String = "look_midnight",
-    val paletteId: String = "midnight_aurora",
-    val accentId: String = "crimson_coral_amber",
-    val wallpaperId: String = "aurora_peaks",
+    val lookId: String = "look_crimson_pearl",
+    val paletteId: String = "pearl_white_crimson",
+    val accentId: String = "crimson_rose_coral",
+    val wallpaperId: String = "pearl_blush",
     val languageCode: String = "en",
     val hapticsEnabled: Boolean = true,
     val allLooksUnlocked: Boolean = false,
@@ -162,7 +162,8 @@ data class PersonalizationState(
     val equippedSkinId: String = "classic",
     val claimedQuestIds: Set<String> = emptySet(),
     val claimedBadgeIds: Set<String> = emptySet(),
-    val hasSeenOnboarding: Boolean = false
+    val hasSeenOnboarding: Boolean = false,
+    val tourCompleted: Boolean = false
 ) {
     val proUnlocked: Boolean
         get() = allLooksUnlocked
@@ -410,7 +411,7 @@ data class InsightsUiState(
 @Immutable
 data class StudyFlowUiState(
     val activeTab: StudyTab = StudyTab.TIMER,
-    val isDarkTheme: Boolean = true,
+    val isDarkTheme: Boolean = false,
     val todayMinutes: Int = 0,
     val sessionsToday: Int = 0,
     val dailyGoalMinutes: Int = 180,

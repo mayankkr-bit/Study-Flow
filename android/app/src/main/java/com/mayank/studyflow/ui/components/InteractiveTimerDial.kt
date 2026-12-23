@@ -152,14 +152,26 @@ fun InteractiveTimerDial(
         else -> strings.dialHintIdle
     }
 
+    val latestTargetMinutes by rememberUpdatedState(timer.activeTargetMinutes)
     val dragModifier = Modifier
         .pointerInput(Unit) {
+            var prevAngleDeg = 0f
+            var accumulatedDeg = 0f
+            var wasAtStop = false
             detectDragGestures(
                 onDragStart = { offset ->
                     if (!latestCanDrag) return@detectDragGestures
                     val cx = size.width / 2f
                     val cy = size.height / 2f
-                    val mins = offsetToMinutes(offset, cx, cy, minMinutes, latestMaxMinutes)
+                    val touchDeg = offsetToAngleDeg(offset, cx, cy)
+                    val curDeg = ((latestTargetMinutes.toFloat() / latestMaxMinutes.toFloat()) * 360f).coerceIn(0f, 360f)
+                    prevAngleDeg = touchDeg
+                    // Avoid accidental jump across 12 o'clock on touch-down; start from nearest arc angle when near ends
+                    accumulatedDeg = if (curDeg > 330f && touchDeg < 30f) 360f
+                    else if (curDeg < 30f && touchDeg > 330f) 0f
+                    else touchDeg.coerceIn(0f, 360f)
+                    wasAtStop = false
+                    val mins = angleDegToMinutes(accumulatedDeg, minMinutes, latestMaxMinutes)
                     lastHapticMin = mins
                     latestOnChange(mins, false)
                     haptics.tick()
@@ -177,10 +189,27 @@ fun InteractiveTimerDial(
                     change.consume()
                     val cx = size.width / 2f
                     val cy = size.height / 2f
-                    val mins = offsetToMinutes(change.position, cx, cy, minMinutes, latestMaxMinutes)
+                    val currAngleDeg = offsetToAngleDeg(change.position, cx, cy)
+                    // Signed shortest angular delta (-180..+180) prevents wrapping across 12 o'clock
+                    var delta = currAngleDeg - prevAngleDeg
+                    if (delta > 180f) delta -= 360f
+                    if (delta < -180f) delta += 360f
+                    prevAngleDeg = currAngleDeg
+
+                    val nextAccum = (accumulatedDeg + delta).coerceIn(0f, 360f)
+                    val hitStop = (nextAccum <= 0f && accumulatedDeg > 0f) || (nextAccum >= 360f && accumulatedDeg < 360f)
+                    accumulatedDeg = nextAccum
+
+                    val mins = angleDegToMinutes(accumulatedDeg, minMinutes, latestMaxMinutes)
+                    if (hitStop && !wasAtStop) {
+                        wasAtStop = true
+                        haptics.confirm()
+                    } else if (nextAccum in 1f..359f) {
+                        wasAtStop = false
+                    }
                     if (mins != lastHapticMin) {
                         lastHapticMin = mins
-                        haptics.tick()
+                        if (!hitStop) haptics.tick()
                         latestOnChange(mins, false)
                     }
                 }
@@ -232,12 +261,12 @@ fun InteractiveTimerDial(
                 val phase = if (needsLoop) animPhaseState.value else 0f
                 val pulse = if (needsLoop) pulseState.value else 0.5f
 
-                val trackStroke = if (isFullscreen) 10.dp.toPx() else 8.5.dp.toPx()
-                val progressStroke = if (isFullscreen) 10.dp.toPx() else 8.5.dp.toPx()
+                val trackStroke = if (isFullscreen) 11.dp.toPx() else 9.5.dp.toPx()
+                val progressStroke = if (isFullscreen) 11.dp.toPx() else 9.5.dp.toPx()
                 val themeTrackColor = if (isFullscreen || colors.isDark) {
-                    Color.White.copy(alpha = 0.14f)
+                    Color.White.copy(alpha = 0.16f)
                 } else {
-                    Color(0xFF0F172A).copy(alpha = 0.14f)
+                    Color(0xFF0F172A).copy(alpha = 0.11f)
                 }
 
                 when (timer.clockStyle) {
@@ -421,8 +450,8 @@ private fun FlipClockStyleView(
     val display = timer.formattedClock
     val parts = display.split(":")
     val cardBgTop = if (isDarkSurface) Color(0xFF172136) else Color(0xFFFFFFFF)
-    val cardBgBottom = if (isDarkSurface) Color(0xFF0E1525) else Color(0xFFF1F5F9)
-    val borderColor = if (isDarkSurface) Color.White.copy(alpha = 0.22f) else Color(0xFF0F172A).copy(alpha = 0.14f)
+    val cardBgBottom = if (isDarkSurface) Color(0xFF0E1525) else Color(0xFFFFF5F7)
+    val borderColor = if (isDarkSurface) Color.White.copy(alpha = 0.24f) else Color(0xFFFFE4E6)
     val textColor = if (isFullscreen) Color.White else colors.textPrimary
     val tileSize = if (isFullscreen) 82.dp else 68.dp
 
@@ -731,15 +760,22 @@ fun ClockStyleMiniPreview(
     }
 }
 
-private fun offsetToMinutes(offset: Offset, cx: Float, cy: Float, minMin: Int, maxMin: Int): Int {
+private fun offsetToAngleDeg(offset: Offset, cx: Float, cy: Float): Float {
     val angleRad = atan2((offset.y - cy).toDouble(), (offset.x - cx).toDouble())
     // Convert so 12 o'clock (-PI/2) is 0 and goes clockwise 0..360
     var deg = Math.toDegrees(angleRad) + 90.0
     if (deg < 0.0) deg += 360.0
-    val fraction = (deg / 360.0).coerceIn(0.0, 1.0)
+    return deg.toFloat().coerceIn(0f, 360f)
+}
+
+private fun angleDegToMinutes(deg: Float, minMin: Int, maxMin: Int): Int {
+    val fraction = (deg / 360f).coerceIn(0f, 1f)
     val raw = (fraction * maxMin).roundToInt()
     return raw.coerceIn(minMin, maxMin)
 }
+
+private fun offsetToMinutes(offset: Offset, cx: Float, cy: Float, minMin: Int, maxMin: Int): Int =
+    angleDegToMinutes(offsetToAngleDeg(offset, cx, cy), minMin, maxMin)
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDialKnob(
     cx: Float,
@@ -753,10 +789,11 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDialKnob(
     val kx = cx + cos(angleRad).toFloat() * radius
     val ky = cy + sin(angleRad).toFloat() * radius
     val s = if (mini) 0.45f else 1f
-    // Soft outer glow halo (no GPU blur!)
-    drawCircle(color = color.copy(alpha = 0.30f), radius = (13.dp * s).toPx(), center = Offset(kx, ky))
-    drawCircle(color = color, radius = (6.8.dp * s).toPx(), center = Offset(kx, ky))
-    drawCircle(color = Color.White, radius = (3.dp * s).toPx(), center = Offset(kx, ky))
+    // Tinted drop shadow + jewel-toned outer halo (zero GPU blur)
+    drawCircle(color = Color.Black.copy(alpha = if (mini) 0.12f else 0.18f), radius = (9.dp * s).toPx(), center = Offset(kx, ky + (2.dp * s).toPx()))
+    drawCircle(color = color.copy(alpha = 0.28f), radius = (14.5.dp * s).toPx(), center = Offset(kx, ky))
+    drawCircle(color = color, radius = (7.4.dp * s).toPx(), center = Offset(kx, ky))
+    drawCircle(color = Color.White, radius = (3.4.dp * s).toPx(), center = Offset(kx, ky))
 }
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawClassicRing(
@@ -817,6 +854,17 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawClassicRing(
         style = Stroke(width = boldStroke * 0.72f, cap = StrokeCap.Round)
     )
 
+    // Subtle tinted drop shadow beneath active arc for jewel-toned depth
+    drawArc(
+        color = Color.Black.copy(alpha = if (mini) 0.08f else 0.14f),
+        startAngle = -90f,
+        sweepAngle = arcFraction * 360f,
+        useCenter = false,
+        topLeft = Offset(topLeft.x, topLeft.y + (if (mini) 1.dp else 3.dp).toPx()),
+        size = sz,
+        style = Stroke(width = boldStroke * 1.05f, cap = StrokeCap.Round)
+    )
+
     // Soft ambient glow halo behind active arc
     drawArc(
         brush = Brush.sweepGradient(listOf(accentA.copy(alpha = 0.28f), accentB.copy(alpha = 0.28f), accentA.copy(alpha = 0.28f)), Offset(cx, cy)),
@@ -840,6 +888,17 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawClassicRing(
         topLeft = topLeft,
         size = sz,
         style = Stroke(width = boldStroke, cap = StrokeCap.Round)
+    )
+
+    // Crisp jewel specular highlight ribbon along the inner edge of active arc
+    drawArc(
+        color = Color.White.copy(alpha = 0.34f),
+        startAngle = -90f,
+        sweepAngle = arcFraction * 360f,
+        useCenter = false,
+        topLeft = topLeft,
+        size = sz,
+        style = Stroke(width = boldStroke * 0.22f, cap = StrokeCap.Round)
     )
 
     if (showKnob) {

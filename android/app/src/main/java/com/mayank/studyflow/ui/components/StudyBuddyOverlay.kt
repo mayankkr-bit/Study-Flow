@@ -3,6 +3,7 @@ package com.mayank.studyflow.ui.components
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
@@ -15,6 +16,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -27,23 +30,29 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.SmartToy
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SelfImprovement
+import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -52,35 +61,53 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mayank.studyflow.data.FocusTaskOption
+import com.mayank.studyflow.data.PlannerTarget
 import com.mayank.studyflow.data.StudyFlowStateStore
 import com.mayank.studyflow.data.StudyTab
+import com.mayank.studyflow.data.TaskPriority
+import com.mayank.studyflow.ui.theme.GlassCard
+import com.mayank.studyflow.ui.theme.GradientPillButton
+import com.mayank.studyflow.ui.theme.LiquidModalBackdrop
 import com.mayank.studyflow.ui.theme.LocalAppStrings
+import com.mayank.studyflow.ui.theme.LocalHapticsHelper
 import com.mayank.studyflow.ui.theme.PersonalizationCatalog
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
-import com.mayank.studyflow.ui.theme.liquidGlassSurface
-import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
+
+enum class BuddyMood {
+    IDLE,
+    FOCUSED,
+    HAPPY,
+    SLEEPY
+}
 
 /**
- * Anchored bottom-right Study Buddy overlay sitting cleanly ABOVE the floating dock.
- * - Collapses smoothly into a compact 36dp pill so it never blocks controls.
- * - Supports vertical dragging along the right edge (clamped & persisted).
- * - Displays its speech bubble cleanly above the robot inside screen bounds with a dismiss × button.
+ * Anchored bottom-right expressive Study Buddy mascot sitting cleanly ABOVE the floating dock.
+ * - Tapping opens the sleek Liquid Glass Smart Coach Hub sheet (NOT a tiny disappearing bubble).
+ * - Supports vertical dragging along the right edge & collapsing to a compact 38dp orb.
+ * - Visually evolves by level: Lv 1 Starter -> Lv 2+ Glow Antenna -> Lv 4+ Halo -> Lv 6+ Radiant Orbit.
  */
 @Composable
 fun StudyBuddyOverlay(
@@ -94,154 +121,67 @@ fun StudyBuddyOverlay(
     onToggleBubble: (Boolean) -> Unit,
     onVerticalOffsetChange: (Float, Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    skinId: String = "classic"
+    skinId: String = "classic",
+    userLevel: Int = 1,
+    isTimerRunning: Boolean = false,
+    justCompletedSession: Boolean = false
 ) {
     val colors = StudyFlowTheme.colors
     val strings = LocalAppStrings.current
     val skin = remember(skinId) { PersonalizationCatalog.buddySkinById(skinId) }
     val density = LocalDensity.current
-    val haptic = LocalHapticFeedback.current
+    val haptics = LocalHapticsHelper.current
     val latestOffsetDp by rememberUpdatedState(verticalOffsetDp)
 
-    val tipMessage = remember(activeTab, todayMinutes, streakDays, strings) {
-        when (activeTab) {
-            StudyTab.TIMER -> if (todayMinutes > 0) {
-                strings.buddyTipTimerActiveFmt.format(todayMinutes)
-            } else {
-                strings.buddyTipTimerIdle
-            }
-            StudyTab.INSIGHTS -> if (streakDays > 0) {
-                strings.buddyTipInsightsStreakFmt.format(streakDays)
-            } else {
-                strings.buddyTipInsightsEmpty
-            }
-            StudyTab.TASKS -> strings.buddyTipTasks
-            StudyTab.PLAN -> strings.buddyTipPlan
-            StudyTab.CALENDAR -> strings.buddyTipCalendar
-            StudyTab.MORE -> strings.buddyTipMore
+    val currentHour = remember(activeTab, todayMinutes) { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
+    val mood = remember(isTimerRunning, justCompletedSession, isBubbleOpen, currentHour) {
+        when {
+            justCompletedSession || isBubbleOpen -> BuddyMood.HAPPY
+            isTimerRunning -> BuddyMood.FOCUSED
+            currentHour >= 22 || currentHour < 6 -> BuddyMood.SLEEPY
+            else -> BuddyMood.IDLE
         }
     }
 
     val floatTransition = rememberInfiniteTransition(label = "buddyFloat")
     val idleFloatY = floatTransition.animateFloat(
-        initialValue = -3f,
-        targetValue = 3f,
+        initialValue = -3.8f,
+        targetValue = 3.8f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2_200, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 2_400, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "buddyFloatY"
     )
-
-    // Auto-dismiss speech bubble cleanly after 6 seconds so it never stays stuck on screen
-    LaunchedEffect(isBubbleOpen, activeTab) {
-        if (isBubbleOpen) {
-            delay(6_000L)
-            onToggleBubble(false)
-        }
-    }
+    val auraPulse = floatTransition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 0.72f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2_100, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "buddyAuraPulse"
+    )
 
     val happyBounce by animateFloatAsState(
-        targetValue = if (isBubbleOpen && !isCollapsed) 1.09f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
+        targetValue = if (isBubbleOpen && !isCollapsed) 1.12f else 1f,
+        animationSpec = spring(dampingRatio = 0.58f, stiffness = Spring.StiffnessMediumLow),
         label = "buddyHappyBounce"
     )
 
     val offsetPx = with(density) { verticalOffsetDp.dp.toPx() }.roundToInt()
 
-    Column(
+    Box(
         modifier = modifier
-            .padding(end = 14.dp, bottom = 92.dp, start = 16.dp)
+            .padding(end = 14.dp, bottom = 94.dp)
             .offset { IntOffset(x = 0, y = offsetPx) }
-            .graphicsLayer { translationY = idleFloatY.value.dp.toPx() },
-        horizontalAlignment = Alignment.End
-    ) {
-        // Bounded speech bubble strictly above the buddy with smooth scale + fade animation
-        AnimatedVisibility(
-            visible = isBubbleOpen && !isCollapsed,
-            enter = fadeIn(tween(180)) + scaleIn(
-                initialScale = 0.82f,
-                transformOrigin = TransformOrigin(0.92f, 1f),
-                animationSpec = tween(220, easing = FastOutSlowInEasing)
-            ),
-            exit = fadeOut(tween(140)) + scaleOut(
-                targetScale = 0.86f,
-                transformOrigin = TransformOrigin(0.92f, 1f),
-                animationSpec = tween(160, easing = FastOutSlowInEasing)
-            )
-        ) {
-            Box(
-                modifier = Modifier
-                    .padding(bottom = 8.dp)
-                    .widthIn(min = 180.dp, max = 256.dp)
-                    .clip(RoundedCornerShape(18.dp, 18.dp, 6.dp, 18.dp))
-                    .liquidGlassSurface(
-                        cornerRadius = 18.dp,
-                        elevated = true,
-                        accentTint = colors.accentStart
-                    )
-            ) {
-                Column(
-                    modifier = Modifier.padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = strings.buddyTitle,
-                            color = colors.accentStart,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(22.dp)
-                                .clip(CircleShape)
-                                .background(colors.pillBg)
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onToggleBubble(false)
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = strings.commonClose,
-                                tint = colors.textSecondary,
-                                modifier = Modifier.size(13.dp)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = tipMessage,
-                        color = colors.textPrimary,
-                        fontSize = 12.5.sp,
-                        lineHeight = 17.sp
-                    )
-                }
-            }
-        }
-
-        // Draggable Buddy / Compact 36dp Collapsed Pill
-        Box(
-            modifier = Modifier.pointerInput(density) {
+            .graphicsLayer { translationY = idleFloatY.value.dp.toPx() }
+            .pointerInput(density) {
                 var runningOffsetDp = 0f
                 detectVerticalDragGestures(
-                    onDragStart = {
-                        runningOffsetDp = latestOffsetDp
-                    },
-                    onDragEnd = {
-                        onVerticalOffsetChange(runningOffsetDp, true)
-                    },
-                    onDragCancel = {
-                        onVerticalOffsetChange(runningOffsetDp, true)
-                    },
+                    onDragStart = { runningOffsetDp = latestOffsetDp },
+                    onDragEnd = { onVerticalOffsetChange(runningOffsetDp, true) },
+                    onDragCancel = { onVerticalOffsetChange(runningOffsetDp, true) },
                     onVerticalDrag = { change, dragAmount ->
                         change.consume()
                         val deltaDp = with(density) { dragAmount.toDp().value }
@@ -253,92 +193,106 @@ fun StudyBuddyOverlay(
                     }
                 )
             }
-        ) {
-            AnimatedContent(
-                targetState = isCollapsed,
-                transitionSpec = {
-                    (fadeIn(tween(180)) + scaleIn(initialScale = 0.85f, animationSpec = tween(200))) togetherWith
-                        (fadeOut(tween(140)) + scaleOut(targetScale = 0.85f, animationSpec = tween(160)))
-                },
-                label = "buddyCollapse"
-            ) { collapsed ->
-                if (collapsed) {
-                    // Compact 36dp pill when collapsed
+    ) {
+        AnimatedContent(
+            targetState = isCollapsed,
+            transitionSpec = {
+                (fadeIn(tween(180)) + scaleIn(initialScale = 0.80f, animationSpec = spring(dampingRatio = 0.70f))) togetherWith
+                    (fadeOut(tween(140)) + scaleOut(targetScale = 0.80f))
+            },
+            label = "buddyCollapse"
+        ) { collapsed ->
+            if (collapsed) {
+                Surface(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .clickable {
+                            haptics.tick()
+                            onToggleCollapsed()
+                        },
+                    shape = CircleShape,
+                    color = if (colors.isDark) Color(0xEC162038) else Color(0xFAFFFFFF),
+                    border = BorderStroke(1.3.dp, Color(skin.accentHex).copy(alpha = 0.58f)),
+                    shadowElevation = 8.dp
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        BuddyRobotAvatar(
+                            skinId = skin.id,
+                            level = userLevel,
+                            mood = mood,
+                            modifier = Modifier.size(32.dp)
+                        )
+                    }
+                }
+            } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     Surface(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(22.dp)
                             .clip(CircleShape)
                             .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptics.tick()
                                 onToggleCollapsed()
                             },
                         shape = CircleShape,
                         color = colors.cardSurfaceElevated,
-                        border = BorderStroke(1.dp, colors.accentStart.copy(alpha = 0.45f)),
-                        shadowElevation = 6.dp
+                        border = BorderStroke(1.dp, colors.cardBorder),
+                        shadowElevation = 4.dp
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Rounded.SmartToy,
+                                imageVector = Icons.Rounded.KeyboardArrowRight,
                                 contentDescription = strings.buddyTitle,
-                                tint = colors.accentStart,
-                                modifier = Modifier.size(18.dp)
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(14.dp)
                             )
                         }
                     }
-                } else {
-                    // Full Buddy chip with robot avatar + quick collapse button
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Surface(
-                            modifier = Modifier
-                                .size(22.dp)
-                                .clip(CircleShape)
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onToggleCollapsed()
-                                },
-                            shape = CircleShape,
-                            color = colors.cardSurfaceElevated,
-                            border = BorderStroke(1.dp, colors.cardBorder),
-                            shadowElevation = 4.dp
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.KeyboardArrowRight,
-                                    contentDescription = strings.buddyTitle,
-                                    tint = colors.textSecondary,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
-                        }
 
+                    Box(
+                        modifier = Modifier
+                            .size(58.dp)
+                            .graphicsLayer {
+                                scaleX = happyBounce
+                                scaleY = happyBounce
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        // Subtle pulsing aura ring behind mascot
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val auraColor = Color(skin.auraHex)
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(auraColor.copy(alpha = 0.28f * auraPulse.value), Color.Transparent)
+                                ),
+                                radius = size.minDimension * 0.52f
+                            )
+                        }
                         Surface(
                             modifier = Modifier
-                                .size(48.dp)
-                                .graphicsLayer {
-                                    scaleX = happyBounce
-                                    scaleY = happyBounce
-                                }
+                                .size(54.dp)
                                 .clip(CircleShape)
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
-                                    indication = androidx.compose.material3.ripple(bounded = true, radius = 24.dp)
+                                    indication = androidx.compose.material3.ripple(bounded = true, radius = 27.dp)
                                 ) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onToggleBubble(!isBubbleOpen)
+                                    haptics.tap()
+                                    onToggleBubble(true)
                                 },
                             shape = CircleShape,
-                            color = if (colors.isDark) Color(0xE8161E34) else Color(0xF5FFFFFF),
-                            border = BorderStroke(1.5.dp, colors.accentStart.copy(alpha = 0.55f)),
-                            shadowElevation = 8.dp
+                            color = if (colors.isDark) Color(0xEE141E33) else Color(0xFAFFFFFF),
+                            border = BorderStroke(1.5.dp, Color(skin.accentHex).copy(alpha = 0.52f)),
+                            shadowElevation = 10.dp
                         ) {
                             BuddyRobotAvatar(
                                 skinId = skin.id,
-                                isExcited = isBubbleOpen,
-                                modifier = Modifier.padding(6.dp)
+                                level = userLevel,
+                                mood = mood,
+                                modifier = Modifier.padding(4.dp)
                             )
                         }
                     }
@@ -348,120 +302,729 @@ fun StudyBuddyOverlay(
     }
 }
 
+/**
+ * Glossy floating StudyFlow HTML mascot redesigned natively in Compose Canvas.
+ * Supports natural blinking, reactive moods (IDLE / FOCUSED / HAPPY / SLEEPY),
+ * and visual evolution across user levels (Lv 1 / Lv 2+ Antenna / Lv 4+ Halo / Lv 6+ Orbit Wings).
+ */
 @Composable
 fun BuddyRobotAvatar(
     skinId: String = "classic",
     modifier: Modifier = Modifier,
-    isExcited: Boolean = false
+    isExcited: Boolean = false,
+    level: Int = 1,
+    mood: BuddyMood = if (isExcited) BuddyMood.HAPPY else BuddyMood.IDLE
 ) {
     val skin = remember(skinId) { PersonalizationCatalog.buddySkinById(skinId) }
-    val skinAccent = Color(skin.accentHex)
-    val skinEye = Color(skin.eyeHex)
-    val skinSmile = Color(skin.smileHex)
     val skinTop = Color(skin.chassisTopHex)
     val skinBottom = Color(skin.chassisBottomHex)
-    val blinkTransition = rememberInfiniteTransition(label = "buddyBlink")
-    val eyeScaleYState = blinkTransition.animateFloat(
+    val visorColor = Color(skin.visorHex)
+    val eyeColor = Color(skin.eyeHex)
+    val accentColor = Color(skin.accentHex)
+    val smileColor = Color(skin.smileHex)
+    val auraColor = Color(skin.auraHex)
+
+    val transition = rememberInfiniteTransition(label = "buddyAvatarAnim")
+    val blinkScaleY by transition.animateFloat(
         initialValue = 1f,
-        targetValue = 0.25f,
+        targetValue = 0.16f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 190, delayMillis = 2_800, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 160, delayMillis = 3_100, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "eyeBlink"
+        label = "avatarBlink"
+    )
+    val orbitPhase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 5_200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "avatarOrbit"
+    )
+    val glowPulse by transition.animateFloat(
+        initialValue = 0.55f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1_800, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "avatarGlow"
     )
 
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
         val cx = w / 2f
+        val cy = h * 0.54f
 
-        // Antenna
-        drawLine(
-            color = skinAccent,
-            start = Offset(cx, h * 0.24f),
-            end = Offset(cx, h * 0.08f),
-            strokeWidth = w * 0.07f,
-            cap = StrokeCap.Round
-        )
-        drawCircle(
-            color = skinAccent,
-            radius = w * 0.08f,
-            center = Offset(cx, h * 0.08f)
-        )
+        // Lv 6+ Radiant Orbit Ring + Energy Wings behind head
+        if (level >= 6) {
+            val wingPathL = Path().apply {
+                moveTo(w * 0.18f, cy)
+                cubicTo(w * 0.02f, cy - h * 0.16f, w * 0.03f, cy + h * 0.02f, w * 0.14f, cy + h * 0.14f)
+                close()
+            }
+            val wingPathR = Path().apply {
+                moveTo(w * 0.82f, cy)
+                cubicTo(w * 0.98f, cy - h * 0.16f, w * 0.97f, cy + h * 0.02f, w * 0.86f, cy + h * 0.14f)
+                close()
+            }
+            drawPath(wingPathL, brush = Brush.linearGradient(listOf(accentColor.copy(alpha = 0.72f), auraColor.copy(alpha = 0.25f))))
+            drawPath(wingPathR, brush = Brush.linearGradient(listOf(accentColor.copy(alpha = 0.72f), auraColor.copy(alpha = 0.25f))))
 
-        // Head rounded shell
-        drawRoundRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(skinTop, skinBottom)
-            ),
-            topLeft = Offset(w * 0.14f, h * 0.25f),
-            size = Size(w * 0.72f, h * 0.56f),
-            cornerRadius = CornerRadius(w * 0.20f, w * 0.20f)
-        )
-        drawRoundRect(
-            color = skinAccent.copy(alpha = 0.85f),
-            topLeft = Offset(w * 0.14f, h * 0.25f),
-            size = Size(w * 0.72f, h * 0.56f),
-            cornerRadius = CornerRadius(w * 0.20f, w * 0.20f),
-            style = Stroke(width = w * 0.05f)
-        )
-
-        // Glowing eyes (happy curved squint when bubble opens, smooth blink when idle)
-        val eyeRadiusX = w * 0.09f
-        val eyeY = h * 0.49f
-        if (isExcited) {
-            drawArc(
-                color = skinEye,
-                startAngle = 200f,
-                sweepAngle = 140f,
-                useCenter = false,
-                topLeft = Offset(w * 0.34f - eyeRadiusX, eyeY - eyeRadiusX * 0.7f),
-                size = Size(eyeRadiusX * 2f, eyeRadiusX * 1.6f),
-                style = Stroke(width = w * 0.06f, cap = StrokeCap.Round)
-            )
-            drawArc(
-                color = skinEye,
-                startAngle = 200f,
-                sweepAngle = 140f,
-                useCenter = false,
-                topLeft = Offset(w * 0.66f - eyeRadiusX, eyeY - eyeRadiusX * 0.7f),
-                size = Size(eyeRadiusX * 2f, eyeRadiusX * 1.6f),
-                style = Stroke(width = w * 0.06f, cap = StrokeCap.Round)
-            )
-        } else {
-            val eyeRadiusY = (h * 0.09f * eyeScaleYState.value).coerceAtLeast(1.5f)
+            val angle = orbitPhase * 2f * PI.toFloat()
             drawOval(
-                color = skinEye,
-                topLeft = Offset(w * 0.34f - eyeRadiusX, eyeY - eyeRadiusY),
-                size = Size(eyeRadiusX * 2f, eyeRadiusY * 2f)
+                color = auraColor.copy(alpha = 0.42f * glowPulse),
+                topLeft = Offset(w * 0.04f, cy - h * 0.10f),
+                size = Size(w * 0.92f, h * 0.24f),
+                style = Stroke(width = (w * 0.026f).coerceAtLeast(1.2f))
+            )
+            val ox = cx + cos(angle) * w * 0.46f
+            val oy = (cy + h * 0.02f) + sin(angle) * h * 0.12f
+            drawCircle(color = eyeColor.copy(alpha = 0.45f), radius = w * 0.06f, center = Offset(ox, oy))
+            drawCircle(color = Color.White, radius = w * 0.028f, center = Offset(ox, oy))
+        }
+
+        // Lv 4+ Floating Crown / Halo Ring above head
+        if (level >= 4) {
+            drawOval(
+                color = accentColor.copy(alpha = 0.32f * glowPulse),
+                topLeft = Offset(w * 0.24f, h * 0.05f),
+                size = Size(w * 0.52f, h * 0.12f),
+                style = Stroke(width = (w * 0.062f).coerceAtLeast(2.2f))
             )
             drawOval(
-                color = skinEye,
-                topLeft = Offset(w * 0.66f - eyeRadiusX, eyeY - eyeRadiusY),
-                size = Size(eyeRadiusX * 2f, eyeRadiusY * 2f)
+                color = eyeColor.copy(alpha = 0.92f),
+                topLeft = Offset(w * 0.24f, h * 0.05f),
+                size = Size(w * 0.52f, h * 0.12f),
+                style = Stroke(width = (w * 0.028f).coerceAtLeast(1.2f))
             )
         }
 
-        // Smile bar / happy smile arc
-        if (isExcited) {
+        // Lv 2+ Glowing Antenna with pulsing orb
+        if (level >= 2) {
+            drawLine(
+                color = accentColor,
+                start = Offset(cx, h * 0.27f),
+                end = Offset(cx, h * 0.12f),
+                strokeWidth = (w * 0.05f).coerceAtLeast(1.8f),
+                cap = StrokeCap.Round
+            )
+            drawCircle(color = auraColor.copy(alpha = 0.40f * glowPulse), radius = w * 0.095f, center = Offset(cx, h * 0.10f))
+            drawCircle(color = accentColor, radius = w * 0.055f, center = Offset(cx, h * 0.10f))
+            drawCircle(color = Color.White.copy(alpha = 0.9f), radius = w * 0.022f, center = Offset(cx - w * 0.015f, h * 0.088f))
+        }
+
+        // Subtle ear/audio side pods
+        drawRoundRect(
+            color = accentColor,
+            topLeft = Offset(w * 0.08f, h * 0.45f),
+            size = Size(w * 0.09f, h * 0.20f),
+            cornerRadius = CornerRadius(w * 0.05f, w * 0.05f)
+        )
+        drawRoundRect(
+            color = accentColor,
+            topLeft = Offset(w * 0.83f, h * 0.45f),
+            size = Size(w * 0.09f, h * 0.20f),
+            cornerRadius = CornerRadius(w * 0.05f, w * 0.05f)
+        )
+
+        // Floating shadow base
+        drawOval(
+            color = auraColor.copy(alpha = 0.18f),
+            topLeft = Offset(w * 0.24f, h * 0.87f),
+            size = Size(w * 0.52f, h * 0.09f)
+        )
+
+        // Glossy rounded dome head shell
+        val headLeft = w * 0.14f
+        val headTop = h * 0.25f
+        val headW = w * 0.72f
+        val headH = h * 0.57f
+        val headRadius = CornerRadius(w * 0.27f, w * 0.27f)
+        drawRoundRect(
+            brush = Brush.verticalGradient(listOf(skinTop, skinBottom)),
+            topLeft = Offset(headLeft, headTop),
+            size = Size(headW, headH),
+            cornerRadius = headRadius
+        )
+        // Top dome glossy reflection crescent
+        drawRoundRect(
+            brush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.55f), Color.Transparent)),
+            topLeft = Offset(headLeft + headW * 0.12f, headTop + headH * 0.05f),
+            size = Size(headW * 0.76f, headH * 0.22f),
+            cornerRadius = CornerRadius(w * 0.18f, w * 0.18f)
+        )
+        // Crisp specular rim border
+        drawRoundRect(
+            brush = Brush.linearGradient(listOf(accentColor.copy(alpha = 0.85f), accentColor.copy(alpha = 0.30f))),
+            topLeft = Offset(headLeft, headTop),
+            size = Size(headW, headH),
+            cornerRadius = headRadius,
+            style = Stroke(width = (w * 0.036f).coerceAtLeast(1.4f))
+        )
+
+        // Sleek dark curved visor window
+        val visorLeft = w * 0.21f
+        val visorTop = h * 0.36f
+        val visorW = w * 0.58f
+        val visorH = h * 0.35f
+        val visorCorner = CornerRadius(w * 0.16f, w * 0.16f)
+        drawRoundRect(
+            color = visorColor,
+            topLeft = Offset(visorLeft, visorTop),
+            size = Size(visorW, visorH),
+            cornerRadius = visorCorner
+        )
+        // Diagonal glass reflection inside visor
+        val sheenPath = Path().apply {
+            moveTo(visorLeft + visorW * 0.14f, visorTop)
+            lineTo(visorLeft + visorW * 0.36f, visorTop)
+            lineTo(visorLeft + visorW * 0.12f, visorTop + visorH)
+            lineTo(visorLeft + visorW * 0.02f, visorTop + visorH)
+            close()
+        }
+        drawPath(sheenPath, color = Color.White.copy(alpha = 0.09f))
+
+        // Reactive glowing eyes
+        val lx = w * 0.38f
+        val rx = w * 0.62f
+        val ey = h * 0.525f
+        val exR = w * 0.072f
+        val eyR = h * 0.078f
+
+        when (mood) {
+            BuddyMood.HAPPY -> {
+                // Happy crescent eyes
+                val arcStroke = Stroke(width = (w * 0.048f).coerceAtLeast(1.8f), cap = StrokeCap.Round)
+                drawArc(
+                    color = eyeColor,
+                    startAngle = 195f,
+                    sweepAngle = 150f,
+                    useCenter = false,
+                    topLeft = Offset(lx - exR, ey - eyR * 0.55f),
+                    size = Size(exR * 2f, eyR * 1.4f),
+                    style = arcStroke
+                )
+                drawArc(
+                    color = eyeColor,
+                    startAngle = 195f,
+                    sweepAngle = 150f,
+                    useCenter = false,
+                    topLeft = Offset(rx - exR, ey - eyR * 0.55f),
+                    size = Size(exR * 2f, eyR * 1.4f),
+                    style = arcStroke
+                )
+            }
+            BuddyMood.FOCUSED -> {
+                // Determined glowing visor eyes
+                drawCircle(color = eyeColor.copy(alpha = 0.30f * glowPulse), radius = exR * 1.55f, center = Offset(lx, ey))
+                drawCircle(color = eyeColor.copy(alpha = 0.30f * glowPulse), radius = exR * 1.55f, center = Offset(rx, ey))
+                drawRoundRect(
+                    color = eyeColor,
+                    topLeft = Offset(lx - exR * 1.15f, ey - eyR * 0.48f),
+                    size = Size(exR * 2.3f, eyR * 0.96f),
+                    cornerRadius = CornerRadius(w * 0.04f, w * 0.04f)
+                )
+                drawRoundRect(
+                    color = eyeColor,
+                    topLeft = Offset(rx - exR * 1.15f, ey - eyR * 0.48f),
+                    size = Size(exR * 2.3f, eyR * 0.96f),
+                    cornerRadius = CornerRadius(w * 0.04f, w * 0.04f)
+                )
+            }
+            BuddyMood.SLEEPY -> {
+                // Calm sleepy half-lid arcs
+                val lidStroke = Stroke(width = (w * 0.042f).coerceAtLeast(1.6f), cap = StrokeCap.Round)
+                drawArc(
+                    color = eyeColor.copy(alpha = 0.80f),
+                    startAngle = 15f,
+                    sweepAngle = 150f,
+                    useCenter = false,
+                    topLeft = Offset(lx - exR, ey - eyR * 0.40f),
+                    size = Size(exR * 2f, eyR * 0.95f),
+                    style = lidStroke
+                )
+                drawArc(
+                    color = eyeColor.copy(alpha = 0.80f),
+                    startAngle = 15f,
+                    sweepAngle = 150f,
+                    useCenter = false,
+                    topLeft = Offset(rx - exR, ey - eyR * 0.40f),
+                    size = Size(exR * 2f, eyR * 0.95f),
+                    style = lidStroke
+                )
+            }
+            BuddyMood.IDLE -> {
+                // Natural blinking glowing rounded eyes
+                val hScaled = (eyR * blinkScaleY).coerceAtLeast(1.2f)
+                drawCircle(color = eyeColor.copy(alpha = 0.28f * glowPulse), radius = exR * 1.55f, center = Offset(lx, ey))
+                drawCircle(color = eyeColor.copy(alpha = 0.28f * glowPulse), radius = exR * 1.55f, center = Offset(rx, ey))
+                drawOval(
+                    color = eyeColor,
+                    topLeft = Offset(lx - exR, ey - hScaled),
+                    size = Size(exR * 2f, hScaled * 2f)
+                )
+                drawOval(
+                    color = eyeColor,
+                    topLeft = Offset(rx - exR, ey - hScaled),
+                    size = Size(exR * 2f, hScaled * 2f)
+                )
+                if (blinkScaleY > 0.4f) {
+                    drawCircle(color = Color.White, radius = w * 0.020f, center = Offset(lx - exR * 0.3f, ey - hScaled * 0.35f))
+                    drawCircle(color = Color.White, radius = w * 0.020f, center = Offset(rx - exR * 0.3f, ey - hScaled * 0.35f))
+                }
+            }
+        }
+
+        // Subtle expressive smile beneath eyes
+        if (mood == BuddyMood.HAPPY) {
             drawArc(
-                color = skinSmile,
-                startAngle = 15f,
-                sweepAngle = 150f,
+                color = smileColor,
+                startAngle = 20f,
+                sweepAngle = 140f,
                 useCenter = false,
-                topLeft = Offset(w * 0.36f, h * 0.57f),
-                size = Size(w * 0.28f, h * 0.14f),
-                style = Stroke(width = w * 0.055f, cap = StrokeCap.Round)
+                topLeft = Offset(w * 0.41f, h * 0.59f),
+                size = Size(w * 0.18f, h * 0.09f),
+                style = Stroke(width = (w * 0.036f).coerceAtLeast(1.3f), cap = StrokeCap.Round)
             )
         } else {
             drawLine(
-                color = skinSmile,
-                start = Offset(w * 0.39f, h * 0.66f),
-                end = Offset(w * 0.61f, h * 0.66f),
-                strokeWidth = w * 0.055f,
+                color = smileColor.copy(alpha = 0.85f),
+                start = Offset(w * 0.44f, h * 0.64f),
+                end = Offset(w * 0.56f, h * 0.64f),
+                strokeWidth = (w * 0.032f).coerceAtLeast(1.2f),
                 cap = StrokeCap.Round
             )
+        }
+    }
+}
+
+/**
+ * Sleek Liquid Glass Smart Coach Hub bottom sheet opened when tapping Study Buddy.
+ */
+@Composable
+fun StudyBuddyCoachSheet(
+    visible: Boolean,
+    skinId: String,
+    userLevel: Int,
+    rankName: String,
+    todayMinutes: Int,
+    dailyGoalMinutes: Int,
+    streakDays: Int,
+    isTimerRunning: Boolean,
+    tasks: List<FocusTaskOption>,
+    targets: List<PlannerTarget>,
+    onStart25mSprint: () -> Unit,
+    onReplayTour: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(200)) + slideInVertically(
+            initialOffsetY = { it / 2 },
+            animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
+        ),
+        exit = fadeOut(tween(160)) + slideOutVertically(targetOffsetY = { it / 2 })
+    ) {
+        val colors = StudyFlowTheme.colors
+        val strings = LocalAppStrings.current
+        val haptics = LocalHapticsHelper.current
+
+        val nearestExam = remember(targets) {
+            val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+            val today = Calendar.getInstance().apply {
+                set(Calendar.HOUR_OF_DAY, 0)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
+            targets.mapNotNull { t ->
+                val ms = runCatching { fmt.parse(t.examDateKey)?.time }.getOrNull() ?: return@mapNotNull null
+                val days = ((ms - today) / 86_400_000L).toInt()
+                if (days >= 0) t to days else null
+            }.minByOrNull { it.second }
+        }
+
+        val urgentTask = remember(tasks) {
+            tasks.filter { !it.completed }
+                .sortedByDescending {
+                    when (it.priority) {
+                        TaskPriority.HIGH -> 3
+                        TaskPriority.MEDIUM -> 2
+                        TaskPriority.LOW -> 1
+                    }
+                }
+                .firstOrNull()
+        }
+
+        val goalProgress = (todayMinutes.toFloat() / dailyGoalMinutes.coerceAtLeast(15).toFloat()).coerceIn(0f, 1f)
+        val coachTip = remember(todayMinutes) {
+            val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+            when {
+                todayMinutes >= 120 -> "Strong deep-work block logged. Sip water, relax your shoulders, and take a 5-minute eye break."
+                todayMinutes >= 45 -> "Great rhythm so far. Roll your shoulders and follow the 20-20-20 rule on your next break."
+                hour >= 22 || hour < 6 -> "Late-night study detected. Keep sessions crisp and protect your sleep for better recall."
+                else -> "Hydrate and pick one clear task. A focused 25-minute sprint builds effortless momentum."
+            }
+        }
+        val evolutionLabel = when {
+            userLevel >= 6 -> "Radiant Orbit"
+            userLevel >= 4 -> "Halo Ring"
+            userLevel >= 2 -> "Glow Antenna"
+            else -> "Starter Form"
+        }
+
+        LiquidModalBackdrop(
+            onDismiss = onDismiss,
+            modifier = Modifier.fillMaxSize()
+        ) {
+            GlassCard(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .widthIn(max = 460.dp)
+                    .padding(horizontal = 14.dp, vertical = 14.dp)
+                    .clickable(enabled = false) {},
+                shape = RoundedCornerShape(28.dp),
+                elevated = true
+            ) {
+                // Header: Evolved Study Buddy + Level + Close
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(modifier = Modifier.size(58.dp), contentAlignment = Alignment.Center) {
+                            BuddyRobotAvatar(
+                                skinId = skinId,
+                                level = userLevel,
+                                mood = if (isTimerRunning) BuddyMood.FOCUSED else BuddyMood.HAPPY,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = strings.coachHubTitle,
+                                color = colors.textPrimary,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                text = "Lv $userLevel · $rankName · $evolutionLabel",
+                                color = colors.accentStart,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(colors.pillBg)
+                            .clickable {
+                                haptics.tick()
+                                onDismiss()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = strings.commonClose,
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Daily Focus Goal Ring + Live Exam Alert Badge
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(20.dp),
+                        color = colors.pillBg,
+                        border = BorderStroke(1.dp, colors.cardBorder)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(modifier = Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    val stroke = 5.dp.toPx()
+                                    drawArc(
+                                        color = colors.textSecondary.copy(alpha = 0.22f),
+                                        startAngle = -90f,
+                                        sweepAngle = 360f,
+                                        useCenter = false,
+                                        style = Stroke(stroke, cap = StrokeCap.Round)
+                                    )
+                                    drawArc(
+                                        brush = Brush.sweepGradient(listOf(colors.accentStart, colors.accentMid, colors.accentEnd)),
+                                        startAngle = -90f,
+                                        sweepAngle = goalProgress * 360f,
+                                        useCenter = false,
+                                        style = Stroke(stroke, cap = StrokeCap.Round)
+                                    )
+                                }
+                                Text(
+                                    text = "${(goalProgress * 100).roundToInt()}%",
+                                    color = colors.textPrimary,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = strings.coachDailyGoal,
+                                    color = colors.textSecondary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = "${todayMinutes}m / ${dailyGoalMinutes}m",
+                                    color = colors.textPrimary,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                if (streakDays > 0) {
+                                    Text(
+                                        text = "$streakDays-day streak",
+                                        color = colors.accentStart,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Live Exam Alert Countdown Badge
+                    Surface(
+                        modifier = Modifier.weight(0.95f),
+                        shape = RoundedCornerShape(20.dp),
+                        color = if (nearestExam != null) colors.accentStart.copy(alpha = 0.12f) else colors.pillBg,
+                        border = BorderStroke(
+                            1.dp,
+                            if (nearestExam != null) colors.accentStart.copy(alpha = 0.35f) else colors.cardBorder
+                        )
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Event,
+                                    contentDescription = null,
+                                    tint = colors.accentStart,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = strings.coachExamAlert,
+                                    color = colors.accentStart,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            if (nearestExam != null) {
+                                Text(
+                                    text = nearestExam.first.name,
+                                    color = colors.textPrimary,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (nearestExam.second == 0) "Today" else "In ${nearestExam.second}d",
+                                    color = colors.textSecondary,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            } else {
+                                Text(
+                                    text = "No exam set",
+                                    color = colors.textPrimary,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Add one in Calendar",
+                                    color = colors.textSecondary,
+                                    fontSize = 10.5.sp
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Smart Study Next Suggestion
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    color = colors.pillBg,
+                    border = BorderStroke(1.dp, colors.cardBorder)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(colors.accentStart.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (urgentTask != null) Icons.Rounded.TaskAlt else Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                tint = colors.accentStart,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = strings.coachStudyNext,
+                                color = colors.accentStart,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = urgentTask?.title
+                                    ?: nearestExam?.first?.name
+                                    ?: "Free 25-minute deep focus session",
+                                color = colors.textPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Break & Balance Coach Tip
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    color = colors.success.copy(alpha = if (colors.isDark) 0.14f else 0.09f),
+                    border = BorderStroke(1.dp, colors.success.copy(alpha = 0.28f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SelfImprovement,
+                            contentDescription = null,
+                            tint = colors.success,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = strings.coachBalanceTip,
+                                color = colors.success,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = coachTip,
+                                color = colors.textPrimary,
+                                fontSize = 11.5.sp,
+                                lineHeight = 16.sp
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // 1-Tap "Start 25m Sprint" + Quick "Replay App Tour"
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    GradientPillButton(
+                        onClick = {
+                            haptics.confirm()
+                            onDismiss()
+                            onStart25mSprint()
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = strings.coachStartSprint,
+                            color = Color.White,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+
+                    Surface(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable {
+                                haptics.tap()
+                                onDismiss()
+                                onReplayTour()
+                            },
+                        shape = RoundedCornerShape(50),
+                        color = colors.pillBg,
+                        border = BorderStroke(1.dp, colors.cardBorder)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Explore,
+                                contentDescription = null,
+                                tint = colors.textPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = strings.coachReplayTour,
+                                color = colors.textPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

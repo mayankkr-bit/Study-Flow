@@ -110,29 +110,43 @@ val MidnightAuroraDarkColors = StudyFlowColors(
 )
 
 val CleanLightGlassColors = StudyFlowColors(
-    bgPrimary = Color(0xFFF1F6FD),
-    bgSecondary = Color(0xFFE1ECFA),
-    cardSurface = Color(0xDAFFFFFF),
-    cardSurfaceElevated = Color(0xEEFFFFFF),
-    cardBorder = Color(0x1E0F172A),
+    bgPrimary = Color(0xFFFFFFFF),
+    bgSecondary = Color(0xFFFFF5F7),
+    cardSurface = Color(0xE8FFFFFF),
+    cardSurfaceElevated = Color(0xF5FFFFFF),
+    cardBorder = Color(0xFFFFE4E6),
     textPrimary = Color(0xFF0F172A),
-    textSecondary = Color(0xFF334155),
+    textSecondary = Color(0xFF475569),
     accentStart = Color(0xFFE11D48),
-    accentMid = Color(0xFFFB7185),
-    accentEnd = Color(0xFFD97706),
+    accentMid = Color(0xFFF43F5E),
+    accentEnd = Color(0xFFFB7185),
     pillBg = Color(0x120F172A),
-    pillActiveBg = Color(0x1CE11D48),
+    pillActiveBg = Color(0x1AE11D48),
     danger = Color(0xFFE11D48),
     success = Color(0xFF059669),
     warning = Color(0xFFD97706),
-    bannerBg = Color(0xFFE7F0FB),
-    auroraA = Color(0xFF38BDF8),
-    auroraB = Color(0xFF818CF8),
-    auroraC = Color(0xFFFB7185),
+    bannerBg = Color(0xFFF8FAFC),
+    auroraA = Color(0xFFF43F5E),
+    auroraB = Color(0xFFFB7185),
+    auroraC = Color(0xFFFDA4AF),
     isDark = false
 )
 
-val LocalStudyFlowColors = staticCompositionLocalOf { MidnightAuroraDarkColors }
+/** Relative luminance check (WCAG formula) guaranteeing legible foreground contrast on any surface. */
+fun Color.relativeLuminance(): Float {
+    val r = if (red <= 0.03928f) red / 12.92f else Math.pow(((red + 0.055f) / 1.055f).toDouble(), 2.4).toFloat()
+    val g = if (green <= 0.03928f) green / 12.92f else Math.pow(((green + 0.055f) / 1.055f).toDouble(), 2.4).toFloat()
+    val b = if (blue <= 0.03928f) blue / 12.92f else Math.pow(((blue + 0.055f) / 1.055f).toDouble(), 2.4).toFloat()
+    return 0.2126f * r + 0.7152f * g + 0.0722f * b
+}
+
+fun contrastTextPrimaryFor(surfaceBg: Color): Color =
+    if (surfaceBg.relativeLuminance() > 0.42f) Color(0xFF0F172A) else Color(0xFFF8FAFC)
+
+fun contrastTextSecondaryFor(surfaceBg: Color): Color =
+    if (surfaceBg.relativeLuminance() > 0.42f) Color(0xFF475569) else Color(0xFFCBD5E1)
+
+val LocalStudyFlowColors = staticCompositionLocalOf { CleanLightGlassColors }
 
 object StudyFlowTheme {
     val colors: StudyFlowColors
@@ -242,27 +256,33 @@ private val StudyFlowTypography = Typography(
 @Composable
 fun StudyFlowTheme(
     isDarkTheme: Boolean,
-    paletteId: String = "midnight_aurora",
-    accentId: String = "crimson_coral_amber",
+    paletteId: String = "pearl_white_crimson",
+    accentId: String = "crimson_rose_coral",
     content: @Composable () -> Unit
 ) {
     val paletteSpec = remember(paletteId) { PersonalizationCatalog.paletteById(paletteId) }
     val accentSpec = remember(accentId) { PersonalizationCatalog.accentById(accentId) }
     val baseTarget = if (isDarkTheme) MidnightAuroraDarkColors else CleanLightGlassColors
     val usePalette = paletteSpec.isDark == isDarkTheme
+    val resolvedBgPrimary = if (usePalette) Color(paletteSpec.bgPrimary) else baseTarget.bgPrimary
+    val resolvedBgSecondary = if (usePalette) Color(paletteSpec.bgSecondary) else baseTarget.bgSecondary
+    val resolvedCardSurface = if (usePalette) Color(paletteSpec.cardSurface) else baseTarget.cardSurface
+    val resolvedCardElevated = if (usePalette) Color(paletteSpec.cardSurfaceElevated) else baseTarget.cardSurfaceElevated
+    val dynamicPrimary = contrastTextPrimaryFor(resolvedBgPrimary)
+    val dynamicSecondary = contrastTextSecondaryFor(resolvedBgPrimary)
     val target = baseTarget.copy(
-        bgPrimary = if (usePalette) Color(paletteSpec.bgPrimary) else baseTarget.bgPrimary,
-        bgSecondary = if (usePalette) Color(paletteSpec.bgSecondary) else baseTarget.bgSecondary,
-        cardSurface = if (usePalette) Color(paletteSpec.cardSurface) else baseTarget.cardSurface,
-        cardSurfaceElevated = if (usePalette) Color(paletteSpec.cardSurfaceElevated) else baseTarget.cardSurfaceElevated,
-        cardBorder = if (isDarkTheme) Color(0x28FFFFFF) else Color(0x1E0F172A),
-        textPrimary = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A),
-        textSecondary = if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF334155),
+        bgPrimary = resolvedBgPrimary,
+        bgSecondary = resolvedBgSecondary,
+        cardSurface = resolvedCardSurface,
+        cardSurfaceElevated = resolvedCardElevated,
+        cardBorder = if (isDarkTheme) Color(0x28FFFFFF) else Color(0xFFFFE4E6),
+        textPrimary = dynamicPrimary,
+        textSecondary = dynamicSecondary,
         bannerBg = if (usePalette) Color(paletteSpec.bannerBg) else baseTarget.bannerBg,
         accentStart = Color(accentSpec.startHex),
         accentMid = Color(accentSpec.midHex),
         accentEnd = Color(accentSpec.endHex),
-        pillActiveBg = Color(accentSpec.startHex).copy(alpha = if (isDarkTheme) 0.20f else 0.14f),
+        pillActiveBg = Color(accentSpec.startHex).copy(alpha = if (isDarkTheme) 0.22f else 0.14f),
         isDark = isDarkTheme
     )
     val animSpec = tween<Color>(durationMillis = 260, easing = FastOutSlowInEasing)
@@ -340,7 +360,7 @@ fun StudyFlowTheme(
 @Composable
 fun AuroraBackdrop(
     modifier: Modifier = Modifier,
-    wallpaperId: String = "aurora_peaks"
+    wallpaperId: String = "pearl_blush"
 ) {
     val colors = StudyFlowTheme.colors
     val wallpaper = remember(wallpaperId) { PersonalizationCatalog.wallpaperById(wallpaperId) }
@@ -559,10 +579,10 @@ fun GradientPillButton(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val pressScaleState = animateFloatAsState(
-        targetValue = if (isPressed && enabled) 0.96f else 1f,
+        targetValue = if (isPressed && enabled) 0.95f else 1f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
+            dampingRatio = 0.68f,
+            stiffness = Spring.StiffnessMediumLow
         ),
         label = "btnPressScale"
     )

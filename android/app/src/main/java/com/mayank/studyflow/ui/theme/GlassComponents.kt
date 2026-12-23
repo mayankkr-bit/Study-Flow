@@ -36,8 +36,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -97,39 +95,39 @@ fun Modifier.liquidGlassSurface(
         val half = strokePx / 2f
         val innerSize = Size((size.width - strokePx).coerceAtLeast(0f), (size.height - strokePx).coerceAtLeast(0f))
 
-        // Layered diagonal translucent sheen fill (White @ 12% -> 4% -> tinted glass @ 18%)
+        // Layered diagonal translucent sheen fill
         val sheenBrush = Brush.linearGradient(
             colorStops = if (isDark) {
                 arrayOf(
-                    0.0f to Color.White.copy(alpha = if (pressedHighlight) 0.18f else 0.12f),
-                    0.46f to Color.White.copy(alpha = if (pressedHighlight) 0.08f else 0.04f),
-                    1.0f to accentTint.copy(alpha = if (elevated) 0.18f else 0.11f)
+                    0.0f to Color.White.copy(alpha = if (pressedHighlight) 0.18f else 0.11f),
+                    0.46f to Color.White.copy(alpha = if (pressedHighlight) 0.08f else 0.03f),
+                    1.0f to accentTint.copy(alpha = if (elevated) 0.18f else 0.10f)
                 )
             } else {
                 arrayOf(
-                    0.0f to Color.White.copy(alpha = if (pressedHighlight) 0.85f else 0.68f),
-                    0.48f to Color.White.copy(alpha = 0.28f),
-                    1.0f to accentTint.copy(alpha = if (elevated) 0.12f else 0.07f)
+                    0.0f to Color.White.copy(alpha = if (pressedHighlight) 0.96f else 0.90f),
+                    0.50f to Color.White.copy(alpha = 0.56f),
+                    1.0f to accentTint.copy(alpha = if (elevated) 0.08f else 0.04f)
                 )
             },
             start = Offset.Zero,
             end = Offset(size.width, size.height)
         )
 
-        // Diagonal specular rim stroke (White @ 35% -> accent/transparent -> White @ 18%)
+        // Diagonal specular rim stroke (#FFE4E6 -> #E2E8F0 in light mode)
         val borderBrush = Brush.linearGradient(
             colorStops = if (isDark) {
                 arrayOf(
-                    0.0f to Color.White.copy(alpha = if (elevated) 0.38f else 0.32f),
-                    0.45f to accentTint.copy(alpha = if (elevated) 0.24f else 0.08f),
+                    0.0f to Color.White.copy(alpha = if (elevated) 0.38f else 0.30f),
+                    0.45f to accentTint.copy(alpha = if (elevated) 0.24f else 0.10f),
                     0.65f to Color.White.copy(alpha = 0.06f),
                     1.0f to Color.White.copy(alpha = if (elevated) 0.22f else 0.16f)
                 )
             } else {
                 arrayOf(
-                    0.0f to Color.White.copy(alpha = 0.92f),
-                    0.48f to accentTint.copy(alpha = 0.18f),
-                    1.0f to Color(0xFF0F172A).copy(alpha = 0.12f)
+                    0.0f to Color(0xFFFFE4E6),
+                    0.45f to accentTint.copy(alpha = if (elevated) 0.26f else 0.14f),
+                    1.0f to Color(0xFFE2E8F0)
                 )
             },
             start = Offset.Zero,
@@ -141,8 +139,8 @@ fun Modifier.liquidGlassSurface(
         val topGlossBrush = Brush.horizontalGradient(
             colorStops = arrayOf(
                 0.0f to Color.Transparent,
-                0.22f to Color.White.copy(alpha = if (isDark) 0.28f else 0.72f),
-                0.78f to Color.White.copy(alpha = if (isDark) 0.24f else 0.65f),
+                0.22f to Color.White.copy(alpha = if (isDark) 0.28f else 0.90f),
+                0.78f to Color.White.copy(alpha = if (isDark) 0.24f else 0.85f),
                 1.0f to Color.Transparent
             ),
             startX = insetX,
@@ -156,6 +154,14 @@ fun Modifier.liquidGlassSurface(
         }
 
         onDrawBehind {
+            if (!isDark) {
+                drawRoundRect(
+                    color = Color(0x0E0F172A),
+                    topLeft = Offset(0f, 3.dp.toPx()),
+                    size = size,
+                    cornerRadius = cr
+                )
+            }
             drawRoundRect(color = baseFill, cornerRadius = cr)
             drawRoundRect(brush = sheenBrush, cornerRadius = cr)
             drawPath(
@@ -216,14 +222,14 @@ fun LiquidGlassClickableBox(
     accentTint: Color = StudyFlowTheme.colors.accentStart,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val haptic = LocalHapticFeedback.current
+    val haptics = LocalHapticsHelper.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scaleState = animateFloatAsState(
-        targetValue = if (isPressed && enabled) 0.96f else 1f,
+        targetValue = if (isPressed && enabled) 0.95f else 1f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
+            dampingRatio = 0.68f,
+            stiffness = Spring.StiffnessMediumLow
         ),
         label = "liquidBoxScale"
     )
@@ -245,9 +251,9 @@ fun LiquidGlassClickableBox(
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
-                indication = ripple(color = Color.White.copy(alpha = 0.22f))
+                indication = ripple(color = accentTint.copy(alpha = 0.22f))
             ) {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                haptics.tick()
                 onClick()
             },
         content = content
@@ -255,21 +261,21 @@ fun LiquidGlassClickableBox(
 }
 
 /**
- * Spring press-scale (0.96f) + light haptic feedback modifier for chips, pills, and cards.
+ * Spring press-scale (0.95f) + light haptic & click SFX modifier for chips, pills, and cards.
  */
 fun Modifier.liquidPressClickable(
     enabled: Boolean = true,
-    scalePressed: Float = 0.96f,
+    scalePressed: Float = 0.95f,
     onClick: () -> Unit
 ): Modifier = composed {
-    val haptic = LocalHapticFeedback.current
+    val haptics = LocalHapticsHelper.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scaleState = animateFloatAsState(
         targetValue = if (isPressed && enabled) scalePressed else 1f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
+            dampingRatio = 0.68f,
+            stiffness = Spring.StiffnessMediumLow
         ),
         label = "pressScale"
     )
@@ -285,7 +291,7 @@ fun Modifier.liquidPressClickable(
             interactionSource = interactionSource,
             indication = ripple(color = Color.White.copy(alpha = 0.18f))
         ) {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            haptics.tick()
             onClick()
         }
 }

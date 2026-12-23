@@ -317,6 +317,91 @@ class StudyFlowAudioEngine {
         }
     }
 
+    @Volatile
+    private var lastClickAtMs: Long = 0L
+
+    private val uiClickLock = Any()
+    private val uiClickPcm: ShortArray by lazy { buildUiClickPcm() }
+
+    /** Plays a quiet, tactile ~18ms soft pop/click sound (honors caller mute state). */
+    fun playUiClick() {
+        val now = System.currentTimeMillis()
+        if (now - lastClickAtMs < 35L) return
+        lastClickAtMs = now
+        try {
+            Thread {
+                playUiClickSync()
+            }.apply {
+                name = "StudyFlow-UiClick"
+                isDaemon = true
+                priority = Thread.NORM_PRIORITY
+                start()
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun buildUiClickPcm(): ShortArray {
+        val sampleRate = AMBIENT_SAMPLE_RATE
+        val durationSec = 0.018
+        val totalSamples = (sampleRate * durationSec).toInt().coerceAtLeast(160)
+        val pcm = ShortArray(totalSamples)
+        var phase = 0.0
+        for (i in 0 until totalSamples) {
+            val t = i.toDouble() / sampleRate.toDouble()
+            // Soft damped wood-like pop sweeping 820Hz -> 310Hz for pleasant, non-harsh UI feedback
+            val freq = 310.0 + 510.0 * exp(-t * 170.0)
+            phase += 2.0 * PI * freq / sampleRate.toDouble()
+            val attack = (t / 0.0018).coerceIn(0.0, 1.0)
+            val env = attack * exp(-t * 195.0)
+            val s = sin(phase) * env * 0.14
+            pcm[i] = (s.coerceIn(-0.45, 0.45) * Short.MAX_VALUE).toInt().toShort()
+        }
+        return pcm
+    }
+
+    private fun playUiClickSync() {
+        val pcm = uiClickPcm
+        synchronized(uiClickLock) {
+            val track = try {
+                AudioTrack.Builder()
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(AMBIENT_SAMPLE_RATE)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build()
+                    )
+                    .setBufferSizeInBytes(pcm.size * 2)
+                    .setTransferMode(AudioTrack.MODE_STATIC)
+                    .build()
+            } catch (_: Throwable) {
+                return
+            }
+            try {
+                track.write(pcm, 0, pcm.size)
+                track.play()
+                Thread.sleep(28L)
+            } catch (_: Throwable) {
+            } finally {
+                try {
+                    track.stop()
+                } catch (_: Throwable) {
+                }
+                try {
+                    track.release()
+                } catch (_: Throwable) {
+                }
+            }
+        }
+    }
+
     fun release() {
         stopAmbient()
     }

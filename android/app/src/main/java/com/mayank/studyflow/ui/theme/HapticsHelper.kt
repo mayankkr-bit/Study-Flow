@@ -23,10 +23,12 @@ import androidx.compose.ui.platform.LocalView
 class HapticsHelper(
     private val view: View?,
     private val context: Context?,
-    val enabled: Boolean
+    val enabled: Boolean,
+    private val onClickSound: (() -> Unit)? = null
 ) {
     /** Subtle 10ms tick for tabs, chips, toggles, and dial minute steps. */
     fun tick() {
+        onClickSound?.invoke()
         if (!enabled) return
         val performed = try {
             view?.performHapticFeedback(
@@ -45,6 +47,7 @@ class HapticsHelper(
 
     /** Crisp 12ms button press feedback for CTAs, checkboxes, and slider steps. */
     fun tap() {
+        onClickSound?.invoke()
         if (!enabled) return
         val performed = try {
             view?.performHapticFeedback(
@@ -59,6 +62,7 @@ class HapticsHelper(
 
     /** Confident 16ms confirmation for Start/Pause/End timer and XP/Badge rewards. */
     fun confirm() {
+        onClickSound?.invoke()
         if (!enabled) return
         val performed = try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -134,10 +138,13 @@ class HapticsHelper(
 val LocalHapticsHelper = staticCompositionLocalOf { HapticsHelper.NoOp }
 
 @Composable
-fun rememberHapticsHelper(enabled: Boolean): HapticsHelper {
+fun rememberHapticsHelper(
+    enabled: Boolean,
+    onClickSound: (() -> Unit)? = null
+): HapticsHelper {
     val view = LocalView.current
     val context = LocalContext.current
-    return remember(view, context, enabled) {
-        HapticsHelper(view = view, context = context, enabled = enabled)
+    return remember(view, context, enabled, onClickSound) {
+        HapticsHelper(view = view, context = context, enabled = enabled, onClickSound = onClickSound)
     }
 }

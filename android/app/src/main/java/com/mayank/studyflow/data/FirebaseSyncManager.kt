@@ -15,9 +15,14 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
+import com.google.firebase.auth.FirebaseAuthUserCollisionException
+import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.auth.UserProfileChangeRequest
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreSettings
 import com.google.firebase.firestore.PersistentCacheSettings
@@ -261,6 +266,140 @@ class FirebaseSyncManager(context: Context) {
             Result.failure(e)
         } catch (e: Throwable) {
             val msg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Network error during sign-in"
+            _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
+            Result.failure(e)
+        }
+    }
+
+    /** Signs in an existing user via Firebase Email & Password authentication. */
+    suspend fun signInWithEmail(email: String, password: String): Result<FirebaseUser> {
+        if (!hasFirebaseApp()) {
+            _accountState.update { it.copy(isBusy = false, statusMessage = UNAVAILABLE_MESSAGE) }
+            return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
+        }
+        val cleanEmail = email.trim()
+        if (cleanEmail.isEmpty() || !cleanEmail.contains("@")) {
+            val msg = "Please enter a valid email address."
+            _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
+            return Result.failure(IllegalArgumentException(msg))
+        }
+        if (password.length < 6) {
+            val msg = "Password must be at least 6 characters."
+            _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
+            return Result.failure(IllegalArgumentException(msg))
+        }
+        _accountState.update { it.copy(isBusy = true, statusMessage = null) }
+        return try {
+            val res = withContext(Dispatchers.IO) {
+                FirebaseAuth.getInstance().signInWithEmailAndPassword(cleanEmail, password).awaitTask()
+            }
+            val user = res.user ?: throw IllegalStateException(UNAVAILABLE_MESSAGE)
+            _accountState.value = userToAccountState(
+                user = user,
+                isConfigured = true,
+                lastSyncedAtMs = getLastSyncedAtMs(),
+                isBusy = false,
+                statusMessage = "Signed in as ${user.displayName ?: user.email ?: "StudyFlow user"}"
+            )
+            Result.success(user)
+        } catch (_: FirebaseAuthInvalidUserException) {
+            val msg = "No account found for this email. Try Create Account."
+            _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
+            Result.failure(IllegalStateException(msg))
+        } catch (_: FirebaseAuthInvalidCredentialsException) {
+            val msg = "Incorrect email or password. Please try again."
+            _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
+            Result.failure(IllegalStateException(msg))
+        } catch (e: Throwable) {
+            val msg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: UNAVAILABLE_MESSAGE
+            _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
+            Result.failure(e)
+        }
+    }
+
+    /** Creates a new Firebase Email & Password account and stores the user's display name. */
+    suspend fun createAccountWithEmail(name: String, email: String, password: String): Result<FirebaseUser> {
+        if (!hasFirebaseApp()) {
+            _accountState.update { it.copy(isBusy = false, statusMessage = UNAVAILABLE_MESSAGE) }
+            return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
+        }
+        val cleanName = name.trim().take(48)
+        val cleanEmail = email.trim()
+        if (cleanName.isEmpty()) {
+            val msg = "Please enter your name."
+            _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
+            return Result.failure(IllegalArgumentException(msg))
+        }
+        if (cleanEmail.isEmpty() || !cleanEmail.contains("@")) {
+            val msg = "Please enter a valid email address."
+            _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
+            return Result.failure(IllegalArgumentException(msg))
+        }
+        if (password.length < 6) {
+            val msg = "Password must be at least 6 characters."
+            _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
+            return Result.failure(IllegalArgumentException(msg))
+        }
+        _accountState.update { it.copy(isBusy = true, statusMessage = null) }
+        return try {
+            val res = withContext(Dispatchers.IO) {
+                FirebaseAuth.getInstance().createUserWithEmailAndPassword(cleanEmail, password).awaitTask()
+            }
+            val user = res.user ?: throw IllegalStateException(UNAVAILABLE_MESSAGE)
+            runCatching {
+                val profileUpdate = UserProfileChangeRequest.Builder()
+                    .setDisplayName(cleanName)
+                    .build()
+                withContext(Dispatchers.IO) {
+                    user.updateProfile(profileUpdate).awaitTask()
+                }
+            }
+            _accountState.value = userToAccountState(
+                user = user,
+                isConfigured = true,
+                lastSyncedAtMs = getLastSyncedAtMs(),
+                isBusy = false,
+                statusMessage = "Welcome, $cleanName"
+            )
+            Result.success(user)
+        } catch (_: FirebaseAuthUserCollisionException) {
+            val msg = "An account with this email already exists. Try Sign In."
+            _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
+            Result.failure(IllegalStateException(msg))
+        } catch (_: FirebaseAuthWeakPasswordException) {
+            val msg = "Choose a stronger password (at least 6 characters)."
+            _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
+            Result.failure(IllegalStateException(msg))
+        } catch (e: Throwable) {
+            val msg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: UNAVAILABLE_MESSAGE
+            _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
+            Result.failure(e)
+        }
+    }
+
+    /** Sends a Firebase password reset email. */
+    suspend fun sendPasswordReset(email: String): Result<Unit> {
+        if (!hasFirebaseApp()) {
+            _accountState.update { it.copy(isBusy = false, statusMessage = UNAVAILABLE_MESSAGE) }
+            return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
+        }
+        val cleanEmail = email.trim()
+        if (cleanEmail.isEmpty() || !cleanEmail.contains("@")) {
+            val msg = "Enter your email above to receive a reset link."
+            _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
+            return Result.failure(IllegalArgumentException(msg))
+        }
+        _accountState.update { it.copy(isBusy = true, statusMessage = null) }
+        return try {
+            withContext(Dispatchers.IO) {
+                FirebaseAuth.getInstance().sendPasswordResetEmail(cleanEmail).awaitTask()
+            }
+            _accountState.update {
+                it.copy(isBusy = false, statusMessage = "Password reset link sent to $cleanEmail")
+            }
+            Result.success(Unit)
+        } catch (e: Throwable) {
+            val msg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Could not send reset link right now."
             _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
             Result.failure(e)
         }

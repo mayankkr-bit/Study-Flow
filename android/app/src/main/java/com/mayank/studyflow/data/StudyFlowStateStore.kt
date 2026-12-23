@@ -76,8 +76,8 @@ class StudyFlowStateStore(context: Context) {
         val todayMinutes = readTodayMinutes(root, todayKey)
         val sessionsToday = readTodaySessions(root, todayKey)
         val dailyGoalMinutes = root.optInt("dailyGoalMinutes", 180).coerceIn(15, 720)
-        val themeStr = root.optString("theme", "dark").lowercase(Locale.ROOT)
-        val isDark = themeStr != "light"
+        val themeStr = root.optString("theme", "light").lowercase(Locale.ROOT)
+        val isDark = themeStr == "dark"
         val streakDays = root.optInt("streak", root.optInt("streakDays", 0)).coerceAtLeast(0)
         val lifetimeXp = root.optInt("xp", root.optInt("lifetimeXp", 0)).coerceAtLeast(0)
         val spendableXp = root.optInt("xpBalance", root.optInt("spendableXp", lifetimeXp)).coerceAtLeast(0)
@@ -136,7 +136,7 @@ class StudyFlowStateStore(context: Context) {
         } else if (effectiveIsDark) {
             "midnight_aurora"
         } else {
-            "clean_light"
+            "pearl_white_crimson"
         }
         val syncedPersonalization = personalization.copy(paletteId = safePaletteId)
 
@@ -208,16 +208,19 @@ class StudyFlowStateStore(context: Context) {
     }
 
     private fun readPersonalization(root: JSONObject, fallbackDark: Boolean): PersonalizationState {
-        val defaultPalette = if (fallbackDark) "midnight_aurora" else "clean_light"
+        val defaultPalette = if (fallbackDark) "midnight_aurora" else "pearl_white_crimson"
+        val defaultLook = if (fallbackDark) "look_midnight" else "look_crimson_pearl"
+        val defaultWallpaper = if (fallbackDark) "aurora_peaks" else "pearl_blush"
         val pObj = root.optJSONObject("personalization") ?: JSONObject()
-        val lookId = pObj.optString("lookId", "look_midnight").ifBlank { "look_midnight" }
+        val lookId = pObj.optString("lookId", defaultLook).ifBlank { defaultLook }
         val paletteId = pObj.optString("paletteId", defaultPalette).ifBlank { defaultPalette }
-        val accentId = pObj.optString("accentId", "crimson_coral_amber").ifBlank { "crimson_coral_amber" }
-        val wallpaperId = pObj.optString("wallpaperId", "aurora_peaks").ifBlank { "aurora_peaks" }
+        val accentId = pObj.optString("accentId", "crimson_rose_coral").ifBlank { "crimson_rose_coral" }
+        val wallpaperId = pObj.optString("wallpaperId", defaultWallpaper).ifBlank { defaultWallpaper }
         val languageCode = pObj.optString("languageCode", "en").ifBlank { "en" }
         val hapticsEnabled = pObj.optBoolean("hapticsEnabled", true)
         val allLooksUnlocked = pObj.optBoolean("proUnlocked", pObj.optBoolean("allLooksUnlocked", false))
         val hasSeenOnboarding = pObj.optBoolean("hasSeenOnboarding", false)
+        val tourCompleted = pObj.optBoolean("tourCompleted", false)
         val unlockedSkins = readStringSet(pObj, "unlockedSkins").toMutableSet().apply { add("classic") }
         val unlockedLooks = readStringSet(pObj, "unlockedLooks")
         val unlockedPalettes = readStringSet(pObj, "unlockedPalettes")
@@ -245,7 +248,8 @@ class StudyFlowStateStore(context: Context) {
             equippedSkinId = equippedSkinId,
             claimedQuestIds = claimedQuestIds,
             claimedBadgeIds = claimedBadgeIds,
-            hasSeenOnboarding = hasSeenOnboarding
+            hasSeenOnboarding = hasSeenOnboarding,
+            tourCompleted = tourCompleted
         )
     }
 
@@ -485,7 +489,7 @@ class StudyFlowStateStore(context: Context) {
         } else if (nextDark) {
             "midnight_aurora"
         } else {
-            "clean_light"
+            "pearl_white_crimson"
         }
         updateStateAndPersist(
             transform = {
@@ -783,7 +787,7 @@ class StudyFlowStateStore(context: Context) {
         val isStudyMode = t.mode == TimerMode.FOCUS || t.mode == TimerMode.COUNT_UP
         val subjectName = prevState.subjects.firstOrNull { it.id == t.selectedSubjectId }?.name
 
-        val xpRaw = if (isStudyMode) (minutesCompleted * 2).coerceAtLeast(5) else 0
+        val xpRaw = if (isStudyMode) minutesCompleted.coerceAtLeast(1) else 0
         val remainingDailyXp = (prevState.dailyXpCap - prevState.dailyXp).coerceAtLeast(0)
         val xpEarned = xpRaw.coerceAtMost(remainingDailyXp)
 
@@ -1083,7 +1087,7 @@ class StudyFlowStateStore(context: Context) {
         val safeMin = minutes.coerceIn(1, 180)
         val todayKey = currentDayKey()
         val prevState = _uiState.value
-        val xpRaw = (safeMin * 2).coerceAtLeast(5)
+        val xpRaw = safeMin.coerceAtLeast(1)
         val remainingDailyXp = (prevState.dailyXpCap - prevState.dailyXp).coerceAtLeast(0)
         val xpEarned = xpRaw.coerceAtMost(remainingDailyXp)
 
@@ -1234,7 +1238,7 @@ class StudyFlowStateStore(context: Context) {
 
         if (nextCompleted && !target.xpAwarded) {
             val remainingDailyXp = (prevState.dailyXpCap - prevState.dailyXp).coerceAtLeast(0)
-            xpEarned = 15.coerceAtMost(remainingDailyXp)
+            xpEarned = 10.coerceAtMost(remainingDailyXp)
         }
 
         val nextTasks = prevState.tasks.map { t ->
@@ -2191,7 +2195,7 @@ class StudyFlowStateStore(context: Context) {
         } else if (nextDark) {
             "midnight_aurora"
         } else {
-            "clean_light"
+            "pearl_white_crimson"
         }
         updateStateAndPersist(
             transform = { st ->
@@ -2485,6 +2489,16 @@ class StudyFlowStateStore(context: Context) {
         )
     }
 
+    fun markTourCompleted() {
+        if (_uiState.value.personalization.tourCompleted) return
+        updateStateAndPersist(
+            transform = { st ->
+                st.copy(personalization = st.personalization.copy(tourCompleted = true))
+            },
+            persist = { json, st -> writePersonalization(json, st.personalization) }
+        )
+    }
+
     fun completeOnboardingSetup(dailyHours: Int, focusTags: List<String>) {
         val safeHours = dailyHours.coerceIn(1, 12).toFloat()
         setPlannerDailyHours(safeHours, persistNow = true)
@@ -2505,7 +2519,7 @@ class StudyFlowStateStore(context: Context) {
         reminderPrefs.edit().clear().apply()
         runCatching { NotificationHelper.syncReminders(appContext, "[]") }
         _uiState.value = loadInitialState().copy(
-            personalization = PersonalizationState(hasSeenOnboarding = true)
+            personalization = PersonalizationState(hasSeenOnboarding = true, tourCompleted = true)
         )
         mergeJson { json ->
             writePersonalization(json, _uiState.value.personalization)
@@ -2520,7 +2534,7 @@ class StudyFlowStateStore(context: Context) {
         reminderPrefs.edit().clear().apply()
         runCatching { NotificationHelper.syncReminders(appContext, "[]") }
         _uiState.value = loadInitialState().copy(
-            personalization = PersonalizationState(hasSeenOnboarding = false)
+            personalization = PersonalizationState(hasSeenOnboarding = false, tourCompleted = false)
         )
         mergeJson { json ->
             writePersonalization(json, _uiState.value.personalization)
@@ -2547,6 +2561,7 @@ class StudyFlowStateStore(context: Context) {
             put("claimedQuestIds", setToJsonArray(p.claimedQuestIds))
             put("claimedBadgeIds", setToJsonArray(p.claimedBadgeIds))
             put("hasSeenOnboarding", p.hasSeenOnboarding)
+            put("tourCompleted", p.tourCompleted)
         }
         json.put("personalization", pObj)
     }
