@@ -41,7 +41,7 @@ if (!hasReleaseSigning) {
     )
 }
 
-val appVersionCode: Int = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 2
+val appVersionCode: Int = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 15
 val appVersionName: String = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "2.0.0"
 
 android {
