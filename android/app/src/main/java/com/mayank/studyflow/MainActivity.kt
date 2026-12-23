@@ -38,13 +38,14 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var stateStore: StudyFlowStateStore
     private lateinit var syncManager: FirebaseSyncManager
-    private lateinit var adMobController: AdMobController
+    private lateinit var adManager: AdManager
     private lateinit var audioEngine: StudyFlowAudioEngine
     private lateinit var updateChecker: AppUpdateChecker
     private var autoSyncJob: Job? = null
     private var adsReady by mutableStateOf(false)
     private var availableUpdate by mutableStateOf<AvailableUpdate?>(null)
     private var updateNotice by mutableStateOf<String?>(null)
+    private var adNotice by mutableStateOf<String?>(null)
 
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -67,7 +68,7 @@ class MainActivity : ComponentActivity() {
         syncManager = FirebaseSyncManager(applicationContext)
         stateStore.updateCloudAccountState(syncManager.accountState.value)
         stateStore.syncNotificationPermission(NotificationHelper.hasNotificationPermission(this))
-        adMobController = AdMobController(this)
+        adManager = AdManager(this)
         audioEngine = StudyFlowAudioEngine()
         updateChecker = AppUpdateChecker(this)
 
@@ -150,7 +151,17 @@ class MainActivity : ComponentActivity() {
                 state = uiState,
                 showSplash = showSplash,
                 onSplashFinished = { showSplash = false },
-                onSelectTab = { tab -> stateStore.selectTab(tab) },
+                onSelectTab = { tab ->
+                    val changed = tab != stateStore.uiState.value.activeTab
+                    stateStore.selectTab(tab)
+                    if (changed) {
+                        val t = stateStore.uiState.value.timer
+                        adManager.onTabSwitched(
+                            isTimerRunning = t.isRunning,
+                            isFullscreen = t.isFullscreen
+                        )
+                    }
+                },
                 onToggleAlerts = { handleToggleAlerts() },
                 onToggleTheme = { stateStore.toggleTheme() },
                 onToggleBuddyCollapsed = { stateStore.toggleBuddyCollapsed() },
@@ -196,7 +207,14 @@ class MainActivity : ComponentActivity() {
                 onToggleAutoFullscreen = { enabled -> stateStore.setAutoFullscreenOnStart(enabled) },
                 onToggleSoundMuted = { stateStore.toggleSoundMuted() },
                 onStartBreakAfterComplete = { stateStore.startBreakAfterComplete() },
-                onDismissSessionComplete = { stateStore.dismissSessionComplete() },
+                onDismissSessionComplete = {
+                    stateStore.dismissSessionComplete()
+                    val t = stateStore.uiState.value.timer
+                    adManager.maybeShowBreakInterstitial(
+                        isTimerRunning = t.isRunning,
+                        isFullscreen = t.isFullscreen
+                    )
+                },
                 onApplyStreakFreeze = { stateStore.applyStreakFreeze() },
                 onUpdateGoalTitle = { title -> stateStore.updateDailyGoalTitle(title) },
                 onLogQuickMinutes = { mins -> stateStore.logQuickFocusMinutes(mins) },
@@ -286,6 +304,18 @@ class MainActivity : ComponentActivity() {
                 onCheckForUpdates = { handleCheckForUpdates() },
                 updateNotice = updateNotice,
                 onClearUpdateNotice = { updateNotice = null },
+                adNotice = adNotice,
+                onClearAdNotice = { adNotice = null },
+                onWatchXpAd = { handleWatchXpAd() },
+                onWatchFreezeAd = { handleWatchFreezeAd() },
+                onWatchDoubleXpAd = { handleWatchDoubleXpAd() },
+                onReportSaved = {
+                    val t = stateStore.uiState.value.timer
+                    adManager.maybeShowBreakInterstitial(
+                        isTimerRunning = t.isRunning,
+                        isFullscreen = t.isFullscreen
+                    )
+                },
                 bannerContent = {
                     AdMobAdaptiveBanner(adsInitialized = adsReady)
                 }
@@ -294,7 +324,7 @@ class MainActivity : ComponentActivity() {
 
         // Defer AdMob init slightly so first Compose frame renders immediately
         window.decorView.post {
-            adMobController.initialize {
+            adManager.initialize {
                 adsReady = true
             }
         }
@@ -394,6 +424,60 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun handleWatchXpAd() {
+        val state = stateStore.uiState.value
+        val strings = appStringsFor(state.personalization.languageCode)
+        if (state.xpAdsWatchedToday >= AdManager.MAX_XP_ADS_PER_DAY) {
+            adNotice = strings.adDailyCapReached
+            return
+        }
+        adManager.showRewardedAd(
+            onEarned = {
+                val gained = stateStore.grantRewardedAdXp(AdManager.REWARD_XP_AMOUNT)
+                if (gained > 0) {
+                    adNotice = String.format(strings.adXpEarnedFmt, gained)
+                }
+            },
+            onNotReady = { adNotice = strings.adNotReadyToast },
+            onNotCompleted = { adNotice = strings.adNotCompletedToast }
+        )
+    }
+
+    private fun handleWatchFreezeAd() {
+        val state = stateStore.uiState.value
+        val strings = appStringsFor(state.personalization.languageCode)
+        if (state.freezeAdWatchedToday) {
+            adNotice = strings.adDailyCapReached
+            return
+        }
+        adManager.showRewardedAd(
+            onEarned = {
+                if (stateStore.grantRewardedStreakFreeze()) {
+                    adNotice = strings.adFreezeEarned
+                }
+            },
+            onNotReady = { adNotice = strings.adNotReadyToast },
+            onNotCompleted = { adNotice = strings.adNotCompletedToast }
+        )
+    }
+
+    private fun handleWatchDoubleXpAd() {
+        val state = stateStore.uiState.value
+        val strings = appStringsFor(state.personalization.languageCode)
+        val summary = state.lastCompletedSession ?: return
+        if (!summary.counted || summary.doubledXp || summary.xpEarned <= 0) return
+        adManager.showDoubleSessionXpAd(
+            onEarned = {
+                val bonus = stateStore.doubleCompletedSessionXp()
+                if (bonus > 0) {
+                    adNotice = String.format(strings.adDoubleXpEarnedFmt, bonus)
+                }
+            },
+            onNotReady = { adNotice = strings.adNotReadyToast },
+            onNotCompleted = { adNotice = strings.adNotCompletedToast }
+        )
+    }
+
     private fun handleSignOut() {
         autoSyncJob?.cancel()
         lifecycleScope.launch {
@@ -431,8 +515,8 @@ class MainActivity : ComponentActivity() {
         if (::audioEngine.isInitialized) {
             audioEngine.release()
         }
-        if (::adMobController.isInitialized) {
-            adMobController.onDestroy()
+        if (::adManager.isInitialized) {
+            adManager.onDestroy()
         }
         super.onDestroy()
     }

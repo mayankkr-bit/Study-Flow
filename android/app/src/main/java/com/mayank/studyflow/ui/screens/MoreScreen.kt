@@ -63,6 +63,7 @@ import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Share
@@ -227,6 +228,7 @@ fun MoreScreen(
     onClaimBadgeXp: (String, Int) -> Int,
     onBuyOrEquipSkin: (String, Int) -> String,
     onPurchaseStreakFreeze: () -> Boolean,
+    onWatchXpAd: () -> Unit,
     onSelectLanguage: (String) -> Unit,
     onToggleAlerts: () -> Unit,
     onSelectChimeTone: (ChimeTone) -> Unit,
@@ -1439,6 +1441,84 @@ fun MoreScreen(
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 softWrap = false
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Opt-in Rewarded Ad XP card (daily cap: 5/day)
+                val xpAdsLeft = (5 - state.xpAdsWatchedToday).coerceIn(0, 5)
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable(enabled = xpAdsLeft > 0) {
+                            tapHaptic()
+                            onWatchXpAd()
+                        },
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.pillBg,
+                    border = BorderStroke(
+                        1.dp,
+                        if (xpAdsLeft > 0) colors.warning.copy(alpha = 0.5f) else colors.cardBorder
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.warning.copy(alpha = if (xpAdsLeft > 0) 0.16f else 0.08f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayCircle,
+                                contentDescription = null,
+                                tint = if (xpAdsLeft > 0) colors.warning else colors.textSecondary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = strings.adWatchXpBtn,
+                                color = if (xpAdsLeft > 0) colors.textPrimary else colors.textSecondary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (xpAdsLeft > 0) {
+                                    String.format(strings.adLeftTodayFmt, xpAdsLeft, 5)
+                                } else {
+                                    strings.adDailyCapReached
+                                },
+                                color = if (xpAdsLeft > 0) colors.warning else colors.textSecondary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (xpAdsLeft > 0) colors.warning else colors.cardSurfaceElevated
+                        ) {
+                            Text(
+                                text = "+50 XP",
+                                color = if (xpAdsLeft > 0) Color(0xFF0F172A) else colors.textSecondary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                             )
                         }
                     }

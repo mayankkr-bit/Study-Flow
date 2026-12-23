@@ -84,6 +84,12 @@ android {
         ?.trim()
         ?.takeIf { it.isNotBlank() }
         ?: "YOUR_REAL_BANNER_AD_UNIT_ID"
+    val resolvedInterstitialAdUnitId = System.getenv("ADMOB_INTERSTITIAL_AD_UNIT_ID")
+        ?.trim()
+        .orEmpty()
+    val resolvedRewardedInterstitialAdUnitId = System.getenv("ADMOB_REWARDED_INTERSTITIAL_AD_UNIT_ID")
+        ?.trim()
+        .orEmpty()
 
     buildTypes {
         debug {
@@ -92,6 +98,8 @@ android {
             buildConfigField("boolean", "USE_TEST_ADS", "false")
             buildConfigField("String", "REWARDED_AD_UNIT_ID", "\"ca-app-pub-5819250339610214/3124613828\"")
             buildConfigField("String", "BANNER_AD_UNIT_ID", "\"$resolvedBannerAdUnitId\"")
+            buildConfigField("String", "INTERSTITIAL_AD_UNIT_ID", "\"$resolvedInterstitialAdUnitId\"")
+            buildConfigField("String", "REWARDED_INTERSTITIAL_AD_UNIT_ID", "\"$resolvedRewardedInterstitialAdUnitId\"")
         }
         release {
             isMinifyEnabled = true
@@ -103,6 +111,8 @@ android {
             buildConfigField("boolean", "USE_TEST_ADS", "false")
             buildConfigField("String", "REWARDED_AD_UNIT_ID", "\"ca-app-pub-5819250339610214/3124613828\"")
             buildConfigField("String", "BANNER_AD_UNIT_ID", "\"$resolvedBannerAdUnitId\"")
+            buildConfigField("String", "INTERSTITIAL_AD_UNIT_ID", "\"$resolvedInterstitialAdUnitId\"")
+            buildConfigField("String", "REWARDED_INTERSTITIAL_AD_UNIT_ID", "\"$resolvedRewardedInterstitialAdUnitId\"")
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }

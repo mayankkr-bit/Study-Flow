@@ -123,6 +123,14 @@ class StudyFlowStateStore(context: Context) {
             subjects = subjects
         )
 
+        val adRewardsDate = root.optString("adRewardsDate", "")
+        val xpAdsWatchedToday = if (adRewardsDate == todayKey) {
+            root.optInt("xpAdsWatchedToday", 0).coerceIn(0, 5)
+        } else {
+            0
+        }
+        val freezeAdWatchedToday = adRewardsDate == todayKey && root.optBoolean("freezeAdWatchedToday", false)
+
         return StudyFlowUiState(
             activeTab = activeTab,
             isDarkTheme = effectiveIsDark,
@@ -167,7 +175,9 @@ class StudyFlowStateStore(context: Context) {
             ),
             dailyReminder = dailyReminder,
             sessionHistory = sessionHistory,
-            personalization = syncedPersonalization
+            personalization = syncedPersonalization,
+            xpAdsWatchedToday = xpAdsWatchedToday,
+            freezeAdWatchedToday = freezeAdWatchedToday
         )
     }
 
@@ -2258,6 +2268,92 @@ class StudyFlowStateStore(context: Context) {
         }
         refreshInsights()
         return true
+    }
+
+    /**
+     * Grants +XP from a completed opt-in rewarded ad (max 5/day).
+     * Returns actual XP granted (0 if daily cap already reached).
+     */
+    fun grantRewardedAdXp(amount: Int = 50): Int {
+        val current = _uiState.value
+        if (current.xpAdsWatchedToday >= 5 || amount <= 0) return 0
+        val todayKey = currentDayKey()
+        val nextCount = (current.xpAdsWatchedToday + 1).coerceAtMost(5)
+        val nextLifetime = current.lifetimeXp + amount
+        val nextBalance = current.spendableXp + amount
+        updateStateAndPersist(
+            transform = { st ->
+                st.copy(
+                    lifetimeXp = nextLifetime,
+                    spendableXp = nextBalance,
+                    xpAdsWatchedToday = nextCount
+                )
+            },
+            persist = { json, _ ->
+                json.put("xp", nextLifetime)
+                json.put("xpBalance", nextBalance)
+                json.put("adRewardsDate", todayKey)
+                json.put("xpAdsWatchedToday", nextCount)
+                json.put("freezeAdWatchedToday", current.freezeAdWatchedToday)
+            }
+        )
+        refreshInsights()
+        return amount
+    }
+
+    /**
+     * Grants 1 Streak Freeze from a completed opt-in rewarded ad (max 1/day).
+     */
+    fun grantRewardedStreakFreeze(): Boolean {
+        val current = _uiState.value
+        if (current.freezeAdWatchedToday) return false
+        val todayKey = currentDayKey()
+        val nextFreezes = current.insights.streakFreezes + 1
+        updateStateAndPersist(
+            transform = { st ->
+                st.copy(
+                    freezeAdWatchedToday = true,
+                    insights = st.insights.copy(streakFreezes = nextFreezes)
+                )
+            },
+            persist = { json, _ ->
+                json.put("streakFreezes", nextFreezes)
+                json.put("adRewardsDate", todayKey)
+                json.put("xpAdsWatchedToday", current.xpAdsWatchedToday)
+                json.put("freezeAdWatchedToday", true)
+            }
+        )
+        refreshInsights()
+        return true
+    }
+
+    /**
+     * Doubles the XP earned from the active Session Complete summary (called strictly after
+     * OnUserEarnedRewardListener fires). Returns bonus XP added.
+     */
+    fun doubleCompletedSessionXp(): Int {
+        val current = _uiState.value
+        val summary = current.lastCompletedSession ?: return 0
+        if (!summary.counted || summary.doubledXp || summary.xpEarned <= 0) return 0
+        val bonus = summary.xpEarned
+        val nextLifetime = current.lifetimeXp + bonus
+        val nextBalance = current.spendableXp + bonus
+        val updatedSummary = summary.copy(xpEarned = summary.xpEarned + bonus, doubledXp = true)
+        updateStateAndPersist(
+            transform = { st ->
+                st.copy(
+                    lifetimeXp = nextLifetime,
+                    spendableXp = nextBalance,
+                    lastCompletedSession = updatedSummary
+                )
+            },
+            persist = { json, _ ->
+                json.put("xp", nextLifetime)
+                json.put("xpBalance", nextBalance)
+            }
+        )
+        refreshInsights()
+        return bonus
     }
 
     fun unlockAllLooks() {

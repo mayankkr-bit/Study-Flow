@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Icon
@@ -54,6 +55,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mayank.studyflow.AdManager
 import com.mayank.studyflow.AvailableUpdate
 import com.mayank.studyflow.data.AmbientSound
 import com.mayank.studyflow.data.ChimeTone
@@ -174,6 +176,12 @@ fun StudyFlowAppRoot(
     onCheckForUpdates: () -> Unit = {},
     updateNotice: String? = null,
     onClearUpdateNotice: () -> Unit = {},
+    adNotice: String? = null,
+    onClearAdNotice: () -> Unit = {},
+    onWatchXpAd: () -> Unit = {},
+    onWatchFreezeAd: () -> Unit = {},
+    onWatchDoubleXpAd: () -> Unit = {},
+    onReportSaved: () -> Unit = {},
     bannerContent: @Composable () -> Unit
 ) {
     val appStrings = remember(state.personalization.languageCode) {
@@ -219,6 +227,13 @@ fun StudyFlowAppRoot(
             if (!updateNotice.isNullOrBlank()) {
                 toastMessage = updateNotice
                 onClearUpdateNotice()
+            }
+        }
+
+        LaunchedEffect(adNotice) {
+            if (!adNotice.isNullOrBlank()) {
+                toastMessage = adNotice
+                onClearAdNotice()
             }
         }
 
@@ -328,6 +343,8 @@ fun StudyFlowAppRoot(
                                     state = state,
                                     onApplyStreakFreeze = onApplyStreakFreeze,
                                     onOpenShop = { shopOpen = true },
+                                    onWatchFreezeAd = onWatchFreezeAd,
+                                    onReportSaved = onReportSaved,
                                     onShowToast = { toastMessage = it }
                                 )
                                 StudyTab.TASKS -> TasksScreen(
@@ -387,6 +404,7 @@ fun StudyFlowAppRoot(
                                     onOpenGuide = { guideOpen = true },
                                     onCheckForUpdates = onCheckForUpdates,
                                     onResetAllData = onResetAllData,
+                                    onWatchXpAd = onWatchXpAd,
                                     onShowToast = { toastMessage = it }
                                 )
                             }
@@ -548,6 +566,73 @@ fun StudyFlowAppRoot(
                                         maxLines = 1,
                                         softWrap = false
                                     )
+                                }
+                                val xpAdsLeft = (AdManager.MAX_XP_ADS_PER_DAY - state.xpAdsWatchedToday)
+                                    .coerceAtLeast(0)
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable(enabled = xpAdsLeft > 0) {
+                                            onWatchXpAd()
+                                        },
+                                    shape = RoundedCornerShape(50),
+                                    color = if (xpAdsLeft > 0) {
+                                        colors.accentStart.copy(alpha = 0.14f)
+                                    } else {
+                                        colors.pillBg
+                                    },
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (xpAdsLeft > 0) {
+                                            colors.accentStart.copy(alpha = 0.42f)
+                                        } else {
+                                            colors.cardBorder
+                                        }
+                                    )
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.PlayCircle,
+                                            contentDescription = null,
+                                            tint = if (xpAdsLeft > 0) colors.accentStart else colors.textTertiary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.size(6.dp))
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text(
+                                                text = strings.adWatchXpBtn,
+                                                color = if (xpAdsLeft > 0) colors.textPrimary else colors.textTertiary,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                            Text(
+                                                text = if (xpAdsLeft > 0) {
+                                                    String.format(
+                                                        strings.adLeftTodayFmt,
+                                                        xpAdsLeft,
+                                                        AdManager.MAX_XP_ADS_PER_DAY
+                                                    )
+                                                } else {
+                                                    strings.adDailyCapReached
+                                                },
+                                                color = colors.textSecondary,
+                                                fontSize = 10.5.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                    }
                                 }
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Surface(
@@ -767,7 +852,8 @@ fun StudyFlowAppRoot(
                 summary = state.lastCompletedSession,
                 breakDurationMinutes = state.timer.breakDurationMinutes,
                 onStartBreak = onStartBreakAfterComplete,
-                onDismiss = onDismissSessionComplete
+                onDismiss = onDismissSessionComplete,
+                onDoubleXpWithAd = onWatchDoubleXpAd
             )
 
             // Full-screen video splash (or animated StudyFlow logo fallback) on cold launch

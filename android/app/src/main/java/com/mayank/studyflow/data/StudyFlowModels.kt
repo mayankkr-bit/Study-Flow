@@ -209,7 +209,8 @@ data class SessionCompleteSummary(
     val newStreakDays: Int,
     val subjectName: String?,
     val taskTitle: String?,
-    val counted: Boolean = true
+    val counted: Boolean = true,
+    val doubledXp: Boolean = false
 )
 
 @Immutable
@@ -433,7 +434,9 @@ data class StudyFlowUiState(
     val dailyReminder: DailyReminderState = DailyReminderState(),
     val sessionHistory: List<StudySessionLog> = emptyList(),
     val personalization: PersonalizationState = PersonalizationState(),
-    val cloudAccount: CloudAccountState = CloudAccountState()
+    val cloudAccount: CloudAccountState = CloudAccountState(),
+    val xpAdsWatchedToday: Int = 0,
+    val freezeAdWatchedToday: Boolean = false
 ) {
     val rankInfo: RankInfo
         get() = computeRank(lifetimeXp)

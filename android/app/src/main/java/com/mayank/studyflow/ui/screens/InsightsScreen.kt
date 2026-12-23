@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.PieChart
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Storefront
@@ -102,6 +103,8 @@ import java.util.Locale
 fun InsightsScreen(
     state: StudyFlowUiState,
     onApplyStreakFreeze: () -> Boolean,
+    onWatchFreezeAd: () -> Unit = {},
+    onReportSaved: () -> Unit = {},
     onOpenShop: () -> Unit,
     onShowToast: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -177,6 +180,8 @@ fun InsightsScreen(
                 streakFreezes = insights.streakFreezes,
                 isTodayFrozen = insights.isTodayFrozen,
                 onApplyStreakFreeze = onApplyStreakFreeze,
+                freezeAdWatchedToday = state.freezeAdWatchedToday,
+                onWatchFreezeAd = onWatchFreezeAd,
                 onOpenShop = onOpenShop,
                 onShowToast = onShowToast
             )
@@ -1186,6 +1191,8 @@ private fun StreakRescueCard(
     streakFreezes: Int,
     isTodayFrozen: Boolean,
     onApplyStreakFreeze: () -> Boolean,
+    freezeAdWatchedToday: Boolean,
+    onWatchFreezeAd: () -> Unit,
     onOpenShop: () -> Unit,
     onShowToast: (String) -> Unit
 ) {
@@ -1289,38 +1296,76 @@ private fun StreakRescueCard(
                 }
             }
             else -> {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(50))
-                        .clickable { onOpenShop() },
-                    shape = RoundedCornerShape(50),
-                    color = colors.pillActiveBg,
-                    border = BorderStroke(1.dp, colors.accentStart.copy(alpha = 0.45f))
-                ) {
-                    Row(
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!freezeAdWatchedToday) {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(50))
+                                .clickable { onWatchFreezeAd() },
+                            shape = RoundedCornerShape(50),
+                            color = Color(0xFF38BDF8).copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.5f))
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 11.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PlayCircle,
+                                    contentDescription = null,
+                                    tint = Color(0xFF38BDF8),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = strings.adWatchFreezeBtn,
+                                    color = colors.textPrimary,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                    Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 11.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
+                            .clip(RoundedCornerShape(50))
+                            .clickable { onOpenShop() },
+                        shape = RoundedCornerShape(50),
+                        color = colors.pillActiveBg,
+                        border = BorderStroke(1.dp, colors.accentStart.copy(alpha = 0.45f))
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Storefront,
-                            contentDescription = null,
-                            tint = colors.accentStart,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = strings.insightsGetFreezeInShop,
-                            color = colors.accentStart,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 11.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Storefront,
+                                contentDescription = null,
+                                tint = colors.accentStart,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = strings.insightsGetFreezeInShop,
+                                color = colors.accentStart,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
@@ -1472,6 +1517,7 @@ private fun WeeklyReportCardSection(
                             isExporting = false
                             res.onSuccess {
                                 onShowToast(strings.insightsReportSaved)
+                                onReportSaved()
                             }.onFailure {
                                 onShowToast(strings.insightsReportFailed)
                             }
