@@ -53,7 +53,7 @@ enum class TimerMode(val key: String, val label: String) {
 }
 
 enum class ClockStyle(val key: String, val label: String, val shortHint: String) {
-    CLASSIC_RING("classic", "Classic Ring", "Refined thin dial"),
+    CLASSIC_RING("classic", "Classic Ring", "Bold gradient ring"),
     NEON_GLOW("neon", "Neon Glow", "Cyber luminescent arc"),
     MINIMAL_DIAL("minimal", "Minimal Dial", "Clean airy focus"),
     FLIP_CLOCK("flip", "Flip Clock", "Split retro digits"),
@@ -86,8 +86,8 @@ enum class ChimeTone(val key: String, val label: String) {
     SOFT_BELL("bell", "Soft Bell"),
     CRYSTAL_PING("crystal", "Crystal Ping"),
     WARM_GONG("gong", "Warm Gong"),
-    WOOD_CHIME("wood", "Wood Chime"),
-    ASCENDING_CHORD("chord", "Ascending Chord")
+    WOOD_CHIME("wood", "Crisp Chime"),
+    ASCENDING_CHORD("chord", "Rising Triad")
 }
 
 @Immutable
@@ -158,7 +158,10 @@ data class PersonalizationState(
     val claimedQuestIds: Set<String> = emptySet(),
     val claimedBadgeIds: Set<String> = emptySet(),
     val hasSeenOnboarding: Boolean = false
-)
+) {
+    val proUnlocked: Boolean
+        get() = allLooksUnlocked
+}
 
 @Immutable
 data class StudyBlock(
@@ -233,6 +236,8 @@ data class TimerUiState(
     val ambientVolume: Float = 0.55f,
     val chimeTone: ChimeTone = ChimeTone.SOFT_BELL,
     val autoPomodoroEnabled: Boolean = false,
+    val autoFullscreenOnStart: Boolean = true,
+    val soundMuted: Boolean = false,
     val selectedSubjectId: String? = null, // null == "All"
     val selectedTaskId: String? = null,
     val selectedTaskTitle: String? = null
@@ -422,7 +427,8 @@ data class StudyFlowUiState(
     val planner: PlannerUiState = PlannerUiState(),
     val dailyReminder: DailyReminderState = DailyReminderState(),
     val sessionHistory: List<StudySessionLog> = emptyList(),
-    val personalization: PersonalizationState = PersonalizationState()
+    val personalization: PersonalizationState = PersonalizationState(),
+    val cloudAccount: CloudAccountState = CloudAccountState()
 ) {
     val rankInfo: RankInfo
         get() = computeRank(lifetimeXp)

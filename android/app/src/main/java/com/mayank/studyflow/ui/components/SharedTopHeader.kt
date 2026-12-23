@@ -103,29 +103,29 @@ fun SharedTopHeader(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.weight(1f, fill = false)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                StudyFlowLogo(size = 36.dp)
+                StudyFlowLogo(size = 34.dp)
                 Column {
                     StudyFlowWordmark(
-                        fontSize = 18.sp,
+                        fontSize = 17.sp,
                         studyColor = colors.textPrimary,
                         flowColor = colors.accentStart
                     )
                     Text(
                         text = "Today: ${state.formattedTodayShort}",
                         color = colors.textSecondary,
-                        fontSize = 11.sp,
+                        fontSize = 10.5.sp,
                         fontWeight = FontWeight.Medium,
-                        maxLines = 1
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 // Realistic flame streak pill
                 val streakActive = state.streakDays > 0
@@ -140,11 +140,11 @@ fun SharedTopHeader(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(3.dp),
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
                     ) {
                         StreakFlameVector(
                             active = streakActive,
-                            size = 15.dp,
+                            size = 14.dp,
                             inactiveTint = colors.textSecondary,
                             modifier = Modifier.graphicsLayer {
                                 val s = flameScaleState.value
@@ -159,50 +159,41 @@ fun SharedTopHeader(
                             } else {
                                 colors.textSecondary
                             },
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
 
-                // Alerts toggle pill
-                Surface(
+                // Compact Alerts toggle icon button (keeps full StudyFlow wordmark visible on 360dp phones)
+                Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(if (state.alertsEnabled) colors.success.copy(alpha = 0.20f) else colors.pillBg)
+                        .liquidPressClickable(scalePressed = 0.92f) {
                             onToggleAlerts()
+                        }
+                        .drawBehind {
+                            drawCircle(
+                                color = if (state.alertsEnabled) colors.success.copy(alpha = 0.50f) else colors.cardBorder,
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
+                            )
                         },
-                    shape = RoundedCornerShape(50),
-                    color = if (state.alertsEnabled) colors.success.copy(alpha = 0.18f) else colors.pillBg,
-                    border = BorderStroke(
-                        1.dp,
-                        if (state.alertsEnabled) colors.success.copy(alpha = 0.45f) else colors.cardBorder
-                    )
+                    contentAlignment = Alignment.Center
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (state.alertsEnabled) {
-                                Icons.Rounded.NotificationsActive
-                            } else {
-                                Icons.Rounded.NotificationsOff
-                            },
-                            contentDescription = if (state.alertsEnabled) "Alerts on" else "Alerts off",
-                            tint = if (state.alertsEnabled) colors.success else colors.textSecondary,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = "Alerts",
-                            color = if (state.alertsEnabled) colors.success else colors.textPrimary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
-                        )
-                    }
+                    Icon(
+                        imageVector = if (state.alertsEnabled) {
+                            Icons.Rounded.NotificationsActive
+                        } else {
+                            Icons.Rounded.NotificationsOff
+                        },
+                        contentDescription = if (state.alertsEnabled) "Alerts on" else "Alerts off",
+                        tint = if (state.alertsEnabled) colors.success else colors.textSecondary,
+                        modifier = Modifier.size(15.dp)
+                    )
                 }
 
                 // Light/Dark Theme toggle button
@@ -283,9 +274,10 @@ fun SharedTopHeader(
                                 val fill = animatedXpProgressState.value.coerceIn(0f, 1f)
                                 if (fill > 0.005f) {
                                     drawRoundRect(
-                                        brush = Brush.horizontalGradient(
-                                            colors = listOf(colors.accentStart, colors.warning),
-                                            endX = size.width * fill
+                                        brush = Brush.linearGradient(
+                                            colors = listOf(colors.accentStart, colors.accentEnd),
+                                            start = androidx.compose.ui.geometry.Offset.Zero,
+                                            end = androidx.compose.ui.geometry.Offset(size.width * fill, size.height)
                                         ),
                                         size = Size(size.width * fill, size.height),
                                         cornerRadius = r
@@ -349,7 +341,7 @@ private fun HeaderIconButton(
     val colors = StudyFlowTheme.colors
     Box(
         modifier = Modifier
-            .size(34.dp)
+            .size(32.dp)
             .clip(CircleShape)
             .background(colors.pillBg)
             .liquidPressClickable(scalePressed = 0.92f, onClick = onClick)
@@ -365,7 +357,7 @@ private fun HeaderIconButton(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = colors.textPrimary,
-            modifier = Modifier.size(16.dp)
+            modifier = Modifier.size(15.dp)
         )
     }
 }

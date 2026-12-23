@@ -1,5 +1,6 @@
 package com.mayank.studyflow.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -37,12 +38,11 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloseFullscreen
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.MusicOff
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -75,8 +76,9 @@ import com.mayank.studyflow.ui.theme.GradientPillButton
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
 
 /**
- * Immersive dark fullscreen focus mode overlay with GPU radial ambient wash,
- * large 60–120fps InteractiveTimerDial, audio picker sheet, and clean pause/exit controls.
+ * Distraction-free immersive fullscreen focus mode overlay with GPU radial ambient wash,
+ * bold 60–120fps InteractiveTimerDial, phase badge, Pause/Resume + Sound On/Off controls,
+ * audio picker sheet, and safe exit confirmation when actively running.
  */
 @Composable
 fun FullscreenFocusOverlay(
@@ -89,6 +91,7 @@ fun FullscreenFocusOverlay(
     onReset: () -> Unit,
     onFinishCountUp: () -> Unit,
     onExitFullscreen: () -> Unit,
+    onToggleSoundMuted: () -> Unit,
     onSelectAmbientSound: (AmbientSound) -> Unit,
     onAmbientVolumeChange: (Float, Boolean) -> Unit,
     onSelectChimeTone: (ChimeTone) -> Unit,
@@ -96,26 +99,58 @@ fun FullscreenFocusOverlay(
 ) {
     val haptic = LocalHapticFeedback.current
     var audioSheetOpen by remember { mutableStateOf(false) }
+    var exitConfirmOpen by remember { mutableStateOf(false) }
+
+    val requestExit = {
+        if (timer.isRunning) {
+            exitConfirmOpen = true
+        } else {
+            exitConfirmOpen = false
+            onExitFullscreen()
+        }
+    }
+
+    // Intercept Android Back inside fullscreen when running so users don't lose focus accidentally
+    BackHandler(enabled = visible && (exitConfirmOpen || audioSheetOpen || timer.isRunning)) {
+        when {
+            audioSheetOpen -> audioSheetOpen = false
+            exitConfirmOpen -> exitConfirmOpen = false
+            timer.isRunning -> exitConfirmOpen = true
+        }
+    }
 
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(220, easing = FastOutSlowInEasing)) +
-            scaleIn(initialScale = 0.96f, animationSpec = tween(240, easing = FastOutSlowInEasing)),
-        exit = fadeOut(tween(180, easing = FastOutSlowInEasing)) +
-            scaleOut(targetScale = 0.97f, animationSpec = tween(180, easing = FastOutSlowInEasing)),
+        enter = fadeIn(tween(240, easing = FastOutSlowInEasing)) +
+            scaleIn(initialScale = 0.94f, animationSpec = tween(260, easing = FastOutSlowInEasing)),
+        exit = fadeOut(tween(190, easing = FastOutSlowInEasing)) +
+            scaleOut(targetScale = 0.96f, animationSpec = tween(190, easing = FastOutSlowInEasing)),
         modifier = Modifier.fillMaxSize()
     ) {
-        val accent = subjectColor ?: Color(0xFFF43F5E)
+        val accent = subjectColor ?: StudyFlowTheme.colors.accentStart
+        val phaseLabel = when (timer.mode) {
+            TimerMode.BREAK -> "BREAK"
+            TimerMode.COUNT_UP -> "TIMER"
+            TimerMode.FOCUS -> "FOCUS"
+        }
+        val activeTitle = timer.selectedTaskTitle?.takeIf { it.isNotBlank() }
+            ?: subjectName?.takeIf { it.isNotBlank() }
+            ?: when (timer.mode) {
+                TimerMode.BREAK -> "Recharge & Breathe"
+                TimerMode.COUNT_UP -> "Open Focus Session"
+                TimerMode.FOCUS -> "Deep Focus Session"
+            }
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color(0xFF050811))
                 .drawBehind {
                     val center = Offset(size.width * 0.5f, size.height * 0.44f)
-                    val radius = size.minDimension * 0.72f
+                    val radius = size.minDimension * 0.78f
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(accent.copy(alpha = 0.14f), Color.Transparent),
+                            colors = listOf(accent.copy(alpha = 0.17f), Color.Transparent),
                             center = center,
                             radius = radius
                         ),
@@ -129,139 +164,132 @@ fun FullscreenFocusOverlay(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                    .padding(horizontal = 22.dp, vertical = 18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                // Top bar: Mode/subject badge + audio + exit fullscreen
-                Row(
+                // Top bar: Subtle Audio tune button on left, Exit / Minimize icon on right
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = Color.White.copy(alpha = 0.08f),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
-                        modifier = Modifier.weight(1f, fill = false)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        // Phase badge pill
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = accent.copy(alpha = 0.18f),
+                            border = BorderStroke(1.dp, accent.copy(alpha = 0.45f))
                         ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(accent)
+                                )
+                                Text(
+                                    text = phaseLabel,
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = 1.1.sp
+                                )
+                            }
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            // Subtle ambient soundscape picker icon
                             Box(
                                 modifier = Modifier
-                                    .size(8.dp)
+                                    .size(38.dp)
                                     .clip(CircleShape)
-                                    .background(accent)
-                            )
-                            Text(
-                                text = timer.selectedTaskTitle?.takeIf { it.isNotBlank() }
-                                    ?: subjectName?.takeIf { it.isNotBlank() }
-                                    ?: when (timer.mode) {
-                                        TimerMode.BREAK -> "Break Session"
-                                        TimerMode.COUNT_UP -> "Timer Mode"
-                                        TimerMode.FOCUS -> "Deep Focus"
+                                    .background(Color.White.copy(alpha = 0.07f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        audioSheetOpen = true
                                     },
-                                color = Color.White,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.GraphicEq,
+                                    contentDescription = "Choose soundscape",
+                                    tint = if (!timer.soundMuted && timer.ambientSound != AmbientSound.OFF) accent else Color(0xFFCBD5E1),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+
+                            // Subtle corner Exit / Minimize icon
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.07f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        requestExit()
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CloseFullscreen,
+                                    contentDescription = "Exit fullscreen",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
 
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        // Ambient sound button
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (timer.ambientSound != AmbientSound.OFF) {
-                                        accent.copy(alpha = 0.22f)
-                                    } else {
-                                        Color.White.copy(alpha = 0.08f)
-                                    }
-                                )
-                                .border(
-                                    1.dp,
-                                    if (timer.ambientSound != AmbientSound.OFF) {
-                                        accent.copy(alpha = 0.55f)
-                                    } else {
-                                        Color.White.copy(alpha = 0.14f)
-                                    },
-                                    CircleShape
-                                )
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    audioSheetOpen = true
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (timer.ambientSound != AmbientSound.OFF) {
-                                    Icons.Rounded.GraphicEq
-                                } else {
-                                    Icons.Rounded.MusicOff
-                                },
-                                contentDescription = "Ambient sound",
-                                tint = if (timer.ambientSound != AmbientSound.OFF) accent else Color.White,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-
-                        // Exit fullscreen button
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.08f))
-                                .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onExitFullscreen()
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.CloseFullscreen,
-                                contentDescription = "Exit fullscreen",
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
+                    // Active task / session title
+                    Text(
+                        text = activeTitle,
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
+                    )
                 }
 
-                // Center enlarged 60-120fps dial
+                // Center enlarged bold glowing 60-120fps clock
                 InteractiveTimerDial(
                     timer = timer,
-                    subjectName = subjectName,
+                    subjectName = if (!timer.selectedTaskTitle.isNullOrBlank()) subjectName else null,
                     subjectColor = accent,
                     onDragDurationChange = { _, _ -> },
-                    dialSize = 310.dp,
+                    dialSize = 316.dp,
                     isFullscreen = true
                 )
 
-                // Bottom controls row
+                // Clean distraction-free bottom controls: Pause/Resume + Sound On/Off
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    if (timer.ambientSound != AmbientSound.OFF) {
-                        Text(
-                            text = "Sound: ${timer.ambientSound.label}",
-                            color = Color(0xFF94A3B8),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
+                    Text(
+                        text = when {
+                            timer.soundMuted -> "Audio muted"
+                            timer.ambientSound != AmbientSound.OFF -> "Soundscape: ${timer.ambientSound.label}"
+                            else -> "Chime: ${timer.chimeTone.label}"
+                        },
+                        color = Color(0xFF94A3B8),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    )
 
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -269,6 +297,7 @@ fun FullscreenFocusOverlay(
                     ) {
                         GradientPillButton(
                             onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 if (timer.isRunning) onPause() else onStartOrResume()
                             },
                             modifier = Modifier.widthIn(min = 168.dp)
@@ -294,20 +323,19 @@ fun FullscreenFocusOverlay(
                             )
                         }
 
-                        // Secondary reset or finish button
+                        // Clean Sound On / Off toggle pill
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = Color.White.copy(alpha = 0.08f),
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                            color = if (timer.soundMuted) Color.White.copy(alpha = 0.06f) else accent.copy(alpha = 0.18f),
+                            border = BorderStroke(
+                                1.dp,
+                                if (timer.soundMuted) Color.White.copy(alpha = 0.16f) else accent.copy(alpha = 0.48f)
+                            ),
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
                                 .clickable {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    if (timer.mode == TimerMode.COUNT_UP && (timer.isRunning || timer.isPaused)) {
-                                        onFinishCountUp()
-                                    } else {
-                                        onReset()
-                                    }
+                                    onToggleSoundMuted()
                                 }
                         ) {
                             Row(
@@ -316,22 +344,14 @@ fun FullscreenFocusOverlay(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Icon(
-                                    imageVector = if (timer.mode == TimerMode.COUNT_UP && (timer.isRunning || timer.isPaused)) {
-                                        Icons.Rounded.Stop
-                                    } else {
-                                        Icons.Rounded.Refresh
-                                    },
-                                    contentDescription = null,
-                                    tint = Color.White,
+                                    imageVector = if (timer.soundMuted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
+                                    contentDescription = if (timer.soundMuted) "Sound Off" else "Sound On",
+                                    tint = if (timer.soundMuted) Color(0xFF94A3B8) else Color.White,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
-                                    text = if (timer.mode == TimerMode.COUNT_UP && (timer.isRunning || timer.isPaused)) {
-                                        "Finish"
-                                    } else {
-                                        "Reset"
-                                    },
-                                    color = Color.White,
+                                    text = if (timer.soundMuted) "Muted" else "Sound On",
+                                    color = if (timer.soundMuted) Color(0xFFCBD5E1) else Color.White,
                                     fontSize = 13.5.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -340,6 +360,120 @@ fun FullscreenFocusOverlay(
                     }
 
                     Spacer(modifier = Modifier.height(6.dp))
+                }
+            }
+
+            // Confirm dialog when exiting fullscreen while actively running
+            AnimatedVisibility(
+                visible = exitConfirmOpen,
+                enter = fadeIn(tween(160)),
+                exit = fadeOut(tween(140)),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.72f))
+                        .clickable { exitConfirmOpen = false },
+                    contentAlignment = Alignment.Center
+                ) {
+                    GlassCard(
+                        modifier = Modifier
+                            .widthIn(max = 328.dp)
+                            .padding(horizontal = 20.dp)
+                            .clickable(enabled = false) {},
+                        shape = RoundedCornerShape(24.dp),
+                        elevated = true
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "End or keep running in background?",
+                                color = StudyFlowTheme.colors.textPrimary,
+                                fontSize = 16.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = "Your ${phaseLabel.lowercase()} session is still ticking. You can minimize to keep it running or end it now.",
+                                color = StudyFlowTheme.colors.textSecondary,
+                                fontSize = 12.5.sp,
+                                lineHeight = 18.sp,
+                                textAlign = TextAlign.Center
+                            )
+                            GradientPillButton(
+                                onClick = {
+                                    exitConfirmOpen = false
+                                    onExitFullscreen()
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "Keep Running",
+                                    color = Color.White,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = Color(0xFFFB7185).copy(alpha = 0.16f),
+                                    border = BorderStroke(1.dp, Color(0xFFFB7185).copy(alpha = 0.45f)),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable {
+                                            exitConfirmOpen = false
+                                            if (timer.mode == TimerMode.COUNT_UP) {
+                                                onFinishCountUp()
+                                            } else {
+                                                onReset()
+                                                onExitFullscreen()
+                                            }
+                                        }
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(vertical = 10.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "End Session",
+                                            color = Color(0xFFFB7185),
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = StudyFlowTheme.colors.pillBg,
+                                    border = BorderStroke(1.dp, StudyFlowTheme.colors.cardBorder),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable { exitConfirmOpen = false }
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(vertical = 10.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "Cancel",
+                                            color = StudyFlowTheme.colors.textPrimary,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

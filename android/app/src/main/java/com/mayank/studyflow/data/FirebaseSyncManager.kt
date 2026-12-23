@@ -1,0 +1,358 @@
+package com.mayank.studyflow.data
+
+import android.content.Context
+import androidx.compose.runtime.Immutable
+import androidx.credentials.ClearCredentialStateRequest
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
+import com.google.android.gms.tasks.Task
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
+import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+@Immutable
+data class CloudAccountState(
+    val isConfigured: Boolean = false,
+    val isSignedIn: Boolean = false,
+    val isBusy: Boolean = false,
+    val uid: String? = null,
+    val displayName: String? = null,
+    val email: String? = null,
+    val photoUrl: String? = null,
+    val lastSyncedAtMs: Long = 0L,
+    val statusMessage: String? = null
+)
+
+data class RemoteSyncPayload(
+    val stateJson: String?,
+    val proUnlocked: Boolean,
+    val updatedAtMs: Long
+)
+
+/**
+ * Pure Kotlin Firebase Auth (Credential Manager Google Sign-In) + offline-first Firestore sync manager.
+ *
+ * Gracefully degrades when `android/app/google-services.json` is not yet added:
+ * - Reads `default_web_client_id` dynamically via `resources.getIdentifier(...)` so compilation
+ *   always succeeds even without google-services.json.
+ * - Guards all Firebase calls behind `FirebaseApp.getApps(context).isNotEmpty()`.
+ *
+ * Firestore document path: `users/{uid}/studyflow/state`
+ */
+class FirebaseSyncManager(context: Context) {
+
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences(SYNC_PREFS_NAME, Context.MODE_PRIVATE)
+
+    private val _accountState = MutableStateFlow(readInitialAccountState())
+    val accountState: StateFlow<CloudAccountState> = _accountState.asStateFlow()
+
+    private fun readInitialAccountState(): CloudAccountState {
+        val configured = isFirebaseConfigured()
+        val lastSynced = prefs.getLong(KEY_LAST_SYNCED_MS, 0L)
+        if (!configured) {
+            return CloudAccountState(
+                isConfigured = false,
+                isSignedIn = false,
+                lastSyncedAtMs = lastSynced
+            )
+        }
+        val user = runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull()
+        return userToAccountState(
+            user = user,
+            isConfigured = true,
+            lastSyncedAtMs = lastSynced
+        )
+    }
+
+    private fun userToAccountState(
+        user: FirebaseUser?,
+        isConfigured: Boolean,
+        lastSyncedAtMs: Long,
+        isBusy: Boolean = false,
+        statusMessage: String? = null
+    ): CloudAccountState = CloudAccountState(
+        isConfigured = isConfigured,
+        isSignedIn = user != null,
+        isBusy = isBusy,
+        uid = user?.uid,
+        displayName = user?.displayName?.takeIf { it.isNotBlank() } ?: user?.email?.substringBefore("@"),
+        email = user?.email,
+        photoUrl = user?.photoUrl?.toString(),
+        lastSyncedAtMs = lastSyncedAtMs,
+        statusMessage = statusMessage
+    )
+
+    private fun isFirebaseConfigured(): Boolean {
+        val hasApp = runCatching { FirebaseApp.getApps(appContext).isNotEmpty() }.getOrDefault(false)
+        return hasApp && getWebClientId() != null
+    }
+
+    private fun getWebClientId(): String? {
+        val resId = appContext.resources.getIdentifier(
+            "default_web_client_id",
+            "string",
+            appContext.packageName
+        )
+        if (resId == 0) return null
+        return runCatching { appContext.getString(resId) }.getOrNull()?.trim()?.takeIf { it.isNotBlank() }
+    }
+
+    fun refreshSessionState() {
+        val configured = isFirebaseConfigured()
+        val lastSynced = prefs.getLong(KEY_LAST_SYNCED_MS, 0L)
+        if (!configured) {
+            _accountState.update {
+                it.copy(isConfigured = false, isSignedIn = false, isBusy = false)
+            }
+            return
+        }
+        val user = runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull()
+        _accountState.update {
+            userToAccountState(
+                user = user,
+                isConfigured = true,
+                lastSyncedAtMs = lastSynced
+            )
+        }
+    }
+
+    /**
+     * Launches Android Credential Manager Google Sign-In and exchanges the ID token with Firebase Auth.
+     * Note: Must receive an Activity Context (not Application Context).
+     */
+    suspend fun signInWithGoogle(activityContext: Context): Result<FirebaseUser> {
+        val hasApp = runCatching { FirebaseApp.getApps(appContext).isNotEmpty() }.getOrDefault(false)
+        val webClientId = getWebClientId()
+        if (!hasApp || webClientId == null) {
+            val msg = "Add google-services.json in android/app/ to enable Google Sign-In"
+            _accountState.update { it.copy(isConfigured = false, isBusy = false, statusMessage = msg) }
+            return Result.failure(IllegalStateException(msg))
+        }
+
+        _accountState.update { it.copy(isBusy = true, statusMessage = null) }
+
+        return try {
+            val credentialManager = CredentialManager.create(activityContext)
+            val googleIdOption = GetGoogleIdOption.Builder()
+                .setServerClientId(webClientId)
+                .setFilterByAuthorizedAccounts(false)
+                .setAutoSelectEnabled(false)
+                .build()
+
+            val request = GetCredentialRequest.Builder()
+                .addCredentialOption(googleIdOption)
+                .build()
+
+            val response = credentialManager.getCredential(
+                request = request,
+                context = activityContext
+            )
+
+            val credential = response.credential
+            if (credential !is CustomCredential ||
+                credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+            ) {
+                throw IllegalStateException("Unexpected credential type received")
+            }
+
+            val googleIdToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
+            val firebaseCredential = GoogleAuthProvider.getCredential(googleIdToken, null)
+            val authResult = withContext(Dispatchers.IO) {
+                FirebaseAuth.getInstance().signInWithCredential(firebaseCredential).awaitTask()
+            }
+            val user = authResult.user ?: throw IllegalStateException("Google Sign-In returned no user")
+            val lastSynced = prefs.getLong(KEY_LAST_SYNCED_MS, 0L)
+            _accountState.value = userToAccountState(
+                user = user,
+                isConfigured = true,
+                lastSyncedAtMs = lastSynced,
+                isBusy = false,
+                statusMessage = "Signed in as ${user.displayName ?: user.email ?: "StudyFlow user"}"
+            )
+            Result.success(user)
+        } catch (_: GetCredentialCancellationException) {
+            _accountState.update { it.copy(isBusy = false, statusMessage = "Sign-in cancelled") }
+            Result.failure(CancellationException("Sign-in cancelled"))
+        } catch (_: NoCredentialException) {
+            val msg = "No Google account found on this device"
+            _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
+            Result.failure(IllegalStateException(msg))
+        } catch (e: GoogleIdTokenParsingException) {
+            val msg = "Invalid Google ID token: ${e.localizedMessage ?: "parsing error"}"
+            _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
+            Result.failure(e)
+        } catch (e: GetCredentialException) {
+            val msg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Google Sign-In failed"
+            _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
+            Result.failure(e)
+        } catch (e: Exception) {
+            val msg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Network error during sign-in"
+            _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
+            Result.failure(e)
+        }
+    }
+
+    suspend fun signOut() {
+        runCatching { FirebaseAuth.getInstance().signOut() }
+        runCatching {
+            CredentialManager.create(appContext).clearCredentialState(ClearCredentialStateRequest())
+        }
+        val configured = isFirebaseConfigured()
+        _accountState.value = CloudAccountState(
+            isConfigured = configured,
+            isSignedIn = false,
+            isBusy = false,
+            lastSyncedAtMs = prefs.getLong(KEY_LAST_SYNCED_MS, 0L),
+            statusMessage = "Signed out"
+        )
+    }
+
+    /**
+     * Pushes the full local state JSON snapshot to `users/{uid}/studyflow/state`.
+     */
+    suspend fun pushState(
+        rawStateJson: String,
+        proUnlocked: Boolean,
+        silent: Boolean = false
+    ): Result<Long> {
+        if (!isFirebaseConfigured()) {
+            return Result.failure(IllegalStateException("Cloud Sync not configured"))
+        }
+        val user = runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull()
+            ?: return Result.failure(IllegalStateException("Not signed in"))
+
+        if (!silent) {
+            _accountState.update { it.copy(isBusy = true, statusMessage = null) }
+        }
+
+        return try {
+            val nowMs = System.currentTimeMillis()
+            val docRef = FirebaseFirestore.getInstance()
+                .collection("users")
+                .document(user.uid)
+                .collection("studyflow")
+                .document("state")
+
+            val payload = hashMapOf<String, Any>(
+                "stateJson" to rawStateJson,
+                "proUnlocked" to proUnlocked,
+                "updatedAtMs" to nowMs,
+                "platform" to "android",
+                "email" to (user.email ?: "")
+            )
+
+            withContext(Dispatchers.IO) {
+                docRef.set(payload, SetOptions.merge()).awaitTask()
+            }
+
+            prefs.edit().putLong(KEY_LAST_SYNCED_MS, nowMs).apply()
+            _accountState.update {
+                it.copy(
+                    isBusy = false,
+                    lastSyncedAtMs = nowMs,
+                    statusMessage = if (silent) it.statusMessage else "Cloud backup complete"
+                )
+            }
+            Result.success(nowMs)
+        } catch (e: Exception) {
+            val msg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Cloud sync failed"
+            if (!silent) {
+                _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
+            }
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Pulls the cloud snapshot from `users/{uid}/studyflow/state`.
+     */
+    suspend fun pullState(): Result<RemoteSyncPayload?> {
+        if (!isFirebaseConfigured()) {
+            return Result.failure(IllegalStateException("Cloud Sync not configured"))
+        }
+        val user = runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull()
+            ?: return Result.failure(IllegalStateException("Not signed in"))
+
+        _accountState.update { it.copy(isBusy = true, statusMessage = null) }
+
+        return try {
+            val docRef = FirebaseFirestore.getInstance()
+                .collection("users")
+                .document(user.uid)
+                .collection("studyflow")
+                .document("state")
+
+            val snapshot = withContext(Dispatchers.IO) {
+                docRef.get().awaitTask()
+            }
+
+            if (!snapshot.exists()) {
+                _accountState.update { it.copy(isBusy = false) }
+                return Result.success(null)
+            }
+
+            val remoteJson = snapshot.getString("stateJson")
+            val remotePro = snapshot.getBoolean("proUnlocked") ?: false
+            val updatedAtMs = snapshot.getLong("updatedAtMs") ?: System.currentTimeMillis()
+            prefs.edit().putLong(KEY_LAST_SYNCED_MS, updatedAtMs).apply()
+            _accountState.update {
+                it.copy(
+                    isBusy = false,
+                    lastSyncedAtMs = updatedAtMs
+                )
+            }
+            Result.success(
+                RemoteSyncPayload(
+                    stateJson = remoteJson,
+                    proUnlocked = remotePro,
+                    updatedAtMs = updatedAtMs
+                )
+            )
+        } catch (e: Exception) {
+            val msg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Unable to fetch cloud data"
+            _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Dependency-free coroutine adapter for Google Play Services `Task<T>`.
+     */
+    private suspend fun <T> Task<T>.awaitTask(): T = suspendCancellableCoroutine { cont ->
+        addOnSuccessListener { result ->
+            if (cont.isActive) cont.resume(result)
+        }
+        addOnFailureListener { exc ->
+            if (cont.isActive) cont.resumeWithException(exc)
+        }
+        addOnCanceledListener {
+            cont.cancel()
+        }
+    }
+
+    companion object {
+        private const val SYNC_PREFS_NAME = "studyflow_cloud_sync_prefs"
+        private const val KEY_LAST_SYNCED_MS = "last_synced_at_ms"
+    }
+}

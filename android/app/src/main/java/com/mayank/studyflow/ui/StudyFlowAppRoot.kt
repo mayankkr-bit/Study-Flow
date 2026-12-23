@@ -125,6 +125,8 @@ fun StudyFlowAppRoot(
     onSelectChimeTone: (ChimeTone) -> Unit,
     onPreviewChime: (ChimeTone) -> Unit,
     onToggleAutoPomodoro: (Boolean) -> Unit,
+    onToggleAutoFullscreen: (Boolean) -> Unit,
+    onToggleSoundMuted: () -> Unit,
     onStartBreakAfterComplete: () -> Unit,
     onDismissSessionComplete: () -> Unit,
     onApplyStreakFreeze: () -> Boolean,
@@ -153,6 +155,9 @@ fun StudyFlowAppRoot(
     onSelectLanguage: (String) -> Unit,
     onToggleHaptics: (Boolean) -> Unit,
     onUnlockAllLooks: () -> Unit,
+    onGoogleSignIn: () -> Unit,
+    onSyncNow: () -> Unit,
+    onSignOut: () -> Unit,
     onMarkOnboardingSeen: () -> Unit,
     onResetAllData: () -> Unit,
     bannerContent: @Composable () -> Unit
@@ -178,8 +183,15 @@ fun StudyFlowAppRoot(
 
         LaunchedEffect(toastMessage) {
             if (toastMessage != null) {
-                delay(2_400L)
+                delay(2_600L)
                 toastMessage = null
+            }
+        }
+
+        LaunchedEffect(state.cloudAccount.statusMessage) {
+            val msg = state.cloudAccount.statusMessage
+            if (!msg.isNullOrBlank()) {
+                toastMessage = msg
             }
         }
 
@@ -187,7 +199,7 @@ fun StudyFlowAppRoot(
         BackHandler(
             enabled = showSplash ||
                 showGuide ||
-                state.timer.isFullscreen ||
+                (state.timer.isFullscreen && !state.timer.isRunning) ||
                 state.lastCompletedSession != null ||
                 shopOpen ||
                 state.buddyBubbleOpen ||
@@ -278,7 +290,8 @@ fun StudyFlowAppRoot(
                                     onAmbientVolumeChange = onAmbientVolumeChange,
                                     onSelectChimeTone = onSelectChimeTone,
                                     onPreviewChime = onPreviewChime,
-                                    onToggleAutoPomodoro = onToggleAutoPomodoro
+                                    onToggleAutoPomodoro = onToggleAutoPomodoro,
+                                    onToggleAutoFullscreen = onToggleAutoFullscreen
                                 )
                                 StudyTab.INSIGHTS -> InsightsScreen(
                                     state = state,
@@ -336,6 +349,9 @@ fun StudyFlowAppRoot(
                                     onSelectAmbientSound = onSelectAmbientSound,
                                     onToggleHaptics = onToggleHaptics,
                                     onUnlockAllLooks = onUnlockAllLooks,
+                                    onGoogleSignIn = onGoogleSignIn,
+                                    onSyncNow = onSyncNow,
+                                    onSignOut = onSignOut,
                                     onOpenGuide = { guideOpen = true },
                                     onResetAllData = onResetAllData,
                                     onShowToast = { toastMessage = it }
@@ -551,6 +567,7 @@ fun StudyFlowAppRoot(
                 onReset = onResetTimer,
                 onFinishCountUp = onFinishCountUp,
                 onExitFullscreen = { onSetFullscreen(false) },
+                onToggleSoundMuted = onToggleSoundMuted,
                 onSelectAmbientSound = onSelectAmbientSound,
                 onAmbientVolumeChange = onAmbientVolumeChange,
                 onSelectChimeTone = onSelectChimeTone,

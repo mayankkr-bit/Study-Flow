@@ -10,10 +10,8 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,11 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -41,9 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -63,7 +55,7 @@ import kotlinx.coroutines.delay
 /**
  * Full-screen edge-to-edge launch splash screen.
  * Plays bundled `res/raw/splash_video.mp4` via Media3 ExoPlayer when present (cropped to fill, no black bars),
- * with a bottom-right "Skip" pill and 4s max timeout. When no video file exists yet, shows a sleek animated
+ * auto-advancing cleanly with a 4s max timeout. When no video file exists yet, shows a sleek animated
  * dark StudyFlow logo fallback (#070B14) with glowing progress ring that fades out smoothly after 1.6s.
  */
 @Composable
@@ -72,7 +64,6 @@ fun SplashScreen(
     onFinished: () -> Unit
 ) {
     val context = LocalContext.current
-    val haptic = LocalHapticFeedback.current
     val videoResId = remember(context) {
         context.resources.getIdentifier("splash_video", "raw", context.packageName)
     }
@@ -104,29 +95,6 @@ fun SplashScreen(
             } else {
                 AnimatedLogoSplashFallback(
                     onComplete = triggerFinish
-                )
-            }
-
-            // Clean "Skip" pill in the bottom-right corner
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .navigationBarsPadding()
-                    .padding(end = 20.dp, bottom = 24.dp)
-                    .clickable {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        triggerFinish()
-                    },
-                shape = RoundedCornerShape(50),
-                color = Color(0x990B1020),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))
-            ) {
-                Text(
-                    text = "Skip",
-                    color = Color.White,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                 )
             }
         }

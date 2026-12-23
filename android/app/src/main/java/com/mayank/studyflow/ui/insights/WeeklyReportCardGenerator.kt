@@ -452,15 +452,9 @@ object WeeklyReportCardGenerator {
         val red = Color.parseColor("#F43F5E")
         val deepRed = Color.parseColor("#DE082C")
 
-        // Obsidian black rounded backing matching unified logo
+        // Obsidian black rounded backing matching unified logo (no outer double border)
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#0B0B0F") }
         canvas.drawRoundRect(RectF(left, top, left + size, top + size), size * 0.24f, size * 0.24f, bgPaint)
-        val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 2f
-            color = Color.argb(40, 255, 255, 255)
-        }
-        canvas.drawRoundRect(RectF(left, top, left + size, top + size), size * 0.24f, size * 0.24f, rimPaint)
 
         // Crown
         val crownPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = deepRed }

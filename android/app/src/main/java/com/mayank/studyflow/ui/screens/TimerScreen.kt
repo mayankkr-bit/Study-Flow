@@ -2,7 +2,12 @@ package com.mayank.studyflow.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -83,6 +88,7 @@ import com.mayank.studyflow.data.FocusTaskOption
 import com.mayank.studyflow.data.StudyFlowUiState
 import com.mayank.studyflow.data.StudySubject
 import com.mayank.studyflow.data.TimerMode
+import com.mayank.studyflow.ui.components.ClockStyleMiniPreview
 import com.mayank.studyflow.ui.components.InteractiveTimerDial
 import com.mayank.studyflow.ui.components.SoundAndChimeSheet
 import com.mayank.studyflow.ui.theme.GlassCard
@@ -119,7 +125,8 @@ fun TimerScreen(
     onAmbientVolumeChange: (Float, Boolean) -> Unit,
     onSelectChimeTone: (ChimeTone) -> Unit,
     onPreviewChime: (ChimeTone) -> Unit,
-    onToggleAutoPomodoro: (Boolean) -> Unit
+    onToggleAutoPomodoro: (Boolean) -> Unit,
+    onToggleAutoFullscreen: (Boolean) -> Unit
 ) {
     val colors = StudyFlowTheme.colors
     val haptic = LocalHapticFeedback.current
@@ -602,6 +609,68 @@ fun TimerScreen(
                                 )
                             }
                         }
+                    }
+
+                    // Divider + Auto Fullscreen on Start toggle (defaults ON)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(colors.cardBorder.copy(alpha = 0.6f))
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(colors.accentStart.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.OpenInFull,
+                                    contentDescription = null,
+                                    tint = colors.accentStart,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = "Auto Fullscreen on Start",
+                                    color = colors.textPrimary,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Open distraction-free clock automatically",
+                                    color = colors.textSecondary,
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
+
+                        Switch(
+                            checked = timer.autoFullscreenOnStart,
+                            onCheckedChange = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onToggleAutoFullscreen(it)
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = colors.accentStart,
+                                uncheckedThumbColor = colors.textSecondary,
+                                uncheckedTrackColor = colors.pillBg,
+                                uncheckedBorderColor = colors.cardBorder
+                            )
+                        )
                     }
                 }
             }
@@ -1105,46 +1174,75 @@ private fun ClockStyleAndFontSheet(
                         }
                     }
 
+                    val previewTransition = rememberInfiniteTransition(label = "sheetClockPreviews")
+                    val previewPhase = previewTransition.animateFloat(
+                        initialValue = 0f,
+                        targetValue = 1f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(durationMillis = 4_400, easing = LinearEasing),
+                            repeatMode = RepeatMode.Restart
+                        ),
+                        label = "sheetPreviewPhase"
+                    )
+                    val previewPulse = previewTransition.animateFloat(
+                        initialValue = 0f,
+                        targetValue = 1f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(durationMillis = 2_400, easing = FastOutSlowInEasing),
+                            repeatMode = RepeatMode.Reverse
+                        ),
+                        label = "sheetPreviewPulse"
+                    )
+
                     Text(
-                        text = "9 Clock Styles",
+                        text = "9 Clock Styles · Live Preview",
                         color = colors.textSecondary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
                     )
 
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         ClockStyle.entries.forEach { style ->
                             val selected = style == activeStyle
                             Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (selected) colors.accentStart.copy(alpha = 0.20f) else colors.pillBg,
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (selected) colors.accentStart.copy(alpha = 0.18f) else colors.pillBg,
                                 border = BorderStroke(
-                                    1.dp,
-                                    if (selected) colors.accentStart else colors.cardBorder
+                                    width = if (selected) 2.dp else 1.dp,
+                                    color = if (selected) colors.accentStart else colors.cardBorder
                                 ),
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .width(96.dp)
+                                    .clip(RoundedCornerShape(16.dp))
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         onSelectStyle(style)
                                     }
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
+                                    ClockStyleMiniPreview(
+                                        style = style,
+                                        modifier = Modifier.size(60.dp),
+                                        phase = previewPhase.value,
+                                        pulse = previewPulse.value
+                                    )
                                     Text(
                                         text = style.label,
                                         color = if (selected) colors.textPrimary else colors.textSecondary,
-                                        fontSize = 12.sp,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
-                                    )
-                                    Text(
-                                        text = style.shortHint,
-                                        color = colors.textSecondary,
-                                        fontSize = 10.sp
+                                        fontSize = 10.5.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
                                     )
                                 }
                             }
@@ -1160,9 +1258,11 @@ private fun ClockStyleAndFontSheet(
                         fontWeight = FontWeight.SemiBold
                     )
 
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         ClockFont.entries.forEach { font ->
                             val selected = font == activeFont
@@ -1170,8 +1270,8 @@ private fun ClockStyleAndFontSheet(
                                 shape = RoundedCornerShape(14.dp),
                                 color = if (selected) colors.accentEnd.copy(alpha = 0.20f) else colors.pillBg,
                                 border = BorderStroke(
-                                    1.dp,
-                                    if (selected) colors.accentEnd else colors.cardBorder
+                                    width = if (selected) 1.8.dp else 1.dp,
+                                    color = if (selected) colors.accentEnd else colors.cardBorder
                                 ),
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(14.dp))
@@ -1181,21 +1281,22 @@ private fun ClockStyleAndFontSheet(
                                     }
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
                                     Text(
                                         text = "25:00",
                                         style = font.toClockTextStyle(
-                                            fontSize = 15.sp,
+                                            fontSize = 16.sp,
                                             color = if (selected) colors.textPrimary else colors.textSecondary
                                         )
                                     )
                                     Text(
                                         text = font.label,
-                                        color = colors.textSecondary,
+                                        color = if (selected) colors.textPrimary else colors.textSecondary,
                                         fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.Medium
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                     )
                                 }
                             }

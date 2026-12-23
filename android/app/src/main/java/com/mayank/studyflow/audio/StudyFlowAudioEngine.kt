@@ -26,6 +26,9 @@ class StudyFlowAudioEngine {
     @Volatile
     private var isLoopRunning: Boolean = false
 
+    @Volatile
+    private var activeAmbientTrack: AudioTrack? = null
+
     private var ambientThread: Thread? = null
     private val lock = Any()
 
@@ -66,6 +69,16 @@ class StudyFlowAudioEngine {
     private fun stopAmbientLocked() {
         isLoopRunning = false
         activeSound = AmbientSound.OFF
+        val trackToStop = activeAmbientTrack
+        activeAmbientTrack = null
+        if (trackToStop != null) {
+            try {
+                trackToStop.pause()
+                trackToStop.flush()
+                trackToStop.stop()
+            } catch (_: Exception) {
+            }
+        }
         ambientThread?.interrupt()
         ambientThread = null
     }
@@ -101,6 +114,7 @@ class StudyFlowAudioEngine {
             return
         }
 
+        activeAmbientTrack = track
         val buffer = ShortArray(chunkSize)
         val rng = Random()
         var brown = 0.0
@@ -108,13 +122,16 @@ class StudyFlowAudioEngine {
         var hpState = 0.0
         var phase = 0L
         var dropAmp = 0.0
+        val fadeSamples = (sampleRate * 0.12).toLong().coerceAtLeast(1L)
 
         try {
             track.play()
             while (isLoopRunning && !Thread.currentThread().isInterrupted) {
-                val gain = (currentVolume * 0.42f).toDouble()
+                val baseGain = (currentVolume * 0.48f).toDouble()
                 for (i in 0 until chunkSize) {
                     val t = phase.toDouble() / sampleRate.toDouble()
+                    val fadeIn = if (phase < fadeSamples) phase.toDouble() / fadeSamples.toDouble() else 1.0
+                    val gain = baseGain * fadeIn
                     val sample = when (sound) {
                         AmbientSound.RAIN -> {
                             val white = rng.nextDouble() * 2.0 - 1.0
@@ -170,6 +187,9 @@ class StudyFlowAudioEngine {
         } catch (_: Exception) {
             // Safe exit on interrupt/audio focus loss
         } finally {
+            if (activeAmbientTrack === track) {
+                activeAmbientTrack = null
+            }
             try {
                 track.stop()
             } catch (_: Exception) {
@@ -245,7 +265,7 @@ class StudyFlowAudioEngine {
                     (n1 * 0.42 + n2 * 0.42 + n3 * 0.50) * attack
                 }
             }
-            val clamped = (s * volume * 0.55).coerceIn(-0.95, 0.95)
+            val clamped = (s * volume * 0.72).coerceIn(-0.96, 0.96)
             pcm[i] = (clamped * Short.MAX_VALUE).toInt().toShort()
         }
 
@@ -253,8 +273,8 @@ class StudyFlowAudioEngine {
             AudioTrack.Builder()
                 .setAudioAttributes(
                     AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                         .build()
                 )
                 .setAudioFormat(

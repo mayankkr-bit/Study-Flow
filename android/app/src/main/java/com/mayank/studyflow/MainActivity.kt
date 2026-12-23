@@ -18,11 +18,15 @@ import androidx.compose.runtime.setValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.mayank.studyflow.audio.StudyFlowAudioEngine
 import com.mayank.studyflow.data.AmbientSound
+import com.mayank.studyflow.data.FirebaseSyncManager
 import com.mayank.studyflow.data.StudyFlowStateStore
 import com.mayank.studyflow.ui.StudyFlowAppRoot
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Pure Kotlin + Jetpack Compose MainActivity for StudyFlow (NO WebView).
@@ -32,8 +36,10 @@ import kotlinx.coroutines.delay
 class MainActivity : ComponentActivity() {
 
     private lateinit var stateStore: StudyFlowStateStore
+    private lateinit var syncManager: FirebaseSyncManager
     private lateinit var adMobController: AdMobController
     private lateinit var audioEngine: StudyFlowAudioEngine
+    private var autoSyncJob: Job? = null
     private var adsReady by mutableStateOf(false)
 
     private val notificationPermissionLauncher =
@@ -49,9 +55,33 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         stateStore = StudyFlowStateStore(applicationContext)
+        syncManager = FirebaseSyncManager(applicationContext)
+        stateStore.updateCloudAccountState(syncManager.accountState.value)
         stateStore.syncNotificationPermission(NotificationHelper.hasNotificationPermission(this))
         adMobController = AdMobController(this)
         audioEngine = StudyFlowAudioEngine()
+
+        // Mirror cloud account updates cleanly into UI state
+        lifecycleScope.launch {
+            syncManager.accountState.collect { account ->
+                stateStore.updateCloudAccountState(account)
+            }
+        }
+
+        // Auto-push local mutations to Firestore with a 3-second debounce when signed in
+        stateStore.onLocalDataMutated = {
+            if (syncManager.accountState.value.isSignedIn) {
+                autoSyncJob?.cancel()
+                autoSyncJob = lifecycleScope.launch {
+                    delay(3_000L)
+                    syncManager.pushState(
+                        rawStateJson = stateStore.exportRawStateJson(),
+                        proUnlocked = stateStore.uiState.value.personalization.proUnlocked,
+                        silent = true
+                    )
+                }
+            }
+        }
 
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
@@ -77,26 +107,30 @@ class MainActivity : ComponentActivity() {
                 while (uiState.timer.isRunning) {
                     val completed = stateStore.tickTimer()
                     if (completed) {
-                        audioEngine.playChime(stateStore.uiState.value.timer.chimeTone)
+                        val t = stateStore.uiState.value.timer
+                        if (!t.soundMuted) {
+                            audioEngine.playChime(t.chimeTone)
+                        }
                         break
                     }
                     delay(250L)
                 }
             }
 
-            // Keep offline synthesized ambient audio synced cleanly with timer running state
+            // Keep offline synthesized ambient audio synced cleanly with timer running & mute state
             LaunchedEffect(
                 uiState.timer.isRunning,
+                uiState.timer.soundMuted,
                 uiState.timer.ambientSound,
                 uiState.timer.ambientVolume
             ) {
                 val sound = uiState.timer.ambientSound
                 val volume = uiState.timer.ambientVolume
-                if (uiState.timer.isRunning && sound != AmbientSound.OFF) {
+                if (uiState.timer.isRunning && !uiState.timer.soundMuted && sound != AmbientSound.OFF) {
                     audioEngine.startAmbient(sound, volume)
                 } else {
                     audioEngine.setVolume(volume)
-                    if (!uiState.timer.isRunning || sound == AmbientSound.OFF) {
+                    if (!uiState.timer.isRunning || uiState.timer.soundMuted || sound == AmbientSound.OFF) {
                         audioEngine.stopAmbient()
                     }
                 }
@@ -126,8 +160,9 @@ class MainActivity : ComponentActivity() {
                 onFinishCountUp = {
                     stateStore.finishCountUpSessionEarly()
                     val summary = stateStore.uiState.value.lastCompletedSession
-                    if (summary != null && summary.counted) {
-                        audioEngine.playChime(stateStore.uiState.value.timer.chimeTone)
+                    val t = stateStore.uiState.value.timer
+                    if (summary != null && summary.counted && !t.soundMuted) {
+                        audioEngine.playChime(t.chimeTone)
                     }
                 },
                 onSetFullscreen = { fullscreen -> stateStore.setFullscreen(fullscreen) },
@@ -148,6 +183,8 @@ class MainActivity : ComponentActivity() {
                 onSelectChimeTone = { tone -> stateStore.setChimeTone(tone) },
                 onPreviewChime = { tone -> audioEngine.playChime(tone) },
                 onToggleAutoPomodoro = { enabled -> stateStore.setAutoPomodoroEnabled(enabled) },
+                onToggleAutoFullscreen = { enabled -> stateStore.setAutoFullscreenOnStart(enabled) },
+                onToggleSoundMuted = { stateStore.toggleSoundMuted() },
                 onStartBreakAfterComplete = { stateStore.startBreakAfterComplete() },
                 onDismissSessionComplete = { stateStore.dismissSessionComplete() },
                 onApplyStreakFreeze = { stateStore.applyStreakFreeze() },
@@ -214,7 +251,21 @@ class MainActivity : ComponentActivity() {
                 onPurchaseStreakFreeze = { stateStore.purchaseStreakFreeze() },
                 onSelectLanguage = { code -> stateStore.setLanguage(code) },
                 onToggleHaptics = { enabled -> stateStore.setHapticsEnabled(enabled) },
-                onUnlockAllLooks = { stateStore.unlockAllLooks() },
+                onUnlockAllLooks = {
+                    stateStore.unlockAllLooks()
+                    if (syncManager.accountState.value.isSignedIn) {
+                        lifecycleScope.launch {
+                            syncManager.pushState(
+                                rawStateJson = stateStore.exportRawStateJson(),
+                                proUnlocked = true,
+                                silent = true
+                            )
+                        }
+                    }
+                },
+                onGoogleSignIn = { handleGoogleSignIn() },
+                onSyncNow = { handleManualSyncNow() },
+                onSignOut = { handleSignOut() },
                 onMarkOnboardingSeen = { stateStore.markOnboardingSeen() },
                 onResetAllData = { stateStore.resetAllAppData() },
                 bannerContent = {
@@ -250,15 +301,57 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun handleGoogleSignIn() {
+        lifecycleScope.launch {
+            val result = syncManager.signInWithGoogle(this@MainActivity)
+            if (result.isSuccess) {
+                val pulled = syncManager.pullState().getOrNull()
+                if (pulled != null && !pulled.stateJson.isNullOrBlank()) {
+                    stateStore.applyRemoteCloudState(pulled.stateJson, pulled.proUnlocked)
+                }
+                syncManager.pushState(
+                    rawStateJson = stateStore.exportRawStateJson(),
+                    proUnlocked = stateStore.uiState.value.personalization.proUnlocked,
+                    silent = false
+                )
+            }
+        }
+    }
+
+    private fun handleManualSyncNow() {
+        lifecycleScope.launch {
+            val pulled = syncManager.pullState().getOrNull()
+            if (pulled != null && pulled.proUnlocked && !stateStore.uiState.value.personalization.proUnlocked) {
+                stateStore.applyRemoteCloudState(null, true)
+            }
+            syncManager.pushState(
+                rawStateJson = stateStore.exportRawStateJson(),
+                proUnlocked = stateStore.uiState.value.personalization.proUnlocked,
+                silent = false
+            )
+        }
+    }
+
+    private fun handleSignOut() {
+        autoSyncJob?.cancel()
+        lifecycleScope.launch {
+            syncManager.signOut()
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         if (::stateStore.isInitialized) {
             stateStore.refreshReminderCount()
             stateStore.syncNotificationPermission(NotificationHelper.hasNotificationPermission(this))
+            if (::syncManager.isInitialized) {
+                syncManager.refreshSessionState()
+            }
             if (stateStore.uiState.value.timer.isRunning) {
                 val completed = stateStore.tickTimer()
-                if (completed && ::audioEngine.isInitialized) {
-                    audioEngine.playChime(stateStore.uiState.value.timer.chimeTone)
+                val t = stateStore.uiState.value.timer
+                if (completed && !t.soundMuted && ::audioEngine.isInitialized) {
+                    audioEngine.playChime(t.chimeTone)
                 }
             }
         }

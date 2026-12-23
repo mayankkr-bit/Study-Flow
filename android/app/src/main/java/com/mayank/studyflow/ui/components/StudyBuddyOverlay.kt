@@ -4,9 +4,12 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -40,6 +43,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -68,6 +72,7 @@ import com.mayank.studyflow.data.StudyTab
 import com.mayank.studyflow.ui.theme.PersonalizationCatalog
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
 import com.mayank.studyflow.ui.theme.liquidGlassSurface
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 /**
@@ -124,6 +129,23 @@ fun StudyBuddyOverlay(
             repeatMode = RepeatMode.Reverse
         ),
         label = "buddyFloatY"
+    )
+
+    // Auto-dismiss speech bubble cleanly after 6 seconds so it never stays stuck on screen
+    LaunchedEffect(isBubbleOpen, activeTab) {
+        if (isBubbleOpen) {
+            delay(6_000L)
+            onToggleBubble(false)
+        }
+    }
+
+    val happyBounce by animateFloatAsState(
+        targetValue = if (isBubbleOpen && !isCollapsed) 1.09f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "buddyHappyBounce"
     )
 
     val offsetPx = with(density) { verticalOffsetDp.dp.toPx() }.roundToInt()
@@ -294,6 +316,10 @@ fun StudyBuddyOverlay(
                         Surface(
                             modifier = Modifier
                                 .size(48.dp)
+                                .graphicsLayer {
+                                    scaleX = happyBounce
+                                    scaleY = happyBounce
+                                }
                                 .clip(CircleShape)
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
@@ -309,6 +335,7 @@ fun StudyBuddyOverlay(
                         ) {
                             BuddyRobotAvatar(
                                 skinId = skin.id,
+                                isExcited = isBubbleOpen,
                                 modifier = Modifier.padding(6.dp)
                             )
                         }
@@ -322,7 +349,8 @@ fun StudyBuddyOverlay(
 @Composable
 fun BuddyRobotAvatar(
     skinId: String = "classic",
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isExcited: Boolean = false
 ) {
     val skin = remember(skinId) { PersonalizationCatalog.buddySkinById(skinId) }
     val skinAccent = Color(skin.accentHex)
@@ -377,28 +405,61 @@ fun BuddyRobotAvatar(
             style = Stroke(width = w * 0.05f)
         )
 
-        // Glowing eyes (read animation strictly in draw phase)
+        // Glowing eyes (happy curved squint when bubble opens, smooth blink when idle)
         val eyeRadiusX = w * 0.09f
-        val eyeRadiusY = (h * 0.09f * eyeScaleYState.value).coerceAtLeast(1.5f)
         val eyeY = h * 0.49f
-        drawOval(
-            color = skinEye,
-            topLeft = Offset(w * 0.34f - eyeRadiusX, eyeY - eyeRadiusY),
-            size = Size(eyeRadiusX * 2f, eyeRadiusY * 2f)
-        )
-        drawOval(
-            color = skinEye,
-            topLeft = Offset(w * 0.66f - eyeRadiusX, eyeY - eyeRadiusY),
-            size = Size(eyeRadiusX * 2f, eyeRadiusY * 2f)
-        )
+        if (isExcited) {
+            drawArc(
+                color = skinEye,
+                startAngle = 200f,
+                sweepAngle = 140f,
+                useCenter = false,
+                topLeft = Offset(w * 0.34f - eyeRadiusX, eyeY - eyeRadiusX * 0.7f),
+                size = Size(eyeRadiusX * 2f, eyeRadiusX * 1.6f),
+                style = Stroke(width = w * 0.06f, cap = StrokeCap.Round)
+            )
+            drawArc(
+                color = skinEye,
+                startAngle = 200f,
+                sweepAngle = 140f,
+                useCenter = false,
+                topLeft = Offset(w * 0.66f - eyeRadiusX, eyeY - eyeRadiusX * 0.7f),
+                size = Size(eyeRadiusX * 2f, eyeRadiusX * 1.6f),
+                style = Stroke(width = w * 0.06f, cap = StrokeCap.Round)
+            )
+        } else {
+            val eyeRadiusY = (h * 0.09f * eyeScaleYState.value).coerceAtLeast(1.5f)
+            drawOval(
+                color = skinEye,
+                topLeft = Offset(w * 0.34f - eyeRadiusX, eyeY - eyeRadiusY),
+                size = Size(eyeRadiusX * 2f, eyeRadiusY * 2f)
+            )
+            drawOval(
+                color = skinEye,
+                topLeft = Offset(w * 0.66f - eyeRadiusX, eyeY - eyeRadiusY),
+                size = Size(eyeRadiusX * 2f, eyeRadiusY * 2f)
+            )
+        }
 
-        // Smile bar
-        drawLine(
-            color = skinSmile,
-            start = Offset(w * 0.39f, h * 0.66f),
-            end = Offset(w * 0.61f, h * 0.66f),
-            strokeWidth = w * 0.055f,
-            cap = StrokeCap.Round
-        )
+        // Smile bar / happy smile arc
+        if (isExcited) {
+            drawArc(
+                color = skinSmile,
+                startAngle = 15f,
+                sweepAngle = 150f,
+                useCenter = false,
+                topLeft = Offset(w * 0.36f, h * 0.57f),
+                size = Size(w * 0.28f, h * 0.14f),
+                style = Stroke(width = w * 0.055f, cap = StrokeCap.Round)
+            )
+        } else {
+            drawLine(
+                color = skinSmile,
+                start = Offset(w * 0.39f, h * 0.66f),
+                end = Offset(w * 0.61f, h * 0.66f),
+                strokeWidth = w * 0.055f,
+                cap = StrokeCap.Round
+            )
+        }
     }
 }

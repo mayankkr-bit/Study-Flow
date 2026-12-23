@@ -90,12 +90,12 @@ val MidnightAuroraDarkColors = StudyFlowColors(
     bgSecondary = Color(0xFF0B1020),
     cardSurface = Color(0xCC131A2C),
     cardSurfaceElevated = Color(0xE61A233A),
-    cardBorder = Color(0x21FFFFFF),
+    cardBorder = Color(0x24FFFFFF),
     textPrimary = Color(0xFFF8FAFC),
-    textSecondary = Color(0xFF94A3B8),
-    accentStart = Color(0xFFF43F5E),
-    accentEnd = Color(0xFFDE082C),
-    pillBg = Color(0x1AFFFFFF),
+    textSecondary = Color(0xFFCBD5E1),
+    accentStart = Color(0xFFFF4D6D),
+    accentEnd = Color(0xFFCF0632),
+    pillBg = Color(0x1CFFFFFF),
     pillActiveBg = Color(0x2BF43F5E),
     danger = Color(0xFFFB7185),
     success = Color(0xFF34D399),
@@ -109,20 +109,20 @@ val MidnightAuroraDarkColors = StudyFlowColors(
 
 val CleanLightGlassColors = StudyFlowColors(
     bgPrimary = Color(0xFFF3F6FC),
-    bgSecondary = Color(0xFFE7EEF9),
-    cardSurface = Color(0xEBFFFFFF),
-    cardSurfaceElevated = Color(0xF7FFFFFF),
-    cardBorder = Color(0x1C0F172A),
+    bgSecondary = Color(0xFFE6EEF9),
+    cardSurface = Color(0xD1FFFFFF),
+    cardSurfaceElevated = Color(0xE6FFFFFF),
+    cardBorder = Color(0x1F0F172A),
     textPrimary = Color(0xFF0F172A),
     textSecondary = Color(0xFF475569),
-    accentStart = Color(0xFFF43F5E),
+    accentStart = Color(0xFFFF4D6D),
     accentEnd = Color(0xFFBE123C),
-    pillBg = Color(0x0F0F172A),
+    pillBg = Color(0x120F172A),
     pillActiveBg = Color(0x1FE11D48),
     danger = Color(0xFFE11D48),
     success = Color(0xFF059669),
     warning = Color(0xFFD97706),
-    bannerBg = Color(0xFFEBF0F8),
+    bannerBg = Color(0xFFE9EFF8),
     auroraA = Color(0xFF38BDF8),
     auroraB = Color(0xFF818CF8),
     auroraC = Color(0xFFFB7185),
@@ -252,10 +252,14 @@ fun StudyFlowTheme(
         bgSecondary = if (usePalette) Color(paletteSpec.bgSecondary) else baseTarget.bgSecondary,
         cardSurface = if (usePalette) Color(paletteSpec.cardSurface) else baseTarget.cardSurface,
         cardSurfaceElevated = if (usePalette) Color(paletteSpec.cardSurfaceElevated) else baseTarget.cardSurfaceElevated,
+        cardBorder = if (isDarkTheme) Color(0x24FFFFFF) else Color(0x1F0F172A),
+        textPrimary = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A),
+        textSecondary = if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF475569),
         bannerBg = if (usePalette) Color(paletteSpec.bannerBg) else baseTarget.bannerBg,
         accentStart = Color(accentSpec.startHex),
         accentEnd = Color(accentSpec.endHex),
-        pillActiveBg = Color(accentSpec.startHex).copy(alpha = if (isDarkTheme) 0.17f else 0.12f)
+        pillActiveBg = Color(accentSpec.startHex).copy(alpha = if (isDarkTheme) 0.20f else 0.14f),
+        isDark = isDarkTheme
     )
     val animSpec = tween<Color>(durationMillis = 260, easing = FastOutSlowInEasing)
 
@@ -356,11 +360,12 @@ fun AuroraBackdrop(
                 val h = size.height
                 val p = phaseState.value
 
-                val topColor = if (colors.isDark) Color(wallpaper.topHex) else colors.bgSecondary
-                val midColor = if (colors.isDark) Color(wallpaper.midHex) else colors.bgPrimary
-                val botColor = if (colors.isDark) Color(wallpaper.bottomHex) else colors.bgSecondary
-                val glowA = if (colors.isDark) Color(wallpaper.glowAHex) else colors.auroraA
-                val glowB = if (colors.isDark) Color(wallpaper.glowBHex) else colors.auroraB
+                val useWallpaperColors = wallpaper.isLight != colors.isDark
+                val topColor = if (useWallpaperColors) Color(wallpaper.topHex) else colors.bgSecondary
+                val midColor = if (useWallpaperColors) Color(wallpaper.midHex) else colors.bgPrimary
+                val botColor = if (useWallpaperColors) Color(wallpaper.bottomHex) else colors.bgSecondary
+                val glowA = if (useWallpaperColors) Color(wallpaper.glowAHex) else colors.auroraA
+                val glowB = if (useWallpaperColors) Color(wallpaper.glowBHex) else colors.auroraB
                 val glowC = colors.accentStart
 
                 drawRect(
@@ -553,8 +558,10 @@ fun GradientPillButton(
     )
 
     val shape = RoundedCornerShape(50)
-    val gradient = Brush.horizontalGradient(
-        colors = listOf(colors.accentStart, colors.accentEnd)
+    val gradient = Brush.linearGradient(
+        colors = listOf(colors.accentStart, colors.accentEnd),
+        start = Offset.Zero,
+        end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
     )
 
     Box(

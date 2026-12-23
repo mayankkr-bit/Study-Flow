@@ -33,6 +33,10 @@ class StudyFlowStateStore(context: Context) {
 
     private var timerAnchorElapsedMs: Long = 0L
     private var timerAnchorSeconds: Int = 0
+    private var suppressAutoSync: Boolean = false
+
+    /** Optional listener fired after local persistent mutations so cloud sync can auto-push. */
+    var onLocalDataMutated: (() -> Unit)? = null
 
     private fun loadInitialState(): StudyFlowUiState {
         val raw = prefs.getString(KEY_STATE_JSON, null)
@@ -74,6 +78,8 @@ class StudyFlowStateStore(context: Context) {
         val chimeKey = root.optString("chimeTone", ChimeTone.SOFT_BELL.key)
         val chimeTone = ChimeTone.entries.firstOrNull { it.key == chimeKey } ?: ChimeTone.SOFT_BELL
         val autoPomodoro = root.optBoolean("autoPomodoro", false)
+        val autoFullscreenOnStart = root.optBoolean("autoFullscreenOnStart", true)
+        val soundMuted = root.optBoolean("soundMuted", false)
         val selectedSubjectId = root.optString("selectedSubjectId", "").ifBlank { null }
 
         val subjects = readSubjects(root)
@@ -97,7 +103,16 @@ class StudyFlowStateStore(context: Context) {
         val sessionHistory = readSessionHistory(root, todayKey)
         val personalization = readPersonalization(root, isDark)
         val resolvedPalette = PersonalizationCatalog.paletteById(personalization.paletteId)
-        val effectiveIsDark = resolvedPalette.isDark
+        val resolvedWallpaper = PersonalizationCatalog.wallpaperById(personalization.wallpaperId)
+        val effectiveIsDark = if (resolvedWallpaper.isLight) false else resolvedPalette.isDark
+        val safePaletteId = if (resolvedPalette.isDark == effectiveIsDark) {
+            resolvedPalette.id
+        } else if (effectiveIsDark) {
+            "midnight_aurora"
+        } else {
+            "clean_light"
+        }
+        val syncedPersonalization = personalization.copy(paletteId = safePaletteId)
 
         val validSelectedSubject = if (subjects.any { it.id == selectedSubjectId }) selectedSubjectId else null
         val insights = buildInsightsSnapshot(
@@ -138,6 +153,8 @@ class StudyFlowStateStore(context: Context) {
                 ambientVolume = ambientVolume,
                 chimeTone = chimeTone,
                 autoPomodoroEnabled = autoPomodoro,
+                autoFullscreenOnStart = autoFullscreenOnStart,
+                soundMuted = soundMuted,
                 selectedSubjectId = validSelectedSubject
             ),
             insights = insights,
@@ -150,7 +167,7 @@ class StudyFlowStateStore(context: Context) {
             ),
             dailyReminder = dailyReminder,
             sessionHistory = sessionHistory,
-            personalization = personalization
+            personalization = syncedPersonalization
         )
     }
 
@@ -163,7 +180,7 @@ class StudyFlowStateStore(context: Context) {
         val wallpaperId = pObj.optString("wallpaperId", "aurora_peaks").ifBlank { "aurora_peaks" }
         val languageCode = pObj.optString("languageCode", "en").ifBlank { "en" }
         val hapticsEnabled = pObj.optBoolean("hapticsEnabled", true)
-        val allLooksUnlocked = pObj.optBoolean("allLooksUnlocked", false)
+        val allLooksUnlocked = pObj.optBoolean("proUnlocked", pObj.optBoolean("allLooksUnlocked", false))
         val hasSeenOnboarding = pObj.optBoolean("hasSeenOnboarding", false)
         val unlockedSkins = readStringSet(pObj, "unlockedSkins").toMutableSet().apply { add("classic") }
         val rawEquipped = pObj.optString("equippedSkinId", "classic").ifBlank { "classic" }
@@ -575,7 +592,8 @@ class StudyFlowStateStore(context: Context) {
             current.copy(
                 timer = t.copy(
                     isRunning = true,
-                    isPaused = false
+                    isPaused = false,
+                    isFullscreen = if (t.autoFullscreenOnStart) true else t.isFullscreen
                 )
             )
         }
@@ -871,6 +889,17 @@ class StudyFlowStateStore(context: Context) {
     fun setAutoPomodoroEnabled(enabled: Boolean) {
         _uiState.update { it.copy(timer = it.timer.copy(autoPomodoroEnabled = enabled)) }
         mergeJson { json -> json.put("autoPomodoro", enabled) }
+    }
+
+    fun setAutoFullscreenOnStart(enabled: Boolean) {
+        _uiState.update { it.copy(timer = it.timer.copy(autoFullscreenOnStart = enabled)) }
+        mergeJson { json -> json.put("autoFullscreenOnStart", enabled) }
+    }
+
+    fun toggleSoundMuted() {
+        val nextMuted = !_uiState.value.timer.soundMuted
+        _uiState.update { it.copy(timer = it.timer.copy(soundMuted = nextMuted)) }
+        mergeJson { json -> json.put("soundMuted", nextMuted) }
     }
 
     fun selectSubject(subjectId: String?) {
@@ -2071,11 +2100,29 @@ class StudyFlowStateStore(context: Context) {
 
     fun setWallpaper(wallpaperId: String) {
         val wp = PersonalizationCatalog.wallpaperById(wallpaperId)
+        val nextDark = !wp.isLight
+        val currentPalette = PersonalizationCatalog.paletteById(_uiState.value.personalization.paletteId)
+        val nextPaletteId = if (currentPalette.isDark == nextDark) {
+            currentPalette.id
+        } else if (nextDark) {
+            "midnight_aurora"
+        } else {
+            "clean_light"
+        }
         updateStateAndPersist(
             transform = { st ->
-                st.copy(personalization = st.personalization.copy(wallpaperId = wp.id))
+                st.copy(
+                    isDarkTheme = nextDark,
+                    personalization = st.personalization.copy(
+                        wallpaperId = wp.id,
+                        paletteId = nextPaletteId
+                    )
+                )
             },
-            persist = { json, st -> writePersonalization(json, st.personalization) }
+            persist = { json, st ->
+                json.put("theme", if (nextDark) "dark" else "light")
+                writePersonalization(json, st.personalization)
+            }
         )
     }
 
@@ -2245,6 +2292,7 @@ class StudyFlowStateStore(context: Context) {
             put("languageCode", p.languageCode)
             put("hapticsEnabled", p.hapticsEnabled)
             put("allLooksUnlocked", p.allLooksUnlocked)
+            put("proUnlocked", p.proUnlocked)
             put("unlockedSkins", setToJsonArray(p.unlockedSkins))
             put("equippedSkinId", p.equippedSkinId)
             put("claimedQuestIds", setToJsonArray(p.claimedQuestIds))
@@ -2252,6 +2300,48 @@ class StudyFlowStateStore(context: Context) {
             put("hasSeenOnboarding", p.hasSeenOnboarding)
         }
         json.put("personalization", pObj)
+    }
+
+    fun updateCloudAccountState(account: CloudAccountState) {
+        _uiState.update { it.copy(cloudAccount = account) }
+    }
+
+    fun exportRawStateJson(): String = prefs.getString(KEY_STATE_JSON, null) ?: "{}"
+
+    /**
+     * Merges remote Firestore state JSON into local SharedPreferences and refreshes all UI snapshots.
+     * Preserves `proUnlocked = true` if either local or remote has it unlocked.
+     */
+    fun applyRemoteCloudState(remoteJson: String?, remoteProUnlocked: Boolean) {
+        val localPro = _uiState.value.personalization.proUnlocked
+        val currentCloud = _uiState.value.cloudAccount
+        val currentTab = _uiState.value.activeTab
+        val mergedRoot = try {
+            if (!remoteJson.isNullOrBlank()) JSONObject(remoteJson) else null
+        } catch (_: Exception) {
+            null
+        }
+        suppressAutoSync = true
+        try {
+            if (mergedRoot != null) {
+                val pObj = mergedRoot.optJSONObject("personalization") ?: JSONObject()
+                val effectivePro = localPro || remoteProUnlocked ||
+                    pObj.optBoolean("proUnlocked", pObj.optBoolean("allLooksUnlocked", false))
+                pObj.put("allLooksUnlocked", effectivePro)
+                pObj.put("proUnlocked", effectivePro)
+                mergedRoot.put("personalization", pObj)
+                prefs.edit().putString(KEY_STATE_JSON, mergedRoot.toString()).apply()
+                _uiState.value = loadInitialState().copy(
+                    activeTab = currentTab,
+                    cloudAccount = currentCloud
+                )
+                syncAllReminders()
+            } else if (remoteProUnlocked && !localPro) {
+                unlockAllLooks()
+            }
+        } finally {
+            suppressAutoSync = false
+        }
     }
 
     private fun updateStateAndPersist(
@@ -2275,6 +2365,9 @@ class StudyFlowStateStore(context: Context) {
         }
         mutator(root)
         prefs.edit().putString(KEY_STATE_JSON, root.toString()).apply()
+        if (!suppressAutoSync) {
+            onLocalDataMutated?.invoke()
+        }
     }
 
     private fun currentDayKey(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())

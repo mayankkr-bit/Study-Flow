@@ -2,9 +2,13 @@
 -keep public class com.google.android.gms.ads.** { public *; }
 -keep public class com.google.ads.** { public *; }
 
-# Firebase Analytics
+# Firebase & Credential Manager (Auth, Firestore, Analytics, Google Sign-In)
 -keepattributes *Annotation*
 -keep class com.google.firebase.** { *; }
+-keep class androidx.credentials.** { *; }
+-keep class com.google.android.libraries.identity.googleid.** { *; }
+-dontwarn androidx.credentials.**
+-dontwarn com.google.android.libraries.identity.googleid.**
 
 # Media3 / ExoPlayer & optional transitive references
 -keep class androidx.media3.exoplayer.** { *; }

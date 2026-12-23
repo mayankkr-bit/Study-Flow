@@ -1,12 +1,20 @@
 package com.mayank.studyflow.ui.screens
 
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -41,6 +49,7 @@ import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
@@ -48,8 +57,10 @@ import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -60,6 +71,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,9 +82,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
@@ -81,12 +96,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.net.URL
 import com.mayank.studyflow.data.AmbientSound
 import com.mayank.studyflow.data.ChimeTone
 import com.mayank.studyflow.data.ClockFont
 import com.mayank.studyflow.data.ClockStyle
 import com.mayank.studyflow.data.StudyFlowUiState
 import com.mayank.studyflow.ui.components.BuddyRobotAvatar
+import com.mayank.studyflow.ui.components.ClockStyleMiniPreview
 import com.mayank.studyflow.ui.components.StudyFlowLogo
 import com.mayank.studyflow.ui.components.StudyFlowWordmark
 import com.mayank.studyflow.ui.components.badgeVectorFor
@@ -99,6 +118,7 @@ import com.mayank.studyflow.ui.theme.PersonalizationCatalog
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
 import com.mayank.studyflow.ui.theme.WallpaperMotif
 import com.mayank.studyflow.ui.theme.WallpaperSpec
+import com.mayank.studyflow.ui.theme.toClockTextStyle
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -138,6 +158,9 @@ fun MoreScreen(
     onSelectAmbientSound: (AmbientSound) -> Unit,
     onToggleHaptics: (Boolean) -> Unit,
     onUnlockAllLooks: () -> Unit,
+    onGoogleSignIn: () -> Unit,
+    onSyncNow: () -> Unit,
+    onSignOut: () -> Unit,
     onOpenGuide: () -> Unit,
     onResetAllData: () -> Unit,
     onShowToast: (String) -> Unit
@@ -509,16 +532,18 @@ fun MoreScreen(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(if (isSelected) 38.dp else 34.dp)
+                                    .size(if (isSelected) 40.dp else 36.dp)
                                     .clip(CircleShape)
                                     .background(
                                         Brush.linearGradient(
-                                            listOf(Color(accent.startHex), Color(accent.endHex))
+                                            colors = listOf(Color(accent.startHex), Color(accent.endHex)),
+                                            start = Offset(0f, 0f),
+                                            end = Offset(110f, 110f)
                                         )
                                     )
                                     .border(
-                                        width = if (isSelected) 2.5.dp else 1.dp,
-                                        color = if (isSelected) colors.textPrimary else Color.White.copy(alpha = 0.25f),
+                                        width = if (isSelected) 2.5.dp else 1.2.dp,
+                                        color = if (isSelected) colors.textPrimary else Color.White.copy(alpha = 0.35f),
                                         shape = CircleShape
                                     ),
                                 contentAlignment = Alignment.Center
@@ -629,45 +654,114 @@ fun MoreScreen(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Quick Synced Clock Styles (9)
+                // Quick Synced Clock Styles (9) — Live Canvas mini visual cards
+                val previewTransition = rememberInfiniteTransition(label = "moreClockPreviews")
+                val previewPhase = previewTransition.animateFloat(
+                    initialValue = 0f,
+                    targetValue = 1f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(durationMillis = 4_400, easing = LinearEasing),
+                        repeatMode = RepeatMode.Restart
+                    ),
+                    label = "morePreviewPhase"
+                )
+                val previewPulse = previewTransition.animateFloat(
+                    initialValue = 0f,
+                    targetValue = 1f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(durationMillis = 2_400, easing = FastOutSlowInEasing),
+                        repeatMode = RepeatMode.Reverse
+                    ),
+                    label = "morePreviewPulse"
+                )
+
                 SubHeading(label = "Clock Style (${ClockStyle.entries.size} · synced with Timer)")
                 Spacer(modifier = Modifier.height(8.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(ClockStyle.entries, key = { it.key }) { style ->
                         val selected = state.timer.clockStyle == style
-                        SelectableChip(
-                            label = style.label,
-                            selected = selected,
-                            onClick = {
-                                tapHaptic()
-                                onSelectClockStyle(style)
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (selected) colors.accentStart.copy(alpha = 0.16f) else colors.pillBg,
+                            border = BorderStroke(
+                                width = if (selected) 2.dp else 1.dp,
+                                color = if (selected) colors.accentStart else colors.cardBorder
+                            ),
+                            modifier = Modifier
+                                .width(92.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable {
+                                    tapHaptic()
+                                    onSelectClockStyle(style)
+                                }
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                ClockStyleMiniPreview(
+                                    style = style,
+                                    modifier = Modifier.size(56.dp),
+                                    phase = previewPhase.value,
+                                    pulse = previewPulse.value
+                                )
+                                Text(
+                                    text = style.label,
+                                    color = if (selected) colors.textPrimary else colors.textSecondary,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center
+                                )
                             }
-                        )
+                        }
                     }
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Quick Synced Clock Fonts (6)
+                // Quick Synced Clock Fonts (6) — Real typeface showing "25:00" above font name
                 SubHeading(label = "Clock Font (${ClockFont.entries.size} · synced with Timer)")
                 Spacer(modifier = Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(ClockFont.entries, key = { it.key }) { font ->
                         val selected = state.timer.clockFont == font
-                        val previewFamily = when (font) {
-                            ClockFont.MONO, ClockFont.SPACE_TECH -> FontFamily.Monospace
-                            ClockFont.SERIF, ClockFont.CINZEL -> FontFamily.Serif
-                            ClockFont.SANS, ClockFont.OUTFIT -> FontFamily.SansSerif
-                        }
-                        SelectableChip(
-                            label = font.label,
-                            selected = selected,
-                            fontFamily = previewFamily,
-                            onClick = {
-                                tapHaptic()
-                                onSelectClockFont(font)
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (selected) colors.accentEnd.copy(alpha = 0.18f) else colors.pillBg,
+                            border = BorderStroke(
+                                width = if (selected) 1.8.dp else 1.dp,
+                                color = if (selected) colors.accentEnd else colors.cardBorder
+                            ),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable {
+                                    tapHaptic()
+                                    onSelectClockFont(font)
+                                }
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "25:00",
+                                    style = font.toClockTextStyle(
+                                        fontSize = 16.sp,
+                                        color = if (selected) colors.textPrimary else colors.textSecondary
+                                    )
+                                )
+                                Text(
+                                    text = font.label,
+                                    color = if (selected) colors.textPrimary else colors.textSecondary,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                )
                             }
-                        )
+                        }
                     }
                 }
             }
@@ -1168,73 +1262,258 @@ fun MoreScreen(
                 )
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Account & Cloud Sync placeholder card ready for Firebase Auth later
+                // Account & Cloud Sync card (Firebase Google Sign-In + Firestore offline-first sync)
+                val cloud = state.cloudAccount
+                val lastSyncLabel = remember(cloud.lastSyncedAtMs) {
+                    if (cloud.lastSyncedAtMs <= 0L) {
+                        "Not synced yet"
+                    } else {
+                        SimpleDateFormat("MMM d, h:mm a", Locale.US).format(Date(cloud.lastSyncedAtMs))
+                    }
+                }
+                var avatarBitmap by remember(cloud.photoUrl) { mutableStateOf<ImageBitmap?>(null) }
+                LaunchedEffect(cloud.photoUrl) {
+                    val urlStr = cloud.photoUrl
+                    if (urlStr.isNullOrBlank()) {
+                        avatarBitmap = null
+                        return@LaunchedEffect
+                    }
+                    avatarBitmap = withContext(Dispatchers.IO) {
+                        runCatching {
+                            URL(urlStr).openStream().use { stream ->
+                                BitmapFactory.decodeStream(stream)?.asImageBitmap()
+                            }
+                        }.getOrNull()
+                    }
+                }
+
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     color = colors.pillBg,
-                    border = BorderStroke(1.dp, colors.cardBorder)
+                    border = BorderStroke(
+                        1.dp,
+                        if (cloud.isSignedIn) colors.accentStart.copy(alpha = 0.45f) else colors.cardBorder
+                    )
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            StudyFlowLogo(size = 34.dp)
-                            Column {
-                                StudyFlowWordmark(
-                                    fontSize = 15.sp,
-                                    studyColor = colors.textPrimary,
-                                    flowColor = colors.accentStart
-                                )
-                                Text(
-                                    text = "Account & Cloud Sync",
-                                    color = colors.textSecondary,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(5.dp))
-                        Text(
-                            text = "Sign in to sync your study data across devices (Coming Soon)",
-                            color = colors.textSecondary,
-                            fontSize = 12.sp,
-                            lineHeight = 16.sp
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(50))
-                                .clickable {
-                                    tapHaptic()
-                                    onShowToast("Google Sign-In Cloud Sync coming soon")
-                                },
-                            shape = RoundedCornerShape(50),
-                            color = Color.White,
-                            border = BorderStroke(1.dp, Color(0xFFCBD5E1))
-                        ) {
+                        if (cloud.isSignedIn) {
                             Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                // Circular Google profile avatar (async bitmap with gradient initials fallback)
+                                val initial = (cloud.displayName ?: cloud.email ?: "S")
+                                    .trim()
+                                    .firstOrNull()
+                                    ?.uppercaseChar()
+                                    ?.toString() ?: "S"
+                                Box(
+                                    modifier = Modifier
+                                        .size(46.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            Brush.linearGradient(
+                                                colors = listOf(colors.accentStart, colors.accentEnd),
+                                                start = Offset.Zero,
+                                                end = Offset(130f, 130f)
+                                            )
+                                        )
+                                        .border(1.5.dp, Color.White.copy(alpha = 0.55f), CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    val bmp = avatarBitmap
+                                    if (bmp != null) {
+                                        Image(
+                                            bitmap = bmp,
+                                            contentDescription = "Profile photo",
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    } else {
+                                        Text(
+                                            text = initial,
+                                            color = Color.White,
+                                            fontSize = 18.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                    }
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = cloud.displayName ?: "StudyFlow Member",
+                                        color = colors.textPrimary,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (!cloud.email.isNullOrBlank()) {
+                                        Text(
+                                            text = cloud.email,
+                                            color = colors.textSecondary,
+                                            fontSize = 11.5.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Text(
+                                        text = "Last synced: $lastSyncLabel",
+                                        color = colors.success,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                GradientPillButton(
+                                    onClick = {
+                                        tapHaptic()
+                                        onSyncNow()
+                                    },
+                                    enabled = !cloud.isBusy,
+                                    horizontalPadding = 14.dp,
+                                    verticalPadding = 10.dp,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    if (cloud.isBusy) {
+                                        CircularProgressIndicator(
+                                            color = Color.White,
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Sync,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = if (cloud.isBusy) "Syncing..." else "Sync Now",
+                                        color = Color.White,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Surface(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable(enabled = !cloud.isBusy) {
+                                            tapHaptic()
+                                            onSignOut()
+                                        },
+                                    shape = RoundedCornerShape(50),
+                                    color = colors.cardSurfaceElevated,
+                                    border = BorderStroke(1.dp, colors.cardBorder)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Logout,
+                                            contentDescription = "Sign Out",
+                                            tint = colors.textPrimary,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Text(
+                                            text = "Sign Out",
+                                            color = colors.textPrimary,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                StudyFlowLogo(size = 34.dp)
+                                Column {
+                                    StudyFlowWordmark(
+                                        fontSize = 15.sp,
+                                        studyColor = colors.textPrimary,
+                                        flowColor = colors.accentStart
+                                    )
+                                    Text(
+                                        text = "Account & Cloud Sync",
+                                        color = colors.textSecondary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = if (cloud.isConfigured) {
+                                    "Sign in with Google to automatically back up sessions, goals, themes & Pro unlocks across devices."
+                                } else {
+                                    "Add google-services.json in android/app/ to connect Google Sign-In & Firestore Cloud Sync."
+                                },
+                                color = colors.textSecondary,
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 10.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable(enabled = !cloud.isBusy) {
+                                        tapHaptic()
+                                        onGoogleSignIn()
+                                    },
+                                shape = RoundedCornerShape(50),
+                                color = Color.White,
+                                border = BorderStroke(1.dp, Color(0xFFCBD5E1))
                             ) {
-                                Text(
-                                    text = "G",
-                                    color = Color(0xFF4285F4),
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Continue with Google",
-                                    color = Color(0xFF0F172A),
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 11.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (cloud.isBusy) {
+                                        CircularProgressIndicator(
+                                            color = Color(0xFF4285F4),
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "Signing in...",
+                                            color = Color(0xFF0F172A),
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    } else {
+                                        Text(
+                                            text = "G",
+                                            color = Color(0xFF4285F4),
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "Continue with Google",
+                                            color = Color(0xFF0F172A),
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -1282,7 +1561,11 @@ fun MoreScreen(
                 UtilityRow(
                     icon = Icons.Rounded.CardGiftcard,
                     title = "Redeem Code",
-                    subtitle = if (p.allLooksUnlocked) "All 20 Complete Looks unlocked" else "Unlock all 20 Complete Looks",
+                    subtitle = if (p.proUnlocked) {
+                        "All 20 Looks, 11 Palettes, 16 Accents & 27 Wallpapers unlocked"
+                    } else {
+                        "Unlock all 20 Looks, 11 Palettes, 16 Accents & 27 Wallpapers"
+                    },
                     onClick = {
                         tapHaptic()
                         redeemError = null
@@ -1363,7 +1646,7 @@ fun MoreScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Enter a valid StudyFlow promo code to unlock all 20 Complete Looks.",
+                        text = "Enter your private StudyFlow code to unlock all 20 Looks, 11 Palettes, 16 Accents, and 27 Wallpapers.",
                         color = colors.textSecondary,
                         fontSize = 12.5.sp
                     )
@@ -1399,7 +1682,7 @@ fun MoreScreen(
                             onUnlockAllLooks()
                             redeemDialogOpen = false
                             redeemInput = ""
-                            onShowToast("All 20 Complete Looks unlocked!")
+                            onShowToast("All 20 Looks, Palettes, Accents & Wallpapers unlocked!")
                         } else {
                             redeemError = "Invalid code. Please double-check and try again."
                         }

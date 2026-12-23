@@ -45,19 +45,12 @@ fun StudyFlowLogo(
         val deepRed = Color(0xFFDE082C)
         val bgDark = Color(0xFF0B0B0F)
 
-        // Obsidian black rounded badge backing (crisp on both dark & light themes)
+        // Obsidian black rounded badge backing (clean seamless edge on both dark & light themes)
         drawRoundRect(
             color = bgDark,
             topLeft = Offset.Zero,
             size = Size(w, h),
             cornerRadius = CornerRadius(w * 0.24f, w * 0.24f)
-        )
-        drawRoundRect(
-            color = Color.White.copy(alpha = 0.14f),
-            topLeft = Offset(0.5f, 0.5f),
-            size = Size(w - 1f, h - 1f),
-            cornerRadius = CornerRadius(w * 0.24f, w * 0.24f),
-            style = Stroke(width = 1f)
         )
 
         // Red stopwatch crown stem + top button
@@ -180,7 +173,8 @@ fun StudyFlowWordmark(
         fontSize = fontSize,
         letterSpacing = (-0.5).sp,
         maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
+        softWrap = false,
+        overflow = TextOverflow.Clip,
         modifier = modifier
     )
 }

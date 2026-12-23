@@ -4,12 +4,32 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.os.Build
+import com.google.firebase.FirebaseApp
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreSettings
+import com.google.firebase.firestore.PersistentCacheSettings
 
 class StudyFlowApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannels()
+        configureFirebaseSafely()
+    }
+
+    private fun configureFirebaseSafely() {
+        runCatching {
+            val apps = FirebaseApp.getApps(this)
+            if (apps.isEmpty()) {
+                FirebaseApp.initializeApp(this)
+            }
+            if (FirebaseApp.getApps(this).isNotEmpty()) {
+                val settings = FirebaseFirestoreSettings.Builder()
+                    .setLocalCacheSettings(PersistentCacheSettings.newBuilder().build())
+                    .build()
+                FirebaseFirestore.getInstance().firestoreSettings = settings
+            }
+        }
     }
 
     private fun createNotificationChannels() {
