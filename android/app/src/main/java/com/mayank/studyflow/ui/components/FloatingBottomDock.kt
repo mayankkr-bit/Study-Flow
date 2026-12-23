@@ -41,9 +41,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -51,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import com.mayank.studyflow.data.StudyTab
 import com.mayank.studyflow.ui.theme.LiquidGlassDefaults
 import com.mayank.studyflow.ui.theme.LocalAppStrings
+import com.mayank.studyflow.ui.theme.LocalHapticsHelper
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
 import com.mayank.studyflow.ui.theme.liquidGlassSurface
 import com.mayank.studyflow.ui.theme.staticFrostedBlur
@@ -78,7 +77,7 @@ fun FloatingBottomDock(
 ) {
     val colors = StudyFlowTheme.colors
     val strings = LocalAppStrings.current
-    val haptic = LocalHapticFeedback.current
+    val haptics = LocalHapticsHelper.current
     val tabs = StudyTab.entries
     val selectedIndex = tabs.indexOf(activeTab).coerceAtLeast(0)
     val dockShape = remember { RoundedCornerShape(LiquidGlassDefaults.DockCornerRadius) }
@@ -140,8 +139,9 @@ fun FloatingBottomDock(
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                colors.accentStart.copy(alpha = if (colors.isDark) 0.32f else 0.18f),
-                                colors.accentEnd.copy(alpha = if (colors.isDark) 0.18f else 0.09f)
+                                colors.accentStart.copy(alpha = if (colors.isDark) 0.36f else 0.22f),
+                                colors.accentMid.copy(alpha = if (colors.isDark) 0.22f else 0.12f),
+                                colors.accentEnd.copy(alpha = if (colors.isDark) 0.18f else 0.10f)
                             )
                         )
                     )
@@ -149,8 +149,8 @@ fun FloatingBottomDock(
                         width = 1.dp,
                         brush = Brush.verticalGradient(
                             colors = listOf(
-                                Color.White.copy(alpha = if (colors.isDark) 0.34f else 0.75f),
-                                colors.accentStart.copy(alpha = if (colors.isDark) 0.25f else 0.22f)
+                                Color.White.copy(alpha = if (colors.isDark) 0.42f else 0.80f),
+                                colors.accentStart.copy(alpha = if (colors.isDark) 0.34f else 0.26f)
                             )
                         ),
                         shape = RoundedCornerShape(24.dp)
@@ -192,7 +192,7 @@ fun FloatingBottomDock(
                                 )
                             ) {
                                 if (!isSelected) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    haptics.tick()
                                     onSelectTab(tab)
                                 }
                             },

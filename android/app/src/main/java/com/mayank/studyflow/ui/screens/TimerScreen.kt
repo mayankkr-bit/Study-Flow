@@ -75,9 +75,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -96,6 +94,7 @@ import com.mayank.studyflow.ui.components.SoundAndChimeSheet
 import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.GradientPillButton
 import com.mayank.studyflow.ui.theme.LocalAppStrings
+import com.mayank.studyflow.ui.theme.LocalHapticsHelper
 import com.mayank.studyflow.ui.theme.PersonalizationCatalog
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
 import com.mayank.studyflow.ui.theme.toClockTextStyle
@@ -136,7 +135,7 @@ fun TimerScreen(
 ) {
     val colors = StudyFlowTheme.colors
     val strings = LocalAppStrings.current
-    val haptic = LocalHapticFeedback.current
+    val haptics = LocalHapticsHelper.current
     val timer = state.timer
 
     val selectedSubject by remember(state.subjects, timer.selectedSubjectId) {
@@ -191,7 +190,7 @@ fun TimerScreen(
                 activeMode = timer.mode,
                 breakMinutes = timer.breakDurationMinutes,
                 onSelectMode = { mode ->
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    haptics.tick()
                     onSelectMode(mode)
                 }
             )
@@ -201,11 +200,11 @@ fun TimerScreen(
                 subjects = state.subjects,
                 selectedSubjectId = timer.selectedSubjectId,
                 onSelectSubject = { id ->
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    haptics.tick()
                     onSelectSubject(id)
                 },
                 onDeleteSubject = { id ->
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    haptics.confirm()
                     onDeleteSubject(id)
                 },
                 onOpenAddDialog = { addSubjectOpen = true }
@@ -223,7 +222,7 @@ fun TimerScreen(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
                         .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics.tick()
                             styleSheetOpen = true
                         }
                 ) {
@@ -265,7 +264,7 @@ fun TimerScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptics.tick()
                         taskPickerOpen = true
                     },
                 shape = RoundedCornerShape(18.dp),
@@ -330,7 +329,7 @@ fun TimerScreen(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
                             .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptics.tick()
                                 taskPickerOpen = true
                             }
                     ) {
@@ -393,7 +392,7 @@ fun TimerScreen(
                         .height(44.dp)
                         .clip(RoundedCornerShape(50))
                         .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics.tick()
                             if (showFinish) onFinishCountUp() else onReset()
                         }
                 ) {
@@ -432,7 +431,7 @@ fun TimerScreen(
                             CircleShape
                         )
                         .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics.tick()
                             audioSheetOpen = true
                         },
                     contentAlignment = Alignment.Center
@@ -463,7 +462,7 @@ fun TimerScreen(
                         .background(colors.cardSurface)
                         .border(1.dp, colors.cardBorder, CircleShape)
                         .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics.tick()
                             onEnterFullscreen()
                         },
                     contentAlignment = Alignment.Center
@@ -497,7 +496,7 @@ fun TimerScreen(
                                 .weight(1f)
                                 .clip(RoundedCornerShape(14.dp))
                                 .clickable(enabled = enabled) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    haptics.tick()
                                     onSetFocusPreset(mins)
                                 }
                         ) {
@@ -574,7 +573,7 @@ fun TimerScreen(
                         Switch(
                             checked = timer.autoPomodoroEnabled,
                             onCheckedChange = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptics.tick()
                                 onToggleAutoPomodoro(it)
                             },
                             colors = SwitchDefaults.colors(
@@ -611,7 +610,7 @@ fun TimerScreen(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(50))
                                     .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        haptics.tick()
                                         onSetBreakDuration(bMin)
                                     }
                             ) {
@@ -675,7 +674,7 @@ fun TimerScreen(
                         Switch(
                             checked = timer.autoFullscreenOnStart,
                             onCheckedChange = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptics.tick()
                                 onToggleAutoFullscreen(it)
                             },
                             colors = SwitchDefaults.colors(
@@ -1282,7 +1281,7 @@ private fun ClockStyleAndFontSheet(
                                     .width(96.dp)
                                     .clip(RoundedCornerShape(16.dp))
                                     .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        haptics.tick()
                                         if (!isUnlocked) {
                                             previewLockedStyle = style
                                         } else {

@@ -148,7 +148,7 @@ data class DailyReminderState(
 data class PersonalizationState(
     val lookId: String = "look_midnight",
     val paletteId: String = "midnight_aurora",
-    val accentId: String = "crimson_rose",
+    val accentId: String = "crimson_coral_amber",
     val wallpaperId: String = "aurora_peaks",
     val languageCode: String = "en",
     val hapticsEnabled: Boolean = true,

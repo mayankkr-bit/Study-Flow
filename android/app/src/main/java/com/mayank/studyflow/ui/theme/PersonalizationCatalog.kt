@@ -1,7 +1,6 @@
 package com.mayank.studyflow.ui.theme
 
 import androidx.compose.runtime.Immutable
-import androidx.compose.ui.graphics.Color
 import com.mayank.studyflow.data.ClockStyle
 import com.mayank.studyflow.data.PersonalizationState
 import com.mayank.studyflow.data.StudyFlowUiState
@@ -29,19 +28,19 @@ data class AccentSwatchSpec(
     val id: String,
     val name: String,
     val startHex: Long,
+    val midHex: Long,
     val endHex: Long,
     val costXp: Int = 0
 )
 
 enum class WallpaperMotif {
     AURORA_PEAKS,
-    DAY_NIGHT_SKY,
-    STARFIELD,
+    NEBULA_ORBS,
     SUNSET_HORIZON,
-    OCEAN_DRIFT,
     MINIMAL_GLOW,
-    CYBER_GRID,
-    NEBULA_ORBS
+    OCEAN_DRIFT,
+    STARFIELD,
+    FROST_LIGHT
 }
 
 @Immutable
@@ -54,7 +53,7 @@ data class WallpaperSpec(
     val bottomHex: Long,
     val glowAHex: Long,
     val glowBHex: Long,
-    val isAnimated: Boolean = false,
+    val isAnimated: Boolean = true,
     val isLight: Boolean = false,
     val costXp: Int = 0
 )
@@ -67,7 +66,7 @@ data class CompleteLookPreset(
     val accentId: String,
     val wallpaperId: String,
     val isPremium: Boolean = false,
-    val costXp: Int = if (isPremium) 220 else 0
+    val costXp: Int = if (isPremium) 200 else 0
 )
 
 @Immutable
@@ -112,94 +111,67 @@ data class LocalizedStrings(
 
 object PersonalizationCatalog {
 
-    // 11 Surface Palettes (Dark & Light — 5 free, 6 unlockable with XP or Redeem Code)
+    // Curated Luxury Surface Palettes: 8 Dark Luxury + 3 Crisp Light (100% readable #0F172A ink)
     val PALETTES: List<SurfacePaletteSpec> = listOf(
-        SurfacePaletteSpec("midnight_aurora", "Midnight Aurora", true, 0xFF060912L, 0xFF0B1020L, 0xCC131A2CL, 0xE61A233AL, 0xFF090D18L, 0),
-        SurfacePaletteSpec("obsidian_pitch", "Obsidian Pitch", true, 0xFF040406L, 0xFF0A0A0FL, 0xCC121218L, 0xE6191922L, 0xFF050508L, 0),
-        SurfacePaletteSpec("deep_ocean", "Deep Ocean", true, 0xFF04111AL, 0xFF071B29L, 0xCC0C2638L, 0xE612334AL, 0xFF05131DL, 0),
-        SurfacePaletteSpec("forest_dusk", "Forest Dusk", true, 0xFF06130EL, 0xFF0B1F17L, 0xCC112A20L, 0xE618382BL, 0xFF071510L, 120),
-        SurfacePaletteSpec("nebula_slate", "Nebula Slate", true, 0xFF0D0B18L, 0xFF151228L, 0xCC1E1A36L, 0xE6282346L, 0xFF0F0C1CL, 120),
-        SurfacePaletteSpec("carbon_violet", "Carbon Violet", true, 0xFF100A16L, 0xFF1A1024L, 0xCC241731L, 0xE62F1F40L, 0xFF120B18L, 120),
-        SurfacePaletteSpec("espresso_dark", "Espresso Dark", true, 0xFF120D0BL, 0xFF1C1410L, 0xCC261B16L, 0xE633241DL, 0xFF140E0CL, 120),
-        SurfacePaletteSpec("clean_light", "Clean Light", false, 0xFFF3F6FCL, 0xFFE6EEF9L, 0xD1FFFFFFL, 0xE6FFFFFFL, 0xFFE9EFF8L, 0),
-        SurfacePaletteSpec("warm_ivory", "Warm Ivory", false, 0xFFFAF6F0L, 0xFFF0E8DBL, 0xD4FFFDF9L, 0xE8FFFFFFL, 0xFFEEE5D8L, 120),
-        SurfacePaletteSpec("soft_sky", "Soft Sky", false, 0xFFEEF6FCL, 0xFFD9EBF9L, 0xD1F7FBFFL, 0xE6FFFFFFL, 0xFFE0EDF9L, 0),
-        SurfacePaletteSpec("mint_cloud", "Mint Cloud", false, 0xFFEDF8F4L, 0xFFD8EEE6L, 0xD1F7FCF9L, 0xE6FFFFFFL, 0xFFDFEFE9L, 120)
+        // Dark Luxury
+        SurfacePaletteSpec("midnight_aurora", "Midnight Aurora", true, 0xFF050A14L, 0xFF091426L, 0xCC111C30L, 0xE6182640L, 0xFF070D19L, 0),
+        SurfacePaletteSpec("cosmic_nebula", "Cosmic Nebula", true, 0xFF090616L, 0xFF140B2CL, 0xCC1C1238L, 0xE626194BL, 0xFF0B0719L, 0),
+        SurfacePaletteSpec("kyoto_twilight", "Kyoto Twilight", true, 0xFF120B17L, 0xFF211226L, 0xCC28182CL, 0xE6342038L, 0xFF130C18L, 0),
+        SurfacePaletteSpec("obsidian_gold", "Obsidian Gold", true, 0xFF030305L, 0xFF0A0908L, 0xCC141210L, 0xE61D1A15L, 0xFF040406L, 120),
+        SurfacePaletteSpec("deep_ocean", "Deep Ocean", true, 0xFF03101CL, 0xFF061E30L, 0xCC0B273DL, 0xE610344FL, 0xFF041320L, 0),
+        SurfacePaletteSpec("emerald_sanctuary", "Emerald Sanctuary", true, 0xFF04120EL, 0xFF09231BL, 0xCC0E2E24L, 0xE6143D30L, 0xFF051510L, 120),
+        SurfacePaletteSpec("royal_amethyst", "Royal Amethyst", true, 0xFF0E0618L, 0xFF1D0D31L, 0xCC24133AL, 0xE6311B4DL, 0xFF10071BL, 120),
+        SurfacePaletteSpec("solar_dusk", "Solar Dusk", true, 0xFF140A12L, 0xFF28131CL, 0xCC2D1720L, 0xE63A1E28L, 0xFF160C13L, 120),
+        // Crisp Light (dark ink #0F172A + frosted white cards)
+        SurfacePaletteSpec("arctic_glass", "Arctic Glass", false, 0xFFF1F6FDL, 0xFFE1ECFAL, 0xDAFFFFFFL, 0xEEFFFFFFL, 0xFFE7F0FBL, 0),
+        SurfacePaletteSpec("pearl_rose", "Pearl Rose", false, 0xFFFDF5F6L, 0xFFF8E6EAL, 0xDCFFFDFEL, 0xF0FFFFFFL, 0xFFF8EAEDL, 0),
+        SurfacePaletteSpec("morning_sage", "Morning Sage", false, 0xFFF1F8F5L, 0xFFDCEEE7L, 0xDCFCFFFDL, 0xF0FFFFFFL, 0xFFE2F1EBL, 120)
     )
 
-    // 16 Vibrant 2-Stop Gradient Accent Colors (6 free, 10 unlockable)
+    // Curated Multi-Stop Gradient Accents (Default: Crimson -> Coral -> Amber)
     val ACCENTS: List<AccentSwatchSpec> = listOf(
-        AccentSwatchSpec("crimson_rose", "Crimson Rose", 0xFFFF4D6DL, 0xFFCF0632L, 0),
-        AccentSwatchSpec("electric_cyan", "Electric Cyan", 0xFF22D3EEL, 0xFF2563EBL, 0),
-        AccentSwatchSpec("royal_indigo", "Royal Indigo", 0xFF818CF8L, 0xFF4338CAL, 0),
-        AccentSwatchSpec("emerald_mint", "Emerald Mint", 0xFF34D399L, 0xFF0D9488L, 0),
-        AccentSwatchSpec("amber_gold", "Amber Gold", 0xFFFCD34DL, 0xFFEA580CL, 0),
-        AccentSwatchSpec("coral_sunset", "Coral Sunset", 0xFFFB7185L, 0xFFF97316L, 80),
-        AccentSwatchSpec("electric_violet", "Violet", 0xFFA78BFAL, 0xFF6D28D9L, 80),
-        AccentSwatchSpec("hot_magenta", "Magenta", 0xFFF472B6L, 0xFF9333EAL, 80),
-        AccentSwatchSpec("teal_pulse", "Teal Pulse", 0xFF2DD4BFL, 0xFF0284C7L, 80),
-        AccentSwatchSpec("sky_azure", "Sky Azure", 0xFF38BDF8L, 0xFF4F46E5L, 0),
-        AccentSwatchSpec("lime_spark", "Lime Spark", 0xFFA3E635L, 0xFF059669L, 80),
-        AccentSwatchSpec("peach_glow", "Peach Glow", 0xFFFDBA74L, 0xFFF43F5EL, 80),
-        AccentSwatchSpec("ruby_flare", "Ruby Flare", 0xFFFB7185L, 0xFFB91C1CL, 80),
-        AccentSwatchSpec("lavender_mist", "Lavender", 0xFFC4B5FDL, 0xFFEC4899L, 80),
-        AccentSwatchSpec("bronze_flame", "Bronze", 0xFFF59E0BL, 0xFF9A3412L, 80),
-        AccentSwatchSpec("ice_cobalt", "Ice Cobalt", 0xFF67E8F9L, 0xFF1D4ED8L, 80)
+        AccentSwatchSpec("crimson_coral_amber", "Crimson Sunset", 0xFFE11D48L, 0xFFFB7185L, 0xFFF59E0BL, 0),
+        AccentSwatchSpec("electric_cyan", "Electric Cyan", 0xFF22D3EEL, 0xFF38BDF8L, 0xFF2563EBL, 0),
+        AccentSwatchSpec("emerald_jade", "Emerald Jade", 0xFF34D399L, 0xFF10B981L, 0xFF0D9488L, 0),
+        AccentSwatchSpec("champagne_gold", "Champagne Gold", 0xFFFDE68AL, 0xFFFBBF24L, 0xFFD97706L, 80),
+        AccentSwatchSpec("royal_violet", "Royal Violet", 0xFFC084FCL, 0xFF8B5CF6L, 0xFF4F46E5L, 0),
+        AccentSwatchSpec("rose_gold", "Rose Gold", 0xFFFDA4AFL, 0xFFF472B6L, 0xFFD97706L, 80),
+        AccentSwatchSpec("biolum_teal", "Sapphire Teal", 0xFF2DD4BFL, 0xFF06B6D4L, 0xFF1D4ED8L, 80),
+        AccentSwatchSpec("solar_amber", "Solar Amber", 0xFFFB923CL, 0xFFF97316L, 0xFFE11D48L, 80),
+        AccentSwatchSpec("amethyst_pulse", "Amethyst Pulse", 0xFFE879F9L, 0xFFA855F7L, 0xFF6366F1L, 80),
+        AccentSwatchSpec("arctic_cobalt", "Arctic Cobalt", 0xFF67E8F9L, 0xFF3B82F6L, 0xFF4338CAL, 0)
     )
 
-    // 27 Native Wallpapers (explicit isLight flag + 8 free, 19 unlockable)
+    // Curated Luxury Wallpapers (zero flat solids, zero muddy/washed-out skies)
     val WALLPAPERS: List<WallpaperSpec> = listOf(
-        WallpaperSpec("aurora_peaks", "Aurora Peaks", WallpaperMotif.AURORA_PEAKS, 0xFF060912L, 0xFF0C152BL, 0xFF070B14L, 0xFF0EA5E9L, 0xFF6366F1L, true, false, 0),
-        WallpaperSpec("day_night_sky", "Day & Night Sky", WallpaperMotif.DAY_NIGHT_SKY, 0xFF0A1632L, 0xFF1D2C54L, 0xFF0B1020L, 0xFF38BDF8L, 0xFFFBBF24L, true, false, 0),
-        WallpaperSpec("midnight_starfield", "Midnight Starfield", WallpaperMotif.STARFIELD, 0xFF03050BL, 0xFF080D1CL, 0xFF04060EL, 0xFF818CF8L, 0xFF38BDF8L, true, false, 0),
-        WallpaperSpec("sunset_horizon", "Sunset Horizon", WallpaperMotif.SUNSET_HORIZON, 0xFF1F0C24L, 0xFF5A1D3BL, 0xFF120816L, 0xFFFB7185L, 0xFFF59E0BL, true, false, 0),
-        WallpaperSpec("ocean_drift", "Ocean Drift", WallpaperMotif.OCEAN_DRIFT, 0xFF041421L, 0xFF0A2E44L, 0xFF04121EL, 0xFF06B6D4L, 0xFF2DD4BFL, true, false, 0),
-        WallpaperSpec("cyber_grid", "Cyber Grid", WallpaperMotif.CYBER_GRID, 0xFF050711L, 0xFF0C1024L, 0xFF05070FL, 0xFFEC4899L, 0xFF38BDF8L, false, false, 100),
-        WallpaperSpec("emerald_mist", "Emerald Mist", WallpaperMotif.AURORA_PEAKS, 0xFF04140EL, 0xFF0A2B1FL, 0xFF05110CL, 0xFF10B981L, 0xFF34D399L, true, false, 100),
-        WallpaperSpec("cosmic_dust", "Cosmic Dust", WallpaperMotif.NEBULA_ORBS, 0xFF0C0717L, 0xFF1C1036L, 0xFF080512L, 0xFFA855F7L, 0xFFF43F5EL, false, false, 100),
-        WallpaperSpec("lavender_dawn", "Lavender Dawn", WallpaperMotif.SUNSET_HORIZON, 0xFF1B1633L, 0xFF33285CL, 0xFF120E24L, 0xFFA78BFAL, 0xFFF9A8D4L, false, false, 100),
-        WallpaperSpec("rose_quartz", "Rose Quartz", WallpaperMotif.NEBULA_ORBS, 0xFF1A0A14L, 0xFF331124L, 0xFF12060EL, 0xFFF43F5EL, 0xFFFB7185L, false, false, 100),
-        WallpaperSpec("amber_dusk", "Amber Dusk", WallpaperMotif.SUNSET_HORIZON, 0xFF1A1008L, 0xFF3B2210L, 0xFF120A05L, 0xFFF59E0BL, 0xFFEA580CL, false, false, 100),
-        WallpaperSpec("slate_minimal", "Slate Minimal", WallpaperMotif.MINIMAL_GLOW, 0xFF0B0F17L, 0xFF111827L, 0xFF0A0E16L, 0xFF64748BL, 0xFF334155L, false, false, 100),
-        WallpaperSpec("glacier_blue", "Glacier Blue", WallpaperMotif.OCEAN_DRIFT, 0xFF081826L, 0xFF11324FL, 0xFF061320L, 0xFF38BDF8L, 0xFF93C5FDL, false, false, 100),
-        WallpaperSpec("sakura_breeze", "Sakura Breeze", WallpaperMotif.NEBULA_ORBS, 0xFF1E1019L, 0xFF3B1E30L, 0xFF140B12L, 0xFFEC4899L, 0xFFFBCFE8L, false, false, 100),
-        WallpaperSpec("nordic_pine", "Nordic Pine", WallpaperMotif.AURORA_PEAKS, 0xFF071310L, 0xFF102A22L, 0xFF06100DL, 0xFF2DD4BFL, 0xFF10B981L, false, false, 100),
-        WallpaperSpec("volcanic_ember", "Volcanic Ember", WallpaperMotif.SUNSET_HORIZON, 0xFF160808L, 0xFF361010L, 0xFF100505L, 0xFFEF4444L, 0xFFF97316L, false, false, 100),
-        WallpaperSpec("deep_indigo", "Deep Indigo", WallpaperMotif.STARFIELD, 0xFF06071AL, 0xFF12143BL, 0xFF050614L, 0xFF6366F1L, 0xFF818CF8L, false, false, 100),
-        WallpaperSpec("gold_horizon", "Gold Horizon", WallpaperMotif.DAY_NIGHT_SKY, 0xFF120F07L, 0xFF2E230DL, 0xFF0D0A05L, 0xFFFBBF24L, 0xFFD97706L, false, false, 100),
-        WallpaperSpec("neon_rain", "Neon Rain", WallpaperMotif.CYBER_GRID, 0xFF040B14L, 0xFF0A1D33L, 0xFF03080FL, 0xFF06B6D4L, 0xFF8B5CF6L, true, false, 120),
-        WallpaperSpec("arctic_glow", "Arctic Glow", WallpaperMotif.AURORA_PEAKS, 0xFF05111AL, 0xFF0C273AL, 0xFF040E16L, 0xFF22D3EEL, 0xFFA5F3FCL, false, false, 100),
-        WallpaperSpec("graphite_flow", "Graphite Flow", WallpaperMotif.MINIMAL_GLOW, 0xFF0A0A0CL, 0xFF17171CL, 0xFF08080AL, 0xFF52525BL, 0xFF27272AL, false, false, 100),
-        WallpaperSpec("ivory_silk", "Ivory Silk", WallpaperMotif.MINIMAL_GLOW, 0xFFFAF6F0L, 0xFFF1E9DCL, 0xFFF7F2EAL, 0xFFF59E0BL, 0xFFFB923CL, false, true, 0),
-        WallpaperSpec("morning_fog", "Morning Fog", WallpaperMotif.MINIMAL_GLOW, 0xFFF2F6FBL, 0xFFE2EBF6L, 0xFFEEF3F9L, 0xFF38BDF8L, 0xFF818CF8L, false, true, 0),
-        WallpaperSpec("mint_whisper", "Mint Whisper", WallpaperMotif.OCEAN_DRIFT, 0xFFECF8F3L, 0xFFD6EFE5L, 0xFFE7F5EFL, 0xFF10B981L, 0xFF2DD4BFL, false, true, 100),
-        WallpaperSpec("soft_peach", "Soft Peach", WallpaperMotif.SUNSET_HORIZON, 0xFFFFF4EEL, 0xFFFCE2D4L, 0xFFFFF0E8L, 0xFFFB923CL, 0xFFFB7185L, false, true, 100),
-        WallpaperSpec("skyline_mist", "Skyline Mist", WallpaperMotif.DAY_NIGHT_SKY, 0xFFEDF5FCL, 0xFFD7E9F8L, 0xFFE7F2FBL, 0xFF60A5FAL, 0xFF38BDF8L, false, true, 100),
-        WallpaperSpec("pure_canvas", "Pure Canvas", WallpaperMotif.MINIMAL_GLOW, 0xFF060912L, 0xFF080C18L, 0xFF060912L, 0xFF0F172AL, 0xFF0F172AL, false, false, 0)
+        // 8 Dark Luxury
+        WallpaperSpec("aurora_peaks", "Midnight Aurora", WallpaperMotif.AURORA_PEAKS, 0xFF050A14L, 0xFF091B29L, 0xFF060B18L, 0xFF10B981L, 0xFF8B5CF6L, true, false, 0),
+        WallpaperSpec("cosmic_nebula", "Cosmic Nebula", WallpaperMotif.NEBULA_ORBS, 0xFF090517L, 0xFF1B0E3AL, 0xFF0A0618L, 0xFF6366F1L, 0xFFEC4899L, true, false, 0),
+        WallpaperSpec("kyoto_twilight", "Kyoto Twilight", WallpaperMotif.SUNSET_HORIZON, 0xFF110B19L, 0xFF2E1729L, 0xFF0E0913L, 0xFFF472B6L, 0xFFF59E0BL, true, false, 0),
+        WallpaperSpec("obsidian_gold", "Obsidian Gold", WallpaperMotif.MINIMAL_GLOW, 0xFF020203L, 0xFF0A0806L, 0xFF020203L, 0xFFFBBF24L, 0xFFD97706L, true, false, 100),
+        WallpaperSpec("deep_ocean", "Deep Ocean", WallpaperMotif.OCEAN_DRIFT, 0xFF030F1CL, 0xFF082D47L, 0xFF041322L, 0xFF06B6D4L, 0xFF2563EBL, true, false, 0),
+        WallpaperSpec("emerald_sanctuary", "Emerald Sanctuary", WallpaperMotif.AURORA_PEAKS, 0xFF03120DL, 0xFF0B3025L, 0xFF04110CL, 0xFF10B981L, 0xFF2DD4BFL, true, false, 100),
+        WallpaperSpec("royal_amethyst", "Royal Amethyst", WallpaperMotif.STARFIELD, 0xFF0C0518L, 0xFF230F42L, 0xFF090412L, 0xFFA855F7L, 0xFF6366F1L, true, false, 100),
+        WallpaperSpec("solar_dusk", "Solar Dusk", WallpaperMotif.SUNSET_HORIZON, 0xFF140B14L, 0xFF3E1822L, 0xFF10070DL, 0xFFF97316L, 0xFFE11D48L, true, false, 100),
+        // 3 Crisp Light
+        WallpaperSpec("arctic_glass", "Arctic Glass", WallpaperMotif.FROST_LIGHT, 0xFFF4F8FFL, 0xFFE0ECFDL, 0xFFEEF4FDL, 0xFF38BDF8L, 0xFF818CF8L, true, true, 0),
+        WallpaperSpec("pearl_rose", "Pearl Rose", WallpaperMotif.FROST_LIGHT, 0xFFFFF8F9L, 0xFFFBE7ECL, 0xFFFDF2F4L, 0xFFFB7185L, 0xFFFDBA74L, true, true, 0),
+        WallpaperSpec("morning_sage", "Morning Sage", WallpaperMotif.FROST_LIGHT, 0xFFF3FAF7L, 0xFFD9EFE6L, 0xFFECF6F2L, 0xFF10B981L, 0xFF2DD4BFL, true, true, 100)
     )
 
-    // 20 Complete Looks (one-tap palette + accent + wallpaper)
+    // 11 Curated Complete Looks (fresh-install default = Midnight Aurora)
     val COMPLETE_LOOKS: List<CompleteLookPreset> = listOf(
-        CompleteLookPreset("look_midnight", "Midnight Aurora", "midnight_aurora", "crimson_rose", "aurora_peaks", false),
-        CompleteLookPreset("look_sky_day", "Day & Night", "midnight_aurora", "sky_azure", "day_night_sky", false),
-        CompleteLookPreset("look_clean_light", "Clean Light", "clean_light", "crimson_rose", "morning_fog", false),
-        CompleteLookPreset("look_ocean", "Deep Ocean", "deep_ocean", "electric_cyan", "ocean_drift", false),
-        CompleteLookPreset("look_starlight", "Starfield Pro", "obsidian_pitch", "royal_indigo", "midnight_starfield", true),
-        CompleteLookPreset("look_sunset", "Sunset Pulse", "carbon_violet", "coral_sunset", "sunset_horizon", true),
-        CompleteLookPreset("look_emerald", "Emerald Zen", "forest_dusk", "emerald_mint", "emerald_mist", true),
-        CompleteLookPreset("look_cyber", "Cyber Neon", "obsidian_pitch", "hot_magenta", "cyber_grid", true),
-        CompleteLookPreset("look_cosmos", "Cosmic Velvet", "nebula_slate", "electric_violet", "cosmic_dust", true),
-        CompleteLookPreset("look_lavender", "Lavender Dream", "nebula_slate", "lavender_mist", "lavender_dawn", true),
-        CompleteLookPreset("look_rose", "Rose Quartz", "carbon_violet", "crimson_rose", "rose_quartz", true),
-        CompleteLookPreset("look_amber", "Amber Study", "espresso_dark", "amber_gold", "amber_dusk", true),
-        CompleteLookPreset("look_glacier", "Arctic Focus", "deep_ocean", "ice_cobalt", "glacier_blue", true),
-        CompleteLookPreset("look_sakura", "Sakura Night", "carbon_violet", "hot_magenta", "sakura_breeze", true),
-        CompleteLookPreset("look_nordic", "Nordic Pine", "forest_dusk", "teal_pulse", "nordic_pine", true),
-        CompleteLookPreset("look_ember", "Ruby Ember", "obsidian_pitch", "ruby_flare", "volcanic_ember", true),
-        CompleteLookPreset("look_gold", "Golden Hour", "espresso_dark", "bronze_flame", "gold_horizon", true),
-        CompleteLookPreset("look_ivory", "Warm Ivory", "warm_ivory", "peach_glow", "ivory_silk", true),
-        CompleteLookPreset("look_mint_day", "Mint Breeze", "mint_cloud", "emerald_mint", "mint_whisper", true),
-        CompleteLookPreset("look_sky_day2", "Skyline Clear", "soft_sky", "sky_azure", "skyline_mist", true)
+        CompleteLookPreset("look_midnight", "Midnight Aurora", "midnight_aurora", "crimson_coral_amber", "aurora_peaks", false),
+        CompleteLookPreset("look_cosmic", "Cosmic Nebula", "cosmic_nebula", "amethyst_pulse", "cosmic_nebula", false),
+        CompleteLookPreset("look_kyoto", "Kyoto Twilight", "kyoto_twilight", "rose_gold", "kyoto_twilight", false),
+        CompleteLookPreset("look_ocean", "Deep Ocean", "deep_ocean", "electric_cyan", "deep_ocean", false),
+        CompleteLookPreset("look_arctic", "Arctic Glass", "arctic_glass", "arctic_cobalt", "arctic_glass", false),
+        CompleteLookPreset("look_pearl", "Pearl Rose", "pearl_rose", "crimson_coral_amber", "pearl_rose", false),
+        CompleteLookPreset("look_obsidian_gold", "Obsidian Gold", "obsidian_gold", "champagne_gold", "obsidian_gold", true),
+        CompleteLookPreset("look_emerald", "Emerald Sanctuary", "emerald_sanctuary", "emerald_jade", "emerald_sanctuary", true),
+        CompleteLookPreset("look_amethyst", "Royal Amethyst", "royal_amethyst", "royal_violet", "royal_amethyst", true),
+        CompleteLookPreset("look_solar", "Solar Dusk", "solar_dusk", "solar_amber", "solar_dusk", true),
+        CompleteLookPreset("look_sage", "Morning Sage", "morning_sage", "emerald_jade", "morning_sage", true)
     )
 
     // 4 Study Buddy Skins (XP Shop)
@@ -253,14 +225,49 @@ object PersonalizationCatalog {
         else -> LocalizedStrings("More & Extras", "Appearance Studio", "Daily & Weekly Quests", "Badges Gallery", "XP Shop", "Language & Audio", "Account & Utilities")
     }
 
-    fun paletteById(id: String): SurfacePaletteSpec =
-        PALETTES.firstOrNull { it.id == id } ?: PALETTES.first()
+    // Legacy ID mapping so saved preferences from older builds upgrade gracefully
+    fun paletteById(id: String): SurfacePaletteSpec {
+        PALETTES.firstOrNull { it.id == id }?.let { return it }
+        return when (id) {
+            "clean_light", "soft_sky" -> PALETTES.first { it.id == "arctic_glass" }
+            "warm_ivory" -> PALETTES.first { it.id == "pearl_rose" }
+            "mint_cloud" -> PALETTES.first { it.id == "morning_sage" }
+            "obsidian_pitch" -> PALETTES.first { it.id == "obsidian_gold" }
+            "forest_dusk" -> PALETTES.first { it.id == "emerald_sanctuary" }
+            "nebula_slate" -> PALETTES.first { it.id == "cosmic_nebula" }
+            "carbon_violet" -> PALETTES.first { it.id == "royal_amethyst" }
+            "espresso_dark" -> PALETTES.first { it.id == "solar_dusk" }
+            else -> PALETTES.first()
+        }
+    }
 
-    fun accentById(id: String): AccentSwatchSpec =
-        ACCENTS.firstOrNull { it.id == id } ?: ACCENTS.first()
+    fun accentById(id: String): AccentSwatchSpec {
+        ACCENTS.firstOrNull { it.id == id }?.let { return it }
+        return when (id) {
+            "crimson_rose", "ruby_flare", "coral_sunset", "peach_glow" -> ACCENTS.first()
+            "royal_indigo", "electric_violet", "lavender_mist", "hot_magenta" -> ACCENTS.first { it.id == "royal_violet" }
+            "emerald_mint", "lime_spark" -> ACCENTS.first { it.id == "emerald_jade" }
+            "amber_gold", "bronze_flame" -> ACCENTS.first { it.id == "champagne_gold" }
+            "teal_pulse", "sky_azure", "ice_cobalt" -> ACCENTS.first { it.id == "electric_cyan" }
+            else -> ACCENTS.first()
+        }
+    }
 
-    fun wallpaperById(id: String): WallpaperSpec =
-        WALLPAPERS.firstOrNull { it.id == id } ?: WALLPAPERS.first()
+    fun wallpaperById(id: String): WallpaperSpec {
+        WALLPAPERS.firstOrNull { it.id == id }?.let { return it }
+        return when (id) {
+            "morning_fog", "skyline_mist" -> WALLPAPERS.first { it.id == "arctic_glass" }
+            "ivory_silk", "soft_peach" -> WALLPAPERS.first { it.id == "pearl_rose" }
+            "mint_whisper" -> WALLPAPERS.first { it.id == "morning_sage" }
+            "emerald_mist", "nordic_pine" -> WALLPAPERS.first { it.id == "emerald_sanctuary" }
+            "cosmic_dust", "lavender_dawn", "deep_indigo", "midnight_starfield" -> WALLPAPERS.first { it.id == "cosmic_nebula" }
+            "rose_quartz", "sakura_breeze", "sunset_horizon" -> WALLPAPERS.first { it.id == "kyoto_twilight" }
+            "amber_dusk", "volcanic_ember" -> WALLPAPERS.first { it.id == "solar_dusk" }
+            "gold_horizon", "graphite_flow", "slate_minimal", "pure_canvas" -> WALLPAPERS.first { it.id == "obsidian_gold" }
+            "glacier_blue", "arctic_glow" -> WALLPAPERS.first { it.id == "deep_ocean" }
+            else -> WALLPAPERS.first()
+        }
+    }
 
     fun isLookLight(look: CompleteLookPreset): Boolean =
         paletteById(look.paletteId).isLight || wallpaperById(look.wallpaperId).isLight
@@ -311,10 +318,9 @@ object PersonalizationCatalog {
         }
     }
 
-    // SHA-256 digests of valid unlock codes (no plaintext secret strings in source)
+    // SHA-256 digest of valid unlock code (no plaintext secret strings in source)
     private val VALID_CODE_SHA256_HEX = setOf(
-        "e403f23a36a36e14dd2a4b192f50e1ef84d370e4284c6d572c57b74d9063f6ec",
-        "ab1a8ea407f65fd9ed302c68cb1b82d2bc25dc73ad24b7fc9783f30406053e02"
+        "8e3ca56bd414a7896ca9726a1c559c540630ca69e2a7c4358c3c728c8b961eda"
     )
 
     fun verifyRedeemCode(rawCode: String): Boolean {

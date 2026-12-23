@@ -1,5 +1,7 @@
 package com.mayank.studyflow.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -7,6 +9,16 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -43,9 +55,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -56,6 +66,7 @@ import com.mayank.studyflow.data.ClockStyle
 import com.mayank.studyflow.data.TimerMode
 import com.mayank.studyflow.data.TimerUiState
 import com.mayank.studyflow.ui.theme.LocalAppStrings
+import com.mayank.studyflow.ui.theme.LocalHapticsHelper
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
 import com.mayank.studyflow.ui.theme.toClockTextStyle
 import kotlin.math.PI
@@ -80,7 +91,7 @@ fun InteractiveTimerDial(
     modifier: Modifier = Modifier
 ) {
     val colors = StudyFlowTheme.colors
-    val haptic = LocalHapticFeedback.current
+    val haptics = LocalHapticsHelper.current
     val canDrag = !isFullscreen && !timer.isRunning && !timer.isPaused && timer.mode != TimerMode.COUNT_UP
     val maxMinutes = when (timer.mode) {
         TimerMode.BREAK -> TimerUiState.MAX_BREAK_MINUTES
@@ -157,7 +168,7 @@ fun InteractiveTimerDial(
                     val mins = offsetToMinutes(offset, cx, cy, minMinutes, latestMaxMinutes)
                     lastHapticMin = mins
                     latestOnChange(mins, false)
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    haptics.tick()
                 },
                 onDragEnd = {
                     if (!latestCanDrag) return@detectDragGestures
@@ -175,7 +186,7 @@ fun InteractiveTimerDial(
                     val mins = offsetToMinutes(change.position, cx, cy, minMinutes, latestMaxMinutes)
                     if (mins != lastHapticMin) {
                         lastHapticMin = mins
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptics.tick()
                         latestOnChange(mins, false)
                     }
                 }
@@ -195,7 +206,7 @@ fun InteractiveTimerDial(
                 if (dist in inner..outer) {
                     val mins = offsetToMinutes(offset, cx, cy, minMinutes, latestMaxMinutes)
                     lastHapticMin = mins
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    haptics.tick()
                     latestOnChange(mins, true)
                 }
             }
@@ -451,19 +462,39 @@ private fun FlipClockStyleView(
                         .border(1.4.dp, borderColor, RoundedCornerShape(16.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = part,
-                        style = timer.clockFont.toClockTextStyle(
-                            fontSize = if (isFullscreen) 42.sp else 35.sp,
-                            color = textColor
+                    // Crisp glossy split-card Flip tile with smooth vertical transition on second change
+                    AnimatedContent(
+                        targetState = part,
+                        transitionSpec = {
+                            (fadeIn(tween(180)) +
+                                slideInVertically(tween(200)) { -it / 3 }) togetherWith
+                                (fadeOut(tween(140)) +
+                                    slideOutVertically(tween(180)) { it / 3 })
+                        },
+                        label = "flipTile_$idx"
+                    ) { digit ->
+                        Text(
+                            text = digit,
+                            style = timer.clockFont.toClockTextStyle(
+                                fontSize = if (isFullscreen) 42.sp else 35.sp,
+                                color = textColor
+                            )
                         )
+                    }
+                    // Top gloss sheen
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height((tileSize + 12.dp) / 2f)
+                            .align(Alignment.TopCenter)
+                            .background(Color.White.copy(alpha = if (isDarkSurface) 0.08f else 0.35f))
                     )
                     // Crisp center flip hinge line
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(1.5.dp)
-                            .background(Color.Black.copy(alpha = if (isDarkSurface) 0.52f else 0.14f))
+                            .height(2.dp)
+                            .background(Color.Black.copy(alpha = if (isDarkSurface) 0.65f else 0.18f))
                     )
                 }
                 if (idx < parts.lastIndex) {
@@ -749,19 +780,33 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawClassicRing(
 ) {
     val topLeft = Offset(cx - radius, cy - radius)
     val sz = Size(radius * 2f, radius * 2f)
+    val boldStroke = if (mini) progressStroke * 1.15f else maxOf(progressStroke, 12.dp.toPx())
 
-    // Subtle 60 tick marks inside the ring (skip micro ticks in mini preview)
+    // Ambient radial wash behind the arc
+    if (radius > 0f) {
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(accentA.copy(alpha = 0.14f), Color.Transparent),
+                center = Offset(cx, cy),
+                radius = radius * 1.25f
+            ),
+            radius = radius * 1.25f,
+            center = Offset(cx, cy)
+        )
+    }
+
+    // Crisp segmented tick marks inside the ring
     if (!mini) {
-        val tickOuter = radius - 12.dp.toPx()
+        val tickOuter = radius - boldStroke * 0.95f
         for (i in 0 until 60) {
             val isMajor = i % 5 == 0
             val angle = (i * 6.0 - 90.0) * (PI / 180.0)
-            val inner = tickOuter - (if (isMajor) 7.dp.toPx() else 3.5.dp.toPx())
+            val inner = tickOuter - (if (isMajor) 8.5.dp.toPx() else 4.dp.toPx())
             drawLine(
-                color = trackColor.copy(alpha = if (isMajor) 0.55f else 0.25f),
+                color = if (isMajor) accentA.copy(alpha = 0.65f) else trackColor.copy(alpha = 0.42f),
                 start = Offset(cx + cos(angle).toFloat() * inner, cy + sin(angle).toFloat() * inner),
                 end = Offset(cx + cos(angle).toFloat() * tickOuter, cy + sin(angle).toFloat() * tickOuter),
-                strokeWidth = if (isMajor) 1.8.dp.toPx() else 1.dp.toPx(),
+                strokeWidth = if (isMajor) 2.2.dp.toPx() else 1.2.dp.toPx(),
                 cap = StrokeCap.Round
             )
         }
@@ -775,21 +820,21 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawClassicRing(
         useCenter = false,
         topLeft = topLeft,
         size = sz,
-        style = Stroke(width = trackStroke, cap = StrokeCap.Round)
+        style = Stroke(width = boldStroke * 0.72f, cap = StrokeCap.Round)
     )
 
-    // Soft glow halo behind active arc
+    // Soft ambient glow halo behind active arc
     drawArc(
-        brush = Brush.sweepGradient(listOf(accentA.copy(alpha = 0.22f), accentB.copy(alpha = 0.22f), accentA.copy(alpha = 0.22f)), Offset(cx, cy)),
+        brush = Brush.sweepGradient(listOf(accentA.copy(alpha = 0.28f), accentB.copy(alpha = 0.28f), accentA.copy(alpha = 0.28f)), Offset(cx, cy)),
         startAngle = -90f,
         sweepAngle = arcFraction * 360f,
         useCenter = false,
         topLeft = topLeft,
         size = sz,
-        style = Stroke(width = progressStroke * 2.15f, cap = StrokeCap.Round)
+        style = Stroke(width = boldStroke * 2.1f, cap = StrokeCap.Round)
     )
 
-    // Bold sweep-gradient progress arc
+    // Bold 12dp+ sweep-gradient progress arc
     drawArc(
         brush = Brush.sweepGradient(
             colors = listOf(accentA, accentB, accentA),
@@ -800,7 +845,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawClassicRing(
         useCenter = false,
         topLeft = topLeft,
         size = sz,
-        style = Stroke(width = progressStroke, cap = StrokeCap.Round)
+        style = Stroke(width = boldStroke, cap = StrokeCap.Round)
     )
 
     if (showKnob) {
@@ -823,25 +868,37 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawNeonGlowRing(
 ) {
     val topLeft = Offset(cx - radius, cy - radius)
     val sz = Size(radius * 2f, radius * 2f)
-    drawCircle(color = trackColor, radius = radius, center = Offset(cx, cy), style = Stroke(trackStroke))
-    // Multi-pass layered neon aura (zero blur shader)
+    val core = if (mini) progressStroke * 1.1f else maxOf(progressStroke, 10.5.dp.toPx())
+    if (radius > 0f) {
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(accentB.copy(alpha = 0.14f + 0.08f * pulse), Color.Transparent),
+                center = Offset(cx, cy),
+                radius = radius * 1.18f
+            ),
+            radius = radius * 1.18f,
+            center = Offset(cx, cy)
+        )
+    }
+    drawCircle(color = trackColor, radius = radius, center = Offset(cx, cy), style = Stroke(core * 0.6f))
+    // Multi-pass neon bloom halo (outer wide soft + mid saturated + crisp bright core)
     drawArc(
-        color = accentA.copy(alpha = 0.16f + 0.08f * pulse),
+        color = accentA.copy(alpha = 0.18f + 0.10f * pulse),
         startAngle = -90f,
         sweepAngle = arcFraction * 360f,
         useCenter = false,
         topLeft = topLeft,
         size = sz,
-        style = Stroke(width = progressStroke * 2.4f, cap = StrokeCap.Round)
+        style = Stroke(width = core * 2.7f, cap = StrokeCap.Round)
     )
     drawArc(
-        color = accentB.copy(alpha = 0.28f + 0.06f * (1f - pulse)),
+        color = accentB.copy(alpha = 0.36f + 0.10f * (1f - pulse)),
         startAngle = -90f,
         sweepAngle = arcFraction * 360f,
         useCenter = false,
         topLeft = topLeft,
         size = sz,
-        style = Stroke(width = progressStroke * 1.55f, cap = StrokeCap.Round)
+        style = Stroke(width = core * 1.65f, cap = StrokeCap.Round)
     )
     drawArc(
         brush = Brush.sweepGradient(listOf(accentA, accentB, accentA), Offset(cx, cy)),
@@ -850,9 +907,18 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawNeonGlowRing(
         useCenter = false,
         topLeft = topLeft,
         size = sz,
-        style = Stroke(width = progressStroke, cap = StrokeCap.Round)
+        style = Stroke(width = core, cap = StrokeCap.Round)
     )
-    drawDialKnob(cx, cy, radius, arcFraction, accentA, mini = mini)
+    drawArc(
+        color = Color.White.copy(alpha = 0.62f),
+        startAngle = -90f,
+        sweepAngle = arcFraction * 360f,
+        useCenter = false,
+        topLeft = topLeft,
+        size = sz,
+        style = Stroke(width = core * 0.28f, cap = StrokeCap.Round)
+    )
+    drawDialKnob(cx, cy, radius, arcFraction, accentB, mini = mini)
 }
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawMinimalRing(
@@ -870,6 +936,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawMinimalRing(
 ) {
     val topLeft = Offset(cx - radius, cy - radius)
     val sz = Size(radius * 2f, radius * 2f)
+    val boldStroke = if (mini) progressStroke * 1.15f else maxOf(progressStroke, 11.dp.toPx())
     drawArc(
         color = trackColor,
         startAngle = -90f,
@@ -877,16 +944,30 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawMinimalRing(
         useCenter = false,
         topLeft = topLeft,
         size = sz,
-        style = Stroke(width = trackStroke, cap = StrokeCap.Round)
+        style = Stroke(width = boldStroke * 0.68f, cap = StrokeCap.Round)
     )
+    // Crisp cardinal watch markers (12, 3, 6, 9)
+    val markerLen = if (mini) 3.dp.toPx() else 9.dp.toPx()
+    val markerOuter = radius - boldStroke * 0.9f
+    for (q in 0 until 4) {
+        val rad = (q * 90.0 - 90.0) * (PI / 180.0)
+        val inner = markerOuter - markerLen
+        drawLine(
+            color = accentA.copy(alpha = 0.85f),
+            start = Offset(cx + cos(rad).toFloat() * inner, cy + sin(rad).toFloat() * inner),
+            end = Offset(cx + cos(rad).toFloat() * markerOuter, cy + sin(rad).toFloat() * markerOuter),
+            strokeWidth = if (mini) 1.6.dp.toPx() else 3.2.dp.toPx(),
+            cap = StrokeCap.Round
+        )
+    }
     drawArc(
-        color = accentA.copy(alpha = 0.16f),
+        color = accentA.copy(alpha = 0.18f),
         startAngle = -90f,
         sweepAngle = arcFraction * 360f,
         useCenter = false,
         topLeft = topLeft,
         size = sz,
-        style = Stroke(width = progressStroke * 1.75f, cap = StrokeCap.Round)
+        style = Stroke(width = boldStroke * 1.75f, cap = StrokeCap.Round)
     )
     drawArc(
         brush = Brush.sweepGradient(listOf(accentA, accentB, accentA), Offset(cx, cy)),
@@ -895,7 +976,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawMinimalRing(
         useCenter = false,
         topLeft = topLeft,
         size = sz,
-        style = Stroke(width = progressStroke, cap = StrokeCap.Round)
+        style = Stroke(width = boldStroke, cap = StrokeCap.Round)
     )
     if (showKnob) {
         drawDialKnob(cx, cy, radius, arcFraction, accentA, mini = mini)
@@ -994,9 +1075,9 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawHourglassBackdr
         }
     }
 
-    // Crisp hourglass frame strokes
-    drawPath(upperPath, color = trackColor.copy(alpha = 0.85f), style = Stroke((2.dp * s).toPx(), cap = StrokeCap.Round))
-    drawPath(lowerPath, color = trackColor.copy(alpha = 0.85f), style = Stroke((2.dp * s).toPx(), cap = StrokeCap.Round))
+    // Crisp bold hourglass frame strokes
+    drawPath(upperPath, color = accentA.copy(alpha = 0.55f), style = Stroke((2.6.dp * s).toPx(), cap = StrokeCap.Round))
+    drawPath(lowerPath, color = accentB.copy(alpha = 0.55f), style = Stroke((2.6.dp * s).toPx(), cap = StrokeCap.Round))
 }
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPlanetOrbit(
@@ -1015,17 +1096,18 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPlanetOrbit(
     val topLeft = Offset(cx - radius, cy - radius)
     val sz = Size(radius * 2f, radius * 2f)
 
-    // Inner & outer concentric orbit paths
-    drawCircle(color = trackColor.copy(alpha = 0.65f), radius = radius * 0.76f, center = Offset(cx, cy), style = Stroke((1.4.dp * s).toPx()))
-    drawCircle(color = trackColor, radius = radius, center = Offset(cx, cy), style = Stroke(width = progressStroke))
+    // Inner & outer concentric dashed orbit tracks
+    val dash = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(if (mini) 5f else 12f, if (mini) 4f else 9f), 0f)
+    drawCircle(color = trackColor.copy(alpha = 0.72f), radius = radius * 0.76f, center = Offset(cx, cy), style = Stroke((1.8.dp * s).toPx(), pathEffect = dash))
+    drawCircle(color = trackColor, radius = radius, center = Offset(cx, cy), style = Stroke(width = progressStroke, pathEffect = dash))
     drawArc(
-        color = accentB.copy(alpha = 0.18f),
+        color = accentB.copy(alpha = 0.22f),
         startAngle = -90f,
         sweepAngle = arcFraction * 360f,
         useCenter = false,
         topLeft = topLeft,
         size = sz,
-        style = Stroke(width = progressStroke * 1.85f, cap = StrokeCap.Round)
+        style = Stroke(width = progressStroke * 1.95f, cap = StrokeCap.Round)
     )
     drawArc(
         brush = Brush.sweepGradient(listOf(accentA, accentB, accentA), Offset(cx, cy)),
@@ -1037,24 +1119,47 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPlanetOrbit(
         style = Stroke(width = progressStroke, cap = StrokeCap.Round)
     )
 
-    // Orbiting ringed planet on outer ring
+    // Glowing central sun/time core aura
+    if (radius > 0f) {
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(accentA.copy(alpha = 0.16f), Color.Transparent),
+                center = Offset(cx, cy),
+                radius = radius * 0.56f
+            ),
+            radius = radius * 0.56f,
+            center = Offset(cx, cy)
+        )
+    }
+
+    // Orbiting ringed planet on outer ring with luminous trail
     val pAngle = (phase * 2f * PI).toFloat()
+    val pDeg = phase * 360f
+    drawArc(
+        color = accentB.copy(alpha = 0.55f),
+        startAngle = pDeg - 42f,
+        sweepAngle = 42f,
+        useCenter = false,
+        topLeft = topLeft,
+        size = sz,
+        style = Stroke(width = (3.4.dp * s).toPx(), cap = StrokeCap.Round)
+    )
     val px = cx + cos(pAngle) * radius
     val py = cy + sin(pAngle) * radius
-    drawCircle(color = accentB.copy(alpha = 0.30f), radius = (15.dp * s).toPx(), center = Offset(px, py))
-    drawCircle(color = accentB, radius = (7.2.dp * s).toPx(), center = Offset(px, py))
+    drawCircle(color = accentB.copy(alpha = 0.34f), radius = (16.dp * s).toPx(), center = Offset(px, py))
+    drawCircle(color = accentB, radius = (7.8.dp * s).toPx(), center = Offset(px, py))
     drawOval(
-        color = Color.White.copy(alpha = 0.72f),
-        topLeft = Offset(px - (11.dp * s).toPx(), py - (3.2.dp * s).toPx()),
-        size = Size((22.dp * s).toPx(), (6.4.dp * s).toPx()),
-        style = Stroke((1.4.dp * s).toPx())
+        color = Color.White.copy(alpha = 0.78f),
+        topLeft = Offset(px - (12.dp * s).toPx(), py - (3.4.dp * s).toPx()),
+        size = Size((24.dp * s).toPx(), (6.8.dp * s).toPx()),
+        style = Stroke((1.5.dp * s).toPx())
     )
 
     // Secondary moon on inner orbit
     val mAngle = (-phase * 4f * PI).toFloat()
     val mx = cx + cos(mAngle) * radius * 0.76f
     val my = cy + sin(mAngle) * radius * 0.76f
-    drawCircle(color = accentA.copy(alpha = 0.92f), radius = (4.dp * s).toPx(), center = Offset(mx, my))
+    drawCircle(color = accentA.copy(alpha = 0.95f), radius = (4.4.dp * s).toPx(), center = Offset(mx, my))
 }
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLiquidWave(
@@ -1122,8 +1227,23 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLiquidWave(
         }
         drawPath(
             pathFront,
-            brush = Brush.verticalGradient(listOf(waveA.copy(alpha = 0.34f), waveB.copy(alpha = 0.24f)))
+            brush = Brush.verticalGradient(listOf(waveA.copy(alpha = 0.40f), waveB.copy(alpha = 0.30f)))
         )
+
+        // Subtle floating micro-bubbles rising inside liquid sphere
+        val bubbleCount = if (mini) 3 else 7
+        for (i in 0 until bubbleCount) {
+            val bPhase = ((phase * (0.7f + (i % 3) * 0.18f) + i * 0.19f) % 1f)
+            val bx = cx + sin((i * 2.1f + bPhase * 5f).toDouble()).toFloat() * radius * (0.28f + (i % 2) * 0.24f)
+            val by = (cy + radius) - (radius * 1.9f * fillFraction * bPhase)
+            if (by >= waterTop) {
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.36f * (1f - bPhase * 0.5f)),
+                    radius = ((2f + (i % 3) * 1.4f).dp * s).toPx(),
+                    center = Offset(bx, by)
+                )
+            }
+        }
     }
 
     // Bold framing progress ring around the liquid vessel
@@ -1201,13 +1321,25 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSunriseArc(
         style = Stroke(width = progressStroke, cap = StrokeCap.Round)
     )
 
-    // Rising sun orb along the arc
+    // Rising sun orb along the arc with warm sweeping gradient rays
     val orbAngle = (180.0 + arcFraction * 180.0) * (PI / 180.0)
     val ox = cx + cos(orbAngle).toFloat() * radius
     val oy = (cy - radius * 0.56f + radius) + sin(orbAngle).toFloat() * radius
-    drawCircle(color = sunStart.copy(alpha = 0.32f), radius = (16.dp * s).toPx(), center = Offset(ox, oy))
-    drawCircle(color = sunStart, radius = (7.5.dp * s).toPx(), center = Offset(ox, oy))
-    drawCircle(color = Color.White, radius = (3.2.dp * s).toPx(), center = Offset(ox, oy))
+    if (!mini) {
+        for (r in 0 until 8) {
+            val rayAngle = (r * 45.0) * (PI / 180.0)
+            drawLine(
+                color = sunStart.copy(alpha = 0.34f),
+                start = Offset(ox + cos(rayAngle).toFloat() * 11.dp.toPx(), oy + sin(rayAngle).toFloat() * 11.dp.toPx()),
+                end = Offset(ox + cos(rayAngle).toFloat() * 19.dp.toPx(), oy + sin(rayAngle).toFloat() * 19.dp.toPx()),
+                strokeWidth = 2.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+        }
+    }
+    drawCircle(color = sunStart.copy(alpha = 0.36f), radius = (18.dp * s).toPx(), center = Offset(ox, oy))
+    drawCircle(color = sunStart, radius = (8.2.dp * s).toPx(), center = Offset(ox, oy))
+    drawCircle(color = Color.White, radius = (3.4.dp * s).toPx(), center = Offset(ox, oy))
 }
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBreathingPulse(

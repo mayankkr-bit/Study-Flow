@@ -28,8 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.LightMode
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material3.Icon
@@ -47,22 +45,21 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mayank.studyflow.data.StudyFlowUiState
 import com.mayank.studyflow.ui.theme.LocalAppStrings
+import com.mayank.studyflow.ui.theme.LocalHapticsHelper
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
 import com.mayank.studyflow.ui.theme.liquidGlassSurface
 import com.mayank.studyflow.ui.theme.liquidPressClickable
+import java.util.Calendar
 
 @Composable
 fun SharedTopHeader(
     state: StudyFlowUiState,
-    onToggleAlerts: () -> Unit,
     onToggleTheme: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenShop: () -> Unit,
@@ -70,8 +67,17 @@ fun SharedTopHeader(
 ) {
     val colors = StudyFlowTheme.colors
     val strings = LocalAppStrings.current
-    val haptic = LocalHapticFeedback.current
+    val haptics = LocalHapticsHelper.current
     val rank = state.rankInfo
+    val greeting = remember(strings.code) {
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        when (hour) {
+            in 5..11 -> strings.greetMorning
+            in 12..16 -> strings.greetAfternoon
+            in 17..21 -> strings.greetEvening
+            else -> strings.greetNight
+        }
+    }
     val animatedXpProgressState = animateFloatAsState(
         targetValue = rank.progressFor(state.lifetimeXp),
         animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
@@ -115,11 +121,12 @@ fun SharedTopHeader(
                         flowColor = colors.accentStart
                     )
                     Text(
-                        text = "${strings.headerToday}: ${state.formattedTodayShort}",
+                        text = "$greeting · ${state.formattedTodayShort}",
                         color = colors.textSecondary,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         softWrap = false
                     )
                 }
@@ -169,41 +176,12 @@ fun SharedTopHeader(
                     }
                 }
 
-                // Compact Alerts toggle icon button (keeps full StudyFlow wordmark visible on 360dp phones)
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(if (state.alertsEnabled) colors.success.copy(alpha = 0.20f) else colors.pillBg)
-                        .liquidPressClickable(scalePressed = 0.92f) {
-                            onToggleAlerts()
-                        }
-                        .drawBehind {
-                            drawCircle(
-                                color = if (state.alertsEnabled) colors.success.copy(alpha = 0.50f) else colors.cardBorder,
-                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
-                            )
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (state.alertsEnabled) {
-                            Icons.Rounded.NotificationsActive
-                        } else {
-                            Icons.Rounded.NotificationsOff
-                        },
-                        contentDescription = if (state.alertsEnabled) strings.headerAlertsOn else strings.headerAlertsOff,
-                        tint = if (state.alertsEnabled) colors.success else colors.textSecondary,
-                        modifier = Modifier.size(15.dp)
-                    )
-                }
-
                 // Light/Dark Theme toggle button
                 HeaderIconButton(
                     icon = if (state.isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
                     contentDescription = if (state.isDarkTheme) strings.headerLightMode else strings.headerDarkMode,
                     onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptics.tick()
                         onToggleTheme()
                     }
                 )
@@ -213,7 +191,7 @@ fun SharedTopHeader(
                     icon = Icons.Rounded.Settings,
                     contentDescription = strings.headerSettings,
                     onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptics.tick()
                         onOpenSettings()
                     }
                 )
@@ -296,7 +274,7 @@ fun SharedTopHeader(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
                         .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics.tap()
                             onOpenShop()
                         },
                     shape = RoundedCornerShape(50),

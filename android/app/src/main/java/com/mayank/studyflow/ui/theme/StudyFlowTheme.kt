@@ -72,6 +72,7 @@ data class StudyFlowColors(
     val textPrimary: Color,
     val textSecondary: Color,
     val accentStart: Color,
+    val accentMid: Color,
     val accentEnd: Color,
     val pillBg: Color,
     val pillActiveBg: Color,
@@ -86,43 +87,45 @@ data class StudyFlowColors(
 )
 
 val MidnightAuroraDarkColors = StudyFlowColors(
-    bgPrimary = Color(0xFF060912),
-    bgSecondary = Color(0xFF0B1020),
-    cardSurface = Color(0xCC131A2C),
-    cardSurfaceElevated = Color(0xE61A233A),
-    cardBorder = Color(0x24FFFFFF),
+    bgPrimary = Color(0xFF050A14),
+    bgSecondary = Color(0xFF091426),
+    cardSurface = Color(0xCC111C30),
+    cardSurfaceElevated = Color(0xE6182640),
+    cardBorder = Color(0x28FFFFFF),
     textPrimary = Color(0xFFF8FAFC),
     textSecondary = Color(0xFFCBD5E1),
-    accentStart = Color(0xFFFF4D6D),
-    accentEnd = Color(0xFFCF0632),
+    accentStart = Color(0xFFE11D48),
+    accentMid = Color(0xFFFB7185),
+    accentEnd = Color(0xFFF59E0B),
     pillBg = Color(0x1CFFFFFF),
-    pillActiveBg = Color(0x2BF43F5E),
+    pillActiveBg = Color(0x2CE11D48),
     danger = Color(0xFFFB7185),
     success = Color(0xFF34D399),
     warning = Color(0xFFFBBF24),
-    bannerBg = Color(0xFF090D18),
-    auroraA = Color(0xFF0EA5E9),
-    auroraB = Color(0xFF6366F1),
-    auroraC = Color(0xFFF43F5E),
+    bannerBg = Color(0xFF070D19),
+    auroraA = Color(0xFF10B981),
+    auroraB = Color(0xFF8B5CF6),
+    auroraC = Color(0xFFE11D48),
     isDark = true
 )
 
 val CleanLightGlassColors = StudyFlowColors(
-    bgPrimary = Color(0xFFF3F6FC),
-    bgSecondary = Color(0xFFE6EEF9),
-    cardSurface = Color(0xD1FFFFFF),
-    cardSurfaceElevated = Color(0xE6FFFFFF),
-    cardBorder = Color(0x1F0F172A),
+    bgPrimary = Color(0xFFF1F6FD),
+    bgSecondary = Color(0xFFE1ECFA),
+    cardSurface = Color(0xDAFFFFFF),
+    cardSurfaceElevated = Color(0xEEFFFFFF),
+    cardBorder = Color(0x1E0F172A),
     textPrimary = Color(0xFF0F172A),
-    textSecondary = Color(0xFF475569),
-    accentStart = Color(0xFFFF4D6D),
-    accentEnd = Color(0xFFBE123C),
+    textSecondary = Color(0xFF334155),
+    accentStart = Color(0xFFE11D48),
+    accentMid = Color(0xFFFB7185),
+    accentEnd = Color(0xFFD97706),
     pillBg = Color(0x120F172A),
-    pillActiveBg = Color(0x1FE11D48),
+    pillActiveBg = Color(0x1CE11D48),
     danger = Color(0xFFE11D48),
     success = Color(0xFF059669),
     warning = Color(0xFFD97706),
-    bannerBg = Color(0xFFE9EFF8),
+    bannerBg = Color(0xFFE7F0FB),
     auroraA = Color(0xFF38BDF8),
     auroraB = Color(0xFF818CF8),
     auroraC = Color(0xFFFB7185),
@@ -240,7 +243,7 @@ private val StudyFlowTypography = Typography(
 fun StudyFlowTheme(
     isDarkTheme: Boolean,
     paletteId: String = "midnight_aurora",
-    accentId: String = "crimson_rose",
+    accentId: String = "crimson_coral_amber",
     content: @Composable () -> Unit
 ) {
     val paletteSpec = remember(paletteId) { PersonalizationCatalog.paletteById(paletteId) }
@@ -252,11 +255,12 @@ fun StudyFlowTheme(
         bgSecondary = if (usePalette) Color(paletteSpec.bgSecondary) else baseTarget.bgSecondary,
         cardSurface = if (usePalette) Color(paletteSpec.cardSurface) else baseTarget.cardSurface,
         cardSurfaceElevated = if (usePalette) Color(paletteSpec.cardSurfaceElevated) else baseTarget.cardSurfaceElevated,
-        cardBorder = if (isDarkTheme) Color(0x24FFFFFF) else Color(0x1F0F172A),
+        cardBorder = if (isDarkTheme) Color(0x28FFFFFF) else Color(0x1E0F172A),
         textPrimary = if (isDarkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A),
-        textSecondary = if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF475569),
+        textSecondary = if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF334155),
         bannerBg = if (usePalette) Color(paletteSpec.bannerBg) else baseTarget.bannerBg,
         accentStart = Color(accentSpec.startHex),
+        accentMid = Color(accentSpec.midHex),
         accentEnd = Color(accentSpec.endHex),
         pillActiveBg = Color(accentSpec.startHex).copy(alpha = if (isDarkTheme) 0.20f else 0.14f),
         isDark = isDarkTheme
@@ -381,26 +385,35 @@ fun AuroraBackdrop(
                 val alphaAccent = if (colors.isDark) 0.12f else 0.08f
 
                 when (wallpaper.motif) {
-                    WallpaperMotif.DAY_NIGHT_SKY -> {
-                        val sunX = w * (0.25f + 0.50f * (0.5f + 0.5f * sin(p * 0.5f * drift)))
-                        val sunY = h * (0.22f - 0.08f * cos(p * 0.5f * drift))
+                    WallpaperMotif.FROST_LIGHT -> {
+                        val c1 = Offset(w * (0.18f + 0.08f * cos(p) * drift), h * (0.14f + 0.04f * sin(p) * drift))
                         drawCircle(
                             brush = Brush.radialGradient(
-                                colors = listOf(glowB.copy(alpha = 0.26f), Color.Transparent),
-                                center = Offset(sunX, sunY),
-                                radius = w * 0.55f
-                            ),
-                            radius = w * 0.55f,
-                            center = Offset(sunX, sunY)
-                        )
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(glowA.copy(alpha = alphaPrimary), Color.Transparent),
-                                center = Offset(w * 0.5f, h * 0.85f),
+                                colors = listOf(glowA.copy(alpha = 0.22f), Color.Transparent),
+                                center = c1,
                                 radius = w * 0.85f
                             ),
                             radius = w * 0.85f,
-                            center = Offset(w * 0.5f, h * 0.85f)
+                            center = c1
+                        )
+                        val c2 = Offset(w * (0.85f - 0.07f * sin(p * 0.8f) * drift), h * (0.42f + 0.05f * cos(p * 0.7f) * drift))
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(glowB.copy(alpha = 0.18f), Color.Transparent),
+                                center = c2,
+                                radius = w * 0.82f
+                            ),
+                            radius = w * 0.82f,
+                            center = c2
+                        )
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(Color.White.copy(alpha = 0.55f), Color.Transparent),
+                                center = Offset(w * 0.5f, h * 0.10f),
+                                radius = w * 0.90f
+                            ),
+                            radius = w * 0.90f,
+                            center = Offset(w * 0.5f, h * 0.10f)
                         )
                     }
                     WallpaperMotif.STARFIELD -> {
@@ -409,53 +422,49 @@ fun AuroraBackdrop(
                             val sy = ((i * 41 % 85) / 100f) * h
                             val twinkle = 0.25f + 0.55f * (0.5f + 0.5f * sin(p + i * 0.8f))
                             drawCircle(
-                                color = Color.White.copy(alpha = if (colors.isDark) twinkle * 0.45f else 0.15f),
+                                color = Color.White.copy(alpha = if (colors.isDark) twinkle * 0.45f else 0.14f),
                                 radius = (1.2f + (i % 3) * 0.6f).dp.toPx(),
                                 center = Offset(sx, sy)
                             )
                         }
                         drawCircle(
                             brush = Brush.radialGradient(
-                                colors = listOf(glowA.copy(alpha = alphaPrimary), Color.Transparent),
+                                colors = listOf(glowA.copy(alpha = alphaPrimary * 1.15f), Color.Transparent),
                                 center = Offset(w * 0.28f, h * 0.20f),
                                 radius = w * 0.72f
                             ),
                             radius = w * 0.72f,
                             center = Offset(w * 0.28f, h * 0.20f)
                         )
-                    }
-                    WallpaperMotif.CYBER_GRID -> {
-                        val step = 36.dp.toPx()
-                        val gridColor = glowA.copy(alpha = if (colors.isDark) 0.08f else 0.06f)
-                        var x = 0f
-                        while (x < w) {
-                            drawLine(gridColor, Offset(x, 0f), Offset(x, h), strokeWidth = 1f)
-                            x += step
-                        }
-                        var y = 0f
-                        while (y < h) {
-                            drawLine(gridColor, Offset(0f, y), Offset(w, y), strokeWidth = 1f)
-                            y += step
-                        }
                         drawCircle(
                             brush = Brush.radialGradient(
-                                colors = listOf(glowA.copy(alpha = alphaPrimary), Color.Transparent),
-                                center = Offset(w * 0.5f, h * 0.24f),
-                                radius = w * 0.8f
+                                colors = listOf(glowB.copy(alpha = alphaSecondary), Color.Transparent),
+                                center = Offset(w * 0.78f, h * 0.68f),
+                                radius = w * 0.78f
                             ),
-                            radius = w * 0.8f,
-                            center = Offset(w * 0.5f, h * 0.24f)
+                            radius = w * 0.78f,
+                            center = Offset(w * 0.78f, h * 0.68f)
                         )
                     }
                     WallpaperMotif.SUNSET_HORIZON -> {
                         drawCircle(
                             brush = Brush.radialGradient(
-                                colors = listOf(glowB.copy(alpha = 0.28f), glowA.copy(alpha = 0.12f), Color.Transparent),
+                                colors = listOf(glowB.copy(alpha = 0.30f), glowA.copy(alpha = 0.14f), Color.Transparent),
                                 center = Offset(w * 0.5f, h * 0.62f),
-                                radius = w * 0.90f
+                                radius = w * 0.92f
                             ),
-                            radius = w * 0.90f,
+                            radius = w * 0.92f,
                             center = Offset(w * 0.5f, h * 0.62f)
+                        )
+                        val rim = Offset(w * (0.28f + 0.44f * (0.5f + 0.5f * sin(p * 0.6f))), h * 0.18f)
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(glowA.copy(alpha = 0.18f), Color.Transparent),
+                                center = rim,
+                                radius = w * 0.65f
+                            ),
+                            radius = w * 0.65f,
+                            center = rim
                         )
                     }
                     else -> {
@@ -546,7 +555,7 @@ fun GradientPillButton(
     content: @Composable RowScope.() -> Unit
 ) {
     val colors = StudyFlowTheme.colors
-    val haptic = LocalHapticFeedback.current
+    val haptics = LocalHapticsHelper.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val pressScaleState = animateFloatAsState(
@@ -560,7 +569,7 @@ fun GradientPillButton(
 
     val shape = RoundedCornerShape(50)
     val gradient = Brush.linearGradient(
-        colors = listOf(colors.accentStart, colors.accentEnd),
+        colors = listOf(colors.accentStart, colors.accentMid, colors.accentEnd),
         start = Offset.Zero,
         end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
     )
@@ -572,15 +581,25 @@ fun GradientPillButton(
                 scaleX = s
                 scaleY = s
             }
+            .drawBehind {
+                if (enabled && size.width > 0f && size.height > 0f) {
+                    // Subtle ambient halo behind active primary CTA
+                    drawRoundRect(
+                        color = colors.accentStart.copy(alpha = if (colors.isDark) 0.28f else 0.18f),
+                        topLeft = Offset(-3.dp.toPx(), 2.dp.toPx()),
+                        size = androidx.compose.ui.geometry.Size(size.width + 6.dp.toPx(), size.height + 2.dp.toPx()),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height, size.height)
+                    )
+                }
+            }
             .clip(shape)
             .background(if (enabled) gradient else Brush.horizontalGradient(listOf(colors.pillBg, colors.pillBg)))
             .drawBehind {
                 if (enabled) {
-                    // Subtle Liquid Glass top-edge gloss & press flash
                     drawRect(
                         brush = Brush.verticalGradient(
                             colors = listOf(
-                                Color.White.copy(alpha = if (isPressed) 0.34f else 0.22f),
+                                Color.White.copy(alpha = if (isPressed) 0.34f else 0.24f),
                                 Color.Transparent
                             ),
                             endY = size.height * 0.58f
@@ -593,7 +612,7 @@ fun GradientPillButton(
                 interactionSource = interactionSource,
                 indication = ripple(color = Color.White.copy(alpha = 0.28f))
             ) {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                haptics.tap()
                 onClick()
             }
             .padding(horizontal = horizontalPadding, vertical = verticalPadding),

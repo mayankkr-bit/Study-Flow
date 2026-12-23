@@ -212,7 +212,7 @@ class StudyFlowStateStore(context: Context) {
         val pObj = root.optJSONObject("personalization") ?: JSONObject()
         val lookId = pObj.optString("lookId", "look_midnight").ifBlank { "look_midnight" }
         val paletteId = pObj.optString("paletteId", defaultPalette).ifBlank { defaultPalette }
-        val accentId = pObj.optString("accentId", "crimson_rose").ifBlank { "crimson_rose" }
+        val accentId = pObj.optString("accentId", "crimson_coral_amber").ifBlank { "crimson_coral_amber" }
         val wallpaperId = pObj.optString("wallpaperId", "aurora_peaks").ifBlank { "aurora_peaks" }
         val languageCode = pObj.optString("languageCode", "en").ifBlank { "en" }
         val hapticsEnabled = pObj.optBoolean("hapticsEnabled", true)
@@ -750,6 +750,58 @@ class StudyFlowStateStore(context: Context) {
         }
     }
 
+    /**
+     * Saves elapsed progress when the user chooses "End & Save Progress" in Fullscreen Focus
+     * for either FOCUS countdown or COUNT_UP stopwatch modes.
+     */
+    fun endAndSaveActiveSession() {
+        val t = _uiState.value.timer
+        when (t.mode) {
+            TimerMode.COUNT_UP -> finishCountUpSessionEarly()
+            TimerMode.FOCUS -> {
+                val totalSeconds = t.focusDurationMinutes * 60
+                val elapsedSeconds = (totalSeconds - t.remainingSeconds).coerceAtLeast(0)
+                val minutes = elapsedSeconds / 60
+                if (minutes >= TimerUiState.MIN_COUNT_UP_SAVE_MINUTES) {
+                    completeCurrentSession(minutes)
+                } else {
+                    resetTimer()
+                    setFullscreen(false)
+                }
+            }
+            TimerMode.BREAK -> {
+                resetTimer()
+                setFullscreen(false)
+            }
+        }
+    }
+
+    /**
+     * Saves elapsed progress when the user chooses "End & Save Progress" in Fullscreen Focus
+     * for either FOCUS countdown or COUNT_UP stopwatch modes.
+     */
+    fun endAndSaveActiveSession() {
+        val t = _uiState.value.timer
+        when (t.mode) {
+            TimerMode.COUNT_UP -> finishCountUpSessionEarly()
+            TimerMode.FOCUS -> {
+                val totalSeconds = t.focusDurationMinutes * 60
+                val elapsedSeconds = (totalSeconds - t.remainingSeconds).coerceAtLeast(0)
+                val minutes = elapsedSeconds / 60
+                if (minutes >= TimerUiState.MIN_COUNT_UP_SAVE_MINUTES) {
+                    completeCurrentSession(minutes)
+                } else {
+                    resetTimer()
+                    setFullscreen(false)
+                }
+            }
+            TimerMode.BREAK -> {
+                resetTimer()
+                setFullscreen(false)
+            }
+        }
+    }
+
     private fun completeCurrentSession(minutesCompleted: Int) {
         val todayKey = currentDayKey()
         val prevState = _uiState.value
@@ -1183,6 +1235,14 @@ class StudyFlowStateStore(context: Context) {
             listOf(newTask) + currentTasks
         }
 
+        _uiState.update { it.copy(tasks = nextTasks) }
+        persistTasks(nextTasks)
+    }
+
+    fun restoreTask(task: FocusTaskOption) {
+        val currentTasks = _uiState.value.tasks
+        if (currentTasks.any { it.id == task.id }) return
+        val nextTasks = listOf(task) + currentTasks
         _uiState.update { it.copy(tasks = nextTasks) }
         persistTasks(nextTasks)
     }
@@ -2451,6 +2511,19 @@ class StudyFlowStateStore(context: Context) {
         )
     }
 
+    fun completeOnboardingSetup(dailyHours: Int, focusTags: List<String>) {
+        val safeHours = dailyHours.coerceIn(1, 12).toFloat()
+        setPlannerDailyHours(safeHours, persistNow = true)
+        val palette = listOf(0xFFE11D48L, 0xFF38BDF8L, 0xFF34D399L, 0xFFF59E0BL, 0xFFA855F7L)
+        focusTags.forEachIndexed { idx, tag ->
+            val clean = tag.trim()
+            if (clean.isNotEmpty() && _uiState.value.subjects.none { it.name.equals(clean, ignoreCase = true) }) {
+                addSubject(clean, palette[idx % palette.size])
+            }
+        }
+        markOnboardingSeen()
+    }
+
     fun resetAllAppData() {
         timerAnchorElapsedMs = 0L
         timerAnchorSeconds = 0
@@ -2459,6 +2532,21 @@ class StudyFlowStateStore(context: Context) {
         runCatching { NotificationHelper.syncReminders(appContext, "[]") }
         _uiState.value = loadInitialState().copy(
             personalization = PersonalizationState(hasSeenOnboarding = true)
+        )
+        mergeJson { json ->
+            writePersonalization(json, _uiState.value.personalization)
+        }
+    }
+
+    /** Clears all local prefs and returns cleanly to the first-launch onboarding flow. */
+    fun resetForDeletedAccount() {
+        timerAnchorElapsedMs = 0L
+        timerAnchorSeconds = 0
+        prefs.edit().clear().apply()
+        reminderPrefs.edit().clear().apply()
+        runCatching { NotificationHelper.syncReminders(appContext, "[]") }
+        _uiState.value = loadInitialState().copy(
+            personalization = PersonalizationState(hasSeenOnboarding = false)
         )
         mergeJson { json ->
             writePersonalization(json, _uiState.value.personalization)

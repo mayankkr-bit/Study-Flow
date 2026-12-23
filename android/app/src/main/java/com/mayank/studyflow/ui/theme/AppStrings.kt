@@ -306,7 +306,7 @@ class AppStrings(
     val moreSyncedStatus: String get() = map["moreSyncedStatus"] ?: "Synced"
     val moreAccountTitle: String get() = map["moreAccountTitle"] ?: "Account & Cloud Sync"
     val moreAccountDesc: String get() = map["moreAccountDesc"] ?: "Sign in with Google to automatically back up sessions, goals, themes & Pro unlocks across devices."
-    val moreAccountNoConfig: String get() = map["moreAccountNoConfig"] ?: "Add google-services.json in android/app/ to connect Google Sign-In & Firestore Cloud Sync."
+    val moreAccountNoConfig: String get() = map["moreAccountNoConfig"] ?: "Sign-in is temporarily unavailable. You can continue as Guest and sync later."
     val moreContinueGoogle: String get() = map["moreContinueGoogle"] ?: "Continue with Google"
     val moreSigningIn: String get() = map["moreSigningIn"] ?: "Signing in..."
     val moreLastSyncedFmt: String get() = map["moreLastSyncedFmt"] ?: "Last synced: %s"
@@ -399,6 +399,31 @@ class AppStrings(
     val clockSunrise: String get() = map["clockSunrise"] ?: "Sunrise Arc"
     val clockPulse: String get() = map["clockPulse"] ?: "Breathing Pulse"
 
+    val moreDeleteAccount: String get() = map["moreDeleteAccount"] ?: "Delete Account"
+    val moreDeleteAccountTitle: String get() = map["moreDeleteAccountTitle"] ?: "Permanently delete your account and cloud data?"
+    val moreDeleteAccountBody: String get() = map["moreDeleteAccountBody"] ?: "This permanently removes your StudyFlow profile, cloud backups, and local progress on this device. This cannot be undone."
+    val moreDeleteAccountConfirm: String get() = map["moreDeleteAccountConfirm"] ?: "Delete Permanently"
+    val guideSlide2SetupTitle: String get() = map["guideSlide2SetupTitle"] ?: "Set Your Daily Rhythm"
+    val guideSlide2SetupSub: String get() = map["guideSlide2SetupSub"] ?: "Choose a daily study goal and optional focus tracks to personalize your dashboard."
+    val guideGoalHeading: String get() = map["guideGoalHeading"] ?: "Daily Study Goal"
+    val guideTagsHeading: String get() = map["guideTagsHeading"] ?: "Focus Tracks (Optional)"
+    val guideSlide3AccountTitle: String get() = map["guideSlide3AccountTitle"] ?: "Sync Across Devices"
+    val guideSlide3AccountSub: String get() = map["guideSlide3AccountSub"] ?: "Sign in to back up streaks, tasks, and themes securely, or start right away as Guest."
+    val guideContinueGuest: String get() = map["guideContinueGuest"] ?: "Continue as Guest"
+    val fsEndSave: String get() = map["fsEndSave"] ?: "End & Save Progress"
+    val fsEndDiscard: String get() = map["fsEndDiscard"] ?: "Discard Session"
+    val fsKeepFocusing: String get() = map["fsKeepFocusing"] ?: "Keep Focusing"
+    val tasksQuickAddHint: String get() = map["tasksQuickAddHint"] ?: "Quick add a task…"
+    val tasksTomorrow: String get() = map["tasksTomorrow"] ?: "Tomorrow"
+    val tasksUndo: String get() = map["tasksUndo"] ?: "Undo"
+    val tasksDeletedToast: String get() = map["tasksDeletedToast"] ?: "Task deleted"
+    val planTodayBlocks: String get() = map["planTodayBlocks"] ?: "Today's Focus Blocks"
+    val greetMorning: String get() = map["greetMorning"] ?: "Morning focus"
+    val greetAfternoon: String get() = map["greetAfternoon"] ?: "Afternoon flow"
+    val greetEvening: String get() = map["greetEvening"] ?: "Evening flow"
+    val greetNight: String get() = map["greetNight"] ?: "Late night focus"
+    val moreNotificationsLabel: String get() = map["moreNotificationsLabel"] ?: "Notifications"
+
     override fun equals(other: Any?): Boolean =
         this === other || (other is AppStrings && code == other.code)
 
@@ -472,7 +497,7 @@ class AppStrings(
 }
 
 private fun englishStrings(): AppStrings = AppStrings(
-    map = buildMap(384) {
+    map = buildMap(416) {
         put("code", "en")
         put("commonDone", "Done")
         put("commonCancel", "Cancel")
@@ -757,7 +782,7 @@ private fun englishStrings(): AppStrings = AppStrings(
         put("moreSyncedStatus", "Synced")
         put("moreAccountTitle", "Account & Cloud Sync")
         put("moreAccountDesc", "Sign in with Google to automatically back up sessions, goals, themes & Pro unlocks across devices.")
-        put("moreAccountNoConfig", "Add google-services.json in android/app/ to connect Google Sign-In & Firestore Cloud Sync.")
+        put("moreAccountNoConfig", "Sign-in is temporarily unavailable. You can continue as Guest and sync later.")
         put("moreContinueGoogle", "Continue with Google")
         put("moreSigningIn", "Signing in...")
         put("moreLastSyncedFmt", "Last synced: %s")
@@ -849,6 +874,30 @@ private fun englishStrings(): AppStrings = AppStrings(
         put("clockWave", "Liquid Wave")
         put("clockSunrise", "Sunrise Arc")
         put("clockPulse", "Breathing Pulse")
+        put("moreDeleteAccount", "Delete Account")
+        put("moreDeleteAccountTitle", "Permanently delete your account and cloud data?")
+        put("moreDeleteAccountBody", "This permanently removes your StudyFlow profile, cloud backups, and local progress on this device. This cannot be undone.")
+        put("moreDeleteAccountConfirm", "Delete Permanently")
+        put("guideSlide2SetupTitle", "Set Your Daily Rhythm")
+        put("guideSlide2SetupSub", "Choose a daily study goal and optional focus tracks to personalize your dashboard.")
+        put("guideGoalHeading", "Daily Study Goal")
+        put("guideTagsHeading", "Focus Tracks (Optional)")
+        put("guideSlide3AccountTitle", "Sync Across Devices")
+        put("guideSlide3AccountSub", "Sign in to back up streaks, tasks, and themes securely, or start right away as Guest.")
+        put("guideContinueGuest", "Continue as Guest")
+        put("fsEndSave", "End & Save Progress")
+        put("fsEndDiscard", "Discard Session")
+        put("fsKeepFocusing", "Keep Focusing")
+        put("tasksQuickAddHint", "Quick add a task…")
+        put("tasksTomorrow", "Tomorrow")
+        put("tasksUndo", "Undo")
+        put("tasksDeletedToast", "Task deleted")
+        put("planTodayBlocks", "Today's Focus Blocks")
+        put("greetMorning", "Morning focus")
+        put("greetAfternoon", "Afternoon flow")
+        put("greetEvening", "Evening flow")
+        put("greetNight", "Late night focus")
+        put("moreNotificationsLabel", "Notifications")
     },
     calMonths = listOf("January","February","March","April","May","June","July","August","September","October","November","December"),
     calWeekdaysShort = listOf("Sun","Mon","Tue","Wed","Thu","Fri","Sat"),
@@ -856,7 +905,7 @@ private fun englishStrings(): AppStrings = AppStrings(
 )
 
 private fun hindiStrings(): AppStrings = AppStrings(
-    map = buildMap(384) {
+    map = buildMap(416) {
         put("code", "hi")
         put("commonDone", "हो गया")
         put("commonCancel", "रद्द करें")
@@ -1141,7 +1190,7 @@ private fun hindiStrings(): AppStrings = AppStrings(
         put("moreSyncedStatus", "सिंक्ड")
         put("moreAccountTitle", "खाता और क्लाउड सिंक")
         put("moreAccountDesc", "सत्र, लक्ष्य, थीम और Pro अनलॉक बैकअप के लिए Google से साइन इन करें।")
-        put("moreAccountNoConfig", "क्लाउड सिंक जोड़ने हेतु android/app/ में google-services.json रखें।")
+        put("moreAccountNoConfig", "साइन-इन अभी उपलब्ध नहीं है। आप गेस्ट के रूप में जारी रख सकते हैं और बाद में सिंक कर सकते हैं।")
         put("moreContinueGoogle", "Google से जारी रखें")
         put("moreSigningIn", "साइन इन हो रहा है...")
         put("moreLastSyncedFmt", "पिछला सिंक: %s")
@@ -1233,6 +1282,30 @@ private fun hindiStrings(): AppStrings = AppStrings(
         put("clockWave", "लिक्विड वेव")
         put("clockSunrise", "सनराइज़ आर्क")
         put("clockPulse", "ब्रीदिंग पल्स")
+        put("moreDeleteAccount", "खाता हटाएँ")
+        put("moreDeleteAccountTitle", "क्या अपना खाता और क्लाउड डेटा स्थायी रूप से हटाएँ?")
+        put("moreDeleteAccountBody", "यह इस डिवाइस पर आपकी StudyFlow प्रोफ़ाइल, क्लाउड बैकअप और स्थानीय प्रगति को स्थायी रूप से हटा देगा।")
+        put("moreDeleteAccountConfirm", "स्थायी रूप से हटाएँ")
+        put("guideSlide2SetupTitle", "अपना दैनिक लक्ष्य चुनें")
+        put("guideSlide2SetupSub", "अपने डैशबोर्ड के लिए दैनिक अध्ययन लक्ष्य और वैकल्पिक फ़ोकस टैग चुनें।")
+        put("guideGoalHeading", "दैनिक अध्ययन लक्ष्य")
+        put("guideTagsHeading", "फ़ोकस विषय (वैकल्पिक)")
+        put("guideSlide3AccountTitle", "सभी डिवाइस पर सिंक करें")
+        put("guideSlide3AccountSub", "स्ट्रीक, कार्य और थीम सुरक्षित रखने के लिए साइन इन करें, या गेस्ट के रूप में शुरू करें।")
+        put("guideContinueGuest", "गेस्ट के रूप में जारी रखें")
+        put("fsEndSave", "समाप्त करें और सहेजें")
+        put("fsEndDiscard", "सत्र हटाएँ")
+        put("fsKeepFocusing", "फ़ोकस जारी रखें")
+        put("tasksQuickAddHint", "त्वरित कार्य जोड़ें…")
+        put("tasksTomorrow", "कल")
+        put("tasksUndo", "पूर्ववत करें")
+        put("tasksDeletedToast", "कार्य हटाया गया")
+        put("planTodayBlocks", "आज के फ़ोकस ब्लॉक")
+        put("greetMorning", "सुबह का फ़ोकस")
+        put("greetAfternoon", "दोपहर का प्रवाह")
+        put("greetEvening", "शाम का प्रवाह")
+        put("greetNight", "रात्रि फ़ोकस")
+        put("moreNotificationsLabel", "सूचनाएँ")
     },
     calMonths = listOf("जनवरी","फ़रवरी","मार्च","अप्रैल","मई","जून","जुलाई","अगस्त","सितंबर","अक्टूबर","नवंबर","दिसंबर"),
     calWeekdaysShort = listOf("रवि","सोम","मंगल","बुध","गुरु","शुक्र","शनि"),
@@ -1240,7 +1313,7 @@ private fun hindiStrings(): AppStrings = AppStrings(
 )
 
 private fun spanishStrings(): AppStrings = AppStrings(
-    map = buildMap(384) {
+    map = buildMap(416) {
         put("code", "es")
         put("commonDone", "Listo")
         put("commonCancel", "Cancelar")
@@ -1525,7 +1598,7 @@ private fun spanishStrings(): AppStrings = AppStrings(
         put("moreSyncedStatus", "Sinc.")
         put("moreAccountTitle", "Cuenta y nube")
         put("moreAccountDesc", "Inicia con Google para guardar sesiones, metas y temas.")
-        put("moreAccountNoConfig", "Añade google-services.json en android/app/ para activar la nube.")
+        put("moreAccountNoConfig", "El inicio de sesión no está disponible temporalmente. Puedes continuar como invitado y sincronizar luego.")
         put("moreContinueGoogle", "Continuar con Google")
         put("moreSigningIn", "Iniciando...")
         put("moreLastSyncedFmt", "Última sinc.: %s")
@@ -1617,6 +1690,30 @@ private fun spanishStrings(): AppStrings = AppStrings(
         put("clockWave", "Ola")
         put("clockSunrise", "Amanecer")
         put("clockPulse", "Pulso")
+        put("moreDeleteAccount", "Eliminar cuenta")
+        put("moreDeleteAccountTitle", "¿Eliminar permanentemente tu cuenta y datos en la nube?")
+        put("moreDeleteAccountBody", "Esto elimina permanentemente tu perfil de StudyFlow, copias en la nube y progreso local.")
+        put("moreDeleteAccountConfirm", "Eliminar definitivamente")
+        put("guideSlide2SetupTitle", "Define tu ritmo diario")
+        put("guideSlide2SetupSub", "Elige una meta diaria y etiquetas opcionales para personalizar tu estudio.")
+        put("guideGoalHeading", "Meta diaria de estudio")
+        put("guideTagsHeading", "Áreas de enfoque (Opcional)")
+        put("guideSlide3AccountTitle", "Sincroniza tus dispositivos")
+        put("guideSlide3AccountSub", "Inicia sesión para respaldar rachas y tareas, o empieza ahora como invitado.")
+        put("guideContinueGuest", "Continuar como invitado")
+        put("fsEndSave", "Terminar y guardar")
+        put("fsEndDiscard", "Descartar sesión")
+        put("fsKeepFocusing", "Seguir enfocado")
+        put("tasksQuickAddHint", "Añadir tarea rápida…")
+        put("tasksTomorrow", "Mañana")
+        put("tasksUndo", "Deshacer")
+        put("tasksDeletedToast", "Tarea eliminada")
+        put("planTodayBlocks", "Bloques de enfoque de hoy")
+        put("greetMorning", "Enfoque matutino")
+        put("greetAfternoon", "Flujo de tarde")
+        put("greetEvening", "Flujo vespertino")
+        put("greetNight", "Enfoque nocturno")
+        put("moreNotificationsLabel", "Notificaciones")
     },
     calMonths = listOf("Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"),
     calWeekdaysShort = listOf("Dom","Lun","Mar","Mié","Jue","Vie","Sáb"),
@@ -1624,7 +1721,7 @@ private fun spanishStrings(): AppStrings = AppStrings(
 )
 
 private fun frenchStrings(): AppStrings = AppStrings(
-    map = buildMap(384) {
+    map = buildMap(416) {
         put("code", "fr")
         put("commonDone", "Fait")
         put("commonCancel", "Annuler")
@@ -1909,7 +2006,7 @@ private fun frenchStrings(): AppStrings = AppStrings(
         put("moreSyncedStatus", "Synchro")
         put("moreAccountTitle", "Compte et Cloud")
         put("moreAccountDesc", "Connectez Google pour sauvegarder sessions, thèmes et déblocages.")
-        put("moreAccountNoConfig", "Ajoutez google-services.json dans android/app/.")
+        put("moreAccountNoConfig", "La connexion est temporairement indisponible. Vous pouvez continuer en invité et synchroniser plus tard.")
         put("moreContinueGoogle", "Continuer avec Google")
         put("moreSigningIn", "Connexion...")
         put("moreLastSyncedFmt", "Dernière synchro : %s")
@@ -2001,6 +2098,30 @@ private fun frenchStrings(): AppStrings = AppStrings(
         put("clockWave", "Vague")
         put("clockSunrise", "Aurore")
         put("clockPulse", "Pulsation")
+        put("moreDeleteAccount", "Supprimer le compte")
+        put("moreDeleteAccountTitle", "Supprimer définitivement votre compte et vos données cloud ?")
+        put("moreDeleteAccountBody", "Cela supprime définitivement votre profil StudyFlow, vos sauvegardes cloud et vos progrès locaux.")
+        put("moreDeleteAccountConfirm", "Supprimer définitivement")
+        put("guideSlide2SetupTitle", "Définissez votre rythme")
+        put("guideSlide2SetupSub", "Choisissez un objectif quotidien et des thèmes pour personnaliser votre espace.")
+        put("guideGoalHeading", "Objectif quotidien")
+        put("guideTagsHeading", "Thèmes prioritaires (Optionnel)")
+        put("guideSlide3AccountTitle", "Synchronisez vos appareils")
+        put("guideSlide3AccountSub", "Connectez-vous pour sauvegarder vos séries et tâches, ou continuez en invité.")
+        put("guideContinueGuest", "Continuer en invité")
+        put("fsEndSave", "Terminer et enregistrer")
+        put("fsEndDiscard", "Ignorer la session")
+        put("fsKeepFocusing", "Rester concentré")
+        put("tasksQuickAddHint", "Ajout rapide de tâche…")
+        put("tasksTomorrow", "Demain")
+        put("tasksUndo", "Annuler")
+        put("tasksDeletedToast", "Tâche supprimée")
+        put("planTodayBlocks", "Blocs de concentration du jour")
+        put("greetMorning", "Focus matinal")
+        put("greetAfternoon", "Flow d'après-midi")
+        put("greetEvening", "Flow du soir")
+        put("greetNight", "Focus nocturne")
+        put("moreNotificationsLabel", "Notifications")
     },
     calMonths = listOf("Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"),
     calWeekdaysShort = listOf("Dim","Lun","Mar","Mer","Jeu","Ven","Sam"),
@@ -2008,7 +2129,7 @@ private fun frenchStrings(): AppStrings = AppStrings(
 )
 
 private fun germanStrings(): AppStrings = AppStrings(
-    map = buildMap(384) {
+    map = buildMap(416) {
         put("code", "de")
         put("commonDone", "Fertig")
         put("commonCancel", "Abbrechen")
@@ -2293,7 +2414,7 @@ private fun germanStrings(): AppStrings = AppStrings(
         put("moreSyncedStatus", "Synchr.")
         put("moreAccountTitle", "Konto & Cloud-Sync")
         put("moreAccountDesc", "Mit Google anmelden für automatisches Backup.")
-        put("moreAccountNoConfig", "google-services.json in android/app/ einfügen.")
+        put("moreAccountNoConfig", "Anmeldung vorübergehend nicht verfügbar. Du kannst als Gast fortfahren und später synchronisieren.")
         put("moreContinueGoogle", "Mit Google fortfahren")
         put("moreSigningIn", "Anmelden...")
         put("moreLastSyncedFmt", "Zuletzt: %s")
@@ -2385,6 +2506,30 @@ private fun germanStrings(): AppStrings = AppStrings(
         put("clockWave", "Welle")
         put("clockSunrise", "Morgen")
         put("clockPulse", "Puls")
+        put("moreDeleteAccount", "Konto löschen")
+        put("moreDeleteAccountTitle", "Konto und Cloud-Daten dauerhaft löschen?")
+        put("moreDeleteAccountBody", "Dadurch werden dein StudyFlow-Profil, Cloud-Backups und lokale Fortschritte dauerhaft gelöscht.")
+        put("moreDeleteAccountConfirm", "Endgültig löschen")
+        put("guideSlide2SetupTitle", "Dein tägliches Ziel")
+        put("guideSlide2SetupSub", "Wähle ein Tagesziel und optionale Fokus-Tags für dein Dashboard.")
+        put("guideGoalHeading", "Tägliches Lernziel")
+        put("guideTagsHeading", "Fokus-Themen (Optional)")
+        put("guideSlide3AccountTitle", "Geräteübergreifend synchronisieren")
+        put("guideSlide3AccountSub", "Melde dich an, um Serien und Aufgaben zu sichern, oder starte als Gast.")
+        put("guideContinueGuest", "Als Gast fortfahren")
+        put("fsEndSave", "Beenden & speichern")
+        put("fsEndDiscard", "Sitzung verwerfen")
+        put("fsKeepFocusing", "Weiter fokussieren")
+        put("tasksQuickAddHint", "Aufgabe schnell hinzufügen…")
+        put("tasksTomorrow", "Morgen")
+        put("tasksUndo", "Rückgängig")
+        put("tasksDeletedToast", "Aufgabe gelöscht")
+        put("planTodayBlocks", "Heutige Fokus-Blöcke")
+        put("greetMorning", "Morgen-Fokus")
+        put("greetAfternoon", "Nachmittags-Flow")
+        put("greetEvening", "Abend-Flow")
+        put("greetNight", "Nacht-Fokus")
+        put("moreNotificationsLabel", "Benachrichtigungen")
     },
     calMonths = listOf("Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"),
     calWeekdaysShort = listOf("So","Mo","Di","Mi","Do","Fr","Sa"),
@@ -2392,7 +2537,7 @@ private fun germanStrings(): AppStrings = AppStrings(
 )
 
 private fun portugueseStrings(): AppStrings = AppStrings(
-    map = buildMap(384) {
+    map = buildMap(416) {
         put("code", "pt")
         put("commonDone", "Feito")
         put("commonCancel", "Cancelar")
@@ -2677,7 +2822,7 @@ private fun portugueseStrings(): AppStrings = AppStrings(
         put("moreSyncedStatus", "Sinc.")
         put("moreAccountTitle", "Conta e nuvem")
         put("moreAccountDesc", "Entre com Google para salvar sessões, metas e temas.")
-        put("moreAccountNoConfig", "Adicione google-services.json em android/app/.")
+        put("moreAccountNoConfig", "O login está temporariamente indisponível. Você pode continuar como convidado e sincronizar depois.")
         put("moreContinueGoogle", "Continuar com Google")
         put("moreSigningIn", "Entrando...")
         put("moreLastSyncedFmt", "Última sinc.: %s")
@@ -2769,6 +2914,30 @@ private fun portugueseStrings(): AppStrings = AppStrings(
         put("clockWave", "Onda")
         put("clockSunrise", "Amanhecer")
         put("clockPulse", "Pulso")
+        put("moreDeleteAccount", "Excluir conta")
+        put("moreDeleteAccountTitle", "Excluir permanentemente sua conta e dados na nuvem?")
+        put("moreDeleteAccountBody", "Isso remove permanentemente seu perfil StudyFlow, backups na nuvem e progresso local.")
+        put("moreDeleteAccountConfirm", "Excluir definitivamente")
+        put("guideSlide2SetupTitle", "Defina seu ritmo diário")
+        put("guideSlide2SetupSub", "Escolha uma meta diária e tags opcionais para personalizar seus estudos.")
+        put("guideGoalHeading", "Meta diária de estudo")
+        put("guideTagsHeading", "Focos de estudo (Opcional)")
+        put("guideSlide3AccountTitle", "Sincronize seus dispositivos")
+        put("guideSlide3AccountSub", "Entre para salvar ofensivas e tarefas, ou comece agora como convidado.")
+        put("guideContinueGuest", "Continuar como convidado")
+        put("fsEndSave", "Encerrar e salvar")
+        put("fsEndDiscard", "Descartar sessão")
+        put("fsKeepFocusing", "Continuar focado")
+        put("tasksQuickAddHint", "Adicionar tarefa rápida…")
+        put("tasksTomorrow", "Amanhã")
+        put("tasksUndo", "Desfazer")
+        put("tasksDeletedToast", "Tarefa excluída")
+        put("planTodayBlocks", "Blocos de foco de hoje")
+        put("greetMorning", "Foco da manhã")
+        put("greetAfternoon", "Fluxo da tarde")
+        put("greetEvening", "Fluxo da noite")
+        put("greetNight", "Foco noturno")
+        put("moreNotificationsLabel", "Notificações")
     },
     calMonths = listOf("Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"),
     calWeekdaysShort = listOf("Dom","Seg","Ter","Qua","Qui","Sex","Sáb"),

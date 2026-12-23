@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Tune
@@ -61,11 +62,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -78,6 +78,7 @@ import com.mayank.studyflow.data.SubjectDifficulty
 import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.GradientPillButton
 import com.mayank.studyflow.ui.theme.LocalAppStrings
+import com.mayank.studyflow.ui.theme.LocalHapticsHelper
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -239,8 +240,33 @@ fun PlanScreen(
                             color = colors.textSecondary,
                             fontSize = 12.5.sp,
                             lineHeight = 18.sp,
+                            textAlign = TextAlign.Center,
                             modifier = Modifier.padding(horizontal = 10.dp)
                         )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        GradientPillButton(
+                            onClick = {
+                                editingTarget = null
+                                targetModalOpen = true
+                            },
+                            horizontalPadding = 18.dp,
+                            verticalPadding = 10.dp
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = strings.planAddEntry,
+                                color = Color.White,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
             }
@@ -279,7 +305,7 @@ fun PlanScreen(
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    text = strings.planAutoBlocks,
+                    text = strings.planTodayBlocks,
                     color = colors.textPrimary,
                     fontSize = 16.5.sp,
                     fontWeight = FontWeight.Bold
@@ -368,7 +394,7 @@ private fun PlannerSettingsCard(
 ) {
     val colors = StudyFlowTheme.colors
     val strings = LocalAppStrings.current
-    val haptic = LocalHapticFeedback.current
+    val haptics = LocalHapticsHelper.current
     var sliderValue by remember(dailyHoursLimit) { mutableFloatStateOf(dailyHoursLimit) }
     var lastHapticStep by remember(dailyHoursLimit) { mutableIntStateOf((dailyHoursLimit * 2f).roundToInt()) }
 
@@ -415,20 +441,75 @@ private fun PlannerSettingsCard(
                     fontWeight = FontWeight.Bold
                 )
             }
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = colors.pillActiveBg,
-                border = BorderStroke(1.dp, colors.accentStart.copy(alpha = 0.35f))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
-                    text = formattedHours,
-                    color = colors.accentStart,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(colors.pillBg)
+                        .border(1.dp, colors.cardBorder, CircleShape)
+                        .clickable {
+                            val next = ((sliderValue - 0.5f) * 2f).roundToInt() / 2f
+                            val clamped = next.coerceIn(1f, 12f)
+                            if (clamped != sliderValue) {
+                                haptics.tick()
+                                sliderValue = clamped
+                                lastHapticStep = (clamped * 2f).roundToInt()
+                                onDailyHoursChange(clamped, true)
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Remove,
+                        contentDescription = null,
+                        tint = colors.textPrimary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = colors.pillActiveBg,
+                    border = BorderStroke(1.dp, colors.accentStart.copy(alpha = 0.35f))
+                ) {
+                    Text(
+                        text = formattedHours,
+                        color = colors.accentStart,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(colors.pillBg)
+                        .border(1.dp, colors.cardBorder, CircleShape)
+                        .clickable {
+                            val next = ((sliderValue + 0.5f) * 2f).roundToInt() / 2f
+                            val clamped = next.coerceIn(1f, 12f)
+                            if (clamped != sliderValue) {
+                                haptics.tick()
+                                sliderValue = clamped
+                                lastHapticStep = (clamped * 2f).roundToInt()
+                                onDailyHoursChange(clamped, true)
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = null,
+                        tint = colors.textPrimary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
             }
         }
 
@@ -440,7 +521,7 @@ private fun PlannerSettingsCard(
                 val step = (raw * 2f).roundToInt()
                 if (step != lastHapticStep) {
                     lastHapticStep = step
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    haptics.tick()
                     onDailyHoursChange(step / 2f, false)
                 }
             },
@@ -499,7 +580,7 @@ private fun PlannerSettingsCard(
                         .weight(1f)
                         .clip(RoundedCornerShape(12.dp))
                         .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics.tick()
                             onToggleRestDay(idx)
                         },
                     shape = RoundedCornerShape(12.dp),

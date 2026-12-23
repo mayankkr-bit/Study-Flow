@@ -70,9 +70,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -91,6 +89,7 @@ import com.mayank.studyflow.data.TaskPriority
 import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.GradientPillButton
 import com.mayank.studyflow.ui.theme.LocalAppStrings
+import com.mayank.studyflow.ui.theme.LocalHapticsHelper
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -167,8 +166,11 @@ fun CalendarScreen(
     }
     val subjectLookup = remember(state.subjects) { state.subjects.associateBy { it.id } }
 
-    val sortedExams = remember(state.planner.targets) {
-        state.planner.targets.sortedBy { it.examDateKey }
+    val sortedExams = remember(state.planner.targets, todayKey) {
+        state.planner.targets.sortedWith(
+            compareBy<PlannerTarget> { it.examDateKey < todayKey }
+                .thenBy { it.examDateKey }
+        )
     }
 
     LazyColumn(
@@ -352,6 +354,31 @@ fun CalendarScreen(
                             textAlign = TextAlign.Center,
                             modifier = Modifier.padding(horizontal = 8.dp)
                         )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        GradientPillButton(
+                            onClick = {
+                                editingExam = null
+                                examModalPrefillDate = selectedDayKey
+                                showExamModal = true
+                            },
+                            horizontalPadding = 18.dp,
+                            verticalPadding = 10.dp
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = strings.calAddExamBtn,
+                                color = Color.White,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
             }
@@ -434,7 +461,7 @@ private fun MonthlyCalendarCard(
 ) {
     val colors = StudyFlowTheme.colors
     val strings = LocalAppStrings.current
-    val haptic = LocalHapticFeedback.current
+    val haptics = LocalHapticsHelper.current
     val dayFmt = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
 
     val monthTitle = remember(year, month, strings) {
@@ -510,7 +537,7 @@ private fun MonthlyCalendarCard(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
                         .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics.tick()
                             onJumpToday()
                         },
                     shape = RoundedCornerShape(50),
@@ -600,7 +627,7 @@ private fun MonthlyCalendarCard(
                                         shape = RoundedCornerShape(12.dp)
                                     )
                                     .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        haptics.tick()
                                         onSelectDay(dayKey)
                                     },
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -735,6 +762,7 @@ private fun SelectedDayScheduleCard(
 ) {
     val colors = StudyFlowTheme.colors
     val strings = LocalAppStrings.current
+    val haptics = LocalHapticsHelper.current
     val dateLabel = remember(selectedDayKey) { formatCalendarDateLong(selectedDayKey) }
     val isEmpty = dayExams.isEmpty() && dayTasks.isEmpty() && daySessions.isEmpty()
     val timeFmt = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
@@ -765,7 +793,10 @@ private fun SelectedDayScheduleCard(
                 Surface(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .clickable { onAddTaskForDay() },
+                        .clickable {
+                            haptics.tick()
+                            onAddTaskForDay()
+                        },
                     shape = RoundedCornerShape(50),
                     color = TASK_DOT_COLOR.copy(alpha = 0.14f),
                     border = BorderStroke(1.dp, TASK_DOT_COLOR.copy(alpha = 0.38f))
@@ -783,7 +814,10 @@ private fun SelectedDayScheduleCard(
                 Surface(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .clickable { onAddExamForDay() },
+                        .clickable {
+                            haptics.tick()
+                            onAddExamForDay()
+                        },
                     shape = RoundedCornerShape(50),
                     color = EXAM_DOT_COLOR.copy(alpha = 0.14f),
                     border = BorderStroke(1.dp, EXAM_DOT_COLOR.copy(alpha = 0.38f))

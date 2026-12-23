@@ -15,6 +15,7 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.firestore.FirebaseFirestore
@@ -197,7 +198,7 @@ class FirebaseSyncManager(context: Context) {
         val hasApp = hasFirebaseApp()
         val webClientId = getWebClientId()
         if (!hasApp || webClientId == null) {
-            val msg = "Add google-services.json in android/app/ to enable Google Sign-In"
+            val msg = UNAVAILABLE_MESSAGE
             _accountState.update { it.copy(isConfigured = false, isBusy = false, statusMessage = msg) }
             return Result.failure(IllegalStateException(msg))
         }
@@ -295,12 +296,12 @@ class FirebaseSyncManager(context: Context) {
         silent: Boolean = false
     ): Result<Long> {
         if (!isFirebaseConfigured()) {
-            return Result.failure(IllegalStateException("Cloud Sync not configured"))
+            return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
         }
         val user = currentFirebaseUser()
             ?: return Result.failure(IllegalStateException("Not signed in"))
         val db = firestoreDb()
-            ?: return Result.failure(IllegalStateException("Cloud Sync not configured"))
+            ?: return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
 
         if (!silent) {
             _accountState.update { it.copy(isBusy = true, statusMessage = null) }
@@ -349,12 +350,12 @@ class FirebaseSyncManager(context: Context) {
      */
     suspend fun pullState(): Result<RemoteSyncPayload?> {
         if (!isFirebaseConfigured()) {
-            return Result.failure(IllegalStateException("Cloud Sync not configured"))
+            return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
         }
         val user = currentFirebaseUser()
             ?: return Result.failure(IllegalStateException("Not signed in"))
         val db = firestoreDb()
-            ?: return Result.failure(IllegalStateException("Cloud Sync not configured"))
+            ?: return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
 
         _accountState.update { it.copy(isBusy = true, statusMessage = null) }
 
@@ -399,6 +400,61 @@ class FirebaseSyncManager(context: Context) {
     }
 
     /**
+     * Permanently deletes the user's Firestore document (`users/{uid}/studyflow/state`)
+     * and Firebase Auth user account (Play Store Account Deletion policy).
+     */
+    suspend fun deleteAccount(): Result<Unit> {
+        val user = currentFirebaseUser()
+            ?: return Result.failure(IllegalStateException("Not signed in"))
+        _accountState.update { it.copy(isBusy = true, statusMessage = null) }
+
+        return try {
+            val db = firestoreDb()
+            if (db != null) {
+                try {
+                    withContext(Dispatchers.IO) {
+                        db.collection("users")
+                            .document(user.uid)
+                            .collection("studyflow")
+                            .document("state")
+                            .delete()
+                            .awaitTask()
+                    }
+                } catch (_: Throwable) {
+                    // Proceed with auth deletion even if remote document does not exist
+                }
+            }
+
+            withContext(Dispatchers.IO) {
+                user.delete().awaitTask()
+            }
+
+            try {
+                CredentialManager.create(appContext).clearCredentialState(ClearCredentialStateRequest())
+            } catch (_: Throwable) {
+            }
+            prefs.edit().clear().apply()
+            _accountState.value = CloudAccountState(
+                isConfigured = isFirebaseConfigured(),
+                isSignedIn = false,
+                isBusy = false,
+                lastSyncedAtMs = 0L,
+                statusMessage = "Account deleted"
+            )
+            Result.success(Unit)
+        } catch (_: FirebaseAuthRecentLoginRequiredException) {
+            val msg = "Please sign out, sign in again, then tap Delete Account to confirm."
+            _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
+            Result.failure(IllegalStateException(msg))
+        } catch (e: Throwable) {
+            val msg = e.localizedMessage?.takeIf { it.isNotBlank() }
+                ?: "Unable to delete account right now. Please try again."
+            _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
+            Result.failure(e)
+        }
+    }
+
+    /**
      * Dependency-free coroutine adapter for Google Play Services `Task<T>`.
      */
     private suspend fun <T> Task<T>.awaitTask(): T = suspendCancellableCoroutine { cont ->
@@ -416,5 +472,7 @@ class FirebaseSyncManager(context: Context) {
     companion object {
         private const val SYNC_PREFS_NAME = "studyflow_cloud_sync_prefs"
         private const val KEY_LAST_SYNCED_MS = "last_synced_at_ms"
+        const val UNAVAILABLE_MESSAGE =
+            "Sign-in is temporarily unavailable. You can continue as Guest and sync later."
     }
 }

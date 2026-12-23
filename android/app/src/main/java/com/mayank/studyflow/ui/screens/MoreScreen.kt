@@ -52,6 +52,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CloudQueue
+import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Explore
@@ -132,6 +133,7 @@ import com.mayank.studyflow.ui.theme.CompleteLookPreset
 import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.GradientPillButton
 import com.mayank.studyflow.ui.theme.LocalAppStrings
+import com.mayank.studyflow.ui.theme.LocalHapticsHelper
 import com.mayank.studyflow.ui.theme.PersonalizationCatalog
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
 import com.mayank.studyflow.ui.theme.SurfacePaletteSpec
@@ -240,6 +242,7 @@ fun MoreScreen(
     onGoogleSignIn: () -> Unit,
     onSyncNow: () -> Unit,
     onSignOut: () -> Unit,
+    onDeleteAccount: () -> Unit = {},
     onOpenGuide: () -> Unit,
     onCheckForUpdates: () -> Unit,
     onResetAllData: () -> Unit,
@@ -247,7 +250,7 @@ fun MoreScreen(
 ) {
     val colors = StudyFlowTheme.colors
     val context = LocalContext.current
-    val haptic = LocalHapticFeedback.current
+    val haptics = LocalHapticsHelper.current
     val p = state.personalization
     val strings = LocalAppStrings.current
 
@@ -258,6 +261,7 @@ fun MoreScreen(
     var questsShopExpanded by remember { mutableStateOf(false) }
     var languageExpanded by remember { mutableStateOf(false) }
     var accountExpanded by remember { mutableStateOf(false) }
+    var deleteAccountDialogOpen by remember { mutableStateOf(false) }
 
     // Lightweight on-demand sheets & dialogs
     var allBadgesSheetOpen by remember { mutableStateOf(false) }
@@ -372,9 +376,7 @@ fun MoreScreen(
     }
 
     fun tapHaptic() {
-        if (p.hapticsEnabled) {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        }
+        haptics.tick()
     }
 
     LazyColumn(
@@ -1043,7 +1045,7 @@ fun MoreScreen(
 
                 SettingsToggleRow(
                     icon = Icons.Rounded.NotificationsActive,
-                    title = strings.moreAlertsTitle,
+                    title = strings.moreNotificationsLabel,
                     subtitle = if (state.alertsEnabled) strings.moreAlertsOnSub else strings.moreAlertsOffSub,
                     checked = state.alertsEnabled,
                     onCheckedChange = {
@@ -1850,6 +1852,43 @@ fun MoreScreen(
                                             softWrap = false
                                         )
                                     }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable(enabled = !cloud.isBusy) {
+                                        tapHaptic()
+                                        deleteAccountDialogOpen = true
+                                    },
+                                shape = RoundedCornerShape(50),
+                                color = Color(0xFFE11D48).copy(alpha = 0.12f),
+                                border = BorderStroke(1.dp, Color(0xFFE11D48).copy(alpha = 0.38f))
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 9.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DeleteForever,
+                                        contentDescription = strings.moreDeleteAccount,
+                                        tint = Color(0xFFFB7185),
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = strings.moreDeleteAccount,
+                                        color = if (colors.isDark) Color(0xFFFDA4AF) else Color(0xFFBE123C),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
                                 }
                             }
                         } else {
@@ -2666,6 +2705,52 @@ fun MoreScreen(
             }
         )
     }
+
+    if (deleteAccountDialogOpen) {
+        AlertDialog(
+            onDismissRequest = { deleteAccountDialogOpen = false },
+            containerColor = colors.cardSurfaceElevated,
+            title = {
+                Text(
+                    text = strings.moreDeleteAccountTitle,
+                    color = colors.textPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp
+                )
+            },
+            text = {
+                Text(
+                    text = strings.moreDeleteAccountBody,
+                    color = colors.textSecondary,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        haptics.confirm()
+                        deleteAccountDialogOpen = false
+                        onDeleteAccount()
+                    }
+                ) {
+                    Text(
+                        text = strings.moreDeleteAccountConfirm,
+                        color = colors.danger,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteAccountDialogOpen = false }) {
+                    Text(
+                        text = strings.commonCancel,
+                        color = colors.textSecondary
+                    )
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -3141,16 +3226,24 @@ private fun MiniWallpaperPreview(
                 }
                 drawPath(peaks, color = Color.Black.copy(alpha = 0.38f))
             }
-            WallpaperMotif.DAY_NIGHT_SKY -> {
+            WallpaperMotif.FROST_LIGHT -> {
                 drawCircle(
-                    color = glowB.copy(alpha = 0.75f),
-                    radius = h * 0.22f,
-                    center = Offset(w * 0.72f, h * 0.3f)
+                    brush = Brush.radialGradient(
+                        listOf(glowA.copy(alpha = 0.48f), Color.Transparent),
+                        center = Offset(w * 0.25f, h * 0.22f),
+                        radius = w * 0.7f
+                    ),
+                    radius = w * 0.7f,
+                    center = Offset(w * 0.25f, h * 0.22f)
                 )
                 drawCircle(
-                    color = glowA.copy(alpha = 0.32f),
-                    radius = w * 0.45f,
-                    center = Offset(w * 0.25f, h * 0.75f)
+                    brush = Brush.radialGradient(
+                        listOf(glowB.copy(alpha = 0.40f), Color.Transparent),
+                        center = Offset(w * 0.8f, h * 0.78f),
+                        radius = w * 0.65f
+                    ),
+                    radius = w * 0.65f,
+                    center = Offset(w * 0.8f, h * 0.78f)
                 )
             }
             WallpaperMotif.STARFIELD -> {
@@ -3189,16 +3282,6 @@ private fun MiniWallpaperPreview(
                     close()
                 }
                 drawPath(wave, color = glowA.copy(alpha = 0.35f))
-            }
-            WallpaperMotif.CYBER_GRID -> {
-                for (i in 1..3) {
-                    val y = h * (0.45f + i * 0.16f)
-                    drawLine(glowA.copy(alpha = 0.4f), Offset(0f, y), Offset(w, y), strokeWidth = 1f)
-                }
-                for (i in 1..3) {
-                    val x = w * (i / 4f)
-                    drawLine(glowB.copy(alpha = 0.35f), Offset(x, h * 0.45f), Offset(x, h), strokeWidth = 1f)
-                }
             }
             WallpaperMotif.NEBULA_ORBS, WallpaperMotif.MINIMAL_GLOW -> {
                 drawCircle(

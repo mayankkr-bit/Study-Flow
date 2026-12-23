@@ -31,6 +31,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -53,6 +54,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -66,11 +68,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -85,7 +87,9 @@ import com.mayank.studyflow.data.TaskPriority
 import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.GradientPillButton
 import com.mayank.studyflow.ui.theme.LocalAppStrings
+import com.mayank.studyflow.ui.theme.LocalHapticsHelper
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
+import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -103,6 +107,7 @@ fun TasksScreen(
     onSaveTask: (existingId: String?, title: String, subjectId: String?, priority: TaskPriority, durationMinutes: Int, dueDateKey: String?) -> Unit,
     onToggleTaskCompleted: (String) -> Int,
     onDeleteTask: (String) -> Unit,
+    onRestoreTask: (FocusTaskOption) -> Unit = {},
     onFocusTask: (FocusTaskOption) -> Unit,
     onAddSubject: (String, Long) -> Unit,
     onShowToast: (String) -> Unit,
@@ -110,11 +115,40 @@ fun TasksScreen(
 ) {
     val colors = StudyFlowTheme.colors
     val strings = LocalAppStrings.current
+    val haptics = LocalHapticsHelper.current
     var selectedFilter by remember { mutableStateOf(TaskFilter.ALL) }
     var selectedSubjectFilter by remember { mutableStateOf<String?>(null) }
     var showGoalEditDialog by remember { mutableStateOf(false) }
     var taskModalOpen by remember { mutableStateOf(false) }
     var editingTask by remember { mutableStateOf<FocusTaskOption?>(null) }
+
+    // 1-tap inline Quick-Add state
+    var quickTitle by remember { mutableStateOf("") }
+    var quickDuration by remember { mutableIntStateOf(25) }
+    var quickDateOffset by remember { mutableIntStateOf(0) } // 0 = Today, 1 = Tomorrow
+    var quickPriority by remember { mutableStateOf(TaskPriority.MEDIUM) }
+
+    // Inline Undo delete banner state
+    var recentlyDeletedTask by remember { mutableStateOf<FocusTaskOption?>(null) }
+    LaunchedEffect(recentlyDeletedTask) {
+        if (recentlyDeletedTask != null) {
+            delay(4_500L)
+            recentlyDeletedTask = null
+        }
+    }
+
+    val submitQuickAdd = {
+        val clean = quickTitle.trim()
+        if (clean.isNotEmpty()) {
+            haptics.confirm()
+            val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+            val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, quickDateOffset) }
+            val dueKey = fmt.format(cal.time)
+            onSaveTask(null, clean, selectedSubjectFilter, quickPriority, quickDuration, dueKey)
+            quickTitle = ""
+            onShowToast(strings.commonSave)
+        }
+    }
 
     val pendingCount = remember(state.tasks) { state.tasks.count { !it.completed } }
     val subjectLookup = remember(state.subjects) { state.subjects.associateBy { it.id } }
@@ -131,8 +165,9 @@ fun TasksScreen(
         }
     }
 
+    Box(modifier = modifier.fillMaxSize()) {
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 128.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -151,7 +186,166 @@ fun TasksScreen(
             )
         }
 
-        // 2. Quick Add & Filter Bar
+        // 2. Inline 1-Tap Quick-Add Bar & Filter Bar
+        item(key = "tasks_quick_add") {
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                contentPadding = PaddingValues(12.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = quickTitle,
+                            onValueChange = { if (it.length <= 60) quickTitle = it },
+                            placeholder = {
+                                Text(
+                                    text = strings.tasksQuickAddHint,
+                                    color = colors.textSecondary,
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { submitQuickAdd() }),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = studyFlowTextFieldColors(),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(colors.accentStart, colors.accentMid, colors.accentEnd)
+                                    )
+                                )
+                                .clickable {
+                                    if (quickTitle.isNotBlank()) {
+                                        submitQuickAdd()
+                                    } else {
+                                        haptics.tick()
+                                        editingTask = null
+                                        taskModalOpen = true
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = strings.tasksNewTask,
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+
+                    // Compact 1-tap optional chips: duration, date, priority dot
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        listOf(25, 45, 60).forEach { mins ->
+                            val active = quickDuration == mins
+                            Surface(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable {
+                                        haptics.tick()
+                                        quickDuration = mins
+                                    },
+                                shape = RoundedCornerShape(50),
+                                color = if (active) colors.pillActiveBg else colors.pillBg,
+                                border = BorderStroke(1.dp, if (active) colors.accentStart else colors.cardBorder)
+                            ) {
+                                Text(
+                                    text = "${mins}${strings.commonMinShort}",
+                                    color = if (active) colors.accentStart else colors.textSecondary,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+
+                        listOf(0 to strings.commonToday, 1 to strings.tasksTomorrow).forEach { (offset, label) ->
+                            val active = quickDateOffset == offset
+                            Surface(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable {
+                                        haptics.tick()
+                                        quickDateOffset = offset
+                                    },
+                                shape = RoundedCornerShape(50),
+                                color = if (active) colors.accentEnd.copy(alpha = 0.18f) else colors.pillBg,
+                                border = BorderStroke(1.dp, if (active) colors.accentEnd else colors.cardBorder)
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (active) colors.textPrimary else colors.textSecondary,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+
+                        TaskPriority.entries.forEach { prio ->
+                            val active = quickPriority == prio
+                            val dotColor = Color(prio.colorHex)
+                            Surface(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable {
+                                        haptics.tick()
+                                        quickPriority = prio
+                                    },
+                                shape = RoundedCornerShape(50),
+                                color = if (active) dotColor.copy(alpha = 0.18f) else colors.pillBg,
+                                border = BorderStroke(1.dp, if (active) dotColor else colors.cardBorder)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.5.dp)
+                                            .clip(CircleShape)
+                                            .background(dotColor)
+                                    )
+                                    Text(
+                                        text = strings.priorityLabel(prio),
+                                        color = if (active) dotColor else colors.textSecondary,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         item(key = "tasks_header_filters") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
@@ -215,7 +409,10 @@ fun TasksScreen(
                         Surface(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
-                                .clickable { selectedFilter = filter },
+                                .clickable {
+                                    haptics.tick()
+                                    selectedFilter = filter
+                                },
                             shape = RoundedCornerShape(50),
                             color = chipBg,
                             border = BorderStroke(
@@ -304,8 +501,33 @@ fun TasksScreen(
                             color = colors.textSecondary,
                             fontSize = 12.5.sp,
                             lineHeight = 18.sp,
+                            textAlign = TextAlign.Center,
                             modifier = Modifier.padding(horizontal = 12.dp)
                         )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        GradientPillButton(
+                            onClick = {
+                                editingTask = null
+                                taskModalOpen = true
+                            },
+                            horizontalPadding = 18.dp,
+                            verticalPadding = 10.dp
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = strings.tasksNewTask,
+                                color = Color.White,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
             }
@@ -320,6 +542,7 @@ fun TasksScreen(
                     onToggleDone = {
                         val xp = onToggleTaskCompleted(task.id)
                         if (xp > 0) {
+                            haptics.reward()
                             onShowToast("${strings.tasksCompleted}! +$xp XP")
                         }
                     },
@@ -328,8 +551,9 @@ fun TasksScreen(
                         taskModalOpen = true
                     },
                     onDelete = {
+                        haptics.confirm()
+                        recentlyDeletedTask = task
                         onDeleteTask(task.id)
-                        onShowToast(strings.commonDelete)
                     },
                     onFocus = {
                         onFocusTask(task)
@@ -338,6 +562,50 @@ fun TasksScreen(
                 )
             }
         }
+    }
+
+    // Inline Undo Delete snackbar above bottom dock
+    val deleted = recentlyDeletedTask
+    if (deleted != null) {
+        Surface(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(start = 20.dp, end = 20.dp, bottom = 92.dp),
+            shape = RoundedCornerShape(50),
+            color = colors.cardSurfaceElevated,
+            border = BorderStroke(1.dp, colors.accentStart.copy(alpha = 0.45f)),
+            shadowElevation = 6.dp
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = strings.tasksDeletedToast,
+                    color = colors.textPrimary,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Text(
+                    text = strings.tasksUndo,
+                    color = colors.accentStart,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.clickable {
+                        haptics.confirm()
+                        onRestoreTask(deleted)
+                        recentlyDeletedTask = null
+                    }
+                )
+            }
+        }
+    }
     }
 
     if (showGoalEditDialog) {
@@ -573,7 +841,7 @@ private fun TaskCardItem(
 ) {
     val colors = StudyFlowTheme.colors
     val strings = LocalAppStrings.current
-    val haptic = LocalHapticFeedback.current
+    val haptics = LocalHapticsHelper.current
     var menuExpanded by remember { mutableStateOf(false) }
 
     val checkScale by animateFloatAsState(
@@ -620,7 +888,7 @@ private fun TaskCardItem(
                         shape = CircleShape
                     )
                     .clickable {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptics.tick()
                         onToggleDone()
                     },
                 contentAlignment = Alignment.Center
@@ -771,7 +1039,7 @@ private fun TaskCardItem(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
                         .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics.tick()
                             onFocus()
                         },
                     shape = RoundedCornerShape(50),

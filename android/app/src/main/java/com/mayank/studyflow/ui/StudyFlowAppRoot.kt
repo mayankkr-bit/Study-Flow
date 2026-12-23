@@ -87,10 +87,12 @@ import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.GradientPillButton
 import com.mayank.studyflow.ui.theme.LiquidModalBackdrop
 import com.mayank.studyflow.ui.theme.LocalAppStrings
+import com.mayank.studyflow.ui.theme.LocalHapticsHelper
 import com.mayank.studyflow.ui.theme.PersonalizationCatalog
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
 import com.mayank.studyflow.ui.theme.appStringsFor
 import com.mayank.studyflow.ui.theme.liquidGlassSurface
+import com.mayank.studyflow.ui.theme.rememberHapticsHelper
 import kotlinx.coroutines.delay
 
 /**
@@ -122,6 +124,7 @@ fun StudyFlowAppRoot(
     onPauseTimer: () -> Unit,
     onResetTimer: () -> Unit,
     onFinishCountUp: () -> Unit,
+    onEndAndSaveSession: () -> Unit = onFinishCountUp,
     onSetFullscreen: (Boolean) -> Unit,
     onSelectSubject: (String?) -> Unit,
     onAddSubject: (String, Long) -> Unit,
@@ -145,6 +148,7 @@ fun StudyFlowAppRoot(
     onSaveTask: (String?, String, String?, TaskPriority, Int, String?) -> Unit,
     onToggleTaskCompleted: (String) -> Int,
     onDeleteTask: (String) -> Unit,
+    onRestoreTask: (FocusTaskOption) -> Unit = {},
     onFocusTask: (FocusTaskOption) -> Unit,
     onSetPlannerDailyHours: (Float, Boolean) -> Unit,
     onTogglePlannerRestDay: (Int) -> Unit,
@@ -169,6 +173,8 @@ fun StudyFlowAppRoot(
     onGoogleSignIn: () -> Unit,
     onSyncNow: () -> Unit,
     onSignOut: () -> Unit,
+    onDeleteAccount: () -> Unit = {},
+    onCompleteOnboardingSetup: (Int, List<String>) -> Unit = { _, _ -> },
     onMarkOnboardingSeen: () -> Unit,
     onResetAllData: () -> Unit,
     availableUpdate: AvailableUpdate? = null,
@@ -187,7 +193,11 @@ fun StudyFlowAppRoot(
     val appStrings = remember(state.personalization.languageCode) {
         appStringsFor(state.personalization.languageCode)
     }
-    CompositionLocalProvider(LocalAppStrings provides appStrings) {
+    val hapticsHelper = rememberHapticsHelper(enabled = state.personalization.hapticsEnabled)
+    CompositionLocalProvider(
+        LocalAppStrings provides appStrings,
+        LocalHapticsHelper provides hapticsHelper
+    ) {
     StudyFlowTheme(
         isDarkTheme = state.isDarkTheme,
         paletteId = state.personalization.paletteId,
@@ -208,6 +218,16 @@ fun StudyFlowAppRoot(
         }
         val activeSubjectColor = activeSubject?.let { Color(it.colorHex) }
         val showGuide = guideOpen || (!showSplash && !state.personalization.hasSeenOnboarding)
+
+        var lastSeenLevel by remember { mutableStateOf(state.rankInfo.level) }
+        LaunchedEffect(state.rankInfo.level) {
+            val currentLvl = state.rankInfo.level
+            if (currentLvl > lastSeenLevel && !showSplash) {
+                hapticsHelper.reward()
+                toastMessage = "Level Up! ${strings.headerLevelShort} $currentLvl · ${state.rankInfo.rankName}"
+            }
+            lastSeenLevel = currentLvl
+        }
 
         LaunchedEffect(toastMessage) {
             if (toastMessage != null) {
@@ -284,7 +304,6 @@ fun StudyFlowAppRoot(
                     Column(modifier = Modifier.fillMaxSize()) {
                         SharedTopHeader(
                             state = state,
-                            onToggleAlerts = onToggleAlerts,
                             onToggleTheme = onToggleTheme,
                             onOpenSettings = { onSelectTab(StudyTab.MORE) },
                             onOpenShop = { shopOpen = true }
@@ -354,6 +373,7 @@ fun StudyFlowAppRoot(
                                     onSaveTask = onSaveTask,
                                     onToggleTaskCompleted = onToggleTaskCompleted,
                                     onDeleteTask = onDeleteTask,
+                                    onRestoreTask = onRestoreTask,
                                     onFocusTask = onFocusTask,
                                     onAddSubject = onAddSubject,
                                     onShowToast = { toastMessage = it }
@@ -401,6 +421,7 @@ fun StudyFlowAppRoot(
                                     onGoogleSignIn = onGoogleSignIn,
                                     onSyncNow = onSyncNow,
                                     onSignOut = onSignOut,
+                                    onDeleteAccount = onDeleteAccount,
                                     onOpenGuide = { guideOpen = true },
                                     onCheckForUpdates = onCheckForUpdates,
                                     onResetAllData = onResetAllData,
@@ -838,7 +859,7 @@ fun StudyFlowAppRoot(
                 onStartOrResume = onStartOrResumeTimer,
                 onPause = onPauseTimer,
                 onReset = onResetTimer,
-                onFinishCountUp = onFinishCountUp,
+                onFinishCountUp = onEndAndSaveSession,
                 onExitFullscreen = { onSetFullscreen(false) },
                 onToggleSoundMuted = onToggleSoundMuted,
                 onSelectAmbientSound = onSelectAmbientSound,
@@ -862,9 +883,17 @@ fun StudyFlowAppRoot(
                 onFinished = onSplashFinished
             )
 
-            // 3-frame animated onboarding carousel (auto-shown once after splash & replayable from More)
+            // 3-step professional onboarding & setup flow (auto-shown once after splash & replayable from More)
             OnboardingGuideOverlay(
                 visible = showGuide,
+                isSigningIn = state.cloudAccount.isBusy,
+                onContinueGoogle = { hours, tags ->
+                    onCompleteOnboardingSetup(hours, tags)
+                    onGoogleSignIn()
+                },
+                onCompleteGuest = { hours, tags ->
+                    onCompleteOnboardingSetup(hours, tags)
+                },
                 onDismiss = {
                     guideOpen = false
                     onMarkOnboardingSeen()

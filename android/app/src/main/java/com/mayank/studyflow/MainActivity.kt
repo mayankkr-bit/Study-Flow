@@ -1,17 +1,10 @@
 package com.mayank.studyflow
 
 import android.Manifest
-import android.app.AlertDialog
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.graphics.Color
-import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
-import android.widget.ScrollView
-import android.widget.TextView
-import android.widget.Toast
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -55,7 +48,7 @@ class MainActivity : ComponentActivity() {
     private var availableUpdate by mutableStateOf<AvailableUpdate?>(null)
     private var updateNotice by mutableStateOf<String?>(null)
     private var adNotice by mutableStateOf<String?>(null)
-    private var activeCrashDialog: AlertDialog? = null
+    private var requestedNotifAfterOnboarding = false
 
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -80,11 +73,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         CrashDiagnostic.install(this)
-        val previousCrash = CrashDiagnostic.getLastCrash(this)
-        if (previousCrash != null) {
-            showNativeCrashDialog(previousCrash)
-            return
-        }
 
         try {
             stateStore = StudyFlowStateStore(applicationContext)
@@ -147,6 +135,39 @@ class MainActivity : ComponentActivity() {
         setContent {
             val uiState by stateStore.uiState.collectAsStateWithLifecycle()
             var showSplash by rememberSaveable { mutableStateOf(true) }
+
+            // Keep screen awake ONLY while the timer is actively running in Fullscreen Focus
+            DisposableEffect(uiState.timer.isFullscreen, uiState.timer.isRunning) {
+                try {
+                    if (uiState.timer.isFullscreen && uiState.timer.isRunning) {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    }
+                } catch (_: Throwable) {
+                }
+                onDispose {
+                    try {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    } catch (_: Throwable) {
+                    }
+                }
+            }
+
+            // Auto-request Android 13+ POST_NOTIFICATIONS once after onboarding completes
+            LaunchedEffect(showSplash, uiState.personalization.hasSeenOnboarding) {
+                if (!showSplash && uiState.personalization.hasSeenOnboarding && !requestedNotifAfterOnboarding) {
+                    requestedNotifAfterOnboarding = true
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        !NotificationHelper.hasNotificationPermission(this@MainActivity)
+                    ) {
+                        try {
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } catch (_: Throwable) {
+                        }
+                    }
+                }
+            }
 
             // Keep system status/navigation bar icons legible across Dark & Light mode (and dark fullscreen)
             DisposableEffect(uiState.isDarkTheme, uiState.timer.isFullscreen) {
@@ -234,6 +255,22 @@ class MainActivity : ComponentActivity() {
                         audioEngine.playChime(t.chimeTone)
                     }
                 },
+                onEndAndSaveSession = {
+                    stateStore.endAndSaveActiveSession()
+                    val summary = stateStore.uiState.value.lastCompletedSession
+                    val t = stateStore.uiState.value.timer
+                    if (summary != null && summary.counted && !t.soundMuted) {
+                        audioEngine.playChime(t.chimeTone)
+                    }
+                },
+                onEndAndSaveSession = {
+                    stateStore.endAndSaveActiveSession()
+                    val summary = stateStore.uiState.value.lastCompletedSession
+                    val t = stateStore.uiState.value.timer
+                    if (summary != null && summary.counted && !t.soundMuted) {
+                        audioEngine.playChime(t.chimeTone)
+                    }
+                },
                 onSetFullscreen = { fullscreen -> stateStore.setFullscreen(fullscreen) },
                 onSelectSubject = { subjectId -> stateStore.selectSubject(subjectId) },
                 onAddSubject = { name, colorHex -> stateStore.addSubject(name, colorHex) },
@@ -271,6 +308,7 @@ class MainActivity : ComponentActivity() {
                 },
                 onToggleTaskCompleted = { taskId -> stateStore.toggleTaskCompleted(taskId) },
                 onDeleteTask = { taskId -> stateStore.deleteTask(taskId) },
+                onRestoreTask = { task -> stateStore.restoreTask(task) },
                 onFocusTask = { task -> stateStore.startFocusForTask(task) },
                 onSetPlannerDailyHours = { hours, persistNow ->
                     stateStore.setPlannerDailyHours(hours, persistNow)
@@ -345,6 +383,10 @@ class MainActivity : ComponentActivity() {
                 onGoogleSignIn = { handleGoogleSignIn() },
                 onSyncNow = { handleManualSyncNow() },
                 onSignOut = { handleSignOut() },
+                onDeleteAccount = { handleDeleteAccount() },
+                onCompleteOnboardingSetup = { hours, tags ->
+                    stateStore.completeOnboardingSetup(hours, tags)
+                },
                 onMarkOnboardingSeen = { stateStore.markOnboardingSeen() },
                 onResetAllData = { stateStore.resetAllAppData() },
                 availableUpdate = availableUpdate,
@@ -403,58 +445,6 @@ class MainActivity : ComponentActivity() {
         }
         } catch (t: Throwable) {
             CrashDiagnostic.recordNonFatal(this, "MainActivity.onCreate", t)
-            val fallback = CrashDiagnostic.getLastCrash(this)
-                ?: "${t::class.java.name}: ${t.message ?: "(no message)"}"
-            showNativeCrashDialog(fallback)
-        }
-    }
-
-    private fun showNativeCrashDialog(crashText: String) {
-        if (isFinishing || isDestroyed) return
-        try {
-            activeCrashDialog?.dismiss()
-            val padPx = (20 * resources.displayMetrics.density).toInt()
-            val topPadPx = (10 * resources.displayMetrics.density).toInt()
-            val bodyText = TextView(this).apply {
-                text = "Copy and share this error to diagnose what closed the app last time.\n\n$crashText"
-                textSize = 12f
-                typeface = Typeface.MONOSPACE
-                setTextColor(Color.parseColor("#E2E8F0"))
-                setTextIsSelectable(true)
-                setPadding(padPx, topPadPx, padPx, topPadPx)
-            }
-            val scrollView = ScrollView(this).apply {
-                setBackgroundColor(Color.parseColor("#0F172A"))
-                addView(bodyText)
-            }
-            val dialog = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Last Crash Report")
-                .setView(scrollView)
-                .setCancelable(true)
-                .setPositiveButton("Copy Error") { _, _ ->
-                    try {
-                        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        cm?.setPrimaryClip(ClipData.newPlainText("StudyFlow Crash", crashText))
-                        Toast.makeText(this, "Crash report copied", Toast.LENGTH_SHORT).show()
-                    } catch (_: Throwable) {
-                    }
-                }
-                .setNeutralButton("Clear") { d, _ ->
-                    CrashDiagnostic.clear(this)
-                    d.dismiss()
-                }
-                .setNegativeButton("Continue") { d, _ ->
-                    d.dismiss()
-                }
-                .create()
-            dialog.setOnDismissListener {
-                if (activeCrashDialog === dialog) {
-                    activeCrashDialog = null
-                }
-            }
-            activeCrashDialog = dialog
-            dialog.show()
-        } catch (_: Throwable) {
         }
     }
 
@@ -599,6 +589,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun handleDeleteAccount() {
+        autoSyncJob?.cancel()
+        lifecycleScope.launch {
+            val result = syncManager.deleteAccount()
+            if (result.isSuccess) {
+                stateStore.resetForDeletedAccount()
+            }
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         if (::stateStore.isInitialized) {
@@ -623,11 +623,6 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        try {
-            activeCrashDialog?.dismiss()
-        } catch (_: Throwable) {
-        }
-        activeCrashDialog = null
         if (::updateChecker.isInitialized) {
             updateChecker.release()
         }

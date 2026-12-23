@@ -15,6 +15,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,20 +31,25 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Insights
-import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -51,23 +58,23 @@ import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.GradientPillButton
 import com.mayank.studyflow.ui.theme.LiquidModalBackdrop
 import com.mayank.studyflow.ui.theme.LocalAppStrings
+import com.mayank.studyflow.ui.theme.LocalHapticsHelper
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
 import kotlinx.coroutines.launch
 
-private data class GuideSlide(
-    val icon: ImageVector,
-    val title: String,
-    val subtitle: String,
-    val accentHex: Long
-)
-
 /**
- * Sleek 3-frame animated onboarding carousel shown once on first launch
- * and replayable anytime via "All-Features Guide" in the More tab.
+ * Professional 3-step first-launch setup flow (replayable from More):
+ * 1) Welcome showcasing StudyFlow's logo & value proposition
+ * 2) Personalized Daily Goal (1h / 2h / 3h / 4h+) + optional Focus Tracks (JEE, Boards, Coding, Reading)
+ * 3) Account choice: vibrant "Continue with Google" + subtle "Continue as Guest"
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OnboardingGuideOverlay(
     visible: Boolean,
+    isSigningIn: Boolean = false,
+    onContinueGoogle: (dailyHours: Int, focusTags: List<String>) -> Unit = { _, _ -> },
+    onCompleteGuest: (dailyHours: Int, focusTags: List<String>) -> Unit = { _, _ -> },
     onDismiss: () -> Unit
 ) {
     AnimatedVisibility(
@@ -88,29 +95,15 @@ fun OnboardingGuideOverlay(
     ) {
         val colors = StudyFlowTheme.colors
         val strings = LocalAppStrings.current
-        val slides = listOf(
-            GuideSlide(
-                icon = Icons.Rounded.Timer,
-                title = strings.guideSlide1Title,
-                subtitle = strings.guideSlide1Sub,
-                accentHex = 0xFFF43F5EL
-            ),
-            GuideSlide(
-                icon = Icons.Rounded.Insights,
-                title = strings.guideSlide2Title,
-                subtitle = strings.guideSlide2Sub,
-                accentHex = 0xFF38BDF8L
-            ),
-            GuideSlide(
-                icon = Icons.Rounded.AutoAwesome,
-                title = strings.guideSlide3Title,
-                subtitle = strings.guideSlide3Sub,
-                accentHex = 0xFF34D399L
-            )
-        )
-        val pagerState = rememberPagerState(pageCount = { slides.size })
+        val haptics = LocalHapticsHelper.current
+        val pagerState = rememberPagerState(pageCount = { 3 })
         val scope = rememberCoroutineScope()
-        val isLast = pagerState.currentPage == slides.lastIndex
+        val isLast = pagerState.currentPage == 2
+
+        var selectedHours by remember { mutableIntStateOf(2) }
+        var selectedTags by remember { mutableStateOf(setOf<String>()) }
+        val goalChoices = remember { listOf(1 to "1h", 2 to "2h", 3 to "3h", 4 to "4h+") }
+        val trackOptions = remember { listOf("JEE", "Boards", "Coding", "Reading") }
 
         LiquidModalBackdrop(
             onDismiss = {},
@@ -120,8 +113,8 @@ fun OnboardingGuideOverlay(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .fillMaxWidth()
-                    .padding(horizontal = 22.dp)
-                    .widthIn(max = 380.dp),
+                    .padding(horizontal = 20.dp)
+                    .widthIn(max = 392.dp),
                 shape = RoundedCornerShape(28.dp),
                 elevated = true
             ) {
@@ -141,76 +134,252 @@ fun OnboardingGuideOverlay(
                             flowColor = colors.accentStart
                         )
                     }
-                    Text(
-                        text = strings.commonSkip,
-                        color = colors.textSecondary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .clickable { onDismiss() }
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
+                    if (!isLast) {
+                        Text(
+                            text = strings.commonSkip,
+                            color = colors.textSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable {
+                                    haptics.tick()
+                                    onCompleteGuest(selectedHours, selectedTags.toList())
+                                    onDismiss()
+                                }
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 HorizontalPager(
                     state = pagerState,
                     modifier = Modifier.fillMaxWidth()
                 ) { page ->
-                    val slide = slides[page]
-                    val accent = Color(slide.accentHex)
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 6.dp, vertical = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Box(
+                    when (page) {
+                        // Slide 1: Sleek Welcome with StudyFlow's Black/White/Red Logo
+                        0 -> Column(
                             modifier = Modifier
-                                .size(76.dp)
-                                .clip(RoundedCornerShape(24.dp))
-                                .background(
-                                    Brush.linearGradient(
-                                        listOf(accent.copy(alpha = 0.25f), accent.copy(alpha = 0.08f))
-                                    )
-                                ),
-                            contentAlignment = Alignment.Center
+                                .fillMaxWidth()
+                                .padding(horizontal = 6.dp, vertical = 14.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(92.dp)
+                                    .clip(RoundedCornerShape(26.dp))
+                                    .background(
+                                        Brush.linearGradient(
+                                            listOf(
+                                                colors.accentStart.copy(alpha = 0.24f),
+                                                colors.accentEnd.copy(alpha = 0.10f)
+                                            )
+                                        )
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                StudyFlowLogo(size = 66.dp)
+                            }
+                            Spacer(modifier = Modifier.height(20.dp))
+                            Text(
+                                text = strings.guideSlide1Title,
+                                color = colors.textPrimary,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = strings.guideSlide1Sub,
+                                color = colors.textSecondary,
+                                fontSize = 13.sp,
+                                lineHeight = 19.sp,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+
+                        // Slide 2: Quick Personalized Setup (Goal + Optional Exam/Focus Tracks)
+                        1 -> Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp, vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Surface(
                                 shape = CircleShape,
-                                color = accent.copy(alpha = 0.22f),
-                                border = BorderStroke(1.dp, accent.copy(alpha = 0.55f))
+                                color = colors.accentStart.copy(alpha = 0.16f),
+                                border = BorderStroke(1.dp, colors.accentStart.copy(alpha = 0.45f))
                             ) {
-                                Box(modifier = Modifier.size(54.dp), contentAlignment = Alignment.Center) {
+                                Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = slide.icon,
+                                        imageVector = Icons.Rounded.Schedule,
                                         contentDescription = null,
-                                        tint = accent,
+                                        tint = colors.accentStart,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(
+                                text = strings.guideSlide2SetupTitle,
+                                color = colors.textPrimary,
+                                fontSize = 18.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = strings.guideSlide2SetupSub,
+                                color = colors.textSecondary,
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Text(
+                                text = strings.guideGoalHeading,
+                                color = colors.textPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                goalChoices.forEach { (hrs, label) ->
+                                    val selected = selectedHours == hrs
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = if (selected) colors.accentStart.copy(alpha = 0.22f) else colors.pillBg,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (selected) colors.accentStart else colors.cardBorder
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .clickable {
+                                                haptics.tick()
+                                                selectedHours = hrs
+                                            }
+                                    ) {
+                                        Box(
+                                            modifier = Modifier.padding(vertical = 10.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                color = if (selected) colors.textPrimary else colors.textSecondary,
+                                                fontSize = 13.sp,
+                                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(14.dp))
+                            Text(
+                                text = strings.guideTagsHeading,
+                                color = colors.textPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                trackOptions.forEach { tag ->
+                                    val active = selectedTags.contains(tag)
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = if (active) colors.accentEnd.copy(alpha = 0.20f) else colors.pillBg,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (active) colors.accentEnd else colors.cardBorder
+                                        ),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .clickable {
+                                                haptics.tick()
+                                                selectedTags = if (active) selectedTags - tag else selectedTags + tag
+                                            }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            if (active) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Check,
+                                                    contentDescription = null,
+                                                    tint = colors.accentEnd,
+                                                    modifier = Modifier.size(13.dp)
+                                                )
+                                            }
+                                            Text(
+                                                text = tag,
+                                                color = if (active) colors.textPrimary else colors.textSecondary,
+                                                fontSize = 12.sp,
+                                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Slide 3: Clean Account Choice (Continue with Google / Continue as Guest)
+                        else -> Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 6.dp, vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = colors.success.copy(alpha = 0.16f),
+                                border = BorderStroke(1.dp, colors.success.copy(alpha = 0.45f))
+                            ) {
+                                Box(modifier = Modifier.size(56.dp), contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CloudDone,
+                                        contentDescription = null,
+                                        tint = colors.success,
                                         modifier = Modifier.size(28.dp)
                                     )
                                 }
                             }
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Text(
+                                text = strings.guideSlide3AccountTitle,
+                                color = colors.textPrimary,
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = strings.guideSlide3AccountSub,
+                                color = colors.textSecondary,
+                                fontSize = 12.5.sp,
+                                lineHeight = 18.sp,
+                                textAlign = TextAlign.Center
+                            )
                         }
-                        Spacer(modifier = Modifier.height(18.dp))
-                        Text(
-                            text = slide.title,
-                            color = colors.textPrimary,
-                            fontSize = 19.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = slide.subtitle,
-                            color = colors.textSecondary,
-                            fontSize = 13.sp,
-                            lineHeight = 19.sp,
-                            textAlign = TextAlign.Center
-                        )
                     }
                 }
 
@@ -222,7 +391,7 @@ fun OnboardingGuideOverlay(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    repeat(slides.size) { idx ->
+                    repeat(3) { idx ->
                         val active = idx == pagerState.currentPage
                         Box(
                             modifier = Modifier
@@ -237,26 +406,88 @@ fun OnboardingGuideOverlay(
 
                 Spacer(modifier = Modifier.height(18.dp))
 
-                GradientPillButton(
-                    onClick = {
-                        if (isLast) {
+                if (isLast) {
+                    GradientPillButton(
+                        onClick = {
+                            haptics.confirm()
+                            onContinueGoogle(selectedHours, selectedTags.toList())
                             onDismiss()
+                        },
+                        enabled = !isSigningIn,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (isSigningIn) {
+                            CircularProgressIndicator(
+                                color = Color.White,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = strings.moreSigningIn,
+                                color = Color.White,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         } else {
+                            Text(
+                                text = strings.moreContinueGoogle,
+                                color = Color.White,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(50))
+                            .clickable {
+                                haptics.tap()
+                                onCompleteGuest(selectedHours, selectedTags.toList())
+                                onDismiss()
+                            },
+                        shape = RoundedCornerShape(50),
+                        color = colors.pillBg,
+                        border = BorderStroke(1.dp, colors.cardBorder)
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(vertical = 11.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = strings.guideContinueGuest,
+                                color = colors.textPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                } else {
+                    GradientPillButton(
+                        onClick = {
                             scope.launch {
                                 pagerState.animateScrollToPage(pagerState.currentPage + 1)
                             }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = if (isLast) strings.guideStartFocusing else strings.commonNext,
-                        color = Color.White,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        softWrap = false
-                    )
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = strings.commonNext,
+                            color = Color.White,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
             }
         }
