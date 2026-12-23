@@ -183,6 +183,11 @@ class StudyFlowStateStore(context: Context) {
         val allLooksUnlocked = pObj.optBoolean("proUnlocked", pObj.optBoolean("allLooksUnlocked", false))
         val hasSeenOnboarding = pObj.optBoolean("hasSeenOnboarding", false)
         val unlockedSkins = readStringSet(pObj, "unlockedSkins").toMutableSet().apply { add("classic") }
+        val unlockedLooks = readStringSet(pObj, "unlockedLooks")
+        val unlockedPalettes = readStringSet(pObj, "unlockedPalettes")
+        val unlockedAccents = readStringSet(pObj, "unlockedAccents")
+        val unlockedWallpapers = readStringSet(pObj, "unlockedWallpapers")
+        val unlockedClockStyles = readStringSet(pObj, "unlockedClockStyles")
         val rawEquipped = pObj.optString("equippedSkinId", "classic").ifBlank { "classic" }
         val equippedSkinId = if (unlockedSkins.contains(rawEquipped)) rawEquipped else "classic"
         val claimedQuestIds = readStringSet(pObj, "claimedQuestIds")
@@ -196,6 +201,11 @@ class StudyFlowStateStore(context: Context) {
             hapticsEnabled = hapticsEnabled,
             allLooksUnlocked = allLooksUnlocked,
             unlockedSkins = unlockedSkins,
+            unlockedLooks = unlockedLooks,
+            unlockedPalettes = unlockedPalettes,
+            unlockedAccents = unlockedAccents,
+            unlockedWallpapers = unlockedWallpapers,
+            unlockedClockStyles = unlockedClockStyles,
             equippedSkinId = equippedSkinId,
             claimedQuestIds = claimedQuestIds,
             claimedBadgeIds = claimedBadgeIds,
@@ -2259,6 +2269,52 @@ class StudyFlowStateStore(context: Context) {
         )
     }
 
+    /**
+     * Unlocks an individual Look, Palette, Accent, Wallpaper, or Clock Style using spendable XP,
+     * persists it, and immediately applies it.
+     */
+    fun unlockCustomization(category: String, itemId: String, costXp: Int): String {
+        val current = _uiState.value
+        val p = current.personalization
+        val already = when (category) {
+            "look" -> p.proUnlocked || p.unlockedLooks.contains(itemId)
+            "palette" -> p.proUnlocked || p.unlockedPalettes.contains(itemId)
+            "accent" -> p.proUnlocked || p.unlockedAccents.contains(itemId)
+            "wallpaper" -> p.proUnlocked || p.unlockedWallpapers.contains(itemId)
+            "clock" -> p.proUnlocked || p.unlockedClockStyles.contains(itemId)
+            else -> false
+        }
+        if (!already && current.spendableXp < costXp) {
+            return "insufficient_xp"
+        }
+        val nextBalance = if (already) current.spendableXp else (current.spendableXp - costXp).coerceAtLeast(0)
+        val nextP = when (category) {
+            "look" -> p.copy(unlockedLooks = p.unlockedLooks + itemId)
+            "palette" -> p.copy(unlockedPalettes = p.unlockedPalettes + itemId)
+            "accent" -> p.copy(unlockedAccents = p.unlockedAccents + itemId)
+            "wallpaper" -> p.copy(unlockedWallpapers = p.unlockedWallpapers + itemId)
+            "clock" -> p.copy(unlockedClockStyles = p.unlockedClockStyles + itemId)
+            else -> p
+        }
+        updateStateAndPersist(
+            transform = { st ->
+                st.copy(spendableXp = nextBalance, personalization = nextP)
+            },
+            persist = { json, st ->
+                json.put("xpBalance", nextBalance)
+                writePersonalization(json, st.personalization)
+            }
+        )
+        when (category) {
+            "look" -> PersonalizationCatalog.COMPLETE_LOOKS.firstOrNull { it.id == itemId }?.let { applyCompleteLook(it) }
+            "palette" -> setPalette(itemId)
+            "accent" -> setAccent(itemId)
+            "wallpaper" -> setWallpaper(itemId)
+            "clock" -> ClockStyle.entries.firstOrNull { it.key == itemId }?.let { setClockStyle(it) }
+        }
+        return if (already) "already_unlocked" else "unlocked"
+    }
+
     fun markOnboardingSeen() {
         if (_uiState.value.personalization.hasSeenOnboarding) return
         updateStateAndPersist(
@@ -2294,6 +2350,11 @@ class StudyFlowStateStore(context: Context) {
             put("allLooksUnlocked", p.allLooksUnlocked)
             put("proUnlocked", p.proUnlocked)
             put("unlockedSkins", setToJsonArray(p.unlockedSkins))
+            put("unlockedLooks", setToJsonArray(p.unlockedLooks))
+            put("unlockedPalettes", setToJsonArray(p.unlockedPalettes))
+            put("unlockedAccents", setToJsonArray(p.unlockedAccents))
+            put("unlockedWallpapers", setToJsonArray(p.unlockedWallpapers))
+            put("unlockedClockStyles", setToJsonArray(p.unlockedClockStyles))
             put("equippedSkinId", p.equippedSkinId)
             put("claimedQuestIds", setToJsonArray(p.claimedQuestIds))
             put("claimedBadgeIds", setToJsonArray(p.claimedBadgeIds))

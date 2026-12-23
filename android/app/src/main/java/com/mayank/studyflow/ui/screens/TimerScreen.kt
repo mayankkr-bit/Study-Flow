@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Palette
@@ -49,6 +50,7 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.TrendingUp
@@ -93,6 +95,7 @@ import com.mayank.studyflow.ui.components.InteractiveTimerDial
 import com.mayank.studyflow.ui.components.SoundAndChimeSheet
 import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.GradientPillButton
+import com.mayank.studyflow.ui.theme.PersonalizationCatalog
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
 import com.mayank.studyflow.ui.theme.toClockTextStyle
 
@@ -126,7 +129,9 @@ fun TimerScreen(
     onSelectChimeTone: (ChimeTone) -> Unit,
     onPreviewChime: (ChimeTone) -> Unit,
     onToggleAutoPomodoro: (Boolean) -> Unit,
-    onToggleAutoFullscreen: (Boolean) -> Unit
+    onToggleAutoFullscreen: (Boolean) -> Unit,
+    onUnlockCustomization: (String, String, Int) -> String,
+    onShowToast: (String) -> Unit
 ) {
     val colors = StudyFlowTheme.colors
     val haptic = LocalHapticFeedback.current
@@ -688,13 +693,31 @@ fun TimerScreen(
             }
         )
 
-        // Clock Style & Font Picker Sheet (All 9 styles + All 6 fonts)
+        // Clock Style & Font Picker Sheet (All 9 styles with lock badges + All 6 fonts)
         ClockStyleAndFontSheet(
             visible = styleSheetOpen,
             activeStyle = timer.clockStyle,
             activeFont = timer.clockFont,
+            personalization = state.personalization,
+            spendableXp = state.spendableXp,
             onSelectStyle = onSelectClockStyle,
             onSelectFont = onSelectClockFont,
+            onUnlockClockStyle = { style ->
+                when (onUnlockCustomization("clock", style.key, style.costXp)) {
+                    "unlocked" -> {
+                        onShowToast("Unlocked & applied ${style.label}!")
+                        true
+                    }
+                    "already_unlocked" -> {
+                        onSelectClockStyle(style)
+                        true
+                    }
+                    else -> {
+                        onShowToast("Need ${style.costXp} XP (or redeem a code in More)")
+                        false
+                    }
+                }
+            },
             onDismiss = { styleSheetOpen = false }
         )
 
@@ -1103,12 +1126,16 @@ private fun ClockStyleAndFontSheet(
     visible: Boolean,
     activeStyle: ClockStyle,
     activeFont: ClockFont,
+    personalization: com.mayank.studyflow.data.PersonalizationState,
+    spendableXp: Int,
     onSelectStyle: (ClockStyle) -> Unit,
     onSelectFont: (ClockFont) -> Unit,
+    onUnlockClockStyle: (ClockStyle) -> Boolean,
     onDismiss: () -> Unit
 ) {
     val colors = StudyFlowTheme.colors
     val haptic = LocalHapticFeedback.current
+    var previewLockedStyle by remember { mutableStateOf<ClockStyle?>(null) }
 
     AnimatedVisibility(
         visible = visible,
@@ -1120,7 +1147,10 @@ private fun ClockStyleAndFontSheet(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.62f))
-                .clickable(onClick = onDismiss),
+                .clickable(onClick = {
+                    previewLockedStyle = null
+                    onDismiss()
+                }),
             contentAlignment = Alignment.Center
         ) {
             GlassCard(
@@ -1162,7 +1192,10 @@ private fun ClockStyleAndFontSheet(
                                 .size(30.dp)
                                 .clip(CircleShape)
                                 .background(colors.pillBg)
-                                .clickable(onClick = onDismiss),
+                                .clickable(onClick = {
+                                    previewLockedStyle = null
+                                    onDismiss()
+                                }),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -1208,42 +1241,163 @@ private fun ClockStyleAndFontSheet(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         ClockStyle.entries.forEach { style ->
-                            val selected = style == activeStyle
+                            val isUnlocked = PersonalizationCatalog.isClockStyleUnlocked(style, personalization)
+                            val selected = style == activeStyle && isUnlocked
+                            val isPreviewing = previewLockedStyle == style
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
-                                color = if (selected) colors.accentStart.copy(alpha = 0.18f) else colors.pillBg,
+                                color = when {
+                                    selected -> colors.accentStart.copy(alpha = 0.18f)
+                                    isPreviewing -> colors.warning.copy(alpha = 0.14f)
+                                    else -> colors.pillBg
+                                },
                                 border = BorderStroke(
-                                    width = if (selected) 2.dp else 1.dp,
-                                    color = if (selected) colors.accentStart else colors.cardBorder
+                                    width = if (selected || isPreviewing) 2.dp else 1.dp,
+                                    color = when {
+                                        selected -> colors.accentStart
+                                        isPreviewing -> colors.warning
+                                        else -> colors.cardBorder
+                                    }
                                 ),
                                 modifier = Modifier
                                     .width(96.dp)
                                     .clip(RoundedCornerShape(16.dp))
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onSelectStyle(style)
+                                        if (!isUnlocked) {
+                                            previewLockedStyle = style
+                                        } else {
+                                            previewLockedStyle = null
+                                            onSelectStyle(style)
+                                        }
                                     }
                             ) {
+                                Box {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        ClockStyleMiniPreview(
+                                            style = style,
+                                            modifier = Modifier.size(60.dp),
+                                            phase = previewPhase.value,
+                                            pulse = previewPulse.value
+                                        )
+                                        Text(
+                                            text = style.label,
+                                            color = if (selected) colors.textPrimary else colors.textSecondary,
+                                            fontSize = 10.5.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                        )
+                                    }
+                                    if (!isUnlocked) {
+                                        Surface(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(5.dp),
+                                            shape = RoundedCornerShape(50),
+                                            color = Color.Black.copy(alpha = 0.72f),
+                                            border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.25f))
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Lock,
+                                                    contentDescription = "Locked",
+                                                    tint = Color(0xFFFBBF24),
+                                                    modifier = Modifier.size(9.dp)
+                                                )
+                                                Text(
+                                                    text = "${style.costXp}",
+                                                    color = Color.White,
+                                                    fontSize = 8.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    softWrap = false
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Inline Preview & Unlock panel when user taps a locked clock style
+                    val lockedPreview = previewLockedStyle
+                    if (lockedPreview != null && !PersonalizationCatalog.isClockStyleUnlocked(lockedPreview, personalization)) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            color = colors.pillBg,
+                            border = BorderStroke(1.dp, colors.warning.copy(alpha = 0.45f))
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                ClockStyleMiniPreview(
+                                    style = lockedPreview,
+                                    modifier = Modifier.size(64.dp),
+                                    phase = previewPhase.value,
+                                    pulse = previewPulse.value
+                                )
                                 Column(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    ClockStyleMiniPreview(
-                                        style = style,
-                                        modifier = Modifier.size(60.dp),
-                                        phase = previewPhase.value,
-                                        pulse = previewPulse.value
+                                    Text(
+                                        text = lockedPreview.label,
+                                        color = colors.textPrimary,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = style.label,
-                                        color = if (selected) colors.textPrimary else colors.textSecondary,
-                                        fontSize = 10.5.sp,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                        text = "Balance: $spendableXp XP",
+                                        color = colors.textSecondary,
+                                        fontSize = 11.sp,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                        softWrap = false
                                     )
+                                    GradientPillButton(
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            if (onUnlockClockStyle(lockedPreview)) {
+                                                previewLockedStyle = null
+                                            }
+                                        },
+                                        horizontalPadding = 12.dp,
+                                        verticalPadding = 7.dp
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Star,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Text(
+                                            text = "Unlock ${lockedPreview.costXp} XP",
+                                            color = Color.White,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
                                 }
                             }
                         }

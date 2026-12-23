@@ -251,6 +251,9 @@ class MainActivity : ComponentActivity() {
                 onPurchaseStreakFreeze = { stateStore.purchaseStreakFreeze() },
                 onSelectLanguage = { code -> stateStore.setLanguage(code) },
                 onToggleHaptics = { enabled -> stateStore.setHapticsEnabled(enabled) },
+                onUnlockCustomization = { category, itemId, costXp ->
+                    stateStore.unlockCustomization(category, itemId, costXp)
+                },
                 onUnlockAllLooks = {
                     stateStore.unlockAllLooks()
                     if (syncManager.accountState.value.isSignedIn) {

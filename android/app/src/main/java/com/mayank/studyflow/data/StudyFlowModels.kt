@@ -52,16 +52,16 @@ enum class TimerMode(val key: String, val label: String) {
     BREAK("break", "Break")
 }
 
-enum class ClockStyle(val key: String, val label: String, val shortHint: String) {
-    CLASSIC_RING("classic", "Classic Ring", "Bold gradient ring"),
-    NEON_GLOW("neon", "Neon Glow", "Cyber luminescent arc"),
-    MINIMAL_DIAL("minimal", "Minimal Dial", "Clean airy focus"),
-    FLIP_CLOCK("flip", "Flip Clock", "Split retro digits"),
-    HOURGLASS("hourglass", "Hourglass", "Flowing sand chamber"),
-    PLANET_ORBIT("orbit", "Planet Orbit", "Orbital path motion"),
-    LIQUID_WAVE("wave", "Liquid Wave", "Rising tidal fill"),
-    SUNRISE_ARC("sunrise", "Sunrise Arc", "Golden horizon sweep"),
-    BREATHING_PULSE("pulse", "Breathing Pulse", "Calm expanding halo")
+enum class ClockStyle(val key: String, val label: String, val shortHint: String, val costXp: Int = 0) {
+    CLASSIC_RING("classic", "Classic Ring", "Bold gradient ring", 0),
+    NEON_GLOW("neon", "Neon Glow", "Cyber luminescent arc", 100),
+    MINIMAL_DIAL("minimal", "Minimal Dial", "Clean airy focus", 0),
+    FLIP_CLOCK("flip", "Flip Clock", "Split retro digits", 0),
+    HOURGLASS("hourglass", "Hourglass", "Flowing sand chamber", 120),
+    PLANET_ORBIT("orbit", "Planet Orbit", "Orbital path motion", 150),
+    LIQUID_WAVE("wave", "Liquid Wave", "Rising tidal fill", 140),
+    SUNRISE_ARC("sunrise", "Sunrise Arc", "Golden horizon sweep", 110),
+    BREATHING_PULSE("pulse", "Breathing Pulse", "Calm expanding halo", 0)
 }
 
 enum class ClockFont(val key: String, val label: String) {
@@ -154,6 +154,11 @@ data class PersonalizationState(
     val hapticsEnabled: Boolean = true,
     val allLooksUnlocked: Boolean = false,
     val unlockedSkins: Set<String> = setOf("classic"),
+    val unlockedLooks: Set<String> = emptySet(),
+    val unlockedPalettes: Set<String> = emptySet(),
+    val unlockedAccents: Set<String> = emptySet(),
+    val unlockedWallpapers: Set<String> = emptySet(),
+    val unlockedClockStyles: Set<String> = emptySet(),
     val equippedSkinId: String = "classic",
     val claimedQuestIds: Set<String> = emptySet(),
     val claimedBadgeIds: Set<String> = emptySet(),

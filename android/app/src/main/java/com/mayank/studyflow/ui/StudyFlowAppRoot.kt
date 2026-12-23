@@ -154,6 +154,7 @@ fun StudyFlowAppRoot(
     onPurchaseStreakFreeze: () -> Boolean,
     onSelectLanguage: (String) -> Unit,
     onToggleHaptics: (Boolean) -> Unit,
+    onUnlockCustomization: (String, String, Int) -> String,
     onUnlockAllLooks: () -> Unit,
     onGoogleSignIn: () -> Unit,
     onSyncNow: () -> Unit,
@@ -291,7 +292,9 @@ fun StudyFlowAppRoot(
                                     onSelectChimeTone = onSelectChimeTone,
                                     onPreviewChime = onPreviewChime,
                                     onToggleAutoPomodoro = onToggleAutoPomodoro,
-                                    onToggleAutoFullscreen = onToggleAutoFullscreen
+                                    onToggleAutoFullscreen = onToggleAutoFullscreen,
+                                    onUnlockCustomization = onUnlockCustomization,
+                                    onShowToast = { toastMessage = it }
                                 )
                                 StudyTab.INSIGHTS -> InsightsScreen(
                                     state = state,
@@ -348,6 +351,7 @@ fun StudyFlowAppRoot(
                                     onPreviewChime = onPreviewChime,
                                     onSelectAmbientSound = onSelectAmbientSound,
                                     onToggleHaptics = onToggleHaptics,
+                                    onUnlockCustomization = onUnlockCustomization,
                                     onUnlockAllLooks = onUnlockAllLooks,
                                     onGoogleSignIn = onGoogleSignIn,
                                     onSyncNow = onSyncNow,

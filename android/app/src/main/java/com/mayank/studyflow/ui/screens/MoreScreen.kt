@@ -3,6 +3,7 @@ package com.mayank.studyflow.ui.screens
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -12,6 +13,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -21,20 +26,24 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -47,6 +56,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Logout
@@ -54,14 +64,18 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PrivacyTip
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -69,6 +83,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -79,6 +94,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -96,9 +112,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.net.URL
+import com.mayank.studyflow.BuildConfig
+import com.mayank.studyflow.NotificationHelper
 import com.mayank.studyflow.data.AmbientSound
 import com.mayank.studyflow.data.ChimeTone
 import com.mayank.studyflow.data.ClockFont
@@ -110,15 +125,20 @@ import com.mayank.studyflow.ui.components.StudyFlowLogo
 import com.mayank.studyflow.ui.components.StudyFlowWordmark
 import com.mayank.studyflow.ui.components.badgeVectorFor
 import com.mayank.studyflow.ui.components.questVectorFor
+import com.mayank.studyflow.ui.theme.AccentSwatchSpec
 import com.mayank.studyflow.ui.theme.BadgeSpec
 import com.mayank.studyflow.ui.theme.CompleteLookPreset
 import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.GradientPillButton
 import com.mayank.studyflow.ui.theme.PersonalizationCatalog
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
+import com.mayank.studyflow.ui.theme.SurfacePaletteSpec
 import com.mayank.studyflow.ui.theme.WallpaperMotif
 import com.mayank.studyflow.ui.theme.WallpaperSpec
 import com.mayank.studyflow.ui.theme.toClockTextStyle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -126,6 +146,7 @@ import java.util.Locale
 
 private const val INVITE_URL = "https://mayankkr-bit.github.io/Study-Flow/"
 private const val PRIVACY_POLICY_URL = "https://mayankkr-bit.github.io/Study-Flow/privacy.html"
+private const val RELEASES_URL = "https://github.com/mayankkr-bit/Study-Flow/releases"
 
 @Immutable
 private data class QuestItem(
@@ -138,6 +159,60 @@ private data class QuestItem(
     val xpReward: Int
 )
 
+private sealed interface PreviewUnlockTarget {
+    val category: String
+    val itemId: String
+    val title: String
+    val subtitle: String
+    val costXp: Int
+
+    data class Look(
+        val look: CompleteLookPreset,
+        val palette: SurfacePaletteSpec,
+        val accent: AccentSwatchSpec,
+        val wallpaper: WallpaperSpec
+    ) : PreviewUnlockTarget {
+        override val category: String = "look"
+        override val itemId: String = look.id
+        override val title: String = look.name
+        override val subtitle: String = "${if (palette.isDark) "Dark" else "Light"} Complete Look · Palette + Accent + Wallpaper"
+        override val costXp: Int = look.costXp
+    }
+
+    data class Palette(val palette: SurfacePaletteSpec) : PreviewUnlockTarget {
+        override val category: String = "palette"
+        override val itemId: String = palette.id
+        override val title: String = palette.name
+        override val subtitle: String = "${if (palette.isDark) "Dark" else "Light"} Surface Palette"
+        override val costXp: Int = palette.costXp
+    }
+
+    data class Accent(val accent: AccentSwatchSpec) : PreviewUnlockTarget {
+        override val category: String = "accent"
+        override val itemId: String = accent.id
+        override val title: String = accent.name
+        override val subtitle: String = "2-Stop Gradient Accent"
+        override val costXp: Int = accent.costXp
+    }
+
+    data class Wallpaper(val wallpaper: WallpaperSpec) : PreviewUnlockTarget {
+        override val category: String = "wallpaper"
+        override val itemId: String = wallpaper.id
+        override val title: String = wallpaper.name
+        override val subtitle: String = if (wallpaper.isAnimated) "Animated Live Wallpaper" else "Scenic Native Wallpaper"
+        override val costXp: Int = wallpaper.costXp
+    }
+
+    data class Clock(val style: ClockStyle) : PreviewUnlockTarget {
+        override val category: String = "clock"
+        override val itemId: String = style.key
+        override val title: String = style.label
+        override val subtitle: String = "Animated Timer Clock Style"
+        override val costXp: Int = style.costXp
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MoreScreen(
     state: StudyFlowUiState,
@@ -157,6 +232,7 @@ fun MoreScreen(
     onPreviewChime: (ChimeTone) -> Unit,
     onSelectAmbientSound: (AmbientSound) -> Unit,
     onToggleHaptics: (Boolean) -> Unit,
+    onUnlockCustomization: (String, String, Int) -> String,
     onUnlockAllLooks: () -> Unit,
     onGoogleSignIn: () -> Unit,
     onSyncNow: () -> Unit,
@@ -171,6 +247,17 @@ fun MoreScreen(
     val p = state.personalization
     val strings = remember(p.languageCode) { PersonalizationCatalog.stringsFor(p.languageCode) }
 
+    // 6 clean collapsible divisions (only Appearance & Themes expanded by default for low RAM & clean scanning)
+    var appearanceExpanded by remember { mutableStateOf(true) }
+    var clocksExpanded by remember { mutableStateOf(false) }
+    var soundExpanded by remember { mutableStateOf(false) }
+    var questsShopExpanded by remember { mutableStateOf(false) }
+    var languageExpanded by remember { mutableStateOf(false) }
+    var accountExpanded by remember { mutableStateOf(false) }
+
+    // Lightweight on-demand sheets & dialogs
+    var allBadgesSheetOpen by remember { mutableStateOf(false) }
+    var previewTarget by remember { mutableStateOf<PreviewUnlockTarget?>(null) }
     var redeemDialogOpen by remember { mutableStateOf(false) }
     var redeemInput by remember { mutableStateOf("") }
     var redeemError by remember { mutableStateOf<String?>(null) }
@@ -244,6 +331,7 @@ fun MoreScreen(
         )
     }
 
+    val claimedToday = quests.count { p.claimedQuestIds.contains(it.id) }
     val unlockedBadgeIds = remember(
         state.insights.totalMinutesAllTime,
         state.todayMinutes,
@@ -263,6 +351,16 @@ fun MoreScreen(
             .toSet()
     }
 
+    val unlockedLookCount = remember(p.proUnlocked, p.unlockedLooks) {
+        PersonalizationCatalog.COMPLETE_LOOKS.count { PersonalizationCatalog.isLookUnlocked(it, p) }
+    }
+    val unlockedClockCount = remember(p.proUnlocked, p.unlockedClockStyles) {
+        ClockStyle.entries.count { PersonalizationCatalog.isClockStyleUnlocked(it, p) }
+    }
+    val currentLangLabel = remember(p.languageCode) {
+        PersonalizationCatalog.LANGUAGES.firstOrNull { it.code == p.languageCode }?.englishLabel ?: "English"
+    }
+
     fun tapHaptic() {
         if (p.hapticsEnabled) {
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -272,10 +370,10 @@ fun MoreScreen(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 128.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Screen Title Row
-        item {
+        // Screen Header with fixed single-line horizontal XP pill
+        item(key = "more_header") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -283,26 +381,31 @@ fun MoreScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = strings.moreTitle,
                         color = colors.textPrimary,
                         fontSize = 22.sp,
-                        fontWeight = FontWeight.ExtraBold
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "Personalize themes, quests, shop & settings",
+                        text = "Themes, clocks, quests, audio & cloud sync",
                         color = colors.textSecondary,
-                        fontSize = 12.sp
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
+                Spacer(modifier = Modifier.width(10.dp))
                 Surface(
                     shape = RoundedCornerShape(50),
                     color = colors.cardSurfaceElevated,
-                    border = BorderStroke(1.dp, colors.warning.copy(alpha = 0.45f))
+                    border = BorderStroke(1.dp, colors.warning.copy(alpha = 0.5f))
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
@@ -316,32 +419,36 @@ fun MoreScreen(
                             text = "${state.spendableXp} XP",
                             color = colors.warning,
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
             }
         }
 
-        // 1. APPEARANCE & PERSONALIZATION STUDIO
-        item {
-            GlassCard(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
+        // DIVISION 1: APPEARANCE & THEMES (#EC4899 -> #8B5CF6) — Expanded by default
+        item(key = "div_appearance") {
+            CollapsibleDivisionCard(
+                icon = Icons.Rounded.Palette,
+                gradientStart = Color(0xFFEC4899),
+                gradientEnd = Color(0xFF8B5CF6),
+                title = "Appearance & Themes",
+                subtitle = "20 looks · 11 palettes · 16 accents · 27 walls",
+                statusText = if (p.proUnlocked) "All PRO" else "$unlockedLookCount/20",
+                expanded = appearanceExpanded,
+                onToggle = {
+                    tapHaptic()
+                    appearanceExpanded = !appearanceExpanded
+                },
                 elevated = true
             ) {
-                SectionHeader(
-                    icon = Icons.Rounded.Palette,
-                    title = strings.appearanceHeading,
-                    trailingText = if (p.allLooksUnlocked) "All 20 Unlocked" else "4 Free · 16 Pro"
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-
                 // 20 Complete Looks
                 SubHeading(
                     label = "Complete Looks (${PersonalizationCatalog.COMPLETE_LOOKS.size})",
-                    trailing = if (!p.allLooksUnlocked) "Redeem to unlock" else null,
-                    onTrailingClick = if (!p.allLooksUnlocked) {
+                    trailing = if (!p.proUnlocked) "Unlock All" else "All Unlocked",
+                    onTrailingClick = if (!p.proUnlocked) {
                         {
                             tapHaptic()
                             redeemError = null
@@ -350,11 +457,9 @@ fun MoreScreen(
                     } else null
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(PersonalizationCatalog.COMPLETE_LOOKS, key = { it.id }) { look ->
-                        val isLocked = look.isPremium && !p.allLooksUnlocked
+                        val isUnlocked = PersonalizationCatalog.isLookUnlocked(look, p)
                         val isSelected = p.lookId == look.id
                         val palette = remember(look.paletteId) { PersonalizationCatalog.paletteById(look.paletteId) }
                         val accent = remember(look.accentId) { PersonalizationCatalog.accentById(look.accentId) }
@@ -362,13 +467,12 @@ fun MoreScreen(
 
                         Surface(
                             modifier = Modifier
-                                .width(116.dp)
+                                .width(120.dp)
                                 .clip(RoundedCornerShape(16.dp))
                                 .clickable {
                                     tapHaptic()
-                                    if (isLocked) {
-                                        redeemError = null
-                                        redeemDialogOpen = true
+                                    if (!isUnlocked) {
+                                        previewTarget = PreviewUnlockTarget.Look(look, palette, accent, wp)
                                     } else {
                                         onApplyLook(look)
                                         onShowToast("Applied ${look.name}")
@@ -385,7 +489,7 @@ fun MoreScreen(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(48.dp)
+                                        .height(52.dp)
                                 ) {
                                     MiniWallpaperPreview(
                                         wallpaper = wp,
@@ -404,40 +508,18 @@ fun MoreScreen(
                                             )
                                             .border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape)
                                     )
-                                    if (isLocked) {
-                                        Box(
-                                            modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .padding(6.dp)
-                                                .size(20.dp)
-                                                .clip(CircleShape)
-                                                .background(Color.Black.copy(alpha = 0.65f)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Lock,
-                                                contentDescription = "Locked",
-                                                tint = Color.White,
-                                                modifier = Modifier.size(11.dp)
-                                            )
-                                        }
+                                    if (!isUnlocked) {
+                                        LockOverlayBadge(
+                                            costXp = look.costXp,
+                                            modifier = Modifier.matchParentSize()
+                                        )
                                     } else if (isSelected) {
-                                        Box(
+                                        SelectedCheckBadge(
+                                            color = Color(accent.startHex),
                                             modifier = Modifier
                                                 .align(Alignment.TopEnd)
                                                 .padding(6.dp)
-                                                .size(20.dp)
-                                                .clip(CircleShape)
-                                                .background(Color(accent.startHex)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Check,
-                                                contentDescription = "Selected",
-                                                tint = Color.White,
-                                                modifier = Modifier.size(12.dp)
-                                            )
-                                        }
+                                        )
                                     }
                                 }
                                 Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)) {
@@ -450,9 +532,11 @@ fun MoreScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = if (palette.isDark) "Dark" else "Light",
-                                        color = if (palette.isDark) Color(0xFF94A3B8) else Color(0xFF475569),
-                                        fontSize = 10.sp
+                                        text = if (!isUnlocked) "${look.costXp} XP · Tap preview" else if (palette.isDark) "Dark" else "Light",
+                                        color = if (!isUnlocked) colors.warning else if (palette.isDark) Color(0xFF94A3B8) else Color(0xFF475569),
+                                        fontSize = 9.5.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -467,13 +551,18 @@ fun MoreScreen(
                 Spacer(modifier = Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(PersonalizationCatalog.PALETTES, key = { it.id }) { palette ->
+                        val isUnlocked = PersonalizationCatalog.isPaletteUnlocked(palette, p)
                         val isSelected = p.paletteId == palette.id
                         Surface(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(14.dp))
                                 .clickable {
                                     tapHaptic()
-                                    onSelectPalette(palette.id)
+                                    if (!isUnlocked) {
+                                        previewTarget = PreviewUnlockTarget.Palette(palette)
+                                    } else {
+                                        onSelectPalette(palette.id)
+                                    }
                                 },
                             shape = RoundedCornerShape(14.dp),
                             color = Color(palette.cardSurfaceElevated),
@@ -489,23 +578,47 @@ fun MoreScreen(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(18.dp)
+                                        .size(20.dp)
                                         .clip(CircleShape)
                                         .background(Color(palette.bgPrimary))
-                                        .border(1.5.dp, if (palette.isDark) Color.White.copy(0.35f) else Color(0xFF334155), CircleShape)
-                                )
+                                        .border(
+                                            1.5.dp,
+                                            if (palette.isDark) Color.White.copy(0.35f) else Color(0xFF334155),
+                                            CircleShape
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (!isUnlocked) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Lock,
+                                            contentDescription = "Locked",
+                                            tint = if (palette.isDark) Color.White else Color(0xFF0F172A),
+                                            modifier = Modifier.size(10.dp)
+                                        )
+                                    } else if (isSelected) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = "Selected",
+                                            tint = colors.accentStart,
+                                            modifier = Modifier.size(11.dp)
+                                        )
+                                    }
+                                }
                                 Column {
                                     Text(
                                         text = palette.name,
                                         color = if (palette.isDark) Color(0xFFF1F5F9) else Color(0xFF0F172A),
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                     Text(
-                                        text = if (palette.isDark) "Dark" else "Light",
-                                        color = if (palette.isDark) Color(0xFF94A3B8) else Color(0xFF475569),
-                                        fontSize = 9.5.sp
+                                        text = if (!isUnlocked) "${palette.costXp} XP · Lock" else if (palette.isDark) "Dark" else "Light",
+                                        color = if (!isUnlocked) Color(0xFFFBBF24) else if (palette.isDark) Color(0xFF94A3B8) else Color(0xFF475569),
+                                        fontSize = 9.5.sp,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                             }
@@ -515,24 +628,29 @@ fun MoreScreen(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // 16 Accent Colors
-                SubHeading(label = "Accent Colors (${PersonalizationCatalog.ACCENTS.size})")
+                // 16 Gradient Accents
+                SubHeading(label = "Gradient Accents (${PersonalizationCatalog.ACCENTS.size})")
                 Spacer(modifier = Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(PersonalizationCatalog.ACCENTS, key = { it.id }) { accent ->
+                        val isUnlocked = PersonalizationCatalog.isAccentUnlocked(accent, p)
                         val isSelected = p.accentId == accent.id
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier
-                                .width(52.dp)
+                                .width(56.dp)
                                 .clickable {
                                     tapHaptic()
-                                    onSelectAccent(accent.id)
+                                    if (!isUnlocked) {
+                                        previewTarget = PreviewUnlockTarget.Accent(accent)
+                                    } else {
+                                        onSelectAccent(accent.id)
+                                    }
                                 }
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(if (isSelected) 40.dp else 36.dp)
+                                    .size(if (isSelected) 42.dp else 38.dp)
                                     .clip(CircleShape)
                                     .background(
                                         Brush.linearGradient(
@@ -543,28 +661,55 @@ fun MoreScreen(
                                     )
                                     .border(
                                         width = if (isSelected) 2.5.dp else 1.2.dp,
-                                        color = if (isSelected) colors.textPrimary else Color.White.copy(alpha = 0.35f),
+                                        color = if (isSelected) colors.textPrimary else Color.White.copy(alpha = 0.4f),
                                         shape = CircleShape
                                     ),
                                 contentAlignment = Alignment.Center
                             ) {
-                                if (isSelected) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Check,
-                                        contentDescription = "Selected",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(16.dp)
-                                    )
+                                when {
+                                    !isUnlocked -> {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(Color.Black.copy(alpha = 0.36f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Lock,
+                                                contentDescription = "Locked",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                        }
+                                    }
+                                    isSelected -> {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = "Selected",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                 }
                             }
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = accent.name.substringBefore(" "),
-                                color = if (isSelected) colors.textPrimary else colors.textSecondary.copy(alpha = 0.75f),
+                                color = if (isSelected) colors.textPrimary else colors.textSecondary,
                                 fontSize = 9.5.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            if (!isUnlocked) {
+                                Text(
+                                    text = "${accent.costXp} XP",
+                                    color = colors.warning,
+                                    fontSize = 8.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         }
                     }
                 }
@@ -576,14 +721,19 @@ fun MoreScreen(
                 Spacer(modifier = Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     items(PersonalizationCatalog.WALLPAPERS, key = { it.id }) { wp ->
+                        val isUnlocked = PersonalizationCatalog.isWallpaperUnlocked(wp, p)
                         val isSelected = p.wallpaperId == wp.id
                         Surface(
                             modifier = Modifier
-                                .width(86.dp)
+                                .width(90.dp)
                                 .clip(RoundedCornerShape(14.dp))
                                 .clickable {
                                     tapHaptic()
-                                    onSelectWallpaper(wp.id)
+                                    if (!isUnlocked) {
+                                        previewTarget = PreviewUnlockTarget.Wallpaper(wp)
+                                    } else {
+                                        onSelectWallpaper(wp.id)
+                                    }
                                 },
                             shape = RoundedCornerShape(14.dp),
                             color = colors.pillBg,
@@ -596,44 +746,41 @@ fun MoreScreen(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(54.dp)
+                                        .height(56.dp)
                                 ) {
                                     MiniWallpaperPreview(
                                         wallpaper = wp,
                                         modifier = Modifier.fillMaxSize()
                                     )
-                                    if (isSelected) {
-                                        Box(
+                                    if (!isUnlocked) {
+                                        LockOverlayBadge(
+                                            costXp = wp.costXp,
+                                            modifier = Modifier.matchParentSize()
+                                        )
+                                    } else if (isSelected) {
+                                        SelectedCheckBadge(
+                                            color = colors.accentStart,
                                             modifier = Modifier
                                                 .align(Alignment.TopEnd)
                                                 .padding(4.dp)
-                                                .size(16.dp)
-                                                .clip(CircleShape)
-                                                .background(colors.accentStart),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Check,
-                                                contentDescription = "Selected",
-                                                tint = Color.White,
-                                                modifier = Modifier.size(10.dp)
-                                            )
-                                        }
+                                        )
                                     }
-                                    if (wp.isAnimated) {
+                                    if (wp.isAnimated && isUnlocked) {
                                         Box(
                                             modifier = Modifier
                                                 .align(Alignment.BottomStart)
                                                 .padding(4.dp)
                                                 .clip(RoundedCornerShape(6.dp))
-                                                .background(Color.Black.copy(alpha = 0.55f))
+                                                .background(Color.Black.copy(alpha = 0.6f))
                                                 .padding(horizontal = 4.dp, vertical = 1.dp)
                                         ) {
                                             Text(
                                                 text = "LIVE",
                                                 color = Color.White,
                                                 fontSize = 7.5.sp,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                softWrap = false
                                             )
                                         }
                                     }
@@ -651,10 +798,25 @@ fun MoreScreen(
                         }
                     }
                 }
+            }
+        }
 
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Quick Synced Clock Styles (9) — Live Canvas mini visual cards
+        // DIVISION 2: CLOCKS & TYPOGRAPHY (#22D3EE -> #3B82F6)
+        item(key = "div_clocks") {
+            CollapsibleDivisionCard(
+                icon = Icons.Rounded.Schedule,
+                gradientStart = Color(0xFF22D3EE),
+                gradientEnd = Color(0xFF3B82F6),
+                title = "Clocks & Typography",
+                subtitle = "9 animated styles · 6 real clock fonts",
+                statusText = "$unlockedClockCount/9",
+                expanded = clocksExpanded,
+                onToggle = {
+                    tapHaptic()
+                    clocksExpanded = !clocksExpanded
+                }
+            ) {
+                // Only mount infinite animation while division is expanded (low RAM/CPU)
                 val previewTransition = rememberInfiniteTransition(label = "moreClockPreviews")
                 val previewPhase = previewTransition.animateFloat(
                     initialValue = 0f,
@@ -675,10 +837,11 @@ fun MoreScreen(
                     label = "morePreviewPulse"
                 )
 
-                SubHeading(label = "Clock Style (${ClockStyle.entries.size} · synced with Timer)")
+                SubHeading(label = "Clock Styles (${ClockStyle.entries.size} · synced with Timer)")
                 Spacer(modifier = Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(ClockStyle.entries, key = { it.key }) { style ->
+                        val isUnlocked = PersonalizationCatalog.isClockStyleUnlocked(style, p)
                         val selected = state.timer.clockStyle == style
                         Surface(
                             shape = RoundedCornerShape(16.dp),
@@ -688,33 +851,80 @@ fun MoreScreen(
                                 color = if (selected) colors.accentStart else colors.cardBorder
                             ),
                             modifier = Modifier
-                                .width(92.dp)
+                                .width(98.dp)
                                 .clip(RoundedCornerShape(16.dp))
                                 .clickable {
                                     tapHaptic()
-                                    onSelectClockStyle(style)
+                                    if (!isUnlocked) {
+                                        previewTarget = PreviewUnlockTarget.Clock(style)
+                                    } else {
+                                        onSelectClockStyle(style)
+                                        onShowToast("Clock: ${style.label}")
+                                    }
                                 }
                         ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                ClockStyleMiniPreview(
-                                    style = style,
-                                    modifier = Modifier.size(56.dp),
-                                    phase = previewPhase.value,
-                                    pulse = previewPulse.value
-                                )
-                                Text(
-                                    text = style.label,
-                                    color = if (selected) colors.textPrimary else colors.textSecondary,
-                                    fontSize = 10.5.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    textAlign = TextAlign.Center
-                                )
+                            Box {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    ClockStyleMiniPreview(
+                                        style = style,
+                                        modifier = Modifier.size(56.dp),
+                                        phase = previewPhase.value,
+                                        pulse = previewPulse.value
+                                    )
+                                    Text(
+                                        text = style.label,
+                                        color = if (selected) colors.textPrimary else colors.textSecondary,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                                if (!isUnlocked) {
+                                    Surface(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(5.dp),
+                                        shape = RoundedCornerShape(50),
+                                        color = Color.Black.copy(alpha = 0.72f),
+                                        border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.25f))
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Lock,
+                                                contentDescription = "Locked",
+                                                tint = Color(0xFFFBBF24),
+                                                modifier = Modifier.size(9.dp)
+                                            )
+                                            Text(
+                                                text = "${style.costXp}",
+                                                color = Color.White,
+                                                fontSize = 8.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                    }
+                                } else if (selected) {
+                                    SelectedCheckBadge(
+                                        color = colors.accentStart,
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(5.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -722,8 +932,7 @@ fun MoreScreen(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Quick Synced Clock Fonts (6) — Real typeface showing "25:00" above font name
-                SubHeading(label = "Clock Font (${ClockFont.entries.size} · synced with Timer)")
+                SubHeading(label = "Clock Fonts (${ClockFont.entries.size} · real typeface)")
                 Spacer(modifier = Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(ClockFont.entries, key = { it.key }) { font ->
@@ -758,7 +967,9 @@ fun MoreScreen(
                                     text = font.label,
                                     color = if (selected) colors.textPrimary else colors.textSecondary,
                                     fontSize = 10.5.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }
@@ -767,21 +978,171 @@ fun MoreScreen(
             }
         }
 
-        // 2. DAILY & WEEKLY QUESTS
-        item {
-            GlassCard(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                elevated = false
+        // DIVISION 3: SOUND & STUDY REMINDERS (#F59E0B -> #EF4444)
+        item(key = "div_sound") {
+            CollapsibleDivisionCard(
+                icon = Icons.Rounded.VolumeUp,
+                gradientStart = Color(0xFFF59E0B),
+                gradientEnd = Color(0xFFEF4444),
+                title = "Sound & Study Reminders",
+                subtitle = "5 chimes · 6 ambient tracks · test alert",
+                statusText = if (state.alertsEnabled) "Alerts On" else "Muted",
+                expanded = soundExpanded,
+                onToggle = {
+                    tapHaptic()
+                    soundExpanded = !soundExpanded
+                }
             ) {
-                val claimedToday = quests.count { p.claimedQuestIds.contains(it.id) }
-                SectionHeader(
-                    icon = Icons.Rounded.AutoAwesome,
-                    title = strings.questsHeading,
-                    trailingText = "$claimedToday / ${quests.size} Claimed"
+                SubHeading(label = "Completion Chime (tap to preview)")
+                Spacer(modifier = Modifier.height(8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(ChimeTone.entries, key = { it.key }) { tone ->
+                        SelectableChip(
+                            label = tone.label,
+                            selected = state.timer.chimeTone == tone,
+                            leadingIcon = Icons.Rounded.MusicNote,
+                            onClick = {
+                                tapHaptic()
+                                onSelectChimeTone(tone)
+                                onPreviewChime(tone)
+                            }
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                SubHeading(label = "Ambient Soundscape")
+                Spacer(modifier = Modifier.height(8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(AmbientSound.entries, key = { it.key }) { sound ->
+                        SelectableChip(
+                            label = sound.label,
+                            selected = state.timer.ambientSound == sound,
+                            leadingIcon = Icons.Rounded.GraphicEq,
+                            onClick = {
+                                tapHaptic()
+                                onSelectAmbientSound(sound)
+                                onShowToast("Ambient: ${sound.label}")
+                            }
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                SettingsToggleRow(
+                    icon = Icons.Rounded.NotificationsActive,
+                    title = "Notifications & Alerts",
+                    subtitle = if (state.alertsEnabled) "Study reminders enabled" else "Tap to allow reminders",
+                    checked = state.alertsEnabled,
+                    onCheckedChange = {
+                        tapHaptic()
+                        onToggleAlerts()
+                    }
                 )
-                Spacer(modifier = Modifier.height(12.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Spacer(modifier = Modifier.height(8.dp))
+                GradientPillButton(
+                    onClick = {
+                        tapHaptic()
+                        onPreviewChime(state.timer.chimeTone)
+                        if (NotificationHelper.hasNotificationPermission(context)) {
+                            NotificationHelper.showNotification(
+                                context = context,
+                                title = "StudyFlow Test Alert",
+                                body = "Reminders and completion chimes are working cleanly.",
+                                tag = "test_alert"
+                            )
+                            onShowToast("Test alert & chime sent!")
+                        } else {
+                            onToggleAlerts()
+                            onShowToast("Played chime — enable notifications to test banner")
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.NotificationsActive,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Test Alert",
+                        color = Color.White,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                SettingsToggleRow(
+                    icon = Icons.Rounded.Vibration,
+                    title = "Haptic Feedback",
+                    subtitle = "Subtle tactile taps on controls",
+                    checked = p.hapticsEnabled,
+                    onCheckedChange = { enabled ->
+                        onToggleHaptics(enabled)
+                        if (enabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                )
+            }
+        }
+
+        // DIVISION 4: QUESTS, BADGES & XP SHOP (#10B981 -> #0D9488)
+        item(key = "div_quests_shop") {
+            CollapsibleDivisionCard(
+                icon = Icons.Rounded.EmojiEvents,
+                gradientStart = Color(0xFF10B981),
+                gradientEnd = Color(0xFF0D9488),
+                title = "Quests, Badges & XP Shop",
+                subtitle = "Quests · 18 badges · Streak Freeze · 4 skins",
+                statusText = "$claimedToday / ${quests.size} Claimed",
+                expanded = questsShopExpanded,
+                onToggle = {
+                    tapHaptic()
+                    questsShopExpanded = !questsShopExpanded
+                }
+            ) {
+                // Quests header with fixed single-line badge
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = strings.questsHeading,
+                        color = colors.textPrimary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = colors.success.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, colors.success.copy(alpha = 0.4f))
+                    ) {
+                        Text(
+                            text = "$claimedToday / ${quests.size} Claimed",
+                            color = colors.success,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     quests.forEach { quest ->
                         val isClaimed = p.claimedQuestIds.contains(quest.id)
                         val isReady = quest.current >= quest.target && !isClaimed
@@ -790,7 +1151,6 @@ fun MoreScreen(
                             animationSpec = tween(420),
                             label = "questProg_${quest.id}"
                         )
-
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(16.dp),
@@ -825,13 +1185,17 @@ fun MoreScreen(
                                                 text = quest.periodLabel,
                                                 color = if (quest.periodLabel == "DAILY") colors.accentStart else colors.warning,
                                                 fontSize = 9.5.sp,
-                                                fontWeight = FontWeight.ExtraBold
+                                                fontWeight = FontWeight.ExtraBold,
+                                                maxLines = 1,
+                                                softWrap = false
                                             )
                                             Text(
                                                 text = quest.title,
                                                 color = colors.textPrimary,
                                                 fontSize = 13.5.sp,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                         Text(
@@ -851,13 +1215,15 @@ fun MoreScreen(
                                                     imageVector = Icons.Rounded.CheckCircle,
                                                     contentDescription = "Claimed",
                                                     tint = colors.success,
-                                                    modifier = Modifier.size(16.dp)
+                                                    modifier = Modifier.size(15.dp)
                                                 )
                                                 Text(
                                                     text = "Done",
                                                     color = colors.success,
                                                     fontSize = 11.5.sp,
-                                                    fontWeight = FontWeight.Bold
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    softWrap = false
                                                 )
                                             }
                                         }
@@ -875,7 +1241,9 @@ fun MoreScreen(
                                                     text = "Claim +${quest.xpReward}",
                                                     color = Color.White,
                                                     fontSize = 11.sp,
-                                                    fontWeight = FontWeight.Bold
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    softWrap = false
                                                 )
                                             }
                                         }
@@ -884,7 +1252,9 @@ fun MoreScreen(
                                                 text = "+${quest.xpReward} XP",
                                                 color = colors.warning,
                                                 fontSize = 11.5.sp,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                softWrap = false
                                             )
                                         }
                                     }
@@ -915,85 +1285,94 @@ fun MoreScreen(
                                     }
                                     Text(
                                         text = "${quest.current}/${quest.target}",
-                                        color = colors.textSecondary.copy(alpha = 0.75f),
+                                        color = colors.textSecondary,
                                         fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.SemiBold
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                             }
                         }
                     }
                 }
-            }
-        }
 
-        // 3. BADGES GALLERY (18 Badges)
-        item {
-            GlassCard(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                elevated = false
-            ) {
-                SectionHeader(
-                    icon = Icons.Rounded.EmojiEvents,
-                    title = strings.badgesHeading,
-                    trailingText = "${unlockedBadgeIds.size} / ${PersonalizationCatalog.BADGES.size}"
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                val rows = remember { PersonalizationCatalog.BADGES.chunked(3) }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    rows.forEach { rowBadges ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            rowBadges.forEach { badge ->
-                                val unlocked = unlockedBadgeIds.contains(badge.id)
-                                val claimed = p.claimedBadgeIds.contains(badge.id)
-                                BadgeTile(
-                                    badge = badge,
-                                    unlocked = unlocked,
-                                    claimed = claimed,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = {
-                                        tapHaptic()
-                                        if (unlocked && !claimed) {
-                                            val gained = onClaimBadgeXp(badge.id, badge.xpReward)
-                                            if (gained > 0) {
-                                                onShowToast("${badge.title} +$gained XP!")
-                                            }
-                                        } else if (unlocked) {
-                                            onShowToast("${badge.title} unlocked")
-                                        } else {
-                                            onShowToast(badge.criteria)
-                                        }
-                                    }
-                                )
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Compact Horizontal Badges Carousel (~2.5 cards visible) + View All ModalBottomSheet button
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = strings.badgesHeading,
+                        color = colors.textPrimary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = colors.accentStart.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, colors.accentStart.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable {
+                                tapHaptic()
+                                allBadgesSheetOpen = true
                             }
-                            repeat(3 - rowBadges.size) {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
-                        }
+                    ) {
+                        Text(
+                            text = "View All (${unlockedBadgeIds.size} / ${PersonalizationCatalog.BADGES.size})",
+                            color = colors.accentStart,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
                     }
                 }
-            }
-        }
+                Spacer(modifier = Modifier.height(10.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(PersonalizationCatalog.BADGES, key = { it.id }) { badge ->
+                        val unlocked = unlockedBadgeIds.contains(badge.id)
+                        val claimed = p.claimedBadgeIds.contains(badge.id)
+                        BadgeTile(
+                            badge = badge,
+                            unlocked = unlocked,
+                            claimed = claimed,
+                            modifier = Modifier.width(114.dp),
+                            onClick = {
+                                tapHaptic()
+                                if (unlocked && !claimed) {
+                                    val gained = onClaimBadgeXp(badge.id, badge.xpReward)
+                                    if (gained > 0) {
+                                        onShowToast("${badge.title} +$gained XP!")
+                                    }
+                                } else if (unlocked) {
+                                    onShowToast("${badge.title} unlocked")
+                                } else {
+                                    onShowToast(badge.criteria)
+                                }
+                            }
+                        )
+                    }
+                }
 
-        // 4. XP SHOP (Buddy Skins & Streak Freeze)
-        item {
-            GlassCard(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                elevated = true
-            ) {
-                SectionHeader(
-                    icon = Icons.Rounded.Storefront,
-                    title = strings.shopHeading,
-                    trailingText = "${state.spendableXp} XP"
-                )
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 // Streak Freeze Purchase Card
+                SubHeading(
+                    label = strings.shopHeading,
+                    trailing = "${state.spendableXp} XP available",
+                    onTrailingClick = null
+                )
+                Spacer(modifier = Modifier.height(8.dp))
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
@@ -1029,7 +1408,7 @@ fun MoreScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Protect your streak for 1 day · Owned: ${state.insights.streakFreezes}",
+                                text = "Protect streak 1 day · Owned: ${state.insights.streakFreezes}",
                                 color = colors.textSecondary,
                                 fontSize = 11.5.sp
                             )
@@ -1049,7 +1428,9 @@ fun MoreScreen(
                                 text = "${PersonalizationCatalog.STREAK_FREEZE_COST_XP} XP",
                                 color = Color.White,
                                 fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
@@ -1109,7 +1490,7 @@ fun MoreScreen(
                                         )
                                         Text(
                                             text = skin.tagline,
-                                            color = colors.textSecondary.copy(alpha = 0.75f),
+                                            color = colors.textSecondary,
                                             fontSize = 10.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -1137,6 +1518,8 @@ fun MoreScreen(
                                                 },
                                                 fontSize = 10.5.sp,
                                                 fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                softWrap = false,
                                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                                             )
                                         }
@@ -1149,20 +1532,21 @@ fun MoreScreen(
             }
         }
 
-        // 5. GENERAL, LANGUAGE & AUDIO SETTINGS
-        item {
-            GlassCard(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                elevated = false
+        // DIVISION 5: LANGUAGE & GUIDE (#6366F1 -> #A855F7)
+        item(key = "div_language") {
+            CollapsibleDivisionCard(
+                icon = Icons.Rounded.Language,
+                gradientStart = Color(0xFF6366F1),
+                gradientEnd = Color(0xFFA855F7),
+                title = "Language & Guide",
+                subtitle = "6 languages · 3-frame quick tour",
+                statusText = currentLangLabel,
+                expanded = languageExpanded,
+                onToggle = {
+                    tapHaptic()
+                    languageExpanded = !languageExpanded
+                }
             ) {
-                SectionHeader(
-                    icon = Icons.Rounded.Language,
-                    title = strings.settingsHeading
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // 6-language picker
                 SubHeading(label = "Language (${PersonalizationCatalog.LANGUAGES.size})")
                 Spacer(modifier = Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1178,91 +1562,34 @@ fun MoreScreen(
                         )
                     }
                 }
-
                 Spacer(modifier = Modifier.height(14.dp))
-
-                // Notifications / Alerts toggle
-                SettingsToggleRow(
-                    icon = Icons.Rounded.NotificationsActive,
-                    title = "Notifications & Alerts",
-                    subtitle = if (state.alertsEnabled) "Reminders enabled" else "Tap to allow reminders",
-                    checked = state.alertsEnabled,
-                    onCheckedChange = {
+                UtilityRow(
+                    icon = Icons.Rounded.Explore,
+                    title = "All-Features Guide",
+                    subtitle = "Replay the animated 3-frame StudyFlow tour",
+                    onClick = {
                         tapHaptic()
-                        onToggleAlerts()
+                        onOpenGuide()
                     }
                 )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // Haptic feedback toggle
-                SettingsToggleRow(
-                    icon = Icons.Rounded.Vibration,
-                    title = "Haptic Feedback",
-                    subtitle = "Subtle tactile taps on controls",
-                    checked = p.hapticsEnabled,
-                    onCheckedChange = { enabled ->
-                        onToggleHaptics(enabled)
-                        if (enabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    }
-                )
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // Chime Tone (5 tones with preview)
-                SubHeading(label = "Completion Chime (tap to preview)")
-                Spacer(modifier = Modifier.height(8.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(ChimeTone.entries, key = { it.key }) { tone ->
-                        SelectableChip(
-                            label = tone.label,
-                            selected = state.timer.chimeTone == tone,
-                            leadingIcon = Icons.Rounded.MusicNote,
-                            onClick = {
-                                tapHaptic()
-                                onSelectChimeTone(tone)
-                                onPreviewChime(tone)
-                            }
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // Ambient Sound preview
-                SubHeading(label = "Ambient Soundscape")
-                Spacer(modifier = Modifier.height(8.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(AmbientSound.entries, key = { it.key }) { sound ->
-                        SelectableChip(
-                            label = sound.label,
-                            selected = state.timer.ambientSound == sound,
-                            leadingIcon = Icons.Rounded.GraphicEq,
-                            onClick = {
-                                tapHaptic()
-                                onSelectAmbientSound(sound)
-                                onShowToast("Ambient: ${sound.label}")
-                            }
-                        )
-                    }
-                }
             }
         }
 
-        // 6. ACCOUNT, CLOUD SYNC & UTILITIES
-        item {
-            GlassCard(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                elevated = false
+        // DIVISION 6: ACCOUNT, REDEEM & INFO (#38BDF8 -> #2563EB)
+        item(key = "div_account") {
+            CollapsibleDivisionCard(
+                icon = Icons.Rounded.CloudQueue,
+                gradientStart = Color(0xFF38BDF8),
+                gradientEnd = Color(0xFF2563EB),
+                title = "Account, Redeem & Info",
+                subtitle = "Cloud sync · code unlock · updates & privacy",
+                statusText = if (state.cloudAccount.isSignedIn) "Synced" else "v${BuildConfig.VERSION_NAME}",
+                expanded = accountExpanded,
+                onToggle = {
+                    tapHaptic()
+                    accountExpanded = !accountExpanded
+                }
             ) {
-                SectionHeader(
-                    icon = Icons.Rounded.CloudQueue,
-                    title = strings.accountHeading
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Account & Cloud Sync card (Firebase Google Sign-In + Firestore offline-first sync)
                 val cloud = state.cloudAccount
                 val lastSyncLabel = remember(cloud.lastSyncedAtMs) {
                     if (cloud.lastSyncedAtMs <= 0L) {
@@ -1303,7 +1630,6 @@ fun MoreScreen(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                // Circular Google profile avatar (async bitmap with gradient initials fallback)
                                 val initial = (cloud.displayName ?: cloud.email ?: "S")
                                     .trim()
                                     .firstOrNull()
@@ -1400,7 +1726,9 @@ fun MoreScreen(
                                         text = if (cloud.isBusy) "Syncing..." else "Sync Now",
                                         color = Color.White,
                                         fontSize = 12.5.sp,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                                 Surface(
@@ -1429,7 +1757,9 @@ fun MoreScreen(
                                             text = "Sign Out",
                                             color = colors.textPrimary,
                                             fontSize = 12.5.sp,
-                                            fontWeight = FontWeight.SemiBold
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            softWrap = false
                                         )
                                     }
                                 }
@@ -1521,7 +1851,6 @@ fun MoreScreen(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Invite a Friend gradient button
                 GradientPillButton(
                     onClick = {
                         tapHaptic()
@@ -1552,7 +1881,9 @@ fun MoreScreen(
                         text = "Invite a Friend",
                         color = Color.White,
                         fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
 
@@ -1562,9 +1893,9 @@ fun MoreScreen(
                     icon = Icons.Rounded.CardGiftcard,
                     title = "Redeem Code",
                     subtitle = if (p.proUnlocked) {
-                        "All 20 Looks, 11 Palettes, 16 Accents & 27 Wallpapers unlocked"
+                        "All Looks, Palettes, Accents, Wallpapers & Clocks unlocked"
                     } else {
-                        "Unlock all 20 Looks, 11 Palettes, 16 Accents & 27 Wallpapers"
+                        "Unlock all Looks, Palettes, Accents, Wallpapers & Clocks"
                     },
                     onClick = {
                         tapHaptic()
@@ -1574,12 +1905,15 @@ fun MoreScreen(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 UtilityRow(
-                    icon = Icons.Rounded.Explore,
-                    title = "All-Features Guide",
-                    subtitle = "Replay the 3-frame quick tour",
+                    icon = Icons.Rounded.SystemUpdate,
+                    title = "Check for Updates",
+                    subtitle = "Installed: StudyFlow v${BuildConfig.VERSION_NAME}",
                     onClick = {
                         tapHaptic()
-                        onOpenGuide()
+                        onShowToast("You're on StudyFlow v${BuildConfig.VERSION_NAME}")
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(RELEASES_URL)))
+                        }
                     }
                 )
                 Spacer(modifier = Modifier.height(8.dp))
@@ -1616,12 +1950,12 @@ fun MoreScreen(
                         Icon(
                             imageVector = Icons.Rounded.DeleteOutline,
                             contentDescription = null,
-                            tint = colors.textSecondary.copy(alpha = 0.75f),
+                            tint = colors.textSecondary.copy(alpha = 0.78f),
                             modifier = Modifier.size(15.dp)
                         )
                         Text(
                             text = "Reset App Data",
-                            color = colors.textSecondary.copy(alpha = 0.75f),
+                            color = colors.textSecondary.copy(alpha = 0.78f),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -1631,7 +1965,501 @@ fun MoreScreen(
         }
     }
 
-    // Redeem Code Dialog
+    // Lightweight All 18 Badges ModalBottomSheet (mounted ONLY when tapped)
+    if (allBadgesSheetOpen) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { allBadgesSheetOpen = false },
+            sheetState = sheetState,
+            containerColor = colors.cardSurfaceElevated,
+            contentColor = colors.textPrimary
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 560.dp)
+                    .padding(horizontal = 18.dp)
+                    .padding(bottom = 26.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.EmojiEvents,
+                            contentDescription = null,
+                            tint = colors.warning,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = "All Badges",
+                            color = colors.textPrimary,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = colors.pillBg,
+                        border = BorderStroke(1.dp, colors.cardBorder)
+                    ) {
+                        Text(
+                            text = "${unlockedBadgeIds.size} / ${PersonalizationCatalog.BADGES.size}",
+                            color = colors.textSecondary,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(14.dp))
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val rows = remember { PersonalizationCatalog.BADGES.chunked(3) }
+                    rows.forEach { rowBadges ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowBadges.forEach { badge ->
+                                val unlocked = unlockedBadgeIds.contains(badge.id)
+                                val claimed = p.claimedBadgeIds.contains(badge.id)
+                                BadgeTile(
+                                    badge = badge,
+                                    unlocked = unlocked,
+                                    claimed = claimed,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        tapHaptic()
+                                        if (unlocked && !claimed) {
+                                            val gained = onClaimBadgeXp(badge.id, badge.xpReward)
+                                            if (gained > 0) {
+                                                onShowToast("${badge.title} +$gained XP!")
+                                            }
+                                        } else if (unlocked) {
+                                            onShowToast("${badge.title} unlocked")
+                                        } else {
+                                            onShowToast(badge.criteria)
+                                        }
+                                    }
+                                )
+                            }
+                            repeat(3 - rowBadges.size) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Preview & Unlock ModalBottomSheet for ALL locked customizations
+    val currentPreview = previewTarget
+    if (currentPreview != null) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val canAfford = state.spendableXp >= currentPreview.costXp
+        ModalBottomSheet(
+            onDismissRequest = { previewTarget = null },
+            sheetState = sheetState,
+            containerColor = colors.cardSurfaceElevated,
+            contentColor = colors.textPrimary
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = colors.accentStart,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "Preview & Unlock",
+                            color = colors.textPrimary,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = colors.warning.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, colors.warning.copy(alpha = 0.45f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Star,
+                                contentDescription = null,
+                                tint = colors.warning,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Text(
+                                text = "${state.spendableXp} XP",
+                                color = colors.warning,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Live visual preview FIRST
+                when (currentPreview) {
+                    is PreviewUnlockTarget.Look -> {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(150.dp),
+                            shape = RoundedCornerShape(22.dp),
+                            color = Color(currentPreview.palette.cardSurface),
+                            border = BorderStroke(1.5.dp, Color(currentPreview.accent.startHex))
+                        ) {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                MiniWallpaperPreview(
+                                    wallpaper = currentPreview.wallpaper,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                Surface(
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .padding(16.dp),
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = Color(currentPreview.palette.cardSurfaceElevated).copy(alpha = 0.92f),
+                                    border = BorderStroke(1.dp, Color(currentPreview.accent.startHex).copy(alpha = 0.6f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    Brush.linearGradient(
+                                                        listOf(
+                                                            Color(currentPreview.accent.startHex),
+                                                            Color(currentPreview.accent.endHex)
+                                                        )
+                                                    )
+                                                )
+                                        )
+                                        Column {
+                                            Text(
+                                                text = "25:00",
+                                                color = if (currentPreview.palette.isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A),
+                                                fontSize = 20.sp,
+                                                fontWeight = FontWeight.ExtraBold
+                                            )
+                                            Text(
+                                                text = currentPreview.look.name,
+                                                color = if (currentPreview.palette.isDark) Color(0xFFCBD5E1) else Color(0xFF475569),
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    is PreviewUnlockTarget.Palette -> {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(132.dp),
+                            shape = RoundedCornerShape(22.dp),
+                            color = Color(currentPreview.palette.bgPrimary),
+                            border = BorderStroke(1.5.dp, colors.cardBorder)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(16.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = Color(currentPreview.palette.cardSurfaceElevated),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (currentPreview.palette.isDark) Color.White.copy(0.2f) else Color(0xFFCBD5E1)
+                                    ),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(14.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column {
+                                            Text(
+                                                text = currentPreview.palette.name,
+                                                color = if (currentPreview.palette.isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A),
+                                                fontSize = 15.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                text = if (currentPreview.palette.isDark) "Dark frosted glass surfaces" else "Light frosted glass surfaces",
+                                                color = if (currentPreview.palette.isDark) Color(0xFF94A3B8) else Color(0xFF475569),
+                                                fontSize = 11.5.sp
+                                            )
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .size(28.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    Brush.linearGradient(listOf(colors.accentStart, colors.accentEnd))
+                                                )
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    is PreviewUnlockTarget.Accent -> {
+                        val aStart = Color(currentPreview.accent.startHex)
+                        val aEnd = Color(currentPreview.accent.endHex)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(colors.pillBg)
+                                .border(1.dp, colors.cardBorder, RoundedCornerShape(22.dp))
+                                .padding(vertical = 20.dp, horizontal = 18.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(74.dp)
+                                    .clip(CircleShape)
+                                    .background(Brush.linearGradient(listOf(aStart, aEnd)))
+                                    .border(2.dp, Color.White.copy(alpha = 0.55f), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(30.dp)
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Brush.horizontalGradient(listOf(aStart, aEnd)))
+                                    .padding(horizontal = 24.dp, vertical = 9.dp)
+                            ) {
+                                Text(
+                                    text = "Start Focus · 25:00",
+                                    color = Color.White,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                    is PreviewUnlockTarget.Wallpaper -> {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(152.dp),
+                            shape = RoundedCornerShape(22.dp),
+                            border = BorderStroke(1.5.dp, colors.cardBorder)
+                        ) {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                MiniWallpaperPreview(
+                                    wallpaper = currentPreview.wallpaper,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                if (currentPreview.wallpaper.isAnimated) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopStart)
+                                            .padding(10.dp)
+                                            .clip(RoundedCornerShape(50))
+                                            .background(Color.Black.copy(alpha = 0.62f))
+                                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                                    ) {
+                                        Text(
+                                            text = "LIVE ANIMATED",
+                                            color = Color.White,
+                                            fontSize = 9.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    is PreviewUnlockTarget.Clock -> {
+                        val modalTransition = rememberInfiniteTransition(label = "unlockClockPreview")
+                        val mPhase = modalTransition.animateFloat(
+                            initialValue = 0f,
+                            targetValue = 1f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(durationMillis = 4_000, easing = LinearEasing),
+                                repeatMode = RepeatMode.Restart
+                            ),
+                            label = "unlockPhase"
+                        )
+                        val mPulse = modalTransition.animateFloat(
+                            initialValue = 0f,
+                            targetValue = 1f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(durationMillis = 2_200, easing = FastOutSlowInEasing),
+                                repeatMode = RepeatMode.Reverse
+                            ),
+                            label = "unlockPulse"
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(colors.pillBg)
+                                .border(1.dp, colors.cardBorder, RoundedCornerShape(22.dp))
+                                .padding(vertical = 18.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            ClockStyleMiniPreview(
+                                style = currentPreview.style,
+                                modifier = Modifier.size(126.dp),
+                                phase = mPhase.value,
+                                pulse = mPulse.value
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+                Text(
+                    text = currentPreview.title,
+                    color = colors.textPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    text = currentPreview.subtitle,
+                    color = colors.textSecondary,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+
+                GradientPillButton(
+                    onClick = {
+                        tapHaptic()
+                        when (onUnlockCustomization(currentPreview.category, currentPreview.itemId, currentPreview.costXp)) {
+                            "unlocked" -> {
+                                onShowToast("Unlocked & applied ${currentPreview.title}!")
+                                previewTarget = null
+                            }
+                            "already_unlocked" -> {
+                                onShowToast("Applied ${currentPreview.title}")
+                                previewTarget = null
+                            }
+                            else -> onShowToast("Need ${currentPreview.costXp} XP (or redeem a code)")
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Star,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (canAfford) "Unlock for ${currentPreview.costXp} XP" else "Need ${currentPreview.costXp} XP",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(50))
+                        .clickable {
+                            tapHaptic()
+                            previewTarget = null
+                            redeemError = null
+                            redeemDialogOpen = true
+                        },
+                    shape = RoundedCornerShape(50),
+                    color = colors.pillBg,
+                    border = BorderStroke(1.dp, colors.cardBorder)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 11.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CardGiftcard,
+                            contentDescription = null,
+                            tint = colors.accentStart,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Redeem Code (Unlock All)",
+                            color = colors.textPrimary,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // Redeem Code Dialog (SHA-256 verification preserved)
     if (redeemDialogOpen) {
         AlertDialog(
             onDismissRequest = { redeemDialogOpen = false },
@@ -1646,7 +2474,7 @@ fun MoreScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Enter your private StudyFlow code to unlock all 20 Looks, 11 Palettes, 16 Accents, and 27 Wallpapers.",
+                        text = "Enter your private StudyFlow code to unlock all 20 Looks, 11 Palettes, 16 Accents, 27 Wallpapers, and 9 Clock Styles.",
                         color = colors.textSecondary,
                         fontSize = 12.5.sp
                     )
@@ -1682,7 +2510,7 @@ fun MoreScreen(
                             onUnlockAllLooks()
                             redeemDialogOpen = false
                             redeemInput = ""
-                            onShowToast("All 20 Looks, Palettes, Accents & Wallpapers unlocked!")
+                            onShowToast("All Looks, Palettes, Accents, Wallpapers & Clocks unlocked!")
                         } else {
                             redeemError = "Invalid code. Please double-check and try again."
                         }
@@ -1739,49 +2567,173 @@ fun MoreScreen(
 }
 
 @Composable
-private fun SectionHeader(
+private fun CollapsibleDivisionCard(
     icon: ImageVector,
+    gradientStart: Color,
+    gradientEnd: Color,
     title: String,
-    trailingText: String? = null
+    subtitle: String,
+    statusText: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    elevated: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit
 ) {
     val colors = StudyFlowTheme.colors
-    Row(
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        label = "chevron_$title"
+    )
+    GlassCard(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+        shape = RoundedCornerShape(24.dp),
+        elevated = elevated
     ) {
         Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .clickable(onClick = onToggle)
+                .padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = colors.accentStart,
-                modifier = Modifier.size(19.dp)
-            )
-            Text(
-                text = title,
-                color = colors.textPrimary,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-        if (trailingText != null) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(gradientStart, gradientEnd),
+                            start = Offset.Zero,
+                            end = Offset(110f, 110f)
+                        )
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = colors.textPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    color = colors.textSecondary,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             Surface(
                 shape = RoundedCornerShape(50),
                 color = colors.pillBg,
                 border = BorderStroke(1.dp, colors.cardBorder)
             ) {
                 Text(
-                    text = trailingText,
+                    text = statusText,
                     color = colors.textSecondary,
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false,
                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                 )
             }
+            Icon(
+                imageVector = Icons.Rounded.KeyboardArrowDown,
+                contentDescription = if (expanded) "Collapse" else "Expand",
+                tint = colors.textSecondary,
+                modifier = Modifier
+                    .size(20.dp)
+                    .rotate(chevronRotation)
+            )
         }
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(tween(240, easing = FastOutSlowInEasing)) + fadeIn(tween(200)),
+            exit = shrinkVertically(tween(200, easing = FastOutSlowInEasing)) + fadeOut(tween(150))
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 14.dp),
+                content = content
+            )
+        }
+    }
+}
+
+@Composable
+private fun LockOverlayBadge(
+    costXp: Int,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier.background(Color.Black.copy(alpha = 0.36f))
+    ) {
+        Surface(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(5.dp),
+            shape = RoundedCornerShape(50),
+            color = Color.Black.copy(alpha = 0.72f),
+            border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.28f))
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Lock,
+                    contentDescription = "Locked",
+                    tint = Color(0xFFFBBF24),
+                    modifier = Modifier.size(9.dp)
+                )
+                Text(
+                    text = if (costXp > 0) "$costXp" else "PRO",
+                    color = Color.White,
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SelectedCheckBadge(
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .size(18.dp)
+            .clip(CircleShape)
+            .background(color)
+            .border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Check,
+            contentDescription = "Selected",
+            tint = Color.White,
+            modifier = Modifier.size(11.dp)
+        )
     }
 }
 
@@ -1801,15 +2753,21 @@ private fun SubHeading(
             text = label,
             color = colors.textSecondary,
             fontSize = 11.5.sp,
-            fontWeight = FontWeight.SemiBold
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
         )
-        if (trailing != null && onTrailingClick != null) {
+        if (trailing != null) {
+            Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = trailing,
-                color = colors.accentStart,
+                color = if (onTrailingClick != null) colors.accentStart else colors.warning,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.clickable { onTrailingClick() }
+                maxLines = 1,
+                softWrap = false,
+                modifier = if (onTrailingClick != null) Modifier.clickable { onTrailingClick() } else Modifier
             )
         }
     }
@@ -1844,7 +2802,7 @@ private fun SelectableChip(
                 Icon(
                     imageVector = leadingIcon,
                     contentDescription = null,
-                    tint = if (selected) colors.accentStart else colors.textSecondary.copy(alpha = 0.75f),
+                    tint = if (selected) colors.accentStart else colors.textSecondary.copy(alpha = 0.78f),
                     modifier = Modifier.size(13.dp)
                 )
             }
@@ -1854,7 +2812,8 @@ private fun SelectableChip(
                 fontSize = 11.5.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 fontFamily = fontFamily,
-                maxLines = 1
+                maxLines = 1,
+                softWrap = false
             )
         }
     }
@@ -1875,7 +2834,7 @@ private fun BadgeTile(
             .clip(RoundedCornerShape(16.dp))
             .clickable { onClick() },
         shape = RoundedCornerShape(16.dp),
-        color = if (unlocked) badgeAccent.copy(alpha = 0.12f) else colors.pillBg,
+        color = if (unlocked) badgeAccent.copy(alpha = 0.14f) else colors.pillBg,
         border = BorderStroke(
             width = if (unlocked) 1.5.dp else 1.dp,
             color = if (unlocked) badgeAccent.copy(alpha = 0.72f) else colors.cardBorder
@@ -1884,12 +2843,12 @@ private fun BadgeTile(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 10.dp),
+                .padding(horizontal = 8.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(
                 modifier = Modifier
-                    .size(30.dp)
+                    .size(32.dp)
                     .clip(CircleShape)
                     .background(if (unlocked) badgeAccent.copy(alpha = 0.25f) else colors.cardSurface),
                 contentAlignment = Alignment.Center
@@ -1904,7 +2863,7 @@ private fun BadgeTile(
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = badge.title,
-                color = if (unlocked) colors.textPrimary else colors.textSecondary.copy(alpha = 0.75f),
+                color = if (unlocked) colors.textPrimary else colors.textSecondary,
                 fontSize = 10.5.sp,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
@@ -1920,7 +2879,7 @@ private fun BadgeTile(
                 color = when {
                     claimed -> colors.success
                     unlocked -> badgeAccent
-                    else -> colors.textSecondary.copy(alpha = 0.75f)
+                    else -> colors.textSecondary.copy(alpha = 0.8f)
                 },
                 fontSize = 8.5.sp,
                 fontWeight = if (unlocked) FontWeight.Bold else FontWeight.Normal,
@@ -1969,7 +2928,7 @@ private fun SettingsToggleRow(
                 )
                 Text(
                     text = subtitle,
-                    color = colors.textSecondary.copy(alpha = 0.75f),
+                    color = colors.textSecondary.copy(alpha = 0.85f),
                     fontSize = 11.sp
                 )
             }
@@ -2024,14 +2983,14 @@ private fun UtilityRow(
                 )
                 Text(
                     text = subtitle,
-                    color = colors.textSecondary.copy(alpha = 0.75f),
+                    color = colors.textSecondary.copy(alpha = 0.85f),
                     fontSize = 11.sp
                 )
             }
             Icon(
                 imageVector = Icons.Rounded.ChevronRight,
                 contentDescription = null,
-                tint = colors.textSecondary.copy(alpha = 0.75f),
+                tint = colors.textSecondary.copy(alpha = 0.8f),
                 modifier = Modifier.size(18.dp)
             )
         }
