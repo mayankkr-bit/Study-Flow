@@ -65,7 +65,11 @@ fun SplashScreen(
 ) {
     val context = LocalContext.current
     val videoResId = remember(context) {
-        context.resources.getIdentifier("splash_video", "raw", context.packageName)
+        try {
+            context.resources.getIdentifier("splash_video", "raw", context.packageName)
+        } catch (_: Throwable) {
+            0
+        }
     }
 
     var finishTriggered by remember { mutableStateOf(false) }
@@ -117,13 +121,22 @@ private fun VideoSplashPlayer(
     }
 
     val exoPlayer = remember(videoResId) {
-        ExoPlayer.Builder(context).build().apply {
-            val uri = Uri.parse("android.resource://${context.packageName}/$videoResId")
-            setMediaItem(MediaItem.fromUri(uri))
-            repeatMode = Player.REPEAT_MODE_OFF
-            playWhenReady = true
-            prepare()
+        try {
+            ExoPlayer.Builder(context).build().apply {
+                val uri = Uri.parse("android.resource://${context.packageName}/$videoResId")
+                setMediaItem(MediaItem.fromUri(uri))
+                repeatMode = Player.REPEAT_MODE_OFF
+                playWhenReady = true
+                prepare()
+            }
+        } catch (_: Throwable) {
+            null
         }
+    }
+
+    if (exoPlayer == null) {
+        AnimatedLogoSplashFallback(onComplete = onComplete)
+        return
     }
 
     DisposableEffect(exoPlayer) {
@@ -138,21 +151,40 @@ private fun VideoSplashPlayer(
                 fallbackToLogo = true
             }
         }
-        exoPlayer.addListener(listener)
+        try {
+            exoPlayer.addListener(listener)
+        } catch (_: Throwable) {
+            fallbackToLogo = true
+        }
 
         val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_PAUSE -> exoPlayer.pause()
-                Lifecycle.Event.ON_RESUME -> exoPlayer.play()
-                else -> Unit
+            try {
+                when (event) {
+                    Lifecycle.Event.ON_PAUSE -> exoPlayer.pause()
+                    Lifecycle.Event.ON_RESUME -> exoPlayer.play()
+                    else -> Unit
+                }
+            } catch (_: Throwable) {
             }
         }
-        lifecycleOwner.lifecycle.addObserver(observer)
+        try {
+            lifecycleOwner.lifecycle.addObserver(observer)
+        } catch (_: Throwable) {
+        }
 
         onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            exoPlayer.removeListener(listener)
-            exoPlayer.release()
+            try {
+                lifecycleOwner.lifecycle.removeObserver(observer)
+            } catch (_: Throwable) {
+            }
+            try {
+                exoPlayer.removeListener(listener)
+            } catch (_: Throwable) {
+            }
+            try {
+                exoPlayer.release()
+            } catch (_: Throwable) {
+            }
         }
     }
 
@@ -165,20 +197,31 @@ private fun VideoSplashPlayer(
     AndroidView(
         modifier = Modifier.fillMaxSize(),
         factory = { ctx ->
-            PlayerView(ctx).apply {
-                useController = false
-                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                setShutterBackgroundColor(android.graphics.Color.parseColor("#070B14"))
-                layoutParams = FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
-                )
-                player = exoPlayer
+            try {
+                PlayerView(ctx).apply {
+                    useController = false
+                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                    setShutterBackgroundColor(android.graphics.Color.parseColor("#070B14"))
+                    layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                    player = exoPlayer
+                }
+            } catch (_: Throwable) {
+                fallbackToLogo = true
+                FrameLayout(ctx).apply {
+                    setBackgroundColor(android.graphics.Color.parseColor("#070B14"))
+                }
             }
         },
         update = { view ->
-            if (view.player !== exoPlayer) {
-                view.player = exoPlayer
+            try {
+                if (view is PlayerView && view.player !== exoPlayer) {
+                    view.player = exoPlayer
+                }
+            } catch (_: Throwable) {
+                fallbackToLogo = true
             }
         }
     )

@@ -65,23 +65,32 @@ class AdManager(private val activity: Activity) {
         }
         initialized = true
 
-        MobileAds.initialize(activity) {
-            if (isDestroyed) return@initialize
-            activity.runOnUiThread {
-                if (isDestroyed) return@runOnUiThread
-                preloadInterstitial()
-                preloadRewarded()
-                preloadRewardedInterstitial()
-                onReady()
+        try {
+            MobileAds.initialize(activity) {
+                if (isDestroyed) return@initialize
+                try {
+                    activity.runOnUiThread {
+                        if (isDestroyed) return@runOnUiThread
+                        preloadInterstitial()
+                        preloadRewarded()
+                        preloadRewardedInterstitial()
+                        onReady()
+                    }
+                } catch (_: Throwable) {
+                }
             }
+        } catch (_: Throwable) {
+            initialized = false
         }
     }
 
     private fun isValidAdUnitId(raw: String): Boolean {
         val id = raw.trim()
-        return id.startsWith("ca-app-pub-") &&
+        return id.isNotBlank() &&
+            id.startsWith("ca-app-pub-") &&
             id.contains("/") &&
-            !id.contains("YOUR_REAL_")
+            !id.contains("YOUR_REAL_") &&
+            id != "YOUR_REAL_BANNER_AD_UNIT_ID"
     }
 
     private fun retryDelayMs(step: Int): Long {
@@ -92,87 +101,102 @@ class AdManager(private val activity: Activity) {
     // region Preloading with exponential backoff
 
     private fun preloadInterstitial() {
-        val unitId = BuildConfig.INTERSTITIAL_AD_UNIT_ID.trim()
+        val unitId = try { BuildConfig.INTERSTITIAL_AD_UNIT_ID.trim() } catch (_: Throwable) { return }
         if (!isValidAdUnitId(unitId) || loadingInterstitial || interstitialAd != null || isDestroyed) return
         loadingInterstitial = true
 
-        InterstitialAd.load(
-            activity,
-            unitId,
-            AdRequest.Builder().build(),
-            object : InterstitialAdLoadCallback() {
-                override fun onAdLoaded(ad: InterstitialAd) {
-                    loadingInterstitial = false
-                    interstitialRetryStep = 0
-                    if (isDestroyed) return
-                    interstitialAd = ad
-                }
+        try {
+            InterstitialAd.load(
+                activity,
+                unitId,
+                AdRequest.Builder().build(),
+                object : InterstitialAdLoadCallback() {
+                    override fun onAdLoaded(ad: InterstitialAd) {
+                        loadingInterstitial = false
+                        interstitialRetryStep = 0
+                        if (isDestroyed) return
+                        interstitialAd = ad
+                    }
 
-                override fun onAdFailedToLoad(error: LoadAdError) {
-                    loadingInterstitial = false
-                    interstitialAd = null
-                    if (isDestroyed) return
-                    val delay = retryDelayMs(interstitialRetryStep++)
-                    handler.postDelayed({ preloadInterstitial() }, delay)
+                    override fun onAdFailedToLoad(error: LoadAdError) {
+                        loadingInterstitial = false
+                        interstitialAd = null
+                        if (isDestroyed) return
+                        val delay = retryDelayMs(interstitialRetryStep++)
+                        handler.postDelayed({ preloadInterstitial() }, delay)
+                    }
                 }
-            }
-        )
+            )
+        } catch (_: Throwable) {
+            loadingInterstitial = false
+            interstitialAd = null
+        }
     }
 
     private fun preloadRewarded() {
-        val unitId = BuildConfig.REWARDED_AD_UNIT_ID.trim()
+        val unitId = try { BuildConfig.REWARDED_AD_UNIT_ID.trim() } catch (_: Throwable) { return }
         if (!isValidAdUnitId(unitId) || loadingRewarded || rewardedAd != null || isDestroyed) return
         loadingRewarded = true
 
-        RewardedAd.load(
-            activity,
-            unitId,
-            AdRequest.Builder().build(),
-            object : RewardedAdLoadCallback() {
-                override fun onAdLoaded(ad: RewardedAd) {
-                    loadingRewarded = false
-                    rewardedRetryStep = 0
-                    if (isDestroyed) return
-                    rewardedAd = ad
-                }
+        try {
+            RewardedAd.load(
+                activity,
+                unitId,
+                AdRequest.Builder().build(),
+                object : RewardedAdLoadCallback() {
+                    override fun onAdLoaded(ad: RewardedAd) {
+                        loadingRewarded = false
+                        rewardedRetryStep = 0
+                        if (isDestroyed) return
+                        rewardedAd = ad
+                    }
 
-                override fun onAdFailedToLoad(error: LoadAdError) {
-                    loadingRewarded = false
-                    rewardedAd = null
-                    if (isDestroyed) return
-                    val delay = retryDelayMs(rewardedRetryStep++)
-                    handler.postDelayed({ preloadRewarded() }, delay)
+                    override fun onAdFailedToLoad(error: LoadAdError) {
+                        loadingRewarded = false
+                        rewardedAd = null
+                        if (isDestroyed) return
+                        val delay = retryDelayMs(rewardedRetryStep++)
+                        handler.postDelayed({ preloadRewarded() }, delay)
+                    }
                 }
-            }
-        )
+            )
+        } catch (_: Throwable) {
+            loadingRewarded = false
+            rewardedAd = null
+        }
     }
 
     private fun preloadRewardedInterstitial() {
-        val unitId = BuildConfig.REWARDED_INTERSTITIAL_AD_UNIT_ID.trim()
+        val unitId = try { BuildConfig.REWARDED_INTERSTITIAL_AD_UNIT_ID.trim() } catch (_: Throwable) { return }
         if (!isValidAdUnitId(unitId) || loadingRewardedInterstitial || rewardedInterstitialAd != null || isDestroyed) return
         loadingRewardedInterstitial = true
 
-        RewardedInterstitialAd.load(
-            activity,
-            unitId,
-            AdRequest.Builder().build(),
-            object : RewardedInterstitialAdLoadCallback() {
-                override fun onAdLoaded(ad: RewardedInterstitialAd) {
-                    loadingRewardedInterstitial = false
-                    rewardedInterstitialRetryStep = 0
-                    if (isDestroyed) return
-                    rewardedInterstitialAd = ad
-                }
+        try {
+            RewardedInterstitialAd.load(
+                activity,
+                unitId,
+                AdRequest.Builder().build(),
+                object : RewardedInterstitialAdLoadCallback() {
+                    override fun onAdLoaded(ad: RewardedInterstitialAd) {
+                        loadingRewardedInterstitial = false
+                        rewardedInterstitialRetryStep = 0
+                        if (isDestroyed) return
+                        rewardedInterstitialAd = ad
+                    }
 
-                override fun onAdFailedToLoad(error: LoadAdError) {
-                    loadingRewardedInterstitial = false
-                    rewardedInterstitialAd = null
-                    if (isDestroyed) return
-                    val delay = retryDelayMs(rewardedInterstitialRetryStep++)
-                    handler.postDelayed({ preloadRewardedInterstitial() }, delay)
+                    override fun onAdFailedToLoad(error: LoadAdError) {
+                        loadingRewardedInterstitial = false
+                        rewardedInterstitialAd = null
+                        if (isDestroyed) return
+                        val delay = retryDelayMs(rewardedInterstitialRetryStep++)
+                        handler.postDelayed({ preloadRewardedInterstitial() }, delay)
+                    }
                 }
-            }
-        )
+            )
+        } catch (_: Throwable) {
+            loadingRewardedInterstitial = false
+            rewardedInterstitialAd = null
+        }
     }
 
     // endregion
@@ -228,8 +252,13 @@ class AdManager(private val activity: Activity) {
                 preloadInterstitial()
             }
         }
-        ad.show(activity)
-        return true
+        return try {
+            ad.show(activity)
+            true
+        } catch (_: Throwable) {
+            isShowingFullScreenAd = false
+            false
+        }
     }
 
     // endregion
@@ -313,9 +342,14 @@ class AdManager(private val activity: Activity) {
                 onNotCompleted()
             }
         }
-        ad.show(activity) {
-            earned = true
-            onEarned()
+        try {
+            ad.show(activity) {
+                earned = true
+                onEarned()
+            }
+        } catch (_: Throwable) {
+            isShowingFullScreenAd = false
+            onNotCompleted()
         }
     }
 
@@ -340,9 +374,14 @@ class AdManager(private val activity: Activity) {
                 onNotCompleted()
             }
         }
-        ad.show(activity) {
-            earned = true
-            onEarned()
+        try {
+            ad.show(activity) {
+                earned = true
+                onEarned()
+            }
+        } catch (_: Throwable) {
+            isShowingFullScreenAd = false
+            onNotCompleted()
         }
     }
 

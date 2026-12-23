@@ -48,15 +48,21 @@ class StudyFlowAudioEngine {
             activeSound = sound
             isLoopRunning = true
 
-            val worker = Thread {
-                runAmbientLoop(sound)
-            }.apply {
-                name = "StudyFlow-Ambient-${sound.key}"
-                isDaemon = true
-                priority = Thread.MIN_PRIORITY + 1
+            try {
+                val worker = Thread {
+                    runAmbientLoop(sound)
+                }.apply {
+                    name = "StudyFlow-Ambient-${sound.key}"
+                    isDaemon = true
+                    priority = Thread.MIN_PRIORITY + 1
+                }
+                ambientThread = worker
+                worker.start()
+            } catch (_: Throwable) {
+                isLoopRunning = false
+                activeSound = AmbientSound.OFF
+                ambientThread = null
             }
-            ambientThread = worker
-            worker.start()
         }
     }
 
@@ -110,7 +116,7 @@ class StudyFlowAudioEngine {
                 .setBufferSizeInBytes(minBuf * 2)
                 .setTransferMode(AudioTrack.MODE_STREAM)
                 .build()
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             return
         }
 
@@ -184,7 +190,7 @@ class StudyFlowAudioEngine {
                 }
                 track.write(buffer, 0, chunkSize)
             }
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             // Safe exit on interrupt/audio focus loss
         } finally {
             if (activeAmbientTrack === track) {
@@ -192,23 +198,26 @@ class StudyFlowAudioEngine {
             }
             try {
                 track.stop()
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
             }
             try {
                 track.release()
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
             }
         }
     }
 
     fun playChime(tone: ChimeTone, volume: Float = 0.72f) {
         val safeVol = volume.coerceIn(0.1f, 1f)
-        Thread {
-            playChimeSync(tone, safeVol)
-        }.apply {
-            name = "StudyFlow-Chime-${tone.key}"
-            isDaemon = true
-            start()
+        try {
+            Thread {
+                playChimeSync(tone, safeVol)
+            }.apply {
+                name = "StudyFlow-Chime-${tone.key}"
+                isDaemon = true
+                start()
+            }
+        } catch (_: Throwable) {
         }
     }
 
@@ -287,7 +296,7 @@ class StudyFlowAudioEngine {
                 .setBufferSizeInBytes(pcm.size * 2)
                 .setTransferMode(AudioTrack.MODE_STATIC)
                 .build()
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             return
         }
 
@@ -295,15 +304,15 @@ class StudyFlowAudioEngine {
             track.write(pcm, 0, pcm.size)
             track.play()
             Thread.sleep((durationSec * 1000L).toLong() + 80L)
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
         } finally {
             try {
                 track.stop()
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
             }
             try {
                 track.release()
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
             }
         }
     }

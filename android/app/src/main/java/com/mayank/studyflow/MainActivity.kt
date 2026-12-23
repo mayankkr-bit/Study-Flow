@@ -1,6 +1,9 @@
 package com.mayank.studyflow
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -9,12 +12,28 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -25,6 +44,7 @@ import com.mayank.studyflow.data.FirebaseSyncManager
 import com.mayank.studyflow.data.StudyFlowStateStore
 import com.mayank.studyflow.ui.StudyFlowAppRoot
 import com.mayank.studyflow.ui.theme.appStringsFor
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -46,10 +66,13 @@ class MainActivity : ComponentActivity() {
     private var availableUpdate by mutableStateOf<AvailableUpdate?>(null)
     private var updateNotice by mutableStateOf<String?>(null)
     private var adNotice by mutableStateOf<String?>(null)
+    private var lastCrashReport by mutableStateOf<String?>(null)
 
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            stateStore.setAlertsEnabled(granted)
+            if (::stateStore.isInitialized) {
+                stateStore.setAlertsEnabled(granted)
+            }
         }
 
     private val updateFlowLauncher =
@@ -59,45 +82,73 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Immediate native system splash hand-off into our Compose video/animated SplashScreen
-        val systemSplash = installSplashScreen()
-        systemSplash.setKeepOnScreenCondition { false }
+        try {
+            val systemSplash = installSplashScreen()
+            systemSplash.setKeepOnScreenCondition { false }
+        } catch (_: Throwable) {
+        }
 
         super.onCreate(savedInstanceState)
 
+        CrashDiagnostic.install(this)
+        lastCrashReport = CrashDiagnostic.getLastCrash(this)
+
         stateStore = StudyFlowStateStore(applicationContext)
         syncManager = FirebaseSyncManager(applicationContext)
-        stateStore.updateCloudAccountState(syncManager.accountState.value)
-        stateStore.syncNotificationPermission(NotificationHelper.hasNotificationPermission(this))
+        try {
+            stateStore.updateCloudAccountState(syncManager.accountState.value)
+        } catch (_: Throwable) {
+        }
+        try {
+            stateStore.syncNotificationPermission(NotificationHelper.hasNotificationPermission(this))
+        } catch (_: Throwable) {
+        }
         adManager = AdManager(this)
         audioEngine = StudyFlowAudioEngine()
         updateChecker = AppUpdateChecker(this)
 
         // Mirror cloud account updates cleanly into UI state
         lifecycleScope.launch {
-            syncManager.accountState.collect { account ->
-                stateStore.updateCloudAccountState(account)
+            try {
+                syncManager.accountState.collect { account ->
+                    stateStore.updateCloudAccountState(account)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
             }
         }
 
         // Auto-push local mutations to Firestore with a 3-second debounce when signed in
         stateStore.onLocalDataMutated = {
-            if (syncManager.accountState.value.isSignedIn) {
-                autoSyncJob?.cancel()
-                autoSyncJob = lifecycleScope.launch {
-                    delay(3_000L)
-                    syncManager.pushState(
-                        rawStateJson = stateStore.exportRawStateJson(),
-                        proUnlocked = stateStore.uiState.value.personalization.proUnlocked,
-                        silent = true
-                    )
+            try {
+                if (syncManager.accountState.value.isSignedIn) {
+                    autoSyncJob?.cancel()
+                    autoSyncJob = lifecycleScope.launch {
+                        try {
+                            delay(3_000L)
+                            syncManager.pushState(
+                                rawStateJson = stateStore.exportRawStateJson(),
+                                proUnlocked = stateStore.uiState.value.personalization.proUnlocked,
+                                silent = true
+                            )
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Throwable) {
+                        }
+                    }
                 }
+            } catch (_: Throwable) {
             }
         }
 
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
-        )
+        try {
+            enableEdgeToEdge(
+                statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+                navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
+            )
+        } catch (_: Throwable) {
+        }
 
         setContent {
             val uiState by stateStore.uiState.collectAsStateWithLifecycle()
@@ -105,10 +156,13 @@ class MainActivity : ComponentActivity() {
 
             // Keep system status/navigation bar icons legible across Dark & Light mode (and dark fullscreen)
             DisposableEffect(uiState.isDarkTheme, uiState.timer.isFullscreen) {
-                val forceLightIcons = uiState.isDarkTheme || uiState.timer.isFullscreen
-                WindowInsetsControllerCompat(window, window.decorView).apply {
-                    isAppearanceLightStatusBars = !forceLightIcons
-                    isAppearanceLightNavigationBars = !forceLightIcons
+                try {
+                    val forceLightIcons = uiState.isDarkTheme || uiState.timer.isFullscreen
+                    WindowInsetsControllerCompat(window, window.decorView).apply {
+                        isAppearanceLightStatusBars = !forceLightIcons
+                        isAppearanceLightNavigationBars = !forceLightIcons
+                    }
+                } catch (_: Throwable) {
                 }
                 onDispose {}
             }
@@ -320,26 +374,96 @@ class MainActivity : ComponentActivity() {
                     AdMobAdaptiveBanner(adsInitialized = adsReady)
                 }
             )
+
+            val crashText = lastCrashReport
+            if (crashText != null && !showSplash) {
+                var copied by remember(crashText) { mutableStateOf(false) }
+                AlertDialog(
+                    onDismissRequest = { lastCrashReport = null },
+                    title = {
+                        Text(
+                            text = "Last Crash Report",
+                            fontWeight = FontWeight.Bold
+                        )
+                    },
+                    text = {
+                        Column(
+                            modifier = Modifier
+                                .heightIn(max = 260.dp)
+                                .verticalScroll(rememberScrollState())
+                        ) {
+                            Text(
+                                text = "Copy and share this error to diagnose what closed the app last time.",
+                                fontSize = 12.sp
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            SelectionContainer {
+                                Text(
+                                    text = crashText,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp
+                                )
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                try {
+                                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                    cm?.setPrimaryClip(ClipData.newPlainText("StudyFlow Crash", crashText))
+                                    copied = true
+                                } catch (_: Throwable) {
+                                }
+                            }
+                        ) {
+                            Text(text = if (copied) "Copied" else "Copy Error")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(
+                            onClick = {
+                                CrashDiagnostic.clear(this@MainActivity)
+                                lastCrashReport = null
+                            }
+                        ) {
+                            Text(text = "Clear")
+                        }
+                    }
+                )
+            }
         }
 
         // Defer AdMob init slightly so first Compose frame renders immediately
-        window.decorView.post {
-            adManager.initialize {
-                adsReady = true
+        try {
+            window.decorView.post {
+                try {
+                    adManager.initialize {
+                        adsReady = true
+                    }
+                } catch (_: Throwable) {
+                }
             }
+        } catch (_: Throwable) {
         }
 
         // Silent background cold-launch update check (Play Store FLEXIBLE + itch.io version.json)
         lifecycleScope.launch {
-            updateChecker.checkPlayInAppUpdate(
-                activity = this@MainActivity,
-                launcher = updateFlowLauncher,
-                onDownloaded = { updateChecker.completeDownloadedPlayUpdate() }
-            )
-            delay(1_200L)
-            val result = updateChecker.checkRemoteManifest(BuildConfig.VERSION_NAME)
-            if (result is UpdateCheckResult.UpdateFound) {
-                availableUpdate = result.update
+            try {
+                updateChecker.checkPlayInAppUpdate(
+                    activity = this@MainActivity,
+                    launcher = updateFlowLauncher,
+                    onDownloaded = { updateChecker.completeDownloadedPlayUpdate() }
+                )
+                delay(1_200L)
+                val result = updateChecker.checkRemoteManifest(BuildConfig.VERSION_NAME)
+                if (result is UpdateCheckResult.UpdateFound) {
+                    availableUpdate = result.update
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
             }
         }
     }

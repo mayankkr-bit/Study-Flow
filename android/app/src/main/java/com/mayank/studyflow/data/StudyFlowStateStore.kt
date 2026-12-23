@@ -38,11 +38,37 @@ class StudyFlowStateStore(context: Context) {
     /** Optional listener fired after local persistent mutations so cloud sync can auto-push. */
     var onLocalDataMutated: (() -> Unit)? = null
 
-    private fun loadInitialState(): StudyFlowUiState {
-        val raw = prefs.getString(KEY_STATE_JSON, null)
+    private fun safeGetString(store: android.content.SharedPreferences, key: String): String? {
+        return try {
+            store.getString(key, null)
+        } catch (_: Throwable) {
+            try {
+                store.edit().remove(key).apply()
+            } catch (_: Throwable) {
+            }
+            null
+        }
+    }
+
+    private fun loadInitialState(): StudyFlowUiState = try {
+        loadInitialStateUnsafe()
+    } catch (_: Throwable) {
+        try {
+            prefs.edit().remove(KEY_STATE_JSON).apply()
+        } catch (_: Throwable) {
+        }
+        StudyFlowUiState()
+    }
+
+    private fun loadInitialStateUnsafe(): StudyFlowUiState {
+        val raw = safeGetString(prefs, KEY_STATE_JSON)
         val root = try {
             if (!raw.isNullOrBlank()) JSONObject(raw) else JSONObject()
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
+            try {
+                prefs.edit().remove(KEY_STATE_JSON).apply()
+            } catch (_: Throwable) {
+            }
             JSONObject()
         }
 
@@ -422,7 +448,7 @@ class StudyFlowStateStore(context: Context) {
     }
 
     private fun readReminderCount(): Int {
-        val rawReminders = reminderPrefs.getString(KEY_REMINDERS_JSON, null) ?: return 0
+        val rawReminders = safeGetString(reminderPrefs, KEY_REMINDERS_JSON) ?: return 0
         return try {
             val arr = JSONArray(rawReminders)
             var enabled = 0
@@ -431,7 +457,11 @@ class StudyFlowStateStore(context: Context) {
                 if (obj.optBoolean("enabled", true)) enabled++
             }
             enabled
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
+            try {
+                reminderPrefs.edit().remove(KEY_REMINDERS_JSON).apply()
+            } catch (_: Throwable) {
+            }
             0
         }
     }
@@ -2514,14 +2544,17 @@ class StudyFlowStateStore(context: Context) {
     }
 
     private fun mergeJson(mutator: (JSONObject) -> Unit) {
-        val raw = prefs.getString(KEY_STATE_JSON, null)
+        val raw = safeGetString(prefs, KEY_STATE_JSON)
         val root = try {
             if (!raw.isNullOrBlank()) JSONObject(raw) else JSONObject()
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             JSONObject()
         }
-        mutator(root)
-        prefs.edit().putString(KEY_STATE_JSON, root.toString()).apply()
+        try {
+            mutator(root)
+            prefs.edit().putString(KEY_STATE_JSON, root.toString()).apply()
+        } catch (_: Throwable) {
+        }
         if (!suppressAutoSync) {
             onLocalDataMutated?.invoke()
         }

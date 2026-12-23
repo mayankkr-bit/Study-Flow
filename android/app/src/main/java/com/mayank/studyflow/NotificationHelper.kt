@@ -22,13 +22,18 @@ object NotificationHelper {
     private const val KEY_SCHEDULED_IDS = "scheduled_request_codes"
 
     fun hasNotificationPermission(context: Context): Boolean {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            return ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+            } else {
+                NotificationManagerCompat.from(context).areNotificationsEnabled()
+            }
+        } catch (_: Throwable) {
+            false
         }
-        return NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
 
     fun showNotification(
@@ -75,13 +80,24 @@ object NotificationHelper {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
 
         // Cancel previously scheduled reminder alarms
-        val previousCodes = prefs.getStringSet(KEY_SCHEDULED_IDS, emptySet()).orEmpty()
+        val previousCodes = try {
+            prefs.getStringSet(KEY_SCHEDULED_IDS, emptySet()).orEmpty()
+        } catch (_: Throwable) {
+            try {
+                prefs.edit().remove(KEY_SCHEDULED_IDS).apply()
+            } catch (_: Throwable) {
+            }
+            emptySet()
+        }
         for (codeStr in previousCodes) {
             val code = codeStr.toIntOrNull() ?: continue
-            val pi = buildReminderPendingIntent(context, code, "", "", "", false)
-            if (pi != null) {
-                alarmManager.cancel(pi)
-                pi.cancel()
+            try {
+                val pi = buildReminderPendingIntent(context, code, "", "", "", false)
+                if (pi != null) {
+                    alarmManager.cancel(pi)
+                    pi.cancel()
+                }
+            } catch (_: Throwable) {
             }
         }
 

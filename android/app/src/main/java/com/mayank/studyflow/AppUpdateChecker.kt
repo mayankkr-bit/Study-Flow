@@ -13,6 +13,7 @@ import com.google.android.play.core.install.InstallStateUpdatedListener
 import com.google.android.play.core.install.model.AppUpdateType
 import com.google.android.play.core.install.model.InstallStatus
 import com.google.android.play.core.install.model.UpdateAvailability
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -175,7 +176,9 @@ class AppUpdateChecker(private val context: Context) {
             } else {
                 UpdateCheckResult.UpToDate
             }
-        } catch (_: Exception) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
             UpdateCheckResult.OfflineOrError
         } finally {
             runCatching { connection?.disconnect() }

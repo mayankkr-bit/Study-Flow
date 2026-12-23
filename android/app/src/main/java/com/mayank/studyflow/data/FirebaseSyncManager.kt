@@ -72,25 +72,46 @@ class FirebaseSyncManager(context: Context) {
     @Volatile
     private var offlineCacheConfigured = false
 
-    private fun firestoreDb(): FirebaseFirestore {
-        val db = FirebaseFirestore.getInstance()
-        if (!offlineCacheConfigured) {
-            offlineCacheConfigured = true
-            runCatching {
-                val settings = FirebaseFirestoreSettings.Builder()
-                    .setLocalCacheSettings(PersistentCacheSettings.newBuilder().build())
-                    .build()
-                db.firestoreSettings = settings
-            }
-        }
-        return db
+    private fun hasFirebaseApp(): Boolean = try {
+        FirebaseApp.getApps(appContext).isNotEmpty()
+    } catch (_: Throwable) {
+        false
     }
 
-    fun getLastSyncedAtMs(): Long = prefs.getLong(KEY_LAST_SYNCED_MS, 0L)
+    private fun firestoreDb(): FirebaseFirestore? {
+        if (!hasFirebaseApp()) return null
+        return try {
+            val db = FirebaseFirestore.getInstance()
+            if (!offlineCacheConfigured) {
+                offlineCacheConfigured = true
+                try {
+                    val settings = FirebaseFirestoreSettings.Builder()
+                        .setLocalCacheSettings(PersistentCacheSettings.newBuilder().build())
+                        .build()
+                    db.firestoreSettings = settings
+                } catch (_: Throwable) {
+                    // Firestore may already have been started by StudyFlowApp
+                }
+            }
+            db
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    fun getLastSyncedAtMs(): Long = try {
+        prefs.getLong(KEY_LAST_SYNCED_MS, 0L)
+    } catch (_: Throwable) {
+        try {
+            prefs.edit().remove(KEY_LAST_SYNCED_MS).apply()
+        } catch (_: Throwable) {
+        }
+        0L
+    }
 
     private fun readInitialAccountState(): CloudAccountState {
         val configured = isFirebaseConfigured()
-        val lastSynced = prefs.getLong(KEY_LAST_SYNCED_MS, 0L)
+        val lastSynced = getLastSyncedAtMs()
         if (!configured) {
             return CloudAccountState(
                 isConfigured = false,
@@ -98,12 +119,21 @@ class FirebaseSyncManager(context: Context) {
                 lastSyncedAtMs = lastSynced
             )
         }
-        val user = runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull()
+        val user = currentFirebaseUser()
         return userToAccountState(
             user = user,
             isConfigured = true,
             lastSyncedAtMs = lastSynced
         )
+    }
+
+    private fun currentFirebaseUser(): FirebaseUser? {
+        if (!hasFirebaseApp()) return null
+        return try {
+            FirebaseAuth.getInstance().currentUser
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     private fun userToAccountState(
@@ -124,31 +154,32 @@ class FirebaseSyncManager(context: Context) {
         statusMessage = statusMessage
     )
 
-    private fun isFirebaseConfigured(): Boolean {
-        val hasApp = runCatching { FirebaseApp.getApps(appContext).isNotEmpty() }.getOrDefault(false)
-        return hasApp && getWebClientId() != null
-    }
+    private fun isFirebaseConfigured(): Boolean = hasFirebaseApp() && getWebClientId() != null
 
     private fun getWebClientId(): String? {
-        val resId = appContext.resources.getIdentifier(
-            "default_web_client_id",
-            "string",
-            appContext.packageName
-        )
-        if (resId == 0) return null
-        return runCatching { appContext.getString(resId) }.getOrNull()?.trim()?.takeIf { it.isNotBlank() }
+        return try {
+            val resId = appContext.resources.getIdentifier(
+                "default_web_client_id",
+                "string",
+                appContext.packageName
+            )
+            if (resId == 0) return null
+            appContext.getString(resId).trim().takeIf { it.isNotBlank() }
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     fun refreshSessionState() {
         val configured = isFirebaseConfigured()
-        val lastSynced = prefs.getLong(KEY_LAST_SYNCED_MS, 0L)
+        val lastSynced = getLastSyncedAtMs()
         if (!configured) {
             _accountState.update {
                 it.copy(isConfigured = false, isSignedIn = false, isBusy = false)
             }
             return
         }
-        val user = runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull()
+        val user = currentFirebaseUser()
         _accountState.update {
             userToAccountState(
                 user = user,
@@ -163,7 +194,7 @@ class FirebaseSyncManager(context: Context) {
      * Note: Must receive an Activity Context (not Application Context).
      */
     suspend fun signInWithGoogle(activityContext: Context): Result<FirebaseUser> {
-        val hasApp = runCatching { FirebaseApp.getApps(appContext).isNotEmpty() }.getOrDefault(false)
+        val hasApp = hasFirebaseApp()
         val webClientId = getWebClientId()
         if (!hasApp || webClientId == null) {
             val msg = "Add google-services.json in android/app/ to enable Google Sign-In"
@@ -203,7 +234,7 @@ class FirebaseSyncManager(context: Context) {
                 FirebaseAuth.getInstance().signInWithCredential(firebaseCredential).awaitTask()
             }
             val user = authResult.user ?: throw IllegalStateException("Google Sign-In returned no user")
-            val lastSynced = prefs.getLong(KEY_LAST_SYNCED_MS, 0L)
+            val lastSynced = getLastSyncedAtMs()
             _accountState.value = userToAccountState(
                 user = user,
                 isConfigured = true,
@@ -227,7 +258,7 @@ class FirebaseSyncManager(context: Context) {
             val msg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Google Sign-In failed"
             _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
             Result.failure(e)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             val msg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Network error during sign-in"
             _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
             Result.failure(e)
@@ -235,16 +266,22 @@ class FirebaseSyncManager(context: Context) {
     }
 
     suspend fun signOut() {
-        runCatching { FirebaseAuth.getInstance().signOut() }
-        runCatching {
+        if (hasFirebaseApp()) {
+            try {
+                FirebaseAuth.getInstance().signOut()
+            } catch (_: Throwable) {
+            }
+        }
+        try {
             CredentialManager.create(appContext).clearCredentialState(ClearCredentialStateRequest())
+        } catch (_: Throwable) {
         }
         val configured = isFirebaseConfigured()
         _accountState.value = CloudAccountState(
             isConfigured = configured,
             isSignedIn = false,
             isBusy = false,
-            lastSyncedAtMs = prefs.getLong(KEY_LAST_SYNCED_MS, 0L),
+            lastSyncedAtMs = getLastSyncedAtMs(),
             statusMessage = "Signed out"
         )
     }
@@ -260,8 +297,10 @@ class FirebaseSyncManager(context: Context) {
         if (!isFirebaseConfigured()) {
             return Result.failure(IllegalStateException("Cloud Sync not configured"))
         }
-        val user = runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull()
+        val user = currentFirebaseUser()
             ?: return Result.failure(IllegalStateException("Not signed in"))
+        val db = firestoreDb()
+            ?: return Result.failure(IllegalStateException("Cloud Sync not configured"))
 
         if (!silent) {
             _accountState.update { it.copy(isBusy = true, statusMessage = null) }
@@ -269,7 +308,7 @@ class FirebaseSyncManager(context: Context) {
 
         return try {
             val nowMs = System.currentTimeMillis()
-            val docRef = firestoreDb()
+            val docRef = db
                 .collection("users")
                 .document(user.uid)
                 .collection("studyflow")
@@ -296,7 +335,7 @@ class FirebaseSyncManager(context: Context) {
                 )
             }
             Result.success(nowMs)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             val msg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Cloud sync failed"
             if (!silent) {
                 _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
@@ -312,13 +351,15 @@ class FirebaseSyncManager(context: Context) {
         if (!isFirebaseConfigured()) {
             return Result.failure(IllegalStateException("Cloud Sync not configured"))
         }
-        val user = runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull()
+        val user = currentFirebaseUser()
             ?: return Result.failure(IllegalStateException("Not signed in"))
+        val db = firestoreDb()
+            ?: return Result.failure(IllegalStateException("Cloud Sync not configured"))
 
         _accountState.update { it.copy(isBusy = true, statusMessage = null) }
 
         return try {
-            val docRef = firestoreDb()
+            val docRef = db
                 .collection("users")
                 .document(user.uid)
                 .collection("studyflow")
@@ -350,7 +391,7 @@ class FirebaseSyncManager(context: Context) {
                     updatedAtMs = updatedAtMs
                 )
             )
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             val msg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Unable to fetch cloud data"
             _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
             Result.failure(e)

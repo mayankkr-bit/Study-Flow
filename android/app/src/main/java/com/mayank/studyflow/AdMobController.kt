@@ -53,38 +53,50 @@ class AdMobController(private val activity: Activity) {
         }
         initialized = true
 
-        MobileAds.initialize(activity) {
-            if (isDestroyed) return@initialize
-            activity.runOnUiThread {
-                if (isDestroyed) return@runOnUiThread
-                preloadRewardedAd()
-                onReady()
+        try {
+            MobileAds.initialize(activity) {
+                if (isDestroyed) return@initialize
+                try {
+                    activity.runOnUiThread {
+                        if (isDestroyed) return@runOnUiThread
+                        preloadRewardedAd()
+                        onReady()
+                    }
+                } catch (_: Throwable) {
+                }
             }
+        } catch (_: Throwable) {
+            initialized = false
         }
     }
 
     private fun preloadRewardedAd() {
-        val unitId = BuildConfig.REWARDED_AD_UNIT_ID.trim()
-        if (unitId.isBlank() || isLoadingRewarded || rewardedAd != null || isDestroyed) return
+        val unitId = try { BuildConfig.REWARDED_AD_UNIT_ID.trim() } catch (_: Throwable) { return }
+        if (unitId.isBlank() || !unitId.startsWith("ca-app-pub-") || isLoadingRewarded || rewardedAd != null || isDestroyed) return
         isLoadingRewarded = true
 
-        RewardedAd.load(
-            activity,
-            unitId,
-            AdRequest.Builder().build(),
-            object : RewardedAdLoadCallback() {
-                override fun onAdLoaded(ad: RewardedAd) {
-                    isLoadingRewarded = false
-                    if (isDestroyed) return
-                    rewardedAd = ad
-                }
+        try {
+            RewardedAd.load(
+                activity,
+                unitId,
+                AdRequest.Builder().build(),
+                object : RewardedAdLoadCallback() {
+                    override fun onAdLoaded(ad: RewardedAd) {
+                        isLoadingRewarded = false
+                        if (isDestroyed) return
+                        rewardedAd = ad
+                    }
 
-                override fun onAdFailedToLoad(error: LoadAdError) {
-                    isLoadingRewarded = false
-                    rewardedAd = null
+                    override fun onAdFailedToLoad(error: LoadAdError) {
+                        isLoadingRewarded = false
+                        rewardedAd = null
+                    }
                 }
-            }
-        )
+            )
+        } catch (_: Throwable) {
+            isLoadingRewarded = false
+            rewardedAd = null
+        }
     }
 
     fun showRewardedAd(
@@ -115,9 +127,13 @@ class AdMobController(private val activity: Activity) {
             }
         }
 
-        currentAd.show(activity) {
-            earned = true
-            onEarned(rewardKey)
+        try {
+            currentAd.show(activity) {
+                earned = true
+                onEarned(rewardKey)
+            }
+        } catch (_: Throwable) {
+            onFailed("Could not display ad right now. Please try again.")
         }
     }
 
@@ -136,11 +152,15 @@ fun AdMobAdaptiveBanner(
     adsInitialized: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val unitId = remember { BuildConfig.BANNER_AD_UNIT_ID.trim() }
+    val unitId = remember {
+        try { BuildConfig.BANNER_AD_UNIT_ID.trim() } catch (_: Throwable) { "" }
+    }
     val isValidUnitId = remember(unitId) {
-        unitId.startsWith("ca-app-pub-") &&
+        unitId.isNotBlank() &&
+            unitId.startsWith("ca-app-pub-") &&
             unitId.contains("/") &&
-            !unitId.contains("YOUR_REAL_BANNER_AD_UNIT_ID")
+            !unitId.contains("YOUR_REAL_") &&
+            unitId != "YOUR_REAL_BANNER_AD_UNIT_ID"
     }
     val imeBottomPx = WindowInsets.ime.getBottom(LocalDensity.current)
     val isImeVisible = imeBottomPx > 0
@@ -154,37 +174,50 @@ fun AdMobAdaptiveBanner(
     var adLoaded by remember { mutableStateOf(false) }
 
     val adView = remember(unitId) {
-        val metrics = context.resources.displayMetrics
-        val widthDp = (metrics.widthPixels / metrics.density).roundToInt().coerceAtLeast(320)
-        val adaptiveSize = AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(context, widthDp)
-        AdView(context).apply {
-            adUnitId = unitId
-            setAdSize(adaptiveSize)
-            adListener = object : AdListener() {
-                override fun onAdLoaded() {
-                    adLoaded = true
-                }
+        try {
+            val metrics = context.resources.displayMetrics
+            val widthDp = (metrics.widthPixels / metrics.density).roundToInt().coerceAtLeast(320)
+            val adaptiveSize = AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(context, widthDp)
+            AdView(context).apply {
+                adUnitId = unitId
+                setAdSize(adaptiveSize)
+                adListener = object : AdListener() {
+                    override fun onAdLoaded() {
+                        adLoaded = true
+                    }
 
-                override fun onAdFailedToLoad(error: LoadAdError) {
-                    adLoaded = false
+                    override fun onAdFailedToLoad(error: LoadAdError) {
+                        adLoaded = false
+                    }
                 }
+                loadAd(AdRequest.Builder().build())
             }
-            loadAd(AdRequest.Builder().build())
+        } catch (_: Throwable) {
+            null
         }
-    }
+    } ?: return
 
     DisposableEffect(adView, lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_RESUME -> adView.resume()
-                Lifecycle.Event.ON_PAUSE -> adView.pause()
-                else -> Unit
+            try {
+                when (event) {
+                    Lifecycle.Event.ON_RESUME -> adView.resume()
+                    Lifecycle.Event.ON_PAUSE -> adView.pause()
+                    else -> Unit
+                }
+            } catch (_: Throwable) {
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            adView.destroy()
+            try {
+                lifecycleOwner.lifecycle.removeObserver(observer)
+            } catch (_: Throwable) {
+            }
+            try {
+                adView.destroy()
+            } catch (_: Throwable) {
+            }
         }
     }
 
