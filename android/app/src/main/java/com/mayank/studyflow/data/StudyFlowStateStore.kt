@@ -590,6 +590,7 @@ class StudyFlowStateStore(context: Context) {
                 )
             )
         }
+        clearPersistedTimerState()
     }
 
     fun setFocusDurationMinutes(minutes: Int, persistNow: Boolean = true) {
@@ -654,32 +655,36 @@ class StudyFlowStateStore(context: Context) {
     }
 
     fun startOrResumeTimer() {
+        var startedState: TimerUiState? = null
         _uiState.update { current ->
             val t = current.timer
             if (t.isRunning) return@update current
             timerAnchorElapsedMs = SystemClock.elapsedRealtime()
             timerAnchorSeconds = if (t.mode == TimerMode.COUNT_UP) t.elapsedSeconds else t.remainingSeconds
-            current.copy(
-                timer = t.copy(
-                    isRunning = true,
-                    isPaused = false,
-                    isFullscreen = if (t.autoFullscreenOnStart) true else t.isFullscreen
-                )
+            val nextTimer = t.copy(
+                isRunning = true,
+                isPaused = false,
+                isFullscreen = if (t.autoFullscreenOnStart) true else t.isFullscreen
             )
+            startedState = nextTimer
+            current.copy(timer = nextTimer)
         }
+        startedState?.let { persistRunningTimerEpoch(it) }
     }
 
     fun pauseTimer() {
+        var pausedState: TimerUiState? = null
         _uiState.update { current ->
             val t = current.timer
             if (!t.isRunning) return@update current
-            current.copy(
-                timer = t.copy(
-                    isRunning = false,
-                    isPaused = true
-                )
+            val nextTimer = t.copy(
+                isRunning = false,
+                isPaused = true
             )
+            pausedState = nextTimer
+            current.copy(timer = nextTimer)
         }
+        pausedState?.let { persistPausedTimerState(it) }
     }
 
     fun resetTimer() {
@@ -701,6 +706,7 @@ class StudyFlowStateStore(context: Context) {
                 )
             )
         }
+        clearPersistedTimerState()
     }
 
     /**
@@ -849,6 +855,7 @@ class StudyFlowStateStore(context: Context) {
 
         timerAnchorElapsedMs = 0L
         timerAnchorSeconds = 0
+        clearPersistedTimerState()
 
         val nextMode = if (t.autoPomodoroEnabled && t.mode == TimerMode.FOCUS) {
             TimerMode.BREAK
@@ -1114,21 +1121,25 @@ class StudyFlowStateStore(context: Context) {
     }
 
     fun startBreakAfterComplete() {
+        var startedState: TimerUiState? = null
         _uiState.update { st ->
             val breakSec = st.timer.breakDurationMinutes * 60
             timerAnchorElapsedMs = SystemClock.elapsedRealtime()
             timerAnchorSeconds = breakSec
+            val nextTimer = st.timer.copy(
+                mode = TimerMode.BREAK,
+                remainingSeconds = breakSec,
+                elapsedSeconds = 0,
+                isRunning = true,
+                isPaused = false
+            )
+            startedState = nextTimer
             st.copy(
                 lastCompletedSession = null,
-                timer = st.timer.copy(
-                    mode = TimerMode.BREAK,
-                    remainingSeconds = breakSec,
-                    elapsedSeconds = 0,
-                    isRunning = true,
-                    isPaused = false
-                )
+                timer = nextTimer
             )
         }
+        startedState?.let { persistRunningTimerEpoch(it) }
     }
 
     fun setFullscreen(fullscreen: Boolean) {
@@ -2597,10 +2608,19 @@ class StudyFlowStateStore(context: Context) {
      * Returns actual XP granted (0 if daily cap already reached).
      */
     fun grantRewardedAdXp(amount: Int = 50): Int {
+        if (amount <= 0) return 0
         val current = _uiState.value
-        if (current.xpAdsWatchedToday >= 5 || amount <= 0) return 0
         val todayKey = currentDayKey()
-        val nextCount = (current.xpAdsWatchedToday + 1).coerceAtMost(5)
+        val storedDate = try {
+            val raw = safeGetString(prefs, KEY_STATE_JSON)
+            if (!raw.isNullOrBlank()) JSONObject(raw).optString("adRewardsDate", "") else ""
+        } catch (_: Throwable) { "" }
+        val sameDay = storedDate == todayKey
+        val effectiveXpAdsToday = if (sameDay) current.xpAdsWatchedToday else 0
+        val effectiveFreezeToday = if (sameDay) current.freezeAdWatchedToday else false
+        if (effectiveXpAdsToday >= 5) return 0
+
+        val nextCount = (effectiveXpAdsToday + 1).coerceAtMost(5)
         val nextLifetime = current.lifetimeXp + amount
         val nextBalance = current.spendableXp + amount
         updateStateAndPersist(
@@ -2608,7 +2628,8 @@ class StudyFlowStateStore(context: Context) {
                 st.copy(
                     lifetimeXp = nextLifetime,
                     spendableXp = nextBalance,
-                    xpAdsWatchedToday = nextCount
+                    xpAdsWatchedToday = nextCount,
+                    freezeAdWatchedToday = effectiveFreezeToday
                 )
             },
             persist = { json, _ ->
@@ -2616,7 +2637,7 @@ class StudyFlowStateStore(context: Context) {
                 json.put("xpBalance", nextBalance)
                 json.put("adRewardsDate", todayKey)
                 json.put("xpAdsWatchedToday", nextCount)
-                json.put("freezeAdWatchedToday", current.freezeAdWatchedToday)
+                json.put("freezeAdWatchedToday", effectiveFreezeToday)
             }
         )
         refreshInsights()
@@ -2628,12 +2649,21 @@ class StudyFlowStateStore(context: Context) {
      */
     fun grantRewardedStreakFreeze(): Boolean {
         val current = _uiState.value
-        if (current.freezeAdWatchedToday) return false
         val todayKey = currentDayKey()
+        val storedDate = try {
+            val raw = safeGetString(prefs, KEY_STATE_JSON)
+            if (!raw.isNullOrBlank()) JSONObject(raw).optString("adRewardsDate", "") else ""
+        } catch (_: Throwable) { "" }
+        val sameDay = storedDate == todayKey
+        val effectiveXpAdsToday = if (sameDay) current.xpAdsWatchedToday else 0
+        val effectiveFreezeToday = if (sameDay) current.freezeAdWatchedToday else false
+        if (effectiveFreezeToday) return false
+
         val nextFreezes = current.insights.streakFreezes + 1
         updateStateAndPersist(
             transform = { st ->
                 st.copy(
+                    xpAdsWatchedToday = effectiveXpAdsToday,
                     freezeAdWatchedToday = true,
                     insights = st.insights.copy(streakFreezes = nextFreezes)
                 )
@@ -2641,7 +2671,7 @@ class StudyFlowStateStore(context: Context) {
             persist = { json, _ ->
                 json.put("streakFreezes", nextFreezes)
                 json.put("adRewardsDate", todayKey)
-                json.put("xpAdsWatchedToday", current.xpAdsWatchedToday)
+                json.put("xpAdsWatchedToday", effectiveXpAdsToday)
                 json.put("freezeAdWatchedToday", true)
             }
         )
@@ -2656,8 +2686,9 @@ class StudyFlowStateStore(context: Context) {
     fun doubleCompletedSessionXp(): Int {
         val current = _uiState.value
         val summary = current.lastCompletedSession ?: return 0
-        if (!summary.counted || summary.doubledXp || summary.xpEarned <= 0) return 0
-        val bonus = summary.xpEarned
+        if (!summary.counted || summary.doubledXp) return 0
+        val baseXp = summary.xpEarned.coerceAtLeast(0)
+        val bonus = if (baseXp > 0) baseXp else (summary.minutesCompleted.coerceAtLeast(1))
         val nextLifetime = current.lifetimeXp + bonus
         val nextBalance = current.spendableXp + bonus
         val updatedSummary = summary.copy(xpEarned = summary.xpEarned + bonus, doubledXp = true)
@@ -2855,7 +2886,7 @@ class StudyFlowStateStore(context: Context) {
                 pObj.put("allLooksUnlocked", effectivePro)
                 pObj.put("proUnlocked", effectivePro)
                 mergedRoot.put("personalization", pObj)
-                prefs.edit().putString(KEY_STATE_JSON, mergedRoot.toString()).apply()
+                prefs.edit().putString(KEY_STATE_JSON, mergedRoot.toString()).commit()
                 _uiState.value = loadInitialState().copy(
                     activeTab = currentTab,
                     cloudAccount = currentCloud
@@ -2881,6 +2912,216 @@ class StudyFlowStateStore(context: Context) {
         mergeJson { json -> persist(json, updated) }
     }
 
+    /**
+     * Synchronously commits the latest state snapshot and active timer epoch markers.
+     * Safe to invoke from Activity.onPause() / onStop() so data survives process kills.
+     */
+    fun flushSave() {
+        try {
+            val t = _uiState.value.timer
+            if (t.isRunning) {
+                persistRunningTimerEpoch(t)
+            } else if (t.isPaused) {
+                persistPausedTimerState(t)
+            }
+            val raw = safeGetString(prefs, KEY_STATE_JSON)
+            if (!raw.isNullOrBlank()) {
+                prefs.edit().putString(KEY_STATE_JSON, raw).commit()
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    fun getPersistedTimerEndEpochMs(): Long = try {
+        prefs.getLong(KEY_TIMER_END_EPOCH_MS, 0L)
+    } catch (_: Throwable) { 0L }
+
+    fun getPersistedTimerStartEpochMs(): Long = try {
+        prefs.getLong(KEY_TIMER_START_EPOCH_MS, 0L)
+    } catch (_: Throwable) { 0L }
+
+    private fun persistRunningTimerEpoch(t: TimerUiState) {
+        val nowMs = System.currentTimeMillis()
+        val totalSeconds = when (t.mode) {
+            TimerMode.FOCUS -> t.focusDurationMinutes * 60
+            TimerMode.BREAK -> t.breakDurationMinutes * 60
+            TimerMode.COUNT_UP -> TimerUiState.MAX_COUNT_UP_MINUTES * 60
+        }
+        val endEpochMs = if (t.mode == TimerMode.COUNT_UP) 0L else nowMs + (t.remainingSeconds.coerceAtLeast(1) * 1_000L)
+        val startEpochMs = if (t.mode == TimerMode.COUNT_UP) nowMs - (t.elapsedSeconds.coerceAtLeast(0) * 1_000L) else nowMs
+        try {
+            prefs.edit()
+                .putBoolean(KEY_TIMER_RUNNING, true)
+                .putBoolean(KEY_TIMER_PAUSED, false)
+                .putLong(KEY_TIMER_END_EPOCH_MS, endEpochMs)
+                .putLong(KEY_TIMER_START_EPOCH_MS, startEpochMs)
+                .putInt(KEY_TIMER_TOTAL_SECONDS, totalSeconds)
+                .putInt(KEY_TIMER_REMAINING_SECONDS, t.remainingSeconds.coerceAtLeast(0))
+                .putInt(KEY_TIMER_ELAPSED_SECONDS, t.elapsedSeconds.coerceAtLeast(0))
+                .putString(KEY_TIMER_MODE, t.mode.key)
+                .putString(KEY_TIMER_TASK_ID, t.selectedTaskId.orEmpty())
+                .putString(KEY_TIMER_TASK_TITLE, t.selectedTaskTitle.orEmpty())
+                .commit()
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun persistPausedTimerState(t: TimerUiState) {
+        val totalSeconds = when (t.mode) {
+            TimerMode.FOCUS -> t.focusDurationMinutes * 60
+            TimerMode.BREAK -> t.breakDurationMinutes * 60
+            TimerMode.COUNT_UP -> TimerUiState.MAX_COUNT_UP_MINUTES * 60
+        }
+        try {
+            prefs.edit()
+                .putBoolean(KEY_TIMER_RUNNING, false)
+                .putBoolean(KEY_TIMER_PAUSED, true)
+                .putLong(KEY_TIMER_END_EPOCH_MS, 0L)
+                .putLong(KEY_TIMER_START_EPOCH_MS, 0L)
+                .putInt(KEY_TIMER_TOTAL_SECONDS, totalSeconds)
+                .putInt(KEY_TIMER_REMAINING_SECONDS, t.remainingSeconds.coerceAtLeast(0))
+                .putInt(KEY_TIMER_ELAPSED_SECONDS, t.elapsedSeconds.coerceAtLeast(0))
+                .putString(KEY_TIMER_MODE, t.mode.key)
+                .putString(KEY_TIMER_TASK_ID, t.selectedTaskId.orEmpty())
+                .putString(KEY_TIMER_TASK_TITLE, t.selectedTaskTitle.orEmpty())
+                .commit()
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun clearPersistedTimerState() {
+        try {
+            prefs.edit()
+                .putBoolean(KEY_TIMER_RUNNING, false)
+                .putBoolean(KEY_TIMER_PAUSED, false)
+                .remove(KEY_TIMER_END_EPOCH_MS)
+                .remove(KEY_TIMER_START_EPOCH_MS)
+                .remove(KEY_TIMER_TOTAL_SECONDS)
+                .remove(KEY_TIMER_REMAINING_SECONDS)
+                .remove(KEY_TIMER_ELAPSED_SECONDS)
+                .remove(KEY_TIMER_MODE)
+                .remove(KEY_TIMER_TASK_ID)
+                .remove(KEY_TIMER_TASK_TITLE)
+                .commit()
+        } catch (_: Throwable) {
+        }
+    }
+
+    /**
+     * Reconciles active/paused timer state against wall-clock epoch time after app reopen or resume.
+     * Returns true if a running session completed while the app was closed/minimized and was auto-saved.
+     */
+    fun reconcileTimerFromClock(): Boolean {
+        val wasRunning = try { prefs.getBoolean(KEY_TIMER_RUNNING, false) } catch (_: Throwable) { false }
+        val wasPaused = try { prefs.getBoolean(KEY_TIMER_PAUSED, false) } catch (_: Throwable) { false }
+        if (!wasRunning && !wasPaused) return false
+
+        val modeKey = safeGetString(prefs, KEY_TIMER_MODE).orEmpty()
+        val mode = TimerMode.entries.firstOrNull { it.key == modeKey } ?: TimerMode.FOCUS
+        val totalSeconds = try { prefs.getInt(KEY_TIMER_TOTAL_SECONDS, 25 * 60) } catch (_: Throwable) { 25 * 60 }
+        val savedTaskId = safeGetString(prefs, KEY_TIMER_TASK_ID)?.takeIf { it.isNotBlank() }
+        val savedTaskTitle = safeGetString(prefs, KEY_TIMER_TASK_TITLE)?.takeIf { it.isNotBlank() }
+
+        if (wasPaused) {
+            val savedRem = try { prefs.getInt(KEY_TIMER_REMAINING_SECONDS, totalSeconds) } catch (_: Throwable) { totalSeconds }
+            val savedElapsed = try { prefs.getInt(KEY_TIMER_ELAPSED_SECONDS, 0) } catch (_: Throwable) { 0 }
+            _uiState.update { st ->
+                if (st.timer.isRunning) return@update st
+                st.copy(
+                    timer = st.timer.copy(
+                        mode = mode,
+                        remainingSeconds = savedRem.coerceAtLeast(0),
+                        elapsedSeconds = savedElapsed.coerceAtLeast(0),
+                        isRunning = false,
+                        isPaused = true,
+                        selectedTaskId = savedTaskId ?: st.timer.selectedTaskId,
+                        selectedTaskTitle = savedTaskTitle ?: st.timer.selectedTaskTitle
+                    )
+                )
+            }
+            return false
+        }
+
+        val nowMs = System.currentTimeMillis()
+        if (mode == TimerMode.COUNT_UP) {
+            val startEpochMs = try { prefs.getLong(KEY_TIMER_START_EPOCH_MS, 0L) } catch (_: Throwable) { 0L }
+            if (startEpochMs <= 0L) return false
+            val maxSec = TimerUiState.MAX_COUNT_UP_MINUTES * 60
+            val elapsedSec = ((nowMs - startEpochMs) / 1000L).toInt().coerceAtLeast(0)
+            if (elapsedSec >= maxSec) {
+                _uiState.update { st ->
+                    st.copy(
+                        timer = st.timer.copy(
+                            mode = TimerMode.COUNT_UP,
+                            elapsedSeconds = maxSec,
+                            isRunning = false,
+                            isPaused = false,
+                            selectedTaskId = savedTaskId ?: st.timer.selectedTaskId,
+                            selectedTaskTitle = savedTaskTitle ?: st.timer.selectedTaskTitle
+                        )
+                    )
+                }
+                completeCurrentSession(TimerUiState.MAX_COUNT_UP_MINUTES, completedNormally = true)
+                return true
+            }
+            timerAnchorElapsedMs = SystemClock.elapsedRealtime()
+            timerAnchorSeconds = elapsedSec
+            _uiState.update { st ->
+                st.copy(
+                    timer = st.timer.copy(
+                        mode = TimerMode.COUNT_UP,
+                        elapsedSeconds = elapsedSec,
+                        isRunning = true,
+                        isPaused = false,
+                        selectedTaskId = savedTaskId ?: st.timer.selectedTaskId,
+                        selectedTaskTitle = savedTaskTitle ?: st.timer.selectedTaskTitle
+                    )
+                )
+            }
+            return false
+        } else {
+            val endEpochMs = try { prefs.getLong(KEY_TIMER_END_EPOCH_MS, 0L) } catch (_: Throwable) { 0L }
+            if (endEpochMs <= 0L) return false
+            val remainingSec = ((endEpochMs - nowMs) / 1000L).toInt()
+            val targetMins = (totalSeconds / 60).coerceAtLeast(1)
+            if (remainingSec <= 0) {
+                _uiState.update { st ->
+                    st.copy(
+                        timer = st.timer.copy(
+                            mode = mode,
+                            focusDurationMinutes = if (mode == TimerMode.FOCUS) targetMins.coerceIn(TimerUiState.MIN_FOCUS_MINUTES, TimerUiState.MAX_FOCUS_MINUTES) else st.timer.focusDurationMinutes,
+                            breakDurationMinutes = if (mode == TimerMode.BREAK) targetMins.coerceIn(TimerUiState.MIN_BREAK_MINUTES, TimerUiState.MAX_BREAK_MINUTES) else st.timer.breakDurationMinutes,
+                            remainingSeconds = 0,
+                            isRunning = false,
+                            isPaused = false,
+                            selectedTaskId = savedTaskId ?: st.timer.selectedTaskId,
+                            selectedTaskTitle = savedTaskTitle ?: st.timer.selectedTaskTitle
+                        )
+                    )
+                }
+                completeCurrentSession(targetMins, completedNormally = true)
+                return true
+            }
+            timerAnchorElapsedMs = SystemClock.elapsedRealtime()
+            timerAnchorSeconds = remainingSec
+            _uiState.update { st ->
+                st.copy(
+                    timer = st.timer.copy(
+                        mode = mode,
+                        focusDurationMinutes = if (mode == TimerMode.FOCUS) targetMins.coerceIn(TimerUiState.MIN_FOCUS_MINUTES, TimerUiState.MAX_FOCUS_MINUTES) else st.timer.focusDurationMinutes,
+                        breakDurationMinutes = if (mode == TimerMode.BREAK) targetMins.coerceIn(TimerUiState.MIN_BREAK_MINUTES, TimerUiState.MAX_BREAK_MINUTES) else st.timer.breakDurationMinutes,
+                        remainingSeconds = remainingSec,
+                        isRunning = true,
+                        isPaused = false,
+                        selectedTaskId = savedTaskId ?: st.timer.selectedTaskId,
+                        selectedTaskTitle = savedTaskTitle ?: st.timer.selectedTaskTitle
+                    )
+                )
+            }
+            return false
+        }
+    }
+
     private fun mergeJson(mutator: (JSONObject) -> Unit) {
         val raw = safeGetString(prefs, KEY_STATE_JSON)
         val root = try {
@@ -2890,7 +3131,7 @@ class StudyFlowStateStore(context: Context) {
         }
         try {
             mutator(root)
-            prefs.edit().putString(KEY_STATE_JSON, root.toString()).apply()
+            prefs.edit().putString(KEY_STATE_JSON, root.toString()).commit()
         } catch (_: Throwable) {
         }
         if (!suppressAutoSync) {
@@ -2909,6 +3150,16 @@ class StudyFlowStateStore(context: Context) {
     companion object {
         const val PREFS_NAME = "studyflow_prefs"
         const val KEY_STATE_JSON = "studyflow_step6_v1"
+        private const val KEY_TIMER_RUNNING = "timer_running"
+        private const val KEY_TIMER_PAUSED = "timer_paused"
+        private const val KEY_TIMER_END_EPOCH_MS = "timer_end_epoch_ms"
+        private const val KEY_TIMER_START_EPOCH_MS = "timer_start_epoch_ms"
+        private const val KEY_TIMER_TOTAL_SECONDS = "timer_total_seconds"
+        private const val KEY_TIMER_REMAINING_SECONDS = "timer_remaining_seconds"
+        private const val KEY_TIMER_ELAPSED_SECONDS = "timer_elapsed_seconds"
+        private const val KEY_TIMER_MODE = "timer_mode"
+        private const val KEY_TIMER_TASK_ID = "timer_task_id"
+        private const val KEY_TIMER_TASK_TITLE = "timer_task_title"
         private const val REMINDER_PREFS_NAME = "studyflow_reminders_prefs"
         private const val KEY_REMINDERS_JSON = "reminders_json"
         private const val MAX_SESSION_HISTORY = 200

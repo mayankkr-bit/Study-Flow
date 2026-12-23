@@ -1,6 +1,7 @@
 package com.mayank.studyflow
 
 import android.Manifest
+import android.content.Intent
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -13,6 +14,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -24,6 +26,8 @@ import com.mayank.studyflow.audio.StudyFlowAudioEngine
 import com.mayank.studyflow.data.AmbientSound
 import com.mayank.studyflow.data.FirebaseSyncManager
 import com.mayank.studyflow.data.StudyFlowStateStore
+import com.mayank.studyflow.data.StudyTab
+import com.mayank.studyflow.data.TimerMode
 import com.mayank.studyflow.ui.StudyFlowAppRoot
 import com.mayank.studyflow.ui.theme.appStringsFor
 import kotlinx.coroutines.CancellationException
@@ -50,6 +54,8 @@ class MainActivity : ComponentActivity() {
     private var adNotice by mutableStateOf<String?>(null)
     private var requestedNotifAfterOnboarding = false
     private var leftAppAtMs: Long = 0L
+    private var quickAddFocusTrigger by mutableIntStateOf(0)
+    private var pendingShortcutAction: String? = null
 
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -102,14 +108,26 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // Auto-push local mutations to Firestore with a 3-second debounce when signed in
+        // Reconcile any active/paused timer against wall-clock epoch time on cold start
+        val completedWhileClosed = stateStore.reconcileTimerFromClock()
+        if (completedWhileClosed) {
+            handleCompletedSessionSideEffects(fireNotification = true)
+        } else {
+            syncTimerForegroundService()
+        }
+        syncStreakShieldReminder()
+        pendingShortcutAction = intent?.action?.takeIf {
+            it == ACTION_SHORTCUT_START_25M || it == ACTION_SHORTCUT_QUICK_ADD_TASK
+        }
+
+        // Auto-push local mutations to Firestore with a 1-second debounce when signed in
         stateStore.onLocalDataMutated = {
             try {
                 if (syncManager.accountState.value.isSignedIn) {
                     autoSyncJob?.cancel()
                     autoSyncJob = lifecycleScope.launch {
                         try {
-                            delay(3_000L)
+                            delay(1_000L)
                             syncManager.pushState(
                                 rawStateJson = stateStore.exportRawStateJson(),
                                 proUnlocked = stateStore.uiState.value.personalization.proUnlocked,
@@ -188,13 +206,19 @@ class MainActivity : ComponentActivity() {
                 while (uiState.timer.isRunning) {
                     val completed = stateStore.tickTimer()
                     if (completed) {
-                        val t = stateStore.uiState.value.timer
-                        if (!t.soundMuted) {
-                            audioEngine.playChime(t.chimeTone)
-                        }
+                        handleCompletedSessionSideEffects(fireNotification = false)
                         break
                     }
                     delay(250L)
+                }
+            }
+
+            // Execute home-screen app shortcut cleanly as soon as splash finishes (or immediately if already dismissed)
+            LaunchedEffect(showSplash, pendingShortcutAction) {
+                val action = pendingShortcutAction
+                if (!showSplash && action != null) {
+                    pendingShortcutAction = null
+                    executeShortcutAction(action)
                 }
             }
 
@@ -250,32 +274,27 @@ class MainActivity : ComponentActivity() {
                 onSetBreakDuration = { minutes -> stateStore.setBreakDurationMinutes(minutes) },
                 onStartOrResumeTimer = {
                     stateStore.startOrResumeTimer()
+                    syncTimerForegroundService()
                     publishLiveSocialStatus()
                 },
                 onPauseTimer = {
                     stateStore.pauseTimer()
+                    FocusTimerService.stop(this@MainActivity)
                     publishLiveSocialStatus()
                 },
                 onResetTimer = {
                     stateStore.resetTimer()
+                    FocusTimerService.stop(this@MainActivity)
                     publishLiveSocialStatus()
                 },
                 onFinishCountUp = {
                     stateStore.finishCountUpSessionEarly()
-                    val summary = stateStore.uiState.value.lastCompletedSession
-                    val t = stateStore.uiState.value.timer
-                    if (summary != null && summary.counted && !t.soundMuted) {
-                        audioEngine.playChime(t.chimeTone)
-                    }
+                    handleCompletedSessionSideEffects(fireNotification = false)
                     publishLiveSocialStatus()
                 },
                 onEndAndSaveSession = {
                     stateStore.endAndSaveActiveSession()
-                    val summary = stateStore.uiState.value.lastCompletedSession
-                    val t = stateStore.uiState.value.timer
-                    if (summary != null && summary.counted && !t.soundMuted) {
-                        audioEngine.playChime(t.chimeTone)
-                    }
+                    handleCompletedSessionSideEffects(fireNotification = false)
                     publishLiveSocialStatus()
                 },
                 onSetFullscreen = { fullscreen -> stateStore.setFullscreen(fullscreen) },
@@ -298,7 +317,10 @@ class MainActivity : ComponentActivity() {
                 onToggleAutoPomodoro = { enabled -> stateStore.setAutoPomodoroEnabled(enabled) },
                 onToggleAutoFullscreen = { enabled -> stateStore.setAutoFullscreenOnStart(enabled) },
                 onToggleSoundMuted = { stateStore.toggleSoundMuted() },
-                onStartBreakAfterComplete = { stateStore.startBreakAfterComplete() },
+                onStartBreakAfterComplete = {
+                    stateStore.startBreakAfterComplete()
+                    syncTimerForegroundService()
+                },
                 onDismissSessionComplete = {
                     stateStore.dismissSessionComplete()
                     val t = stateStore.uiState.value.timer
@@ -400,10 +422,11 @@ class MainActivity : ComponentActivity() {
                 onMarkOnboardingSeen = { stateStore.markOnboardingSeen() },
                 onMarkTourCompleted = { stateStore.markTourCompleted() },
                 onStart25mSprint = {
-                    stateStore.selectTimerMode(com.mayank.studyflow.data.TimerMode.FOCUS)
+                    stateStore.selectTimerMode(TimerMode.FOCUS)
                     stateStore.setFocusDurationMinutes(25, persistNow = true)
                     stateStore.startOrResumeTimer()
                     stateStore.setFullscreen(true)
+                    syncTimerForegroundService()
                     publishLiveSocialStatus()
                 },
                 onUiClick = {
@@ -433,6 +456,7 @@ class MainActivity : ComponentActivity() {
                 onToggleStrictMode = { enabled -> stateStore.setStrictModeEnabled(enabled) },
                 onExitStrictEarly = {
                     stateStore.exitStrictModeEarly()
+                    FocusTimerService.stop(this@MainActivity)
                     publishLiveSocialStatus()
                 },
                 onToggleExamWeekMode = { enabled -> stateStore.setExamWeekMinimalMode(enabled) },
@@ -442,6 +466,7 @@ class MainActivity : ComponentActivity() {
                     stateStore.setWelcomeBackPrompt(false)
                     stateStore.resetTimer()
                     stateStore.startOrResumeTimer()
+                    syncTimerForegroundService()
                 },
                 onDismissIncomingNudge = {
                     stateStore.setIncomingNudge(null)
@@ -455,6 +480,7 @@ class MainActivity : ComponentActivity() {
                 onLeaveRoom = { stateStore.updateStudyRoom(null) },
                 onNudgeMember = { targetUid, cb -> handleNudgeMember(targetUid, cb) },
                 onUnlockPromoBadge = { badgeId -> stateStore.unlockPromoBadge(badgeId) },
+                quickAddFocusTrigger = quickAddFocusTrigger,
                 bannerContent = {
                     AdMobAdaptiveBanner(adsInitialized = adsReady)
                 }
@@ -616,37 +642,49 @@ class MainActivity : ComponentActivity() {
     private fun handleWatchXpAd() {
         val state = stateStore.uiState.value
         val strings = appStringsFor(state.personalization.languageCode)
-        if (state.xpAdsWatchedToday >= AdManager.MAX_XP_ADS_PER_DAY) {
-            adNotice = strings.adDailyCapReached
-            return
-        }
         adManager.showRewardedAd(
             onEarned = {
-                val gained = stateStore.grantRewardedAdXp(AdManager.REWARD_XP_AMOUNT)
-                if (gained > 0) {
-                    adNotice = String.format(strings.adXpEarnedFmt, gained)
+                runOnUiThread {
+                    try {
+                        val gained = stateStore.grantRewardedAdXp(AdManager.REWARD_XP_AMOUNT)
+                        if (gained > 0) {
+                            stateStore.flushSave()
+                            flushCloudSyncNow()
+                            adNotice = String.format(strings.adXpEarnedFmt, gained)
+                        } else {
+                            adNotice = strings.adDailyCapReached
+                        }
+                    } catch (t: Throwable) {
+                        CrashDiagnostic.recordNonFatal(this, "RewardXpAd", t)
+                    }
                 }
             },
-            onNotReady = { adNotice = strings.adNotReadyToast },
-            onNotCompleted = { adNotice = strings.adNotCompletedToast }
+            onNotReady = { runOnUiThread { adNotice = strings.adNotReadyToast } },
+            onNotCompleted = { runOnUiThread { adNotice = strings.adNotCompletedToast } }
         )
     }
 
     private fun handleWatchFreezeAd() {
         val state = stateStore.uiState.value
         val strings = appStringsFor(state.personalization.languageCode)
-        if (state.freezeAdWatchedToday) {
-            adNotice = strings.adDailyCapReached
-            return
-        }
         adManager.showRewardedAd(
             onEarned = {
-                if (stateStore.grantRewardedStreakFreeze()) {
-                    adNotice = strings.adFreezeEarned
+                runOnUiThread {
+                    try {
+                        if (stateStore.grantRewardedStreakFreeze()) {
+                            stateStore.flushSave()
+                            flushCloudSyncNow()
+                            adNotice = strings.adFreezeEarned
+                        } else {
+                            adNotice = strings.adDailyCapReached
+                        }
+                    } catch (t: Throwable) {
+                        CrashDiagnostic.recordNonFatal(this, "RewardFreezeAd", t)
+                    }
                 }
             },
-            onNotReady = { adNotice = strings.adNotReadyToast },
-            onNotCompleted = { adNotice = strings.adNotCompletedToast }
+            onNotReady = { runOnUiThread { adNotice = strings.adNotReadyToast } },
+            onNotCompleted = { runOnUiThread { adNotice = strings.adNotCompletedToast } }
         )
     }
 
@@ -654,16 +692,24 @@ class MainActivity : ComponentActivity() {
         val state = stateStore.uiState.value
         val strings = appStringsFor(state.personalization.languageCode)
         val summary = state.lastCompletedSession ?: return
-        if (!summary.counted || summary.doubledXp || summary.xpEarned <= 0) return
+        if (!summary.counted || summary.doubledXp) return
         adManager.showDoubleSessionXpAd(
             onEarned = {
-                val bonus = stateStore.doubleCompletedSessionXp()
-                if (bonus > 0) {
-                    adNotice = String.format(strings.adDoubleXpEarnedFmt, bonus)
+                runOnUiThread {
+                    try {
+                        val bonus = stateStore.doubleCompletedSessionXp()
+                        if (bonus > 0) {
+                            stateStore.flushSave()
+                            flushCloudSyncNow()
+                            adNotice = String.format(strings.adDoubleXpEarnedFmt, bonus)
+                        }
+                    } catch (t: Throwable) {
+                        CrashDiagnostic.recordNonFatal(this, "RewardDoubleXpAd", t)
+                    }
                 }
             },
-            onNotReady = { adNotice = strings.adNotReadyToast },
-            onNotCompleted = { adNotice = strings.adNotCompletedToast }
+            onNotReady = { runOnUiThread { adNotice = strings.adNotReadyToast } },
+            onNotCompleted = { runOnUiThread { adNotice = strings.adNotCompletedToast } }
         )
     }
 
@@ -813,11 +859,133 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val action = intent.action
+        if (action == ACTION_SHORTCUT_START_25M || action == ACTION_SHORTCUT_QUICK_ADD_TASK) {
+            if (::stateStore.isInitialized) {
+                executeShortcutAction(action)
+            } else {
+                pendingShortcutAction = action
+            }
+        }
+    }
+
+    private fun executeShortcutAction(action: String) {
+        when (action) {
+            ACTION_SHORTCUT_START_25M -> {
+                stateStore.selectTab(StudyTab.TIMER)
+                stateStore.selectTimerMode(TimerMode.FOCUS)
+                stateStore.setFocusDurationMinutes(25, persistNow = true)
+                stateStore.startOrResumeTimer()
+                stateStore.setFullscreen(true)
+                syncTimerForegroundService()
+                publishLiveSocialStatus()
+            }
+            ACTION_SHORTCUT_QUICK_ADD_TASK -> {
+                stateStore.selectTab(StudyTab.TASKS)
+                quickAddFocusTrigger++
+            }
+        }
+    }
+
+    private fun syncTimerForegroundService() {
+        if (!::stateStore.isInitialized) return
+        val st = stateStore.uiState.value
+        val t = st.timer
+        if (!t.isRunning) {
+            FocusTimerService.stop(this)
+            return
+        }
+        val strings = appStringsFor(st.personalization.languageCode)
+        val modeLabel = when (t.mode) {
+            TimerMode.FOCUS -> strings.timerNotifFocus
+            TimerMode.BREAK -> strings.timerNotifBreak
+            TimerMode.COUNT_UP -> strings.timerNotifCountUp
+        }
+        val taskSuffix = t.selectedTaskTitle?.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
+        val endEpochMs = stateStore.getPersistedTimerEndEpochMs().takeIf { it > 0L }
+            ?: (System.currentTimeMillis() + t.remainingSeconds.coerceAtLeast(1) * 1_000L)
+        val startEpochMs = stateStore.getPersistedTimerStartEpochMs().takeIf { it > 0L }
+            ?: (System.currentTimeMillis() - t.elapsedSeconds.coerceAtLeast(0) * 1_000L)
+        FocusTimerService.startOrUpdate(
+            context = this,
+            title = modeLabel + taskSuffix,
+            content = strings.timerNotifOpen,
+            endEpochMs = endEpochMs,
+            startEpochMs = startEpochMs,
+            isCountUp = t.mode == TimerMode.COUNT_UP
+        )
+    }
+
+    private fun handleCompletedSessionSideEffects(fireNotification: Boolean) {
+        FocusTimerService.stop(this)
+        val st = stateStore.uiState.value
+        val t = st.timer
+        val summary = st.lastCompletedSession
+        if (summary != null && summary.counted) {
+            if (!t.soundMuted && ::audioEngine.isInitialized) {
+                audioEngine.playChime(t.chimeTone)
+            }
+            if (fireNotification) {
+                val strings = appStringsFor(st.personalization.languageCode)
+                NotificationHelper.showNotification(
+                    context = this,
+                    title = strings.timerNotifCompleteTitle,
+                    body = strings.timerNotifCompleteBodyFmt.format(summary.minutesCompleted),
+                    tag = "timer_complete_${System.currentTimeMillis()}",
+                    channelId = StudyFlowApp.CHANNEL_ALERTS
+                )
+            }
+        }
+        syncStreakShieldReminder()
+        flushCloudSyncNow()
+    }
+
+    private fun syncStreakShieldReminder() {
+        if (!::stateStore.isInitialized) return
+        val st = stateStore.uiState.value
+        val strings = appStringsFor(st.personalization.languageCode)
+        NotificationHelper.scheduleStreakShieldReminder(
+            context = this,
+            streakDays = st.streakDays,
+            todayMinutes = st.todayMinutes,
+            title = strings.streakShieldTitle,
+            body = strings.streakShieldBodyFmt.format(st.streakDays)
+        )
+    }
+
+    private fun flushCloudSyncNow() {
+        if (!::stateStore.isInitialized || !::syncManager.isInitialized) return
+        if (!syncManager.accountState.value.isSignedIn) return
+        autoSyncJob?.cancel()
+        val rawJson = stateStore.exportRawStateJson()
+        val pro = stateStore.uiState.value.personalization.proUnlocked
+        lifecycleScope.launch {
+            runCatching {
+                syncManager.pushState(rawStateJson = rawJson, proUnlocked = pro, silent = true)
+            }
+        }
+    }
+
+    override fun onPause() {
+        if (::stateStore.isInitialized) {
+            stateStore.flushSave()
+            syncStreakShieldReminder()
+            flushCloudSyncNow()
+        }
+        super.onPause()
+    }
+
     override fun onStop() {
         super.onStop()
         if (::stateStore.isInitialized) {
+            stateStore.flushSave()
+            syncStreakShieldReminder()
+            flushCloudSyncNow()
             val t = stateStore.uiState.value.timer
-            if (t.isRunning && t.mode != com.mayank.studyflow.data.TimerMode.BREAK) {
+            if (t.isRunning && t.mode != TimerMode.BREAK) {
                 leftAppAtMs = System.currentTimeMillis()
                 val strings = appStringsFor(stateStore.uiState.value.personalization.languageCode)
                 NotificationHelper.scheduleAwayNudge(
@@ -826,6 +994,9 @@ class MainActivity : ComponentActivity() {
                     body = strings.wbNotifBody,
                     delayMs = 15_000L
                 )
+            }
+            if (t.isRunning) {
+                syncTimerForegroundService()
             }
         }
     }
@@ -837,8 +1008,8 @@ class MainActivity : ComponentActivity() {
             val awayMs = System.currentTimeMillis() - leftAppAtMs
             leftAppAtMs = 0L
             val t = stateStore.uiState.value.timer
-            val strictLocked = t.strictModeEnabled && t.isRunning && t.mode != com.mayank.studyflow.data.TimerMode.BREAK
-            if (awayMs >= 15_000L && t.isRunning && t.mode != com.mayank.studyflow.data.TimerMode.BREAK && !strictLocked) {
+            val strictLocked = t.strictModeEnabled && t.isRunning && t.mode != TimerMode.BREAK
+            if (awayMs >= 15_000L && t.isRunning && t.mode != TimerMode.BREAK && !strictLocked) {
                 stateStore.setWelcomeBackPrompt(true)
             }
         }
@@ -849,6 +1020,17 @@ class MainActivity : ComponentActivity() {
         if (::stateStore.isInitialized) {
             stateStore.refreshReminderCount()
             stateStore.syncNotificationPermission(NotificationHelper.hasNotificationPermission(this))
+            val completedWhileClosed = stateStore.reconcileTimerFromClock()
+            if (completedWhileClosed) {
+                handleCompletedSessionSideEffects(fireNotification = true)
+            } else if (stateStore.uiState.value.timer.isRunning) {
+                syncTimerForegroundService()
+                val completed = stateStore.tickTimer()
+                if (completed) {
+                    handleCompletedSessionSideEffects(fireNotification = false)
+                }
+            }
+            syncStreakShieldReminder()
             if (::syncManager.isInitialized) {
                 syncManager.refreshSessionState()
                 if (syncManager.accountState.value.isSignedIn) {
@@ -866,13 +1048,6 @@ class MainActivity : ComponentActivity() {
                     updateChecker.completeDownloadedPlayUpdate()
                 }
             }
-            if (stateStore.uiState.value.timer.isRunning) {
-                val completed = stateStore.tickTimer()
-                val t = stateStore.uiState.value.timer
-                if (completed && !t.soundMuted && ::audioEngine.isInitialized) {
-                    audioEngine.playChime(t.chimeTone)
-                }
-            }
         }
     }
 
@@ -887,5 +1062,10 @@ class MainActivity : ComponentActivity() {
             adManager.onDestroy()
         }
         super.onDestroy()
+    }
+
+    companion object {
+        const val ACTION_SHORTCUT_START_25M = "com.mayank.studyflow.ACTION_SHORTCUT_START_25M"
+        const val ACTION_SHORTCUT_QUICK_ADD_TASK = "com.mayank.studyflow.ACTION_SHORTCUT_QUICK_ADD_TASK"
     }
 }

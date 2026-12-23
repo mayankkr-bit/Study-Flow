@@ -7,4 +7,8 @@
     <string name="notif_channel_id">studyflow_reminders</string>
     <string name="notif_channel_name">Study Reminders &amp; Alerts</string>
     <string name="notif_channel_desc">Session-end chimes and reminders even when the app is closed</string>
+    <string name="shortcut_focus_short">Start 25m Focus</string>
+    <string name="shortcut_focus_long">Start a 25-minute Fullscreen Focus sprint</string>
+    <string name="shortcut_task_short">Quick Add Task</string>
+    <string name="shortcut_task_long">Open Tasks Quick-Add bar</string>
 </resources>

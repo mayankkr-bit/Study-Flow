@@ -63,8 +63,21 @@ class StudyFlowApp : Application() {
                 setShowBadge(true)
             }
 
+            val timerChannel = NotificationChannel(
+                CHANNEL_TIMER,
+                getString(R.string.timer_channel_name),
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = getString(R.string.timer_channel_desc)
+                setSound(null, null)
+                enableVibration(false)
+                setShowBadge(false)
+                lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+            }
+
             manager.createNotificationChannel(remindersChannel)
             manager.createNotificationChannel(alertsChannel)
+            manager.createNotificationChannel(timerChannel)
         } catch (_: Throwable) {
             // Never crash cold launch due to notification channel OEM quirks
         }
@@ -73,6 +86,7 @@ class StudyFlowApp : Application() {
     companion object {
         const val CHANNEL_REMINDERS = "studyflow_reminders"
         const val CHANNEL_ALERTS = "studyflow_alerts"
+        const val CHANNEL_TIMER = "studyflow_timer"
     }
 }
 

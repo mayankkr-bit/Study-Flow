@@ -11,6 +11,7 @@ import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.gms.tasks.Task
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import com.google.firebase.FirebaseApp
@@ -221,14 +222,27 @@ class FirebaseSyncManager(context: Context) {
                 .setAutoSelectEnabled(false)
                 .build()
 
-            val request = GetCredentialRequest.Builder()
+            val primaryRequest = GetCredentialRequest.Builder()
                 .addCredentialOption(googleIdOption)
                 .build()
 
-            val response = credentialManager.getCredential(
-                request = request,
-                context = activityContext
-            )
+            val response = try {
+                credentialManager.getCredential(
+                    request = primaryRequest,
+                    context = activityContext
+                )
+            } catch (_: NoCredentialException) {
+                // Automatic fallback for Vivo / OEM devices where first-time account picker requires GetSignInWithGoogleOption
+                val signInWithGoogleOption = GetSignInWithGoogleOption.Builder(webClientId)
+                    .build()
+                val fallbackRequest = GetCredentialRequest.Builder()
+                    .addCredentialOption(signInWithGoogleOption)
+                    .build()
+                credentialManager.getCredential(
+                    request = fallbackRequest,
+                    context = activityContext
+                )
+            }
 
             val credential = response.credential
             if (credential !is CustomCredential ||
@@ -393,18 +407,34 @@ class FirebaseSyncManager(context: Context) {
             return Result.failure(IllegalArgumentException(msg))
         }
         _accountState.update { it.copy(isBusy = true, statusMessage = null) }
-        return try {
-            withContext(Dispatchers.IO) {
-                FirebaseAuth.getInstance().sendPasswordResetEmail(cleanEmail).awaitTask()
+        val result: Result<Unit> = suspendCancellableCoroutine { cont ->
+            try {
+                FirebaseAuth.getInstance()
+                    .sendPasswordResetEmail(cleanEmail)
+                    .addOnSuccessListener {
+                        if (cont.isActive) cont.resume(Result.success(Unit))
+                    }
+                    .addOnFailureListener { exc ->
+                        if (cont.isActive) cont.resume(Result.failure(exc))
+                    }
+            } catch (t: Throwable) {
+                if (cont.isActive) cont.resume(Result.failure(t))
             }
-            _accountState.update {
-                it.copy(isBusy = false, statusMessage = "Password reset link sent to $cleanEmail")
-            }
-            Result.success(Unit)
-        } catch (e: Throwable) {
-            val msg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Could not send reset link right now."
+        }
+        return if (result.isSuccess) {
+            val msg = "Reset link sent! Check your Inbox and Spam folder. (If you signed up with Google, use Continue with Google.)"
             _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
-            Result.failure(e)
+            Result.success(Unit)
+        } else {
+            val err = result.exceptionOrNull()
+            val msg = when (err) {
+                is FirebaseAuthInvalidUserException -> "No account found for this email."
+                is FirebaseAuthInvalidCredentialsException -> "Please enter a valid email address."
+                else -> err?.localizedMessage?.takeIf { it.isNotBlank() }
+                    ?: "Could not send reset link right now."
+            }
+            _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
+            Result.failure(err ?: IllegalStateException(msg))
         }
     }
 

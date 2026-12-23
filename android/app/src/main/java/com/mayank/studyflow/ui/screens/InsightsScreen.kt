@@ -84,6 +84,7 @@ import com.mayank.studyflow.data.SubjectTimeSlice
 import com.mayank.studyflow.data.WeeklyDayComparison
 import com.mayank.studyflow.data.WeeklyReportData
 import com.mayank.studyflow.ui.components.StudyFlowLogo
+import com.mayank.studyflow.ui.insights.DailyMomentumCardGenerator
 import com.mayank.studyflow.ui.insights.WeeklyReportCardGenerator
 import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.GradientPillButton
@@ -348,6 +349,14 @@ fun InsightsScreen(
                 thisWeekReport = insights.thisWeekReport,
                 lastWeekReport = insights.lastWeekReport,
                 onReportSaved = onReportSaved,
+                onShowToast = onShowToast
+            )
+        }
+
+        // 7b. Today's Focus Card (1080×1080 square quick-share card)
+        item(key = "daily_momentum_card") {
+            TodayFocusCardSection(
+                state = state,
                 onShowToast = onShowToast
             )
         }
@@ -1709,6 +1718,87 @@ private fun WeeklyReportCardSection(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun TodayFocusCardSection(
+    state: StudyFlowUiState,
+    onShowToast: (String) -> Unit
+) {
+    val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var useLightStyle by remember(state.isDarkTheme) { mutableStateOf(!state.isDarkTheme) }
+    var isSharing by remember { mutableStateOf(false) }
+
+    GlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
+        SectionHeaderRow(
+            icon = Icons.Rounded.Bolt,
+            title = strings.dailyCardTitle,
+            badgeText = "1080×1080 PNG"
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(50))
+                .background(colors.pillBg)
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            ReportWeekTogglePill(
+                label = strings.dailyCardLight,
+                selected = useLightStyle,
+                onClick = { useLightStyle = true },
+                modifier = Modifier.weight(1f)
+            )
+            ReportWeekTogglePill(
+                label = strings.dailyCardDark,
+                selected = !useLightStyle,
+                onClick = { useLightStyle = false },
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        GradientPillButton(
+            enabled = !isSharing,
+            onClick = {
+                isSharing = true
+                scope.launch {
+                    val res = withContext(Dispatchers.Default) {
+                        DailyMomentumCardGenerator.shareDailyCardPng(
+                            context = context,
+                            todayMinutes = state.todayMinutes,
+                            dailyGoalMinutes = state.dailyGoalMinutes,
+                            streakDays = state.streakDays,
+                            focusScore = state.insights.focusScore,
+                            level = state.insights.thisWeekReport.level,
+                            rankName = state.insights.thisWeekReport.rankName,
+                            isLightStyle = useLightStyle
+                        )
+                    }
+                    isSharing = false
+                    res.onFailure { onShowToast(strings.dailyCardFailed) }
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Share,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = if (isSharing) "..." else strings.dailyCardShareBtn,
+                color = Color.White,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
         }
     }
 }

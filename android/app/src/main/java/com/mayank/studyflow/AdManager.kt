@@ -15,15 +15,16 @@ import com.google.android.gms.ads.rewarded.RewardedAd
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
 import com.google.android.gms.ads.rewardedinterstitial.RewardedInterstitialAd
 import com.google.android.gms.ads.rewardedinterstitial.RewardedInterstitialAdLoadCallback
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Policy-safe AdMob manager for StudyFlow:
  * - Preloads Interstitial, Rewarded, and Rewarded Interstitial ads right after MobileAds.initialize().
  * - Automatically reloads after dismissal or failure using safe exponential retry backoff.
  * - Gracefully no-ops any ad format whose unit ID is empty or invalid (zero hardcoded test IDs).
- * - Enforces strict anti-irritation caps for interstitials:
- *     - 90s cold-launch grace period
- *     - 3-minute (180s) minimum cooldown between interstitials
+ * - Enforces balanced anti-irritation caps for interstitials:
+ *     - 45s cold-launch grace period
+ *     - 2-minute (120s) minimum cooldown between interstitials
  *     - Max 6 interstitials per session
  *     - Never shown while timer is running or in Fullscreen Focus
  *     - Only shown when already preloaded (never freezes UI waiting)
@@ -37,10 +38,13 @@ class AdManager(private val activity: Activity) {
     private var initialized = false
     private var isDestroyed = false
 
-    // Cached ads
+    // Cached ads + load timestamps (AdMob rewarded ads expire after ~60m)
     private var interstitialAd: InterstitialAd? = null
     private var rewardedAd: RewardedAd? = null
     private var rewardedInterstitialAd: RewardedInterstitialAd? = null
+    private var interstitialLoadedAtMs = 0L
+    private var rewardedLoadedAtMs = 0L
+    private var rewardedInterstitialLoadedAtMs = 0L
 
     // In-flight load flags
     private var loadingInterstitial = false
@@ -57,6 +61,22 @@ class AdManager(private val activity: Activity) {
     private var interstitialsShownThisSession = 0
     private var tabSwitchCounter = 0
     private var isShowingFullScreenAd = false
+    private var showingAdStartedElapsedMs = 0L
+
+    private fun isAdFresh(loadedAtMs: Long): Boolean {
+        if (loadedAtMs <= 0L) return false
+        return (SystemClock.elapsedRealtime() - loadedAtMs) < AD_EXPIRY_MS
+    }
+
+    private fun checkStuckFullScreenFlag() {
+        if (isShowingFullScreenAd &&
+            showingAdStartedElapsedMs > 0L &&
+            (SystemClock.elapsedRealtime() - showingAdStartedElapsedMs) > MAX_FULLSCREEN_AD_LOCK_MS
+        ) {
+            isShowingFullScreenAd = false
+            showingAdStartedElapsedMs = 0L
+        }
+    }
 
     fun initialize(onReady: () -> Unit = {}) {
         if (initialized || isDestroyed) {
@@ -116,11 +136,13 @@ class AdManager(private val activity: Activity) {
                         interstitialRetryStep = 0
                         if (isDestroyed) return
                         interstitialAd = ad
+                        interstitialLoadedAtMs = SystemClock.elapsedRealtime()
                     }
 
                     override fun onAdFailedToLoad(error: LoadAdError) {
                         loadingInterstitial = false
                         interstitialAd = null
+                        interstitialLoadedAtMs = 0L
                         if (isDestroyed) return
                         val delay = retryDelayMs(interstitialRetryStep++)
                         handler.postDelayed({ preloadInterstitial() }, delay)
@@ -130,6 +152,7 @@ class AdManager(private val activity: Activity) {
         } catch (_: Throwable) {
             loadingInterstitial = false
             interstitialAd = null
+            interstitialLoadedAtMs = 0L
         }
     }
 
@@ -149,11 +172,13 @@ class AdManager(private val activity: Activity) {
                         rewardedRetryStep = 0
                         if (isDestroyed) return
                         rewardedAd = ad
+                        rewardedLoadedAtMs = SystemClock.elapsedRealtime()
                     }
 
                     override fun onAdFailedToLoad(error: LoadAdError) {
                         loadingRewarded = false
                         rewardedAd = null
+                        rewardedLoadedAtMs = 0L
                         if (isDestroyed) return
                         val delay = retryDelayMs(rewardedRetryStep++)
                         handler.postDelayed({ preloadRewarded() }, delay)
@@ -163,6 +188,7 @@ class AdManager(private val activity: Activity) {
         } catch (_: Throwable) {
             loadingRewarded = false
             rewardedAd = null
+            rewardedLoadedAtMs = 0L
         }
     }
 
@@ -182,11 +208,13 @@ class AdManager(private val activity: Activity) {
                         rewardedInterstitialRetryStep = 0
                         if (isDestroyed) return
                         rewardedInterstitialAd = ad
+                        rewardedInterstitialLoadedAtMs = SystemClock.elapsedRealtime()
                     }
 
                     override fun onAdFailedToLoad(error: LoadAdError) {
                         loadingRewardedInterstitial = false
                         rewardedInterstitialAd = null
+                        rewardedInterstitialLoadedAtMs = 0L
                         if (isDestroyed) return
                         val delay = retryDelayMs(rewardedInterstitialRetryStep++)
                         handler.postDelayed({ preloadRewardedInterstitial() }, delay)
@@ -196,6 +224,7 @@ class AdManager(private val activity: Activity) {
         } catch (_: Throwable) {
             loadingRewardedInterstitial = false
             rewardedInterstitialAd = null
+            rewardedInterstitialLoadedAtMs = 0L
         }
     }
 
@@ -204,7 +233,7 @@ class AdManager(private val activity: Activity) {
     // region Interstitials (strictly gated natural break points)
 
     /**
-     * Tracks intentional bottom-dock tab switches; shows an interstitial only on every 5th switch
+     * Tracks intentional bottom-dock tab switches; shows an interstitial only on every 4th switch
      * if all anti-irritation caps and preloaded state pass.
      */
     fun onTabSwitched(isTimerRunning: Boolean, isFullscreen: Boolean): Boolean {
@@ -216,11 +245,16 @@ class AdManager(private val activity: Activity) {
 
     /**
      * Shows a preloaded interstitial at natural break points (session complete dismissal,
-     * after saving a Report Card PNG, or every 5th tab switch).
+     * after saving a Report Card PNG, or every 4th tab switch).
      * Never blocks waiting for a load.
      */
     fun maybeShowBreakInterstitial(isTimerRunning: Boolean, isFullscreen: Boolean): Boolean {
+        checkStuckFullScreenFlag()
         if (isDestroyed || isShowingFullScreenAd || isTimerRunning || isFullscreen) return false
+        if (interstitialAd != null && !isAdFresh(interstitialLoadedAtMs)) {
+            interstitialAd = null
+            interstitialLoadedAtMs = 0L
+        }
         val ad = interstitialAd ?: run {
             preloadInterstitial()
             return false
@@ -235,7 +269,9 @@ class AdManager(private val activity: Activity) {
         }
 
         interstitialAd = null
+        interstitialLoadedAtMs = 0L
         isShowingFullScreenAd = true
+        showingAdStartedElapsedMs = nowMs
         ad.fullScreenContentCallback = object : FullScreenContentCallback() {
             override fun onAdShowedFullScreenContent() {
                 lastInterstitialShownElapsedMs = SystemClock.elapsedRealtime()
@@ -244,11 +280,13 @@ class AdManager(private val activity: Activity) {
 
             override fun onAdDismissedFullScreenContent() {
                 isShowingFullScreenAd = false
+                showingAdStartedElapsedMs = 0L
                 preloadInterstitial()
             }
 
             override fun onAdFailedToShowFullScreenContent(adError: AdError) {
                 isShowingFullScreenAd = false
+                showingAdStartedElapsedMs = 0L
                 preloadInterstitial()
             }
         }
@@ -257,6 +295,7 @@ class AdManager(private val activity: Activity) {
             true
         } catch (_: Throwable) {
             isShowingFullScreenAd = false
+            showingAdStartedElapsedMs = 0L
             false
         }
     }
@@ -274,9 +313,18 @@ class AdManager(private val activity: Activity) {
         onNotReady: () -> Unit,
         onNotCompleted: () -> Unit
     ) {
+        checkStuckFullScreenFlag()
         if (isDestroyed || isShowingFullScreenAd) {
-            onNotReady()
+            handler.post { onNotReady() }
             return
+        }
+        if (rewardedAd != null && !isAdFresh(rewardedLoadedAtMs)) {
+            rewardedAd = null
+            rewardedLoadedAtMs = 0L
+        }
+        if (rewardedInterstitialAd != null && !isAdFresh(rewardedInterstitialLoadedAtMs)) {
+            rewardedInterstitialAd = null
+            rewardedInterstitialLoadedAtMs = 0L
         }
         val rAd = rewardedAd
         if (rAd != null) {
@@ -290,7 +338,7 @@ class AdManager(private val activity: Activity) {
         }
         preloadRewarded()
         preloadRewardedInterstitial()
-        onNotReady()
+        handler.post { onNotReady() }
     }
 
     /**
@@ -302,9 +350,18 @@ class AdManager(private val activity: Activity) {
         onNotReady: () -> Unit,
         onNotCompleted: () -> Unit
     ) {
+        checkStuckFullScreenFlag()
         if (isDestroyed || isShowingFullScreenAd) {
-            onNotReady()
+            handler.post { onNotReady() }
             return
+        }
+        if (rewardedInterstitialAd != null && !isAdFresh(rewardedInterstitialLoadedAtMs)) {
+            rewardedInterstitialAd = null
+            rewardedInterstitialLoadedAtMs = 0L
+        }
+        if (rewardedAd != null && !isAdFresh(rewardedLoadedAtMs)) {
+            rewardedAd = null
+            rewardedLoadedAtMs = 0L
         }
         val riAd = rewardedInterstitialAd
         if (riAd != null) {
@@ -318,7 +375,7 @@ class AdManager(private val activity: Activity) {
         }
         preloadRewardedInterstitial()
         preloadRewarded()
-        onNotReady()
+        handler.post { onNotReady() }
     }
 
     private fun showCachedRewarded(
@@ -326,30 +383,71 @@ class AdManager(private val activity: Activity) {
         onEarned: () -> Unit,
         onNotCompleted: () -> Unit
     ) {
-        var earned = false
+        val earned = AtomicBoolean(false)
+        val notCompletedPosted = AtomicBoolean(false)
+        var pendingNotCompleted: Runnable? = null
+
+        fun deliverEarned() {
+            if (!earned.compareAndSet(false, true)) return
+            pendingNotCompleted?.let { handler.removeCallbacks(it) }
+            pendingNotCompleted = null
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                onEarned()
+            } else {
+                handler.post { onEarned() }
+            }
+        }
+
+        fun scheduleNotCompletedIfUnrewarded(immediate: Boolean) {
+            if (earned.get() || !notCompletedPosted.compareAndSet(false, true)) return
+            if (immediate) {
+                handler.post {
+                    if (!earned.get() && !isDestroyed) onNotCompleted()
+                }
+                return
+            }
+            val runnable = Runnable {
+                pendingNotCompleted = null
+                if (!earned.get() && !isDestroyed) {
+                    onNotCompleted()
+                }
+            }
+            pendingNotCompleted = runnable
+            handler.postDelayed(runnable, REWARD_DISMISS_GRACE_MS)
+        }
+
         rewardedAd = null
+        rewardedLoadedAtMs = 0L
         isShowingFullScreenAd = true
+        showingAdStartedElapsedMs = SystemClock.elapsedRealtime()
         ad.fullScreenContentCallback = object : FullScreenContentCallback() {
+            override fun onAdShowedFullScreenContent() {
+                showingAdStartedElapsedMs = SystemClock.elapsedRealtime()
+            }
+
             override fun onAdDismissedFullScreenContent() {
                 isShowingFullScreenAd = false
+                showingAdStartedElapsedMs = 0L
                 preloadRewarded()
-                if (!earned) onNotCompleted()
+                scheduleNotCompletedIfUnrewarded(immediate = false)
             }
 
             override fun onAdFailedToShowFullScreenContent(adError: AdError) {
                 isShowingFullScreenAd = false
+                showingAdStartedElapsedMs = 0L
                 preloadRewarded()
-                onNotCompleted()
+                scheduleNotCompletedIfUnrewarded(immediate = true)
             }
         }
         try {
             ad.show(activity) {
-                earned = true
-                onEarned()
+                deliverEarned()
             }
         } catch (_: Throwable) {
             isShowingFullScreenAd = false
-            onNotCompleted()
+            showingAdStartedElapsedMs = 0L
+            preloadRewarded()
+            scheduleNotCompletedIfUnrewarded(immediate = true)
         }
     }
 
@@ -358,30 +456,71 @@ class AdManager(private val activity: Activity) {
         onEarned: () -> Unit,
         onNotCompleted: () -> Unit
     ) {
-        var earned = false
+        val earned = AtomicBoolean(false)
+        val notCompletedPosted = AtomicBoolean(false)
+        var pendingNotCompleted: Runnable? = null
+
+        fun deliverEarned() {
+            if (!earned.compareAndSet(false, true)) return
+            pendingNotCompleted?.let { handler.removeCallbacks(it) }
+            pendingNotCompleted = null
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                onEarned()
+            } else {
+                handler.post { onEarned() }
+            }
+        }
+
+        fun scheduleNotCompletedIfUnrewarded(immediate: Boolean) {
+            if (earned.get() || !notCompletedPosted.compareAndSet(false, true)) return
+            if (immediate) {
+                handler.post {
+                    if (!earned.get() && !isDestroyed) onNotCompleted()
+                }
+                return
+            }
+            val runnable = Runnable {
+                pendingNotCompleted = null
+                if (!earned.get() && !isDestroyed) {
+                    onNotCompleted()
+                }
+            }
+            pendingNotCompleted = runnable
+            handler.postDelayed(runnable, REWARD_DISMISS_GRACE_MS)
+        }
+
         rewardedInterstitialAd = null
+        rewardedInterstitialLoadedAtMs = 0L
         isShowingFullScreenAd = true
+        showingAdStartedElapsedMs = SystemClock.elapsedRealtime()
         ad.fullScreenContentCallback = object : FullScreenContentCallback() {
+            override fun onAdShowedFullScreenContent() {
+                showingAdStartedElapsedMs = SystemClock.elapsedRealtime()
+            }
+
             override fun onAdDismissedFullScreenContent() {
                 isShowingFullScreenAd = false
+                showingAdStartedElapsedMs = 0L
                 preloadRewardedInterstitial()
-                if (!earned) onNotCompleted()
+                scheduleNotCompletedIfUnrewarded(immediate = false)
             }
 
             override fun onAdFailedToShowFullScreenContent(adError: AdError) {
                 isShowingFullScreenAd = false
+                showingAdStartedElapsedMs = 0L
                 preloadRewardedInterstitial()
-                onNotCompleted()
+                scheduleNotCompletedIfUnrewarded(immediate = true)
             }
         }
         try {
             ad.show(activity) {
-                earned = true
-                onEarned()
+                deliverEarned()
             }
         } catch (_: Throwable) {
             isShowingFullScreenAd = false
-            onNotCompleted()
+            showingAdStartedElapsedMs = 0L
+            preloadRewardedInterstitial()
+            scheduleNotCompletedIfUnrewarded(immediate = true)
         }
     }
 
@@ -389,6 +528,8 @@ class AdManager(private val activity: Activity) {
 
     fun onDestroy() {
         isDestroyed = true
+        isShowingFullScreenAd = false
+        showingAdStartedElapsedMs = 0L
         handler.removeCallbacksAndMessages(null)
         interstitialAd = null
         rewardedAd = null
@@ -396,12 +537,16 @@ class AdManager(private val activity: Activity) {
     }
 
     companion object {
-        const val LAUNCH_GRACE_MS = 90_000L
-        const val INTERSTITIAL_COOLDOWN_MS = 180_000L
+        const val LAUNCH_GRACE_MS = 45_000L
+        const val INTERSTITIAL_COOLDOWN_MS = 120_000L
         const val MAX_INTERSTITIALS_PER_SESSION = 6
-        const val TAB_SWITCH_INTERVAL = 5
+        const val TAB_SWITCH_INTERVAL = 4
 
         const val REWARD_XP_AMOUNT = 50
         const val MAX_XP_ADS_PER_DAY = 5
+
+        private const val REWARD_DISMISS_GRACE_MS = 450L
+        private const val AD_EXPIRY_MS = 50L * 60L * 1_000L
+        private const val MAX_FULLSCREEN_AD_LOCK_MS = 2L * 60L * 1_000L
     }
 }

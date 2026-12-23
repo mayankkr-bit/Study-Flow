@@ -7,11 +7,11 @@ on:
   workflow_dispatch:
     inputs:
       version_code:
-        description: "Optional versionCode override (default: 2)"
+        description: "Optional versionCode override (default: 17)"
         required: false
         type: string
       version_name:
-        description: "Optional versionName override (default: 2.0.0)"
+        description: "Optional versionName override (default: 2.0.2)"
         required: false
         type: string
 
@@ -32,6 +32,8 @@ jobs:
       VERSION_CODE: ${{ github.event.inputs.version_code || '' }}
       VERSION_NAME: ${{ github.event.inputs.version_name || '' }}
       ADMOB_BANNER_AD_UNIT_ID: ${{ secrets.ADMOB_BANNER_AD_UNIT_ID }}
+      ADMOB_INTERSTITIAL_AD_UNIT_ID: ${{ secrets.ADMOB_INTERSTITIAL_AD_UNIT_ID }}
+      ADMOB_REWARDED_INTERSTITIAL_AD_UNIT_ID: ${{ secrets.ADMOB_REWARDED_INTERSTITIAL_AD_UNIT_ID }}
 
     steps:
       - name: Checkout repository
@@ -93,7 +95,20 @@ jobs:
           validate-wrappers: false
           gradle-home-cache-cleanup: true
 
-      - name: Build Debug APK (official AdMob test ads)
+      - name: Preserve google-services.json (or write from secret if missing)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -f android/app/google-services.json ]; then
+            echo "Keeping existing android/app/google-services.json from repository."
+          elif [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+            echo "Wrote android/app/google-services.json from GitHub Secret."
+          else
+            echo "::warning title=Firebase Config Missing::android/app/google-services.json was not found and GOOGLE_SERVICES_JSON secret is empty."
+          fi
+
+      - name: Build Debug APK
         working-directory: android
         run: |
           gradle --no-daemon :app:assembleDebug

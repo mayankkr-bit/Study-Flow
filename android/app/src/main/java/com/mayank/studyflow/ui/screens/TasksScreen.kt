@@ -65,6 +65,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -111,16 +113,25 @@ fun TasksScreen(
     onFocusTask: (FocusTaskOption) -> Unit,
     onAddSubject: (String, Long) -> Unit,
     onShowToast: (String) -> Unit,
+    quickAddFocusTrigger: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val colors = StudyFlowTheme.colors
     val strings = LocalAppStrings.current
     val haptics = LocalHapticsHelper.current
+    val quickAddFocusRequester = remember { FocusRequester() }
     var selectedFilter by remember { mutableStateOf(TaskFilter.ALL) }
     var selectedSubjectFilter by remember { mutableStateOf<String?>(null) }
     var showGoalEditDialog by remember { mutableStateOf(false) }
     var taskModalOpen by remember { mutableStateOf(false) }
     var editingTask by remember { mutableStateOf<FocusTaskOption?>(null) }
+
+    LaunchedEffect(quickAddFocusTrigger) {
+        if (quickAddFocusTrigger > 0) {
+            delay(180L)
+            runCatching { quickAddFocusRequester.requestFocus() }
+        }
+    }
 
     // 1-tap inline Quick-Add state
     var quickTitle by remember { mutableStateOf("") }
@@ -216,7 +227,9 @@ fun TasksScreen(
                             keyboardActions = KeyboardActions(onDone = { submitQuickAdd() }),
                             shape = RoundedCornerShape(16.dp),
                             colors = studyFlowTextFieldColors(),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .focusRequester(quickAddFocusRequester)
                         )
                         Box(
                             modifier = Modifier

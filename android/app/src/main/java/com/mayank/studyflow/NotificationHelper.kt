@@ -256,7 +256,74 @@ object NotificationHelper {
         }
     }
 
+    fun scheduleStreakShieldReminder(
+        context: Context,
+        streakDays: Int,
+        todayMinutes: Int,
+        title: String,
+        body: String
+    ) {
+        if (streakDays < 2 || todayMinutes > 0 || !hasNotificationPermission(context)) {
+            cancelStreakShieldReminder(context)
+            return
+        }
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val now = Calendar.getInstance()
+        val target = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 20)
+            set(Calendar.MINUTE, 30)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        if (target.timeInMillis <= now.timeInMillis + 60_000L) {
+            // 8:30 PM has already passed today — do not fire late tonight
+            cancelStreakShieldReminder(context)
+            return
+        }
+        val intent = Intent(context, ReminderReceiver::class.java).apply {
+            action = ReminderReceiver.ACTION_STREAK_SHIELD
+            putExtra(ReminderReceiver.EXTRA_TITLE, title)
+            putExtra(ReminderReceiver.EXTRA_BODY, body)
+        }
+        val pi = PendingIntent.getBroadcast(
+            context,
+            STREAK_SHIELD_REQUEST_CODE,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        try {
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, target.timeInMillis, pi)
+        } catch (_: SecurityException) {
+        }
+    }
+
+    fun cancelStreakShieldReminder(context: Context) {
+        try {
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            val intent = Intent(context, ReminderReceiver::class.java).apply {
+                action = ReminderReceiver.ACTION_STREAK_SHIELD
+            }
+            val pi = PendingIntent.getBroadcast(
+                context,
+                STREAK_SHIELD_REQUEST_CODE,
+                intent,
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+            )
+            if (pi != null) {
+                alarmManager.cancel(pi)
+                pi.cancel()
+            }
+        } catch (_: Throwable) {
+        }
+        try {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            manager?.cancel("streak_shield_reminder".hashCode())
+        } catch (_: Throwable) {
+        }
+    }
+
     private const val AWAY_NUDGE_REQUEST_CODE = 99_401
+    private const val STREAK_SHIELD_REQUEST_CODE = 99_402
 
     private fun stableRequestCode(id: String): Int {
         return 10_000 + ((id.hashCode() and 0x7FFFFFFF) % 80_000)

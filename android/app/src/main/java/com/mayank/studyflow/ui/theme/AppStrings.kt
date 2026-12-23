@@ -538,6 +538,20 @@ class AppStrings(
     val greetNight: String get() = map["greetNight"] ?: "Late night focus"
     val moreNotificationsLabel: String get() = map["moreNotificationsLabel"] ?: "Notifications"
 
+    val dailyCardTitle: String get() = map["dailyCardTitle"] ?: ""
+    val dailyCardShareBtn: String get() = map["dailyCardShareBtn"] ?: ""
+    val dailyCardLight: String get() = map["dailyCardLight"] ?: ""
+    val dailyCardDark: String get() = map["dailyCardDark"] ?: ""
+    val dailyCardFailed: String get() = map["dailyCardFailed"] ?: ""
+    val timerNotifFocus: String get() = map["timerNotifFocus"] ?: ""
+    val timerNotifBreak: String get() = map["timerNotifBreak"] ?: ""
+    val timerNotifCountUp: String get() = map["timerNotifCountUp"] ?: ""
+    val timerNotifOpen: String get() = map["timerNotifOpen"] ?: ""
+    val timerNotifCompleteTitle: String get() = map["timerNotifCompleteTitle"] ?: ""
+    val timerNotifCompleteBodyFmt: String get() = map["timerNotifCompleteBodyFmt"] ?: ""
+    val streakShieldTitle: String get() = map["streakShieldTitle"] ?: ""
+    val streakShieldBodyFmt: String get() = map["streakShieldBodyFmt"] ?: ""
+
     override fun equals(other: Any?): Boolean =
         this === other || (other is AppStrings && code == other.code)
 
@@ -611,7 +625,7 @@ class AppStrings(
 }
 
 private fun englishStrings(): AppStrings = AppStrings(
-    map = buildMap(416) {
+    map = buildMap(527) {
         put("code", "en")
         put("commonDone", "Done")
         put("commonCancel", "Cancel")
@@ -1070,6 +1084,19 @@ private fun englishStrings(): AppStrings = AppStrings(
         put("energyWindowNight", "night")
         put("wbNotifTitle", "Study Buddy")
         put("wbNotifBody", "Your sprint is still running — come back when ready!")
+        put("dailyCardTitle", "Today's Focus Card")
+        put("dailyCardShareBtn", "Share Today's Card")
+        put("dailyCardLight", "Red & White")
+        put("dailyCardDark", "Midnight Dark")
+        put("dailyCardFailed", "Could not generate today's card right now.")
+        put("timerNotifFocus", "Focus Sprint")
+        put("timerNotifBreak", "Break Time")
+        put("timerNotifCountUp", "Open Focus")
+        put("timerNotifOpen", "Open StudyFlow")
+        put("timerNotifCompleteTitle", "Session complete")
+        put("timerNotifCompleteBodyFmt", "Logged %d min and saved your progress automatically.")
+        put("streakShieldTitle", "Keep your streak alive")
+        put("streakShieldBodyFmt", "Keep your %d-day streak alive — even a quick 10m sprint counts!")
         put("wbTitle", "Welcome back")
         put("wbBody", "Your focus sprint kept ticking while you were away. Pick up right where you left off or start fresh.")
         put("wbResumeBtn", "Resume Sprint")
@@ -1133,7 +1160,7 @@ private fun englishStrings(): AppStrings = AppStrings(
 )
 
 private fun hindiStrings(): AppStrings = AppStrings(
-    map = buildMap(416) {
+    map = buildMap(527) {
         put("code", "hi")
         put("commonDone", "हो गया")
         put("commonCancel", "रद्द करें")
@@ -1592,6 +1619,19 @@ private fun hindiStrings(): AppStrings = AppStrings(
         put("energyWindowNight", "रात")
         put("wbNotifTitle", "स्टडी बडी")
         put("wbNotifBody", "आपका स्प्रिंट अभी चल रहा है — तैयार होने पर वापस आएँ!")
+        put("dailyCardTitle", "आज का फोकस कार्ड")
+        put("dailyCardShareBtn", "आज का कार्ड शेयर करें")
+        put("dailyCardLight", "लाल और सफेद")
+        put("dailyCardDark", "मिडनाइट डार्क")
+        put("dailyCardFailed", "अभी आज का कार्ड नहीं बन सका।")
+        put("timerNotifFocus", "फोकस स्प्रिंट")
+        put("timerNotifBreak", "ब्रेक का समय")
+        put("timerNotifCountUp", "ओपन फोकस")
+        put("timerNotifOpen", "StudyFlow खोलें")
+        put("timerNotifCompleteTitle", "सत्र पूरा हुआ")
+        put("timerNotifCompleteBodyFmt", "%d मिनट लॉग किए गए और आपकी प्रगति अपने-आप सहेज दी गई।")
+        put("streakShieldTitle", "अपनी स्ट्रीक बनाए रखें")
+        put("streakShieldBodyFmt", "अपनी %d-दिन की स्ट्रीक बचाएँ — एक छोटा 10 मिनट का स्प्रिंट भी गिना जाएगा!")
         put("wbTitle", "वापसी पर स्वागत है")
         put("wbBody", "आपके बाहर रहने पर भी स्प्रिंट चलता रहा। जहाँ छोड़ा था वहीं से जारी रखें या फिर से शुरू करें।")
         put("wbResumeBtn", "जारी रखें")
@@ -1655,7 +1695,7 @@ private fun hindiStrings(): AppStrings = AppStrings(
 )
 
 private fun spanishStrings(): AppStrings = AppStrings(
-    map = buildMap(416) {
+    map = buildMap(527) {
         put("code", "es")
         put("commonDone", "Listo")
         put("commonCancel", "Cancelar")
@@ -2114,6 +2154,19 @@ private fun spanishStrings(): AppStrings = AppStrings(
         put("energyWindowNight", "noche")
         put("wbNotifTitle", "Study Buddy")
         put("wbNotifBody", "Tu sprint sigue activo — ¡vuelve cuando estés listo!")
+        put("dailyCardTitle", "Tarjeta de Enfoque de Hoy")
+        put("dailyCardShareBtn", "Compartir Tarjeta de Hoy")
+        put("dailyCardLight", "Rojo y Blanco")
+        put("dailyCardDark", "Noche Oscura")
+        put("dailyCardFailed", "No se pudo generar la tarjeta de hoy.")
+        put("timerNotifFocus", "Sesión de Enfoque")
+        put("timerNotifBreak", "Tiempo de Descanso")
+        put("timerNotifCountUp", "Enfoque Libre")
+        put("timerNotifOpen", "Abrir StudyFlow")
+        put("timerNotifCompleteTitle", "Sesión completada")
+        put("timerNotifCompleteBodyFmt", "Se registraron %d min y tu progreso se guardó automáticamente.")
+        put("streakShieldTitle", "Mantén tu racha viva")
+        put("streakShieldBodyFmt", "Mantén tu racha de %d días — incluso un sprint de 10 min cuenta.")
         put("wbTitle", "Bienvenido de nuevo")
         put("wbBody", "Tu sesión siguió avanzando mientras no estabas. Continúa o reinicia ahora.")
         put("wbResumeBtn", "Reanudar")
@@ -2177,7 +2230,7 @@ private fun spanishStrings(): AppStrings = AppStrings(
 )
 
 private fun frenchStrings(): AppStrings = AppStrings(
-    map = buildMap(416) {
+    map = buildMap(527) {
         put("code", "fr")
         put("commonDone", "Fait")
         put("commonCancel", "Annuler")
@@ -2636,6 +2689,19 @@ private fun frenchStrings(): AppStrings = AppStrings(
         put("energyWindowNight", "nuit")
         put("wbNotifTitle", "Study Buddy")
         put("wbNotifBody", "Ton sprint tourne encore — reviens quand tu es prêt !")
+        put("dailyCardTitle", "Carte Focus du Jour")
+        put("dailyCardShareBtn", "Partager la Carte du Jour")
+        put("dailyCardLight", "Rouge et Blanc")
+        put("dailyCardDark", "Nuit Sombre")
+        put("dailyCardFailed", "Impossible de générer la carte du jour.")
+        put("timerNotifFocus", "Session Focus")
+        put("timerNotifBreak", "Temps de Pause")
+        put("timerNotifCountUp", "Focus Libre")
+        put("timerNotifOpen", "Ouvrir StudyFlow")
+        put("timerNotifCompleteTitle", "Session terminée")
+        put("timerNotifCompleteBodyFmt", "%d min enregistrées et votre progression a été sauvegardée.")
+        put("streakShieldTitle", "Gardez votre série active")
+        put("streakShieldBodyFmt", "Gardez votre série de %d jours — même un sprint de 10 min compte !")
         put("wbTitle", "Bon retour")
         put("wbBody", "Ta session a continué pendant ton absence. Reprends ou recommence.")
         put("wbResumeBtn", "Reprendre")
@@ -2699,7 +2765,7 @@ private fun frenchStrings(): AppStrings = AppStrings(
 )
 
 private fun germanStrings(): AppStrings = AppStrings(
-    map = buildMap(416) {
+    map = buildMap(527) {
         put("code", "de")
         put("commonDone", "Fertig")
         put("commonCancel", "Abbrechen")
@@ -3158,6 +3224,19 @@ private fun germanStrings(): AppStrings = AppStrings(
         put("energyWindowNight", "Nacht")
         put("wbNotifTitle", "Study Buddy")
         put("wbNotifBody", "Dein Sprint läuft noch — komm zurück, wenn du bereit bist!")
+        put("dailyCardTitle", "Heutige Fokuskarte")
+        put("dailyCardShareBtn", "Heutige Karte teilen")
+        put("dailyCardLight", "Rot & Weiß")
+        put("dailyCardDark", "Mitternacht Dunkel")
+        put("dailyCardFailed", "Die heutige Karte konnte nicht erstellt werden.")
+        put("timerNotifFocus", "Fokus-Sprint")
+        put("timerNotifBreak", "Pausenzeit")
+        put("timerNotifCountUp", "Freier Fokus")
+        put("timerNotifOpen", "StudyFlow öffnen")
+        put("timerNotifCompleteTitle", "Sitzung abgeschlossen")
+        put("timerNotifCompleteBodyFmt", "%d Min. erfasst und dein Fortschritt automatisch gespeichert.")
+        put("streakShieldTitle", "Halte deine Serie aktiv")
+        put("streakShieldBodyFmt", "Halte deine %d-Tage-Serie — schon ein 10-Min.-Sprint zählt!")
         put("wbTitle", "Willkommen zurück")
         put("wbBody", "Dein Sprint lief weiter. Mach genau hier weiter oder starte neu.")
         put("wbResumeBtn", "Fortsetzen")
@@ -3221,7 +3300,7 @@ private fun germanStrings(): AppStrings = AppStrings(
 )
 
 private fun portugueseStrings(): AppStrings = AppStrings(
-    map = buildMap(416) {
+    map = buildMap(527) {
         put("code", "pt")
         put("commonDone", "Feito")
         put("commonCancel", "Cancelar")
@@ -3680,6 +3759,19 @@ private fun portugueseStrings(): AppStrings = AppStrings(
         put("energyWindowNight", "madrugada")
         put("wbNotifTitle", "Study Buddy")
         put("wbNotifBody", "Seu sprint ainda está rodando — volte quando estiver pronto!")
+        put("dailyCardTitle", "Cartão de Foco de Hoje")
+        put("dailyCardShareBtn", "Compartilhar Cartão de Hoje")
+        put("dailyCardLight", "Vermelho e Branco")
+        put("dailyCardDark", "Noite Escura")
+        put("dailyCardFailed", "Não foi possível gerar o cartão de hoje.")
+        put("timerNotifFocus", "Sessão de Foco")
+        put("timerNotifBreak", "Hora da Pausa")
+        put("timerNotifCountUp", "Foco Livre")
+        put("timerNotifOpen", "Abrir StudyFlow")
+        put("timerNotifCompleteTitle", "Sessão concluída")
+        put("timerNotifCompleteBodyFmt", "%d min registrados e seu progresso foi salvo automaticamente.")
+        put("streakShieldTitle", "Mantenha sua sequência viva")
+        put("streakShieldBodyFmt", "Mantenha sua sequência de %d dias — até um sprint de 10 min conta!")
         put("wbTitle", "Bem-vindo de volta")
         put("wbBody", "Sua sessão continuou enquanto você esteve fora. Continue ou reinicie.")
         put("wbResumeBtn", "Retomar")

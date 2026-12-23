@@ -216,6 +216,7 @@ fun StudyFlowAppRoot(
     onLeaveRoom: () -> Unit = {},
     onNudgeMember: (String, (String?) -> Unit) -> Unit = { _, cb -> cb(null) },
     onUnlockPromoBadge: (String) -> Unit = {},
+    quickAddFocusTrigger: Int = 0,
     bannerContent: @Composable () -> Unit
 ) {
     val appStrings = remember(state.personalization.languageCode) {
@@ -499,7 +500,8 @@ fun StudyFlowAppRoot(
                                     onRestoreTask = onRestoreTask,
                                     onFocusTask = onFocusTask,
                                     onAddSubject = onAddSubject,
-                                    onShowToast = { toastMessage = it }
+                                    onShowToast = { toastMessage = it },
+                                    quickAddFocusTrigger = quickAddFocusTrigger
                                 )
                                 StudyTab.PLAN -> PlanScreen(
                                     state = state,
