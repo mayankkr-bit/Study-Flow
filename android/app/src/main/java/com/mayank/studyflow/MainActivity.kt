@@ -81,6 +81,10 @@ class MainActivity : ComponentActivity() {
 
         CrashDiagnostic.install(this)
         val previousCrash = CrashDiagnostic.getLastCrash(this)
+        if (previousCrash != null) {
+            showNativeCrashDialog(previousCrash)
+            return
+        }
 
         try {
             stateStore = StudyFlowStateStore(applicationContext)
@@ -364,14 +368,6 @@ class MainActivity : ComponentActivity() {
                     AdMobAdaptiveBanner(adsInitialized = adsReady)
                 }
             )
-        }
-
-        if (previousCrash != null) {
-            try {
-                window.decorView.post { showNativeCrashDialog(previousCrash) }
-            } catch (_: Throwable) {
-                showNativeCrashDialog(previousCrash)
-            }
         }
 
         // Defer AdMob init slightly so first Compose frame renders immediately
