@@ -602,14 +602,14 @@ fun StudyFlowAppRoot(
                                         Icon(
                                             imageVector = Icons.Rounded.PlayCircle,
                                             contentDescription = null,
-                                            tint = if (xpAdsLeft > 0) colors.accentStart else colors.textTertiary,
+                                            tint = if (xpAdsLeft > 0) colors.accentStart else colors.textSecondary.copy(alpha = 0.72f),
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Spacer(modifier = Modifier.size(6.dp))
                                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                             Text(
                                                 text = strings.adWatchXpBtn,
-                                                color = if (xpAdsLeft > 0) colors.textPrimary else colors.textTertiary,
+                                                color = if (xpAdsLeft > 0) colors.textPrimary else colors.textSecondary.copy(alpha = 0.72f),
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 maxLines = 1,

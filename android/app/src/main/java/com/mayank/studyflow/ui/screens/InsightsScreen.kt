@@ -192,6 +192,7 @@ fun InsightsScreen(
             WeeklyReportCardSection(
                 thisWeekReport = insights.thisWeekReport,
                 lastWeekReport = insights.lastWeekReport,
+                onReportSaved = onReportSaved,
                 onShowToast = onShowToast
             )
         }
@@ -1417,6 +1418,7 @@ private fun StreakMetricBox(
 private fun WeeklyReportCardSection(
     thisWeekReport: WeeklyReportData,
     lastWeekReport: WeeklyReportData,
+    onReportSaved: () -> Unit = {},
     onShowToast: (String) -> Unit
 ) {
     val colors = StudyFlowTheme.colors
