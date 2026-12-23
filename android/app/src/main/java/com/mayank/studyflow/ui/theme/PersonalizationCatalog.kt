@@ -255,6 +255,16 @@ object PersonalizationCatalog {
         BadgeSpec("daily_goal", "Goal Crusher", "Hit 100% daily goal", 75, 0xFF059669L)
     )
 
+    // Special, Social & Promo Badges displayed in their own dedicated section inside Badges sheet
+    val SPECIAL_BADGES: List<BadgeSpec> = listOf(
+        BadgeSpec("early_pioneer", "Early Pioneer", "Joined StudyFlow 2.0", 50, 0xFFE11D48L),
+        BadgeSpec("strict_master", "Strict Master", "Complete 5 Strict Mode sessions", 150, 0xFFDC2626L),
+        BadgeSpec("circle_leader", "Circle Leader", "Create or join a Study Circle", 75, 0xFF0EA5E9L),
+        BadgeSpec("global_top_50", "Top 50 Scholar", "Rank inside Global Top 50", 120, 0xFF8B5CF6L),
+        BadgeSpec("global_top_10", "Top 10 Legend", "Rank inside Global Top 10", 250, 0xFFF59E0BL),
+        BadgeSpec("vip_supporter", "VIP Supporter", "Unlocked via valid promo code", 200, 0xFFD97706L)
+    )
+
     // 6 Languages
     val LANGUAGES: List<LanguageOption> = listOf(
         LanguageOption("en", "English", "English"),
@@ -368,7 +378,13 @@ object PersonalizationCatalog {
             "xp_250" -> state.lifetimeXp >= 250
             "xp_1000" -> state.lifetimeXp >= 1000
             "daily_goal" -> state.dailyGoalPercent >= 100
-            else -> false
+            "early_pioneer" -> true
+            "strict_master" -> state.personalization.strictSessionsCompleted >= 5
+            "circle_leader" -> state.personalization.hasJoinedCircle || state.studyRoom != null
+            "global_top_50" -> state.personalization.bestGlobalRank in 1..50
+            "global_top_10" -> state.personalization.bestGlobalRank in 1..10
+            "vip_supporter" -> state.personalization.proUnlocked || state.personalization.unlockedPromoBadges.contains("vip_supporter")
+            else -> state.personalization.unlockedPromoBadges.contains(badgeId)
         }
     }
 

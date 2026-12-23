@@ -619,6 +619,7 @@ fun StudyBuddyCoachSheet(
     targets: List<PlannerTarget>,
     onStart25mSprint: () -> Unit,
     onReplayTour: () -> Unit,
+    onOpenCompete: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     AnimatedVisibility(
@@ -1022,6 +1023,38 @@ fun StudyBuddyCoachSheet(
                                 maxLines = 1
                             )
                         }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Quick launcher for Compete / Global Leaderboard & Study Circles
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(50))
+                        .clickable {
+                            haptics.tap()
+                            onDismiss()
+                            onOpenCompete()
+                        },
+                    shape = RoundedCornerShape(50),
+                    color = colors.accentStart.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, colors.accentStart.copy(alpha = 0.35f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 10.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = strings.socialSheetTitle,
+                            color = colors.accentStart,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }

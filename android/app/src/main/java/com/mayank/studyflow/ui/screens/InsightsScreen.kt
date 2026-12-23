@@ -31,7 +31,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LocalFireDepartment
@@ -106,6 +108,7 @@ fun InsightsScreen(
     onWatchFreezeAd: () -> Unit = {},
     onReportSaved: () -> Unit = {},
     onOpenShop: () -> Unit,
+    onOpenCompete: () -> Unit = {},
     onShowToast: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -144,6 +147,158 @@ fun InsightsScreen(
         // 1. Focus Score Card
         item(key = "focus_score") {
             FocusScoreCard(insights = insights)
+        }
+
+        // 1b. Compete / Global Leaderboard & Study Circles card
+        item(key = "compete_launcher") {
+            GlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenCompete),
+                shape = RoundedCornerShape(20.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.accentStart.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.EmojiEvents,
+                                contentDescription = null,
+                                tint = colors.accentStart,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = strings.socialSheetTitle,
+                                color = colors.textPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = strings.socialCardSub,
+                                color = colors.textSecondary,
+                                fontSize = 11.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = colors.accentStart.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, colors.accentStart.copy(alpha = 0.4f))
+                    ) {
+                        Text(
+                            text = strings.socialOpenBtn,
+                            color = colors.accentStart,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // 1c. Best Energy Insight Card (real stats comparing avg duration by energy & time of day)
+        item(key = "energy_insight") {
+            val ei = insights.energyInsight
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
+            ) {
+                SectionHeaderRow(
+                    icon = Icons.Rounded.Bolt,
+                    title = strings.energyInsightTitle,
+                    badgeText = if (ei.hasEnoughData) "${ei.totalTaggedSessions} logged" else null
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                if (!ei.hasEnoughData) {
+                    Text(
+                        text = strings.energyInsightEmpty,
+                        color = colors.textSecondary,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp
+                    )
+                } else {
+                    val bestName = when (ei.bestEnergy) {
+                        com.mayank.studyflow.data.EnergyLevel.FRESH -> strings.energyFresh
+                        com.mayank.studyflow.data.EnergyLevel.NORMAL -> strings.energyNormal
+                        com.mayank.studyflow.data.EnergyLevel.LOW -> strings.energyLow
+                        null -> strings.energyNormal
+                    }
+                    val windowName = when (ei.bestWindow) {
+                        "morning" -> strings.energyWindowMorning
+                        "afternoon" -> strings.energyWindowAfternoon
+                        "evening" -> strings.energyWindowEvening
+                        else -> strings.energyWindowNight
+                    }
+                    val headline = if (ei.percentLonger > 0) {
+                        strings.energyInsightHeadlineFmt.format(ei.percentLonger, bestName, windowName)
+                    } else {
+                        strings.energyInsightSteadyFmt.format(bestName, windowName)
+                    }
+                    Text(
+                        text = headline,
+                        color = colors.textPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        lineHeight = 18.sp
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            strings.energyFresh to ei.freshAvgMin,
+                            strings.energyNormal to ei.normalAvgMin,
+                            strings.energyLow to ei.lowAvgMin
+                        ).forEach { (label, avg) ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = colors.pillBg,
+                                border = BorderStroke(1.dp, colors.cardBorder),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = if (avg > 0) "${avg}m" else "—",
+                                        color = colors.accentStart,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                    Text(
+                                        text = label,
+                                        color = colors.textSecondary,
+                                        fontSize = 10.sp,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         // 2. This Week vs. Last Week Comparative Bar Chart

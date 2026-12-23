@@ -221,6 +221,13 @@ class StudyFlowStateStore(context: Context) {
         val allLooksUnlocked = pObj.optBoolean("proUnlocked", pObj.optBoolean("allLooksUnlocked", false))
         val hasSeenOnboarding = pObj.optBoolean("hasSeenOnboarding", false)
         val tourCompleted = pObj.optBoolean("tourCompleted", false)
+        val examWeekMinimalMode = pObj.optBoolean("examWeekMinimalMode", false)
+        val username = pObj.optString("username", "").trim()
+        val examTag = pObj.optString("examTag", "").trim()
+        val strictSessionsCompleted = pObj.optInt("strictSessionsCompleted", 0).coerceAtLeast(0)
+        val hasJoinedCircle = pObj.optBoolean("hasJoinedCircle", false)
+        val bestGlobalRank = pObj.optInt("bestGlobalRank", 0).coerceAtLeast(0)
+        val unlockedPromoBadges = readStringSet(pObj, "unlockedPromoBadges")
         val unlockedSkins = readStringSet(pObj, "unlockedSkins").toMutableSet().apply { add("classic") }
         val unlockedLooks = readStringSet(pObj, "unlockedLooks")
         val unlockedPalettes = readStringSet(pObj, "unlockedPalettes")
@@ -249,7 +256,14 @@ class StudyFlowStateStore(context: Context) {
             claimedQuestIds = claimedQuestIds,
             claimedBadgeIds = claimedBadgeIds,
             hasSeenOnboarding = hasSeenOnboarding,
-            tourCompleted = tourCompleted
+            tourCompleted = tourCompleted,
+            examWeekMinimalMode = examWeekMinimalMode,
+            username = username,
+            examTag = examTag,
+            strictSessionsCompleted = strictSessionsCompleted,
+            hasJoinedCircle = hasJoinedCircle,
+            bestGlobalRank = bestGlobalRank,
+            unlockedPromoBadges = unlockedPromoBadges
         )
     }
 
@@ -425,7 +439,9 @@ class StudyFlowStateStore(context: Context) {
                     subjectId = obj.optString("subjectId", "").ifBlank { null },
                     subjectName = obj.optString("subjectName", "").ifBlank { null },
                     subjectColorHex = subColorHex,
-                    taskTitle = obj.optString("taskTitle", "").ifBlank { null }
+                    taskTitle = obj.optString("taskTitle", "").ifBlank { null },
+                    energyLevel = obj.optString("energyLevel", "").ifBlank { null },
+                    isStrictMode = obj.optBoolean("isStrictMode", false)
                 )
             )
         }
@@ -780,22 +796,29 @@ class StudyFlowStateStore(context: Context) {
         }
     }
 
-    private fun completeCurrentSession(minutesCompleted: Int) {
+    private fun completeCurrentSession(minutesCompleted: Int, completedNormally: Boolean = true) {
         val todayKey = currentDayKey()
         val prevState = _uiState.value
         val t = prevState.timer
         val isStudyMode = t.mode == TimerMode.FOCUS || t.mode == TimerMode.COUNT_UP
         val subjectName = prevState.subjects.firstOrNull { it.id == t.selectedSubjectId }?.name
+        val strictCompleted = isStudyMode && t.strictModeEnabled && completedNormally
+        val strictBonus = if (strictCompleted) 25 else 0
 
         val xpRaw = if (isStudyMode) minutesCompleted.coerceAtLeast(1) else 0
         val remainingDailyXp = (prevState.dailyXpCap - prevState.dailyXp).coerceAtLeast(0)
-        val xpEarned = xpRaw.coerceAtMost(remainingDailyXp)
+        val xpEarned = (xpRaw.coerceAtMost(remainingDailyXp)) + strictBonus
 
         val newTodayMinutes = if (isStudyMode) prevState.todayMinutes + minutesCompleted else prevState.todayMinutes
         val newSessionsToday = if (isStudyMode) prevState.sessionsToday + 1 else prevState.sessionsToday
         val newLifetimeXp = prevState.lifetimeXp + xpEarned
         val newSpendableXp = prevState.spendableXp + xpEarned
-        val newDailyXp = prevState.dailyXp + xpEarned
+        val newDailyXp = (prevState.dailyXp + xpRaw.coerceAtMost(remainingDailyXp)).coerceAtMost(prevState.dailyXpCap)
+        val newStrictCount = if (strictCompleted) {
+            prevState.personalization.strictSessionsCompleted + 1
+        } else {
+            prevState.personalization.strictSessionsCompleted
+        }
 
         var newStreak = prevState.streakDays
         if (isStudyMode) {
@@ -817,7 +840,11 @@ class StudyFlowStateStore(context: Context) {
             newStreakDays = newStreak,
             subjectName = subjectName,
             taskTitle = t.selectedTaskTitle,
-            counted = true
+            counted = true,
+            isStrictMode = t.strictModeEnabled,
+            strictBonusXp = strictBonus,
+            revisionSaved = false,
+            energyLevel = t.energyLevel
         )
 
         timerAnchorElapsedMs = 0L
@@ -836,6 +863,10 @@ class StudyFlowStateStore(context: Context) {
             TimerMode.COUNT_UP -> 0
         }
 
+        val updatedPersonalization = prevState.personalization.copy(
+            strictSessionsCompleted = newStrictCount
+        )
+
         _uiState.update { st ->
             st.copy(
                 todayMinutes = newTodayMinutes,
@@ -845,6 +876,8 @@ class StudyFlowStateStore(context: Context) {
                 spendableXp = newSpendableXp,
                 dailyXp = newDailyXp,
                 lastCompletedSession = summary,
+                welcomeBackPrompt = false,
+                personalization = updatedPersonalization,
                 timer = st.timer.copy(
                     mode = nextMode,
                     remainingSeconds = nextRemaining,
@@ -873,6 +906,8 @@ class StudyFlowStateStore(context: Context) {
                     put("subjectColor", "#%08X".format(subjectObj.colorHex))
                 }
                 put("taskTitle", t.selectedTaskTitle.orEmpty())
+                put("energyLevel", t.energyLevel.key)
+                put("isStrictMode", t.strictModeEnabled)
             }
             mergeJson { json ->
                 json.put("todayMinutes", newTodayMinutes)
@@ -909,8 +944,168 @@ class StudyFlowStateStore(context: Context) {
                     nextHistory.put(prevHistory.optJSONObject(i) ?: continue)
                 }
                 json.put("sessionHistory", nextHistory)
+                writePersonalization(json, updatedPersonalization)
             }
             refreshInsights()
+        }
+    }
+
+    /** Exits Strict Mode early without awarding the +25 Strict bonus XP or incrementing Strict count. */
+    fun exitStrictModeEarly() {
+        val t = _uiState.value.timer
+        val elapsedSec = when (t.mode) {
+            TimerMode.COUNT_UP -> t.elapsedSeconds
+            TimerMode.FOCUS -> ((t.focusDurationMinutes * 60) - t.remainingSeconds).coerceAtLeast(0)
+            TimerMode.BREAK -> 0
+        }
+        val mins = elapsedSec / 60
+        if (mins >= TimerUiState.MIN_COUNT_UP_SAVE_MINUTES && t.mode != TimerMode.BREAK) {
+            completeCurrentSession(mins, completedNormally = false)
+        } else {
+            resetTimer()
+            setFullscreen(false)
+        }
+    }
+
+    /** Schedules two lightweight 10-minute Spaced Revision tasks at +3 days and +7 days. */
+    fun scheduleSpacedRevision(rawTopic: String): Boolean {
+        val topic = rawTopic.trim().take(60)
+        if (topic.isEmpty()) return false
+        val day3Key = relativeDayKey(3)
+        val day7Key = relativeDayKey(7)
+        val activeSubjectId = _uiState.value.timer.selectedSubjectId
+        val rev3 = FocusTaskOption(
+            id = "rev3_${UUID.randomUUID().toString().take(8)}",
+            title = "Revision (3d): $topic",
+            subjectId = activeSubjectId,
+            durationMinutes = 10,
+            completed = false,
+            priority = TaskPriority.MEDIUM,
+            dueDateKey = day3Key
+        )
+        val rev7 = FocusTaskOption(
+            id = "rev7_${UUID.randomUUID().toString().take(8)}",
+            title = "Revision (7d): $topic",
+            subjectId = activeSubjectId,
+            durationMinutes = 10,
+            completed = false,
+            priority = TaskPriority.LOW,
+            dueDateKey = day7Key
+        )
+        _uiState.update { st ->
+            val updatedTasks = listOf(rev3, rev7) + st.tasks
+            persistTasks(updatedTasks)
+            st.copy(
+                tasks = updatedTasks,
+                lastCompletedSession = st.lastCompletedSession?.copy(revisionSaved = true)
+            )
+        }
+        refreshInsights()
+        return true
+    }
+
+    fun setEnergyLevel(level: EnergyLevel) {
+        _uiState.update { it.copy(timer = it.timer.copy(energyLevel = level)) }
+    }
+
+    fun setStrictModeEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(timer = it.timer.copy(strictModeEnabled = enabled)) }
+    }
+
+    fun setExamWeekMinimalMode(enabled: Boolean) {
+        updateStateAndPersist(
+            transform = { st ->
+                st.copy(personalization = st.personalization.copy(examWeekMinimalMode = enabled))
+            },
+            persist = { json, st -> writePersonalization(json, st.personalization) }
+        )
+    }
+
+    fun setUsername(rawUsername: String) {
+        val clean = rawUsername.trim().removePrefix("@").lowercase(Locale.ROOT)
+        updateStateAndPersist(
+            transform = { st ->
+                st.copy(personalization = st.personalization.copy(username = clean))
+            },
+            persist = { json, st -> writePersonalization(json, st.personalization) }
+        )
+    }
+
+    fun setExamTag(rawTag: String) {
+        val clean = rawTag.trim().uppercase(Locale.ROOT).take(24)
+        updateStateAndPersist(
+            transform = { st ->
+                st.copy(personalization = st.personalization.copy(examTag = clean))
+            },
+            persist = { json, st -> writePersonalization(json, st.personalization) }
+        )
+    }
+
+    fun markCircleJoined(roomCode: String? = null) {
+        updateStateAndPersist(
+            transform = { st ->
+                st.copy(personalization = st.personalization.copy(hasJoinedCircle = true))
+            },
+            persist = { json, st ->
+                writePersonalization(json, st.personalization)
+                if (!roomCode.isNullOrBlank()) {
+                    json.put("savedStudyRoomCode", roomCode.trim().uppercase(Locale.ROOT))
+                }
+            }
+        )
+    }
+
+    fun getSavedStudyRoomCode(): String = try {
+        val raw = safeGetString(prefs, KEY_STATE_JSON)
+        if (!raw.isNullOrBlank()) JSONObject(raw).optString("savedStudyRoomCode", "") else ""
+    } catch (_: Throwable) {
+        ""
+    }
+
+    fun updateBestGlobalRank(rank: Int) {
+        if (rank <= 0) return
+        val currentBest = _uiState.value.personalization.bestGlobalRank
+        if (currentBest == 0 || rank < currentBest) {
+            updateStateAndPersist(
+                transform = { st ->
+                    st.copy(personalization = st.personalization.copy(bestGlobalRank = rank))
+                },
+                persist = { json, st -> writePersonalization(json, st.personalization) }
+            )
+        }
+    }
+
+    fun unlockPromoBadge(badgeId: String) {
+        if (badgeId.isBlank()) return
+        updateStateAndPersist(
+            transform = { st ->
+                st.copy(
+                    personalization = st.personalization.copy(
+                        unlockedPromoBadges = st.personalization.unlockedPromoBadges + badgeId
+                    )
+                )
+            },
+            persist = { json, st -> writePersonalization(json, st.personalization) }
+        )
+    }
+
+    fun setWelcomeBackPrompt(show: Boolean) {
+        _uiState.update { it.copy(welcomeBackPrompt = show) }
+    }
+
+    fun setIncomingNudge(nudge: IncomingNudge?) {
+        _uiState.update { it.copy(incomingNudge = nudge) }
+    }
+
+    fun updateLeaderboardEntries(entries: List<LeaderboardEntry>) {
+        _uiState.update { it.copy(leaderboardEntries = entries) }
+    }
+
+    fun updateStudyRoom(room: StudyRoom?) {
+        _uiState.update { it.copy(studyRoom = room) }
+        mergeJson { json ->
+            if (room != null) json.put("savedStudyRoomCode", room.code)
+            else json.remove("savedStudyRoomCode")
         }
     }
 
@@ -1927,7 +2122,9 @@ class StudyFlowStateStore(context: Context) {
                         subjectId = obj.optString("subjectId", "").ifBlank { null },
                         subjectName = obj.optString("subjectName", "").ifBlank { null },
                         subjectColorHex = subColorHex,
-                        taskTitle = obj.optString("taskTitle", "").ifBlank { null }
+                        taskTitle = obj.optString("taskTitle", "").ifBlank { null },
+                        energyLevel = obj.optString("energyLevel", "").ifBlank { null },
+                        isStrictMode = obj.optBoolean("isStrictMode", false)
                     )
                 )
             }
@@ -2117,6 +2314,62 @@ class StudyFlowStateStore(context: Context) {
             dailyMinutes = lastWeekMinsList
         )
 
+        // Compute real Best Energy Insight from tagged session history
+        val freshSessions = sortedSessions.filter { it.energyLevel == EnergyLevel.FRESH.key }
+        val normalSessions = sortedSessions.filter { it.energyLevel == EnergyLevel.NORMAL.key }
+        val lowSessions = sortedSessions.filter { it.energyLevel == EnergyLevel.LOW.key }
+        val taggedAll = freshSessions + normalSessions + lowSessions
+        val freshAvg = if (freshSessions.isNotEmpty()) freshSessions.sumOf { it.durationMinutes } / freshSessions.size else 0
+        val normalAvg = if (normalSessions.isNotEmpty()) normalSessions.sumOf { it.durationMinutes } / normalSessions.size else 0
+        val lowAvg = if (lowSessions.isNotEmpty()) lowSessions.sumOf { it.durationMinutes } / lowSessions.size else 0
+        val energyInsight = if (taggedAll.size >= 2) {
+            val avgs = listOfNotNull(
+                if (freshAvg > 0) EnergyLevel.FRESH to freshAvg else null,
+                if (normalAvg > 0) EnergyLevel.NORMAL to normalAvg else null,
+                if (lowAvg > 0) EnergyLevel.LOW to lowAvg else null
+            )
+            val bestPair = avgs.maxByOrNull { it.second }
+            val worstPair = avgs.minByOrNull { it.second }
+            val pctLonger = if (bestPair != null && worstPair != null && worstPair.second > 0 && bestPair.first != worstPair.first) {
+                (((bestPair.second - worstPair.second) * 100f) / worstPair.second).toInt().coerceIn(0, 300)
+            } else {
+                0
+            }
+            val bestGroup = when (bestPair?.first) {
+                EnergyLevel.FRESH -> freshSessions
+                EnergyLevel.NORMAL -> normalSessions
+                EnergyLevel.LOW -> lowSessions
+                null -> taggedAll
+            }
+            val windowCounts = bestGroup.groupingBy { s ->
+                when (s.hourOfDay) {
+                    in 5..11 -> "morning"
+                    in 12..16 -> "afternoon"
+                    in 17..21 -> "evening"
+                    else -> "night"
+                }
+            }.eachCount()
+            val bestWindow = windowCounts.maxByOrNull { it.value }?.key ?: "morning"
+            EnergyInsight(
+                hasEnoughData = true,
+                bestEnergy = bestPair?.first,
+                bestWindow = bestWindow,
+                percentLonger = pctLonger,
+                freshAvgMin = freshAvg,
+                normalAvgMin = normalAvg,
+                lowAvgMin = lowAvg,
+                totalTaggedSessions = taggedAll.size
+            )
+        } else {
+            EnergyInsight(
+                hasEnoughData = false,
+                freshAvgMin = freshAvg,
+                normalAvgMin = normalAvg,
+                lowAvgMin = lowAvg,
+                totalTaggedSessions = taggedAll.size
+            )
+        }
+
         return InsightsUiState(
             focusScore = focusScore,
             focusTier = focusTier,
@@ -2133,7 +2386,8 @@ class StudyFlowStateStore(context: Context) {
             weeklyTasksCompleted = weeklyTasksCompleted,
             recentSessions = sortedSessions.take(25),
             thisWeekReport = thisWeekReport,
-            lastWeekReport = lastWeekReport
+            lastWeekReport = lastWeekReport,
+            energyInsight = energyInsight
         )
     }
 
@@ -2562,6 +2816,13 @@ class StudyFlowStateStore(context: Context) {
             put("claimedBadgeIds", setToJsonArray(p.claimedBadgeIds))
             put("hasSeenOnboarding", p.hasSeenOnboarding)
             put("tourCompleted", p.tourCompleted)
+            put("examWeekMinimalMode", p.examWeekMinimalMode)
+            put("username", p.username)
+            put("examTag", p.examTag)
+            put("strictSessionsCompleted", p.strictSessionsCompleted)
+            put("hasJoinedCircle", p.hasJoinedCircle)
+            put("bestGlobalRank", p.bestGlobalRank)
+            put("unlockedPromoBadges", setToJsonArray(p.unlockedPromoBadges))
         }
         json.put("personalization", pObj)
     }

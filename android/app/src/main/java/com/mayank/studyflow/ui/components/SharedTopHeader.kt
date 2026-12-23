@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Storefront
@@ -63,6 +64,7 @@ fun SharedTopHeader(
     onToggleTheme: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenShop: () -> Unit,
+    onOpenCompete: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = StudyFlowTheme.colors
@@ -176,6 +178,18 @@ fun SharedTopHeader(
                     }
                 }
 
+                // Compete / Leaderboard & Study Circles icon button
+                if (!state.personalization.examWeekMinimalMode) {
+                    HeaderIconButton(
+                        icon = Icons.Rounded.EmojiEvents,
+                        contentDescription = strings.socialSheetTitle,
+                        onClick = {
+                            haptics.tick()
+                            onOpenCompete()
+                        }
+                    )
+                }
+
                 // Light/Dark Theme toggle button
                 HeaderIconButton(
                     icon = if (state.isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
@@ -198,7 +212,8 @@ fun SharedTopHeader(
             }
         }
 
-        // Row 2: Compact Liquid Glass XP Strip
+        // Row 2: Compact Liquid Glass XP Strip (hidden during Exam-Week Minimal Mode)
+        if (!state.personalization.examWeekMinimalMode) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -312,6 +327,7 @@ fun SharedTopHeader(
                     }
                 }
             }
+        }
         }
     }
 }

@@ -61,6 +61,7 @@ import com.mayank.studyflow.data.AmbientSound
 import com.mayank.studyflow.data.ChimeTone
 import com.mayank.studyflow.data.ClockFont
 import com.mayank.studyflow.data.ClockStyle
+import com.mayank.studyflow.data.EnergyLevel
 import com.mayank.studyflow.data.FocusTaskOption
 import com.mayank.studyflow.data.StudyBlock
 import com.mayank.studyflow.data.StudyFlowUiState
@@ -68,6 +69,7 @@ import com.mayank.studyflow.data.StudyTab
 import com.mayank.studyflow.data.SubjectDifficulty
 import com.mayank.studyflow.data.TaskPriority
 import com.mayank.studyflow.data.TimerMode
+import com.mayank.studyflow.ui.components.CompeteRoomsSheet
 import com.mayank.studyflow.ui.components.FloatingBottomDock
 import com.mayank.studyflow.ui.components.FullscreenFocusOverlay
 import com.mayank.studyflow.ui.components.OnboardingGuideOverlay
@@ -77,6 +79,7 @@ import com.mayank.studyflow.ui.components.SplashScreen
 import com.mayank.studyflow.ui.components.StudyBuddyCoachSheet
 import com.mayank.studyflow.ui.components.StudyBuddyOverlay
 import com.mayank.studyflow.ui.components.StudyBuddyTourOverlay
+import com.mayank.studyflow.ui.components.WelcomeBackOverlay
 import com.mayank.studyflow.ui.screens.CalendarScreen
 import com.mayank.studyflow.ui.screens.InsightsScreen
 import com.mayank.studyflow.ui.screens.MoreScreen
@@ -196,6 +199,22 @@ fun StudyFlowAppRoot(
     onWatchFreezeAd: () -> Unit = {},
     onWatchDoubleXpAd: () -> Unit = {},
     onReportSaved: () -> Unit = {},
+    onSelectEnergyLevel: (EnergyLevel) -> Unit = {},
+    onToggleStrictMode: (Boolean) -> Unit = {},
+    onExitStrictEarly: () -> Unit = onResetTimer,
+    onToggleExamWeekMode: (Boolean) -> Unit = {},
+    onScheduleRevision: (String) -> Boolean = { false },
+    onWelcomeBackResume: () -> Unit = {},
+    onWelcomeBackRestart: () -> Unit = {},
+    onDismissIncomingNudge: () -> Unit = {},
+    onRefreshLeaderboard: () -> Unit = {},
+    onClaimUsername: (String, String, (String?) -> Unit) -> Unit = { _, _, cb -> cb(null) },
+    onCreateRoom: (String, (String?) -> Unit) -> Unit = { _, cb -> cb(null) },
+    onJoinRoom: (String, (String?) -> Unit) -> Unit = { _, cb -> cb(null) },
+    onRefreshRoom: () -> Unit = {},
+    onLeaveRoom: () -> Unit = {},
+    onNudgeMember: (String, (String?) -> Unit) -> Unit = { _, cb -> cb(null) },
+    onUnlockPromoBadge: (String) -> Unit = {},
     bannerContent: @Composable () -> Unit
 ) {
     val appStrings = remember(state.personalization.languageCode) {
@@ -230,6 +249,8 @@ fun StudyFlowAppRoot(
         var pendingAuthOnboarding by remember { mutableStateOf(false) }
         var pendingAuthHours by remember { mutableStateOf(2) }
         var pendingAuthTags by remember { mutableStateOf<List<String>>(emptyList()) }
+        var competeSheetOpen by remember { mutableStateOf(false) }
+        var competeInitialTab by remember { mutableStateOf(0) }
 
         val activeSubject = remember(state.subjects, state.timer.selectedSubjectId) {
             state.subjects.firstOrNull { it.id == state.timer.selectedSubjectId }
@@ -273,6 +294,10 @@ fun StudyFlowAppRoot(
                 pendingAuthOnboarding = false
                 guideOpen = false
                 onCompleteOnboardingSetup(pendingAuthHours, pendingAuthTags)
+                if (state.personalization.username.isBlank()) {
+                    competeInitialTab = 2
+                    competeSheetOpen = true
+                }
             }
         }
 
@@ -313,6 +338,7 @@ fun StudyFlowAppRoot(
                     onMarkTourCompleted()
                 }
                 availableUpdate != null -> onDismissUpdate()
+                competeSheetOpen -> competeSheetOpen = false
                 state.timer.isFullscreen -> onSetFullscreen(false)
                 state.lastCompletedSession != null -> onDismissSessionComplete()
                 shopOpen -> shopOpen = false
@@ -344,8 +370,53 @@ fun StudyFlowAppRoot(
                             state = state,
                             onToggleTheme = onToggleTheme,
                             onOpenSettings = { onSelectTab(StudyTab.MORE) },
-                            onOpenShop = { shopOpen = true }
+                            onOpenShop = { shopOpen = true },
+                            onOpenCompete = {
+                                competeInitialTab = 0
+                                competeSheetOpen = true
+                            }
                         )
+
+                        // Friendly incoming friend Nudge banner from Study Circle
+                        val incomingNudge = state.incomingNudge
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = incomingNudge != null && !state.timer.isFullscreen
+                        ) {
+                            if (incomingNudge != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = colors.accentStart.copy(alpha = 0.14f),
+                                    border = BorderStroke(1.dp, colors.accentStart.copy(alpha = 0.42f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .clickable { onDismissIncomingNudge() }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = incomingNudge.message,
+                                            color = colors.textPrimary,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 2,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = strings.commonClose,
+                                            tint = colors.textSecondary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
 
                         AnimatedContent(
                             targetState = state.activeTab,
@@ -399,6 +470,9 @@ fun StudyFlowAppRoot(
                                     onPreviewChime = onPreviewChime,
                                     onToggleAutoPomodoro = onToggleAutoPomodoro,
                                     onToggleAutoFullscreen = onToggleAutoFullscreen,
+                                    onSelectEnergyLevel = onSelectEnergyLevel,
+                                    onToggleStrictMode = onToggleStrictMode,
+                                    onToggleExamWeekMode = onToggleExamWeekMode,
                                     onUnlockCustomization = onUnlockCustomization,
                                     onShowToast = { toastMessage = it }
                                 )
@@ -406,6 +480,10 @@ fun StudyFlowAppRoot(
                                     state = state,
                                     onApplyStreakFreeze = onApplyStreakFreeze,
                                     onOpenShop = { shopOpen = true },
+                                    onOpenCompete = {
+                                        competeInitialTab = 0
+                                        competeSheetOpen = true
+                                    },
                                     onWatchFreezeAd = onWatchFreezeAd,
                                     onReportSaved = onReportSaved,
                                     onShowToast = { toastMessage = it }
@@ -466,6 +544,12 @@ fun StudyFlowAppRoot(
                                     onSyncNow = onSyncNow,
                                     onSignOut = onSignOut,
                                     onDeleteAccount = onDeleteAccount,
+                                    onToggleExamWeekMode = onToggleExamWeekMode,
+                                    onOpenUsernameEditor = {
+                                        competeInitialTab = 2
+                                        competeSheetOpen = true
+                                    },
+                                    onUnlockPromoBadge = onUnlockPromoBadge,
                                     onOpenGuide = { replayTourOpen = true },
                                     onCheckForUpdates = onCheckForUpdates,
                                     onResetAllData = onResetAllData,
@@ -907,6 +991,7 @@ fun StudyFlowAppRoot(
                 onPause = onPauseTimer,
                 onReset = onResetTimer,
                 onFinishCountUp = onEndAndSaveSession,
+                onExitStrictEarly = onExitStrictEarly,
                 onExitFullscreen = { onSetFullscreen(false) },
                 onToggleSoundMuted = onToggleSoundMuted,
                 onSelectAmbientSound = onSelectAmbientSound,
@@ -921,7 +1006,33 @@ fun StudyFlowAppRoot(
                 breakDurationMinutes = state.timer.breakDurationMinutes,
                 onStartBreak = onStartBreakAfterComplete,
                 onDismiss = onDismissSessionComplete,
-                onDoubleXpWithAd = onWatchDoubleXpAd
+                onDoubleXpWithAd = onWatchDoubleXpAd,
+                onScheduleRevision = onScheduleRevision
+            )
+
+            // Calm Liquid Glass Welcome Back modal after > 15s away during an active Focus sprint
+            WelcomeBackOverlay(
+                visible = state.welcomeBackPrompt && !state.timer.isFullscreen,
+                skinId = state.personalization.equippedSkinId,
+                userLevel = state.rankInfo.level,
+                onResumeSprint = onWelcomeBackResume,
+                onRestartSprint = onWelcomeBackRestart
+            )
+
+            // Compete / Global Leaderboard, Study Circles & @username Sheet
+            CompeteRoomsSheet(
+                visible = competeSheetOpen,
+                initialTab = competeInitialTab,
+                state = state,
+                onRefreshLeaderboard = onRefreshLeaderboard,
+                onClaimUsername = onClaimUsername,
+                onCreateRoom = onCreateRoom,
+                onJoinRoom = onJoinRoom,
+                onRefreshRoom = onRefreshRoom,
+                onLeaveRoom = onLeaveRoom,
+                onNudgeMember = onNudgeMember,
+                onGoogleSignIn = onGoogleSignIn,
+                onDismiss = { competeSheetOpen = false }
             )
 
             // Smart Coach Hub Bottom Sheet opened when tapping Study Buddy
@@ -938,6 +1049,10 @@ fun StudyFlowAppRoot(
                 targets = state.planner.targets,
                 onStart25mSprint = onStart25mSprint,
                 onReplayTour = { replayTourOpen = true },
+                onOpenCompete = {
+                    competeInitialTab = 0
+                    competeSheetOpen = true
+                },
                 onDismiss = { onSetBuddyBubbleOpen(false) }
             )
 

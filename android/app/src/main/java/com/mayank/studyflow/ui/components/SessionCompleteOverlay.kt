@@ -33,16 +33,24 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Coffee
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -90,11 +98,13 @@ fun SessionCompleteOverlay(
     breakDurationMinutes: Int,
     onStartBreak: () -> Unit,
     onDoubleXpWithAd: () -> Unit = {},
+    onScheduleRevision: (String) -> Boolean = { false },
     onDismiss: () -> Unit
 ) {
     val colors = StudyFlowTheme.colors
     val strings = LocalAppStrings.current
     val confettiProgress = remember { Animatable(0f) }
+    var revisionTopic by remember(summary) { mutableStateOf("") }
 
     val particles = remember(summary) {
         if (summary == null || !summary.counted) {
@@ -207,7 +217,9 @@ fun SessionCompleteOverlay(
             ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
                     ) {
                         Box(
                             modifier = Modifier
@@ -313,7 +325,147 @@ fun SessionCompleteOverlay(
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(14.dp))
+                        // Strict Mode +25 Bonus XP indicator
+                        if (isStudy && data.counted && data.strictBonusXp > 0) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = colors.accentStart.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, colors.accentStart.copy(alpha = 0.42f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Lock,
+                                        contentDescription = null,
+                                        tint = colors.accentStart,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = strings.strictBonusEarnedFmt.format(data.strictBonusXp),
+                                        color = colors.accentStart,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+
+                        // Spaced Revision Trigger ("Anything tricky to revise later?") for sessions >= 10m
+                        if (isStudy && data.counted && data.minutesCompleted >= 10) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            if (data.revisionSaved) {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = colors.success.copy(alpha = 0.14f),
+                                    border = BorderStroke(1.dp, colors.success.copy(alpha = 0.38f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.CheckCircle,
+                                            contentDescription = null,
+                                            tint = colors.success,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Text(
+                                            text = strings.revScheduledToast,
+                                            color = colors.success,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            } else {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = colors.pillBg,
+                                    border = BorderStroke(1.dp, colors.cardBorder),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = strings.revPromptTitle,
+                                            color = colors.textPrimary,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            OutlinedTextField(
+                                                value = revisionTopic,
+                                                onValueChange = { revisionTopic = it.take(60) },
+                                                singleLine = true,
+                                                placeholder = {
+                                                    Text(
+                                                        text = strings.revPromptHint,
+                                                        fontSize = 11.5.sp,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                },
+                                                textStyle = androidx.compose.ui.text.TextStyle(
+                                                    fontSize = 12.sp,
+                                                    color = colors.textPrimary
+                                                ),
+                                                colors = OutlinedTextFieldDefaults.colors(
+                                                    focusedBorderColor = colors.accentStart,
+                                                    unfocusedBorderColor = colors.cardBorder,
+                                                    focusedTextColor = colors.textPrimary,
+                                                    unfocusedTextColor = colors.textPrimary
+                                                ),
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Surface(
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = if (revisionTopic.isNotBlank()) colors.accentStart else colors.cardBorder,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .clickable(enabled = revisionTopic.isNotBlank()) {
+                                                        if (onScheduleRevision(revisionTopic)) {
+                                                            revisionTopic = ""
+                                                        }
+                                                    }
+                                            ) {
+                                                Text(
+                                                    text = strings.revSaveBtn,
+                                                    color = Color.White,
+                                                    fontSize = 11.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 12.dp)
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            text = strings.revScheduleSub,
+                                            color = colors.textSecondary,
+                                            fontSize = 10.sp
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
 
                         // Opt-in 2x Session XP Rewarded Interstitial / Rewarded CTA
                         if (isStudy && data.counted && data.xpEarned > 0) {

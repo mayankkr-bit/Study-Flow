@@ -243,6 +243,9 @@ fun MoreScreen(
     onSyncNow: () -> Unit,
     onSignOut: () -> Unit,
     onDeleteAccount: () -> Unit = {},
+    onToggleExamWeekMode: (Boolean) -> Unit = {},
+    onOpenUsernameEditor: () -> Unit = {},
+    onUnlockPromoBadge: (String) -> Unit = {},
     onOpenGuide: () -> Unit,
     onCheckForUpdates: () -> Unit,
     onResetAllData: () -> Unit,
@@ -457,6 +460,54 @@ fun MoreScreen(
                 },
                 elevated = true
             ) {
+                // Manual Exam-Week Minimal Mode toggle
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = colors.pillBg,
+                    border = BorderStroke(
+                        1.dp,
+                        if (p.examWeekMinimalMode) colors.accentStart.copy(alpha = 0.45f) else colors.cardBorder
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = strings.examWeekModeTitle,
+                                color = colors.textPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = strings.examWeekModeSub,
+                                color = colors.textSecondary,
+                                fontSize = 11.sp
+                            )
+                        }
+                        Switch(
+                            checked = p.examWeekMinimalMode,
+                            onCheckedChange = {
+                                tapHaptic()
+                                onToggleExamWeekMode(it)
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = colors.accentStart,
+                                uncheckedThumbColor = colors.textSecondary,
+                                uncheckedTrackColor = colors.cardSurface,
+                                uncheckedBorderColor = colors.cardBorder
+                            )
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+
                 // 20 Complete Looks
                 SubHeading(
                     label = String.format(strings.moreLooksCountFmt, PersonalizationCatalog.COMPLETE_LOOKS.size),
@@ -1767,13 +1818,49 @@ fun MoreScreen(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
+                                    if (p.username.isNotBlank()) {
+                                        Text(
+                                            text = "@${p.username}",
+                                            color = colors.accentStart,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                     if (!cloud.email.isNullOrBlank()) {
                                         Text(
                                             text = cloud.email,
                                             color = colors.textSecondary,
-                                            fontSize = 11.5.sp,
+                                            fontSize = 11.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = "${strings.headerLevelShort} ${state.rankInfo.level} · ${state.rankInfo.rankName}",
+                                            color = colors.accentEnd,
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = "·",
+                                            color = colors.textSecondary,
+                                            fontSize = 10.5.sp
+                                        )
+                                        Text(
+                                            text = if (p.username.isBlank()) strings.socialClaimUsernameBtn else strings.socialEditUsernameBtn,
+                                            color = colors.accentStart,
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.clickable {
+                                                tapHaptic()
+                                                onOpenUsernameEditor()
+                                            }
                                         )
                                     }
                                     Text(
@@ -2162,6 +2249,49 @@ fun MoreScreen(
                         ) {
                             rowBadges.forEach { badge ->
                                 val unlocked = unlockedBadgeIds.contains(badge.id)
+                                val claimed = p.claimedBadgeIds.contains(badge.id)
+                                BadgeTile(
+                                    badge = badge,
+                                    unlocked = unlocked,
+                                    claimed = claimed,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        tapHaptic()
+                                        if (unlocked && !claimed) {
+                                            val gained = onClaimBadgeXp(badge.id, badge.xpReward)
+                                            if (gained > 0) {
+                                                onShowToast("${badge.title} +$gained XP!")
+                                            }
+                                        } else if (unlocked) {
+                                            onShowToast(String.format(strings.moreBadgeUnlockedToastFmt, badge.title))
+                                        } else {
+                                            onShowToast(badge.criteria)
+                                        }
+                                    }
+                                )
+                            }
+                            repeat(3 - rowBadges.size) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+
+                    // Special, Social & Promo Badges section
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = strings.socialSpecialBadgesTitle,
+                        color = colors.accentStart,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    val specialRows = remember { PersonalizationCatalog.SPECIAL_BADGES.chunked(3) }
+                    specialRows.forEach { rowBadges ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowBadges.forEach { badge ->
+                                val unlocked = PersonalizationCatalog.isBadgeUnlocked(badge.id, state)
                                 val claimed = p.claimedBadgeIds.contains(badge.id)
                                 BadgeTile(
                                     badge = badge,
@@ -2651,6 +2781,7 @@ fun MoreScreen(
                     onClick = {
                         if (PersonalizationCatalog.verifyRedeemCode(redeemInput)) {
                             onUnlockAllLooks()
+                            onUnlockPromoBadge("vip_supporter")
                             redeemDialogOpen = false
                             redeemInput = ""
                             onShowToast(strings.moreRedeemSuccess)

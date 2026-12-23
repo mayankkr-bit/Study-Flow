@@ -43,6 +43,15 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.delay
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -60,6 +69,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -90,6 +101,7 @@ fun FullscreenFocusOverlay(
     onPause: () -> Unit,
     onReset: () -> Unit,
     onFinishCountUp: () -> Unit,
+    onExitStrictEarly: () -> Unit = onReset,
     onExitFullscreen: () -> Unit,
     onToggleSoundMuted: () -> Unit,
     onSelectAmbientSound: (AmbientSound) -> Unit,
@@ -100,12 +112,16 @@ fun FullscreenFocusOverlay(
     val haptics = LocalHapticsHelper.current
     var audioSheetOpen by remember { mutableStateOf(false) }
     var endConfirmOpen by remember { mutableStateOf(false) }
+    var strictExitOpen by remember { mutableStateOf(false) }
+    val strictLocked = timer.strictModeEnabled && timer.isRunning && timer.mode != TimerMode.BREAK
 
     // Intercept Android Back inside fullscreen so stray taps never accidentally stop the clock
     BackHandler(enabled = visible) {
         when {
             audioSheetOpen -> audioSheetOpen = false
+            strictExitOpen -> strictExitOpen = false
             endConfirmOpen -> endConfirmOpen = false
+            strictLocked -> strictExitOpen = true
             else -> endConfirmOpen = true
         }
     }
@@ -195,6 +211,14 @@ fun FullscreenFocusOverlay(
                                     fontWeight = FontWeight.ExtraBold,
                                     letterSpacing = 1.1.sp
                                 )
+                                if (strictLocked) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Lock,
+                                        contentDescription = strings.strictModeLabel,
+                                        tint = Color(0xFFFDA4AF),
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                }
                             }
                         }
 
@@ -261,103 +285,190 @@ fun FullscreenFocusOverlay(
                         fontWeight = FontWeight.Medium
                     )
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        // 1) Pause / Resume (large primary gradient pill)
-                        GradientPillButton(
-                            onClick = {
-                                haptics.confirm()
-                                if (timer.isRunning) onPause() else onStartOrResume()
-                            },
-                            verticalPadding = 13.dp,
-                            modifier = Modifier.widthIn(min = 156.dp)
+                    if (strictLocked) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = if (timer.isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = when {
-                                    timer.isRunning -> strings.timerPause
-                                    timer.isPaused -> strings.timerResume
-                                    timer.mode == TimerMode.BREAK -> strings.timerStartBreak
-                                    timer.mode == TimerMode.COUNT_UP -> strings.timerStartTimer
-                                    else -> strings.timerStartFocus
-                                },
-                                color = Color.White,
-                                fontSize = 14.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-
-                        // 2) Circular glass Sound On / Off toggle
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (timer.soundMuted) Color.White.copy(alpha = 0.08f)
-                                    else accent.copy(alpha = 0.22f)
-                                )
-                                .border(
-                                    1.dp,
-                                    if (timer.soundMuted) Color.White.copy(alpha = 0.18f)
-                                    else accent.copy(alpha = 0.52f),
-                                    CircleShape
-                                )
-                                .clickable {
-                                    haptics.tick()
-                                    onToggleSoundMuted()
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (timer.soundMuted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
-                                contentDescription = if (timer.soundMuted) strings.fsMuted else strings.fsSoundOn,
-                                tint = if (timer.soundMuted) Color(0xFF94A3B8) else Color.White,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-
-                        // 3) Crisp crimson-tinted glass End Session button
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = Color(0xFFE11D48).copy(alpha = 0.20f),
-                            border = BorderStroke(1.dp, Color(0xFFFB7185).copy(alpha = 0.55f)),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .clickable {
-                                    haptics.confirm()
-                                    endConfirmOpen = true
+                            // Locked indicator pill
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = Color.White.copy(alpha = 0.08f),
+                                border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+                                modifier = Modifier.widthIn(min = 156.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 13.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Lock,
+                                        contentDescription = null,
+                                        tint = accent,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = strings.strictLockedBadge,
+                                        color = Color.White,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
                                 }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            }
+
+                            // Sound toggle stays unlocked
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (timer.soundMuted) Color.White.copy(alpha = 0.08f)
+                                        else accent.copy(alpha = 0.22f)
+                                    )
+                                    .border(
+                                        1.dp,
+                                        if (timer.soundMuted) Color.White.copy(alpha = 0.18f)
+                                        else accent.copy(alpha = 0.52f),
+                                        CircleShape
+                                    )
+                                    .clickable {
+                                        haptics.tick()
+                                        onToggleSoundMuted()
+                                    },
+                                contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Stop,
-                                    contentDescription = strings.fsEndSession,
-                                    tint = Color(0xFFFDA4AF),
-                                    modifier = Modifier.size(18.dp)
+                                    imageVector = if (timer.soundMuted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
+                                    contentDescription = if (timer.soundMuted) strings.fsMuted else strings.fsSoundOn,
+                                    tint = if (timer.soundMuted) Color(0xFF94A3B8) else Color.White,
+                                    modifier = Modifier.size(20.dp)
                                 )
+                            }
+
+                            // Deliberate anti-impulse Emergency Exit button
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = Color(0xFFE11D48).copy(alpha = 0.16f),
+                                border = BorderStroke(1.dp, Color(0xFFFB7185).copy(alpha = 0.48f)),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable {
+                                        haptics.confirm()
+                                        strictExitOpen = true
+                                    }
+                            ) {
                                 Text(
-                                    text = strings.fsEndSession,
-                                    color = Color(0xFFFFE4E6),
-                                    fontSize = 13.sp,
+                                    text = strings.strictEmergencyExitBtn,
+                                    color = Color(0xFFFDA4AF),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 13.dp)
+                                )
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            // 1) Pause / Resume (large primary gradient pill)
+                            GradientPillButton(
+                                onClick = {
+                                    haptics.confirm()
+                                    if (timer.isRunning) onPause() else onStartOrResume()
+                                },
+                                verticalPadding = 13.dp,
+                                modifier = Modifier.widthIn(min = 156.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (timer.isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = when {
+                                        timer.isRunning -> strings.timerPause
+                                        timer.isPaused -> strings.timerResume
+                                        timer.mode == TimerMode.BREAK -> strings.timerStartBreak
+                                        timer.mode == TimerMode.COUNT_UP -> strings.timerStartTimer
+                                        else -> strings.timerStartFocus
+                                    },
+                                    color = Color.White,
+                                    fontSize = 14.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     softWrap = false
                                 )
+                            }
+
+                            // 2) Circular glass Sound On / Off toggle
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (timer.soundMuted) Color.White.copy(alpha = 0.08f)
+                                        else accent.copy(alpha = 0.22f)
+                                    )
+                                    .border(
+                                        1.dp,
+                                        if (timer.soundMuted) Color.White.copy(alpha = 0.18f)
+                                        else accent.copy(alpha = 0.52f),
+                                        CircleShape
+                                    )
+                                    .clickable {
+                                        haptics.tick()
+                                        onToggleSoundMuted()
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (timer.soundMuted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
+                                    contentDescription = if (timer.soundMuted) strings.fsMuted else strings.fsSoundOn,
+                                    tint = if (timer.soundMuted) Color(0xFF94A3B8) else Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+
+                            // 3) Crisp crimson-tinted glass End Session button
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = Color(0xFFE11D48).copy(alpha = 0.20f),
+                                border = BorderStroke(1.dp, Color(0xFFFB7185).copy(alpha = 0.55f)),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable {
+                                        haptics.confirm()
+                                        endConfirmOpen = true
+                                    }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Stop,
+                                        contentDescription = strings.fsEndSession,
+                                        tint = Color(0xFFFDA4AF),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = strings.fsEndSession,
+                                        color = Color(0xFFFFE4E6),
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                             }
                         }
                     }
@@ -484,6 +595,15 @@ fun FullscreenFocusOverlay(
                 }
             }
 
+            StrictExitChallengeOverlay(
+                visible = strictExitOpen,
+                onCancel = { strictExitOpen = false },
+                onConfirmedExit = {
+                    strictExitOpen = false
+                    onExitStrictEarly()
+                }
+            )
+
             SoundAndChimeSheet(
                 visible = audioSheetOpen,
                 ambientSound = timer.ambientSound,
@@ -495,6 +615,201 @@ fun FullscreenFocusOverlay(
                 onPreviewChime = onPreviewChime,
                 onDismiss = { audioSheetOpen = false }
             )
+        }
+    }
+}
+
+/**
+ * Deliberate anti-impulse challenge required to leave Strict Mode early:
+ * user must either hold the unlock button for 8 full seconds OR type the 20+ character pledge.
+ */
+@Composable
+private fun StrictExitChallengeOverlay(
+    visible: Boolean,
+    onCancel: () -> Unit,
+    onConfirmedExit: () -> Unit
+) {
+    val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
+    val haptics = LocalHapticsHelper.current
+    var holding by remember(visible) { mutableStateOf(false) }
+    var holdProgress by remember(visible) { mutableFloatStateOf(0f) }
+    var pledgeInput by remember(visible) { mutableStateOf("") }
+    val pledgeTarget = strings.strictPledgeSentence
+
+    LaunchedEffect(holding, visible) {
+        if (!visible) return@LaunchedEffect
+        if (holding) {
+            val stepMs = 40L
+            val totalMs = 8_000L
+            while (holding && holdProgress < 1f) {
+                delay(stepMs)
+                holdProgress = (holdProgress + stepMs.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f)
+            }
+            if (holdProgress >= 1f && holding) {
+                haptics.confirm()
+                holding = false
+                onConfirmedExit()
+            }
+        } else {
+            holdProgress = 0f
+        }
+    }
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(180)),
+        exit = fadeOut(tween(150)),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.80f))
+                .clickable(onClick = onCancel),
+            contentAlignment = Alignment.Center
+        ) {
+            GlassCard(
+                modifier = Modifier
+                    .widthIn(max = 350.dp)
+                    .padding(horizontal = 20.dp)
+                    .clickable(enabled = false) {},
+                shape = RoundedCornerShape(24.dp),
+                elevated = true
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.WarningAmber,
+                        contentDescription = null,
+                        tint = Color(0xFFFB7185),
+                        modifier = Modifier.size(30.dp)
+                    )
+                    Text(
+                        text = strings.strictExitTitle,
+                        color = colors.textPrimary,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = strings.strictExitWarning,
+                        color = colors.textSecondary,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        textAlign = TextAlign.Center
+                    )
+
+                    // Option A: Hold for 8 seconds circular progress trigger
+                    Box(
+                        modifier = Modifier
+                            .size(86.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFE11D48).copy(alpha = 0.14f))
+                            .drawBehind {
+                                val sw = 5.dp.toPx()
+                                drawCircle(
+                                    color = Color(0xFFFB7185).copy(alpha = 0.25f),
+                                    style = Stroke(width = sw)
+                                )
+                                drawArc(
+                                    color = Color(0xFFE11D48),
+                                    startAngle = -90f,
+                                    sweepAngle = 360f * holdProgress,
+                                    useCenter = false,
+                                    style = Stroke(width = sw, cap = StrokeCap.Round)
+                                )
+                            }
+                            .pointerInput(Unit) {
+                                detectTapGestures(
+                                    onPress = {
+                                        holding = true
+                                        tryAwaitRelease()
+                                        holding = false
+                                    }
+                                )
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = if (holding) "${((1f - holdProgress) * 8f).toInt() + 1}s" else strings.strictHoldBtn,
+                                color = Color(0xFFFB7185),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = strings.strictOrTypePledge,
+                        color = colors.textSecondary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = "\"$pledgeTarget\"",
+                        color = colors.accentStart,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                    OutlinedTextField(
+                        value = pledgeInput,
+                        onValueChange = { pledgeInput = it },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color(0xFFFB7185),
+                            unfocusedBorderColor = colors.cardBorder,
+                            focusedTextColor = colors.textPrimary,
+                            unfocusedTextColor = colors.textPrimary
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    val pledgeMatches = pledgeInput.trim().equals(pledgeTarget, ignoreCase = true)
+                    if (pledgeMatches) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = Color(0xFFE11D48),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(50))
+                                .clickable {
+                                    haptics.confirm()
+                                    onConfirmedExit()
+                                }
+                        ) {
+                            Text(
+                                text = strings.strictConfirmExitBtn,
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 11.dp)
+                            )
+                        }
+                    }
+
+                    GradientPillButton(
+                        onClick = onCancel,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = strings.fsKeepFocusing,
+                            color = Color.White,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
         }
     }
 }

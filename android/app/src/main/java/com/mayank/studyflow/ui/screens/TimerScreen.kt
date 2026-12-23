@@ -97,7 +97,18 @@ import com.mayank.studyflow.ui.theme.LocalAppStrings
 import com.mayank.studyflow.ui.theme.LocalHapticsHelper
 import com.mayank.studyflow.ui.theme.PersonalizationCatalog
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import com.mayank.studyflow.data.EnergyLevel
+import com.mayank.studyflow.data.TaskPriority
 import com.mayank.studyflow.ui.theme.toClockTextStyle
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * Complete pure Kotlin + Jetpack Compose Timer screen matching the original StudyFlow web app.
@@ -130,6 +141,9 @@ fun TimerScreen(
     onPreviewChime: (ChimeTone) -> Unit,
     onToggleAutoPomodoro: (Boolean) -> Unit,
     onToggleAutoFullscreen: (Boolean) -> Unit,
+    onSelectEnergyLevel: (EnergyLevel) -> Unit = {},
+    onToggleStrictMode: (Boolean) -> Unit = {},
+    onToggleExamWeekMode: (Boolean) -> Unit = {},
     onUnlockCustomization: (String, String, Int) -> String,
     onShowToast: (String) -> Unit
 ) {
@@ -147,6 +161,18 @@ fun TimerScreen(
     var styleSheetOpen by remember { mutableStateOf(false) }
     var audioSheetOpen by remember { mutableStateOf(false) }
     var taskPickerOpen by remember { mutableStateOf(false) }
+    var strictInfoOpen by remember { mutableStateOf(false) }
+
+    val nearestExamInfo = remember(state.planner.targets) {
+        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val now = Date()
+        state.planner.targets.mapNotNull { t ->
+            val d = runCatching { fmt.parse(t.examDateKey) }.getOrNull() ?: return@mapNotNull null
+            val days = ((d.time - now.time) / 86_400_000L).toInt()
+            if (days >= 0) t to days else null
+        }.minByOrNull { it.second }
+    }
+    val examWeekActive = state.personalization.examWeekMinimalMode
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -157,6 +183,210 @@ fun TimerScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            // EXAM-WEEK MINIMAL MODE (razor-clean distraction-free view when toggled ON)
+            if (examWeekActive) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = colors.accentStart.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, colors.accentStart.copy(alpha = 0.38f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Event,
+                                contentDescription = null,
+                                tint = colors.accentStart,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Column {
+                                Text(
+                                    text = strings.examWeekModeTitle,
+                                    color = colors.accentStart,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Text(
+                                    text = nearestExamInfo?.let { (exam, days) ->
+                                        "${exam.name} · ${days}d"
+                                    } ?: strings.examWeekNoExamSub,
+                                    color = colors.textPrimary,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = colors.pillBg,
+                            border = BorderStroke(1.dp, colors.cardBorder),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable {
+                                    haptics.tick()
+                                    onToggleExamWeekMode(false)
+                                }
+                        ) {
+                            Text(
+                                text = strings.examWeekExitBtn,
+                                color = colors.textPrimary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+
+                InteractiveTimerDial(
+                    timer = timer,
+                    subjectName = selectedSubject?.name,
+                    subjectColor = selectedSubjectColor,
+                    onDragDurationChange = onDialDurationChange,
+                    dialSize = 278.dp,
+                    isFullscreen = false
+                )
+
+                // 1-tap 45/10 Sprint button
+                GradientPillButton(
+                    onClick = {
+                        haptics.confirm()
+                        onSelectMode(TimerMode.FOCUS)
+                        onSetFocusPreset(45)
+                        onSetBreakDuration(10)
+                        onStartOrResume()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = strings.examWeekStartSprintBtn,
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                // High-Priority pending tasks only
+                val highPriority = state.tasks.filter { !it.completed && it.priority == TaskPriority.HIGH }.take(5)
+                if (highPriority.isNotEmpty()) {
+                    GlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = strings.examWeekHighPriority,
+                                color = colors.textSecondary,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            highPriority.forEach { task ->
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = colors.pillBg,
+                                    border = BorderStroke(1.dp, colors.cardBorder),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            haptics.tick()
+                                            onSelectTask(task)
+                                        }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = task.title,
+                                            color = colors.textPrimary,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "${task.durationMinutes}${strings.commonMinShort}",
+                                            color = colors.accentStart,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+            // Auto-suggest Exam-Week Minimal Mode banner when nearest exam <= 7 days away
+            val examSoon = nearestExamInfo?.takeIf { it.second <= 7 }
+            if (examSoon != null) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.accentStart.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, colors.accentStart.copy(alpha = 0.36f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable {
+                            haptics.confirm()
+                            onToggleExamWeekMode(true)
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Event,
+                                contentDescription = null,
+                                tint = colors.accentStart,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = strings.examWeekBannerFmt.format(examSoon.first.name, examSoon.second),
+                                color = colors.textPrimary,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            text = strings.examWeekTurnOnBtn,
+                            color = colors.accentStart,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
+            }
+
             // 1. Top Stats Strip (3 clean glass cards)
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -341,6 +571,179 @@ fun TimerScreen(
                             maxLines = 1,
                             softWrap = false,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+            }
+
+            // 6b. Energy-Aware Check-In Strip + Low-Energy 15m gentle suggestion pill
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    EnergyLevel.entries.forEach { lvl ->
+                        val selected = timer.energyLevel == lvl
+                        val label = when (lvl) {
+                            EnergyLevel.FRESH -> strings.energyFresh
+                            EnergyLevel.NORMAL -> strings.energyNormal
+                            EnergyLevel.LOW -> strings.energyLow
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (selected) colors.accentStart.copy(alpha = 0.16f) else colors.cardSurface,
+                            border = BorderStroke(
+                                1.dp,
+                                if (selected) colors.accentStart else colors.cardBorder
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(50))
+                                .clickable {
+                                    haptics.tick()
+                                    onSelectEnergyLevel(lvl)
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
+                            ) {
+                                Icon(
+                                    imageVector = when (lvl) {
+                                        EnergyLevel.FRESH -> Icons.Rounded.Bolt
+                                        EnergyLevel.NORMAL -> Icons.Rounded.BatteryChargingFull
+                                        EnergyLevel.LOW -> Icons.Rounded.Schedule
+                                    },
+                                    contentDescription = null,
+                                    tint = if (selected) colors.accentStart else colors.textSecondary,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = label,
+                                    color = if (selected) colors.accentStart else colors.textSecondary,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+
+                AnimatedVisibility(visible = timer.energyLevel == EnergyLevel.LOW && timer.mode == TimerMode.FOCUS && timer.focusDurationMinutes > 15 && !timer.isRunning) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = colors.success.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, colors.success.copy(alpha = 0.42f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(50))
+                            .clickable {
+                                haptics.confirm()
+                                onSetFocusPreset(15)
+                                onShowToast(strings.energyApplied15mToast)
+                            }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = strings.energySuggest15m,
+                                color = colors.textPrimary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = strings.energyApplyBtn,
+                                color = colors.success,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 6c. Strict Mode Toggle right above Start Focus
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = if (timer.strictModeEnabled) colors.accentStart.copy(alpha = 0.16f) else colors.cardSurface,
+                    border = BorderStroke(
+                        1.dp,
+                        if (timer.strictModeEnabled) colors.accentStart else colors.cardBorder
+                    ),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .clickable(enabled = !timer.isRunning) {
+                            haptics.tick()
+                            onToggleStrictMode(!timer.strictModeEnabled)
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Lock,
+                            contentDescription = null,
+                            tint = if (timer.strictModeEnabled) colors.accentStart else colors.textSecondary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = if (timer.strictModeEnabled) strings.strictModeOnLabel else strings.strictModeLabel,
+                            color = if (timer.strictModeEnabled) colors.accentStart else colors.textPrimary,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = colors.pillBg,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .clickable {
+                            haptics.tick()
+                            strictInfoOpen = true
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Info,
+                            contentDescription = null,
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = "+25 XP",
+                            color = colors.accentStart,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.ExtraBold
                         )
                     }
                 }
@@ -688,6 +1091,38 @@ fun TimerScreen(
                     }
                 }
             }
+            }
+        }
+
+        if (strictInfoOpen) {
+            AlertDialog(
+                onDismissRequest = { strictInfoOpen = false },
+                containerColor = colors.cardSurfaceElevated,
+                title = {
+                    Text(
+                        text = strings.strictInfoTitle,
+                        color = colors.textPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                text = {
+                    Text(
+                        text = strings.strictInfoBody,
+                        color = colors.textSecondary,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = { strictInfoOpen = false }) {
+                        Text(
+                            text = strings.commonDone,
+                            color = colors.accentStart,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            )
         }
 
         // --- Modal Sheets ---

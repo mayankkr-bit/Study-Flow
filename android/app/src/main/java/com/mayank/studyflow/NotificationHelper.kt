@@ -205,6 +205,59 @@ object NotificationHelper {
         return target.timeInMillis
     }
 
+    fun scheduleAwayNudge(
+        context: Context,
+        title: String,
+        body: String,
+        delayMs: Long = 15_000L
+    ) {
+        if (!hasNotificationPermission(context)) return
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val intent = Intent(context, ReminderReceiver::class.java).apply {
+            action = ReminderReceiver.ACTION_AWAY_NUDGE
+            putExtra(ReminderReceiver.EXTRA_TITLE, title)
+            putExtra(ReminderReceiver.EXTRA_BODY, body)
+        }
+        val pi = PendingIntent.getBroadcast(
+            context,
+            AWAY_NUDGE_REQUEST_CODE,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val triggerAt = System.currentTimeMillis() + delayMs
+        try {
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+        } catch (_: SecurityException) {
+        }
+    }
+
+    fun cancelAwayNudge(context: Context) {
+        try {
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            val intent = Intent(context, ReminderReceiver::class.java).apply {
+                action = ReminderReceiver.ACTION_AWAY_NUDGE
+            }
+            val pi = PendingIntent.getBroadcast(
+                context,
+                AWAY_NUDGE_REQUEST_CODE,
+                intent,
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+            )
+            if (pi != null) {
+                alarmManager.cancel(pi)
+                pi.cancel()
+            }
+        } catch (_: Throwable) {
+        }
+        try {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            manager?.cancel("away_buddy_nudge".hashCode())
+        } catch (_: Throwable) {
+        }
+    }
+
+    private const val AWAY_NUDGE_REQUEST_CODE = 99_401
+
     private fun stableRequestCode(id: String): Int {
         return 10_000 + ((id.hashCode() and 0x7FFFFFFF) % 80_000)
     }

@@ -26,7 +26,10 @@ import com.google.firebase.auth.UserProfileChangeRequest
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreSettings
 import com.google.firebase.firestore.PersistentCacheSettings
+import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
+import java.util.Locale
+import java.util.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -590,6 +593,487 @@ class FirebaseSyncManager(context: Context) {
                 ?: "Unable to delete account right now. Please try again."
             _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
             Result.failure(e)
+        }
+    }
+
+    // =========================================================================
+    // Social, Competitive Leaderboard, Study Circles & Nudges (offline-safe)
+    // =========================================================================
+
+    private val usernameRegex = Regex("^[a-z0-9_]{3,18}$")
+
+    fun normalizeUsername(raw: String): String =
+        raw.trim().removePrefix("@").lowercase(Locale.ROOT)
+
+    fun isValidUsername(raw: String): Boolean =
+        usernameRegex.matches(normalizeUsername(raw))
+
+    /**
+     * Atomically claims a unique lowercase @username via Firestore transaction at `usernames/{username}`.
+     */
+    suspend fun claimUsername(rawUsername: String, previousUsername: String = ""): Result<String> {
+        val clean = normalizeUsername(rawUsername)
+        if (!usernameRegex.matches(clean)) {
+            return Result.failure(
+                IllegalArgumentException("Use 3–18 lowercase letters, numbers, or underscore.")
+            )
+        }
+        val user = currentFirebaseUser()
+            ?: return Result.failure(IllegalStateException("Sign in first to claim a @username."))
+        val db = firestoreDb()
+            ?: return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
+
+        return try {
+            val prevClean = normalizeUsername(previousUsername)
+            val nowMs = System.currentTimeMillis()
+            withContext(Dispatchers.IO) {
+                db.runTransaction { tx ->
+                    val targetRef = db.collection("usernames").document(clean)
+                    val targetSnap = tx.get(targetRef)
+                    val existingUid = targetSnap.getString("uid")
+                    if (targetSnap.exists() && !existingUid.isNullOrBlank() && existingUid != user.uid) {
+                        throw IllegalStateException("That @username is already taken.")
+                    }
+                    tx.set(
+                        targetRef,
+                        hashMapOf(
+                            "uid" to user.uid,
+                            "username" to clean,
+                            "updatedAtMs" to nowMs
+                        )
+                    )
+                    if (prevClean.isNotEmpty() && prevClean != clean) {
+                        val oldRef = db.collection("usernames").document(prevClean)
+                        val oldSnap = tx.get(oldRef)
+                        if (oldSnap.exists() && oldSnap.getString("uid") == user.uid) {
+                            tx.delete(oldRef)
+                        }
+                    }
+                    clean
+                }.awaitTask()
+            }
+            Result.success(clean)
+        } catch (e: Throwable) {
+            val msg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Could not claim @username right now."
+            Result.failure(IllegalStateException(msg))
+        }
+    }
+
+    /**
+     * Publishes the signed-in user's public summary to `leaderboard/{uid}`.
+     */
+    suspend fun publishLeaderboardSummary(
+        username: String,
+        examTag: String,
+        todayMinutes: Int,
+        weekMinutes: Int,
+        streakDays: Int,
+        isStudying: Boolean
+    ): Result<Unit> {
+        val user = currentFirebaseUser() ?: return Result.failure(IllegalStateException("Not signed in"))
+        val db = firestoreDb() ?: return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
+        return try {
+            val displayName = user.displayName?.takeIf { it.isNotBlank() }
+                ?: user.email?.substringBefore("@")
+                ?: "Scholar"
+            val payload = hashMapOf<String, Any>(
+                "uid" to user.uid,
+                "username" to normalizeUsername(username),
+                "displayName" to displayName,
+                "examTag" to examTag.trim().uppercase(Locale.ROOT).take(24),
+                "todayMinutes" to todayMinutes.coerceAtLeast(0),
+                "weekMinutes" to weekMinutes.coerceAtLeast(0),
+                "streakDays" to streakDays.coerceAtLeast(0),
+                "isStudying" to isStudying,
+                "updatedAt" to System.currentTimeMillis()
+            )
+            withContext(Dispatchers.IO) {
+                db.collection("leaderboard")
+                    .document(user.uid)
+                    .set(payload, SetOptions.merge())
+                    .awaitTask()
+            }
+            Result.success(Unit)
+        } catch (e: Throwable) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Fetches the top leaderboard entries (ordered by weekMinutes descending; UI sorts Today/Week).
+     */
+    suspend fun fetchLeaderboard(limit: Long = 50L): Result<List<LeaderboardEntry>> {
+        val db = firestoreDb() ?: return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
+        return try {
+            val snap = withContext(Dispatchers.IO) {
+                db.collection("leaderboard")
+                    .orderBy("weekMinutes", Query.Direction.DESCENDING)
+                    .limit(limit)
+                    .get()
+                    .awaitTask()
+            }
+            val list = snap.documents.mapNotNull { doc ->
+                val uid = doc.getString("uid") ?: doc.id
+                val dName = doc.getString("displayName")?.takeIf { it.isNotBlank() } ?: "Scholar"
+                LeaderboardEntry(
+                    uid = uid,
+                    username = doc.getString("username").orEmpty(),
+                    displayName = dName,
+                    examTag = doc.getString("examTag").orEmpty(),
+                    todayMinutes = (doc.getLong("todayMinutes") ?: 0L).toInt().coerceAtLeast(0),
+                    weekMinutes = (doc.getLong("weekMinutes") ?: 0L).toInt().coerceAtLeast(0),
+                    streakDays = (doc.getLong("streakDays") ?: 0L).toInt().coerceAtLeast(0),
+                    isStudying = doc.getBoolean("isStudying") ?: false,
+                    updatedAtMs = doc.getLong("updatedAt") ?: 0L
+                )
+            }
+            Result.success(list)
+        } catch (e: Throwable) {
+            Result.failure(e)
+        }
+    }
+
+    private fun generateRoomCode(): String {
+        val chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        val rng = Random()
+        return buildString(6) {
+            repeat(6) { append(chars[rng.nextInt(chars.length)]) }
+        }
+    }
+
+    /**
+     * Creates a private 6-character Study Circle at `studyRooms/{code}` (max 8 members).
+     */
+    suspend fun createStudyRoom(
+        roomName: String,
+        username: String,
+        weekMinutes: Int,
+        streakDays: Int,
+        isStudying: Boolean
+    ): Result<StudyRoom> {
+        val user = currentFirebaseUser()
+            ?: return Result.failure(IllegalStateException("Sign in first to create a Study Circle."))
+        val db = firestoreDb()
+            ?: return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
+
+        return try {
+            val cleanName = roomName.trim().ifBlank { "Study Circle" }.take(36)
+            val displayName = user.displayName?.takeIf { it.isNotBlank() }
+                ?: user.email?.substringBefore("@")
+                ?: "Scholar"
+            val nowMs = System.currentTimeMillis()
+            val member = hashMapOf<String, Any>(
+                "uid" to user.uid,
+                "username" to normalizeUsername(username),
+                "displayName" to displayName,
+                "weekMinutes" to weekMinutes.coerceAtLeast(0),
+                "streakDays" to streakDays.coerceAtLeast(0),
+                "isStudying" to isStudying,
+                "joinedAtMs" to nowMs
+            )
+
+            var chosenCode = generateRoomCode()
+            withContext(Dispatchers.IO) {
+                for (attempt in 0 until 5) {
+                    val candidate = if (attempt == 0) chosenCode else generateRoomCode()
+                    val ref = db.collection("studyRooms").document(candidate)
+                    val exists = ref.get().awaitTask().exists()
+                    if (!exists) {
+                        chosenCode = candidate
+                        val payload = hashMapOf<String, Any>(
+                            "code" to candidate,
+                            "name" to cleanName,
+                            "hostUid" to user.uid,
+                            "createdAtMs" to nowMs,
+                            "memberUids" to listOf(user.uid),
+                            "members" to hashMapOf(user.uid to member)
+                        )
+                        ref.set(payload).awaitTask()
+                        break
+                    }
+                }
+            }
+
+            Result.success(
+                StudyRoom(
+                    code = chosenCode,
+                    name = cleanName,
+                    hostUid = user.uid,
+                    members = listOf(
+                        StudyRoomMember(
+                            uid = user.uid,
+                            username = normalizeUsername(username),
+                            displayName = displayName,
+                            weekMinutes = weekMinutes.coerceAtLeast(0),
+                            streakDays = streakDays.coerceAtLeast(0),
+                            isStudying = isStudying
+                        )
+                    ),
+                    createdAtMs = nowMs
+                )
+            )
+        } catch (e: Throwable) {
+            val msg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Could not create room right now."
+            Result.failure(IllegalStateException(msg))
+        }
+    }
+
+    /**
+     * Joins an existing private Study Circle by 6-char code (enforces max 8 members).
+     */
+    suspend fun joinStudyRoom(
+        rawCode: String,
+        username: String,
+        weekMinutes: Int,
+        streakDays: Int,
+        isStudying: Boolean
+    ): Result<StudyRoom> {
+        val code = rawCode.trim().uppercase(Locale.ROOT)
+        if (code.length != 6) {
+            return Result.failure(IllegalArgumentException("Enter a valid 6-character room code."))
+        }
+        val user = currentFirebaseUser()
+            ?: return Result.failure(IllegalStateException("Sign in first to join a Study Circle."))
+        val db = firestoreDb()
+            ?: return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
+
+        return try {
+            val displayName = user.displayName?.takeIf { it.isNotBlank() }
+                ?: user.email?.substringBefore("@")
+                ?: "Scholar"
+            val nowMs = System.currentTimeMillis()
+            val member = hashMapOf<String, Any>(
+                "uid" to user.uid,
+                "username" to normalizeUsername(username),
+                "displayName" to displayName,
+                "weekMinutes" to weekMinutes.coerceAtLeast(0),
+                "streakDays" to streakDays.coerceAtLeast(0),
+                "isStudying" to isStudying,
+                "joinedAtMs" to nowMs
+            )
+
+            withContext(Dispatchers.IO) {
+                db.runTransaction { tx ->
+                    val ref = db.collection("studyRooms").document(code)
+                    val snap = tx.get(ref)
+                    if (!snap.exists()) {
+                        throw IllegalStateException("No Study Circle found with code $code.")
+                    }
+                    @Suppress("UNCHECKED_CAST")
+                    val currentUids = (snap.get("memberUids") as? List<String>).orEmpty().toMutableList()
+                    if (!currentUids.contains(user.uid)) {
+                        if (currentUids.size >= 8) {
+                            throw IllegalStateException("This Study Circle is full (8 members max).")
+                        }
+                        currentUids.add(user.uid)
+                    }
+                    tx.update(
+                        ref,
+                        mapOf(
+                            "memberUids" to currentUids,
+                            "members.${user.uid}" to member
+                        )
+                    )
+                }.awaitTask()
+            }
+
+            val loaded = fetchStudyRoom(code).getOrThrow()
+                ?: throw IllegalStateException("Could not load Study Circle.")
+            Result.success(loaded)
+        } catch (e: Throwable) {
+            val msg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Could not join room right now."
+            Result.failure(IllegalStateException(msg))
+        }
+    }
+
+    /**
+     * Fetches the latest state of a Study Circle (members, live studying status, nudge cooldowns).
+     */
+    suspend fun fetchStudyRoom(code: String): Result<StudyRoom?> {
+        val clean = code.trim().uppercase(Locale.ROOT)
+        if (clean.isEmpty()) return Result.success(null)
+        val db = firestoreDb() ?: return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
+        val myUid = currentFirebaseUser()?.uid.orEmpty()
+
+        return try {
+            val snap = withContext(Dispatchers.IO) {
+                db.collection("studyRooms").document(clean).get().awaitTask()
+            }
+            if (!snap.exists()) return Result.success(null)
+
+            @Suppress("UNCHECKED_CAST")
+            val membersMap = snap.get("members") as? Map<String, Map<String, Any>> ?: emptyMap()
+            @Suppress("UNCHECKED_CAST")
+            val nudgesMap = snap.get("nudges") as? Map<String, Any> ?: emptyMap()
+
+            val members = membersMap.entries.map { (_, data) ->
+                val uid = (data["uid"] as? String).orEmpty()
+                val lastNudgeKey = "${myUid}_${uid}"
+                val lastNudgedMs = (nudgesMap[lastNudgeKey] as? Number)?.toLong() ?: 0L
+                StudyRoomMember(
+                    uid = uid,
+                    username = (data["username"] as? String).orEmpty(),
+                    displayName = (data["displayName"] as? String)?.takeIf { it.isNotBlank() } ?: "Scholar",
+                    weekMinutes = (data["weekMinutes"] as? Number)?.toInt()?.coerceAtLeast(0) ?: 0,
+                    streakDays = (data["streakDays"] as? Number)?.toInt()?.coerceAtLeast(0) ?: 0,
+                    isStudying = (data["isStudying"] as? Boolean) ?: false,
+                    lastNudgedAtMs = lastNudgedMs
+                )
+            }.sortedByDescending { it.weekMinutes }
+
+            Result.success(
+                StudyRoom(
+                    code = snap.getString("code") ?: clean,
+                    name = snap.getString("name")?.takeIf { it.isNotBlank() } ?: "Study Circle",
+                    hostUid = snap.getString("hostUid").orEmpty(),
+                    members = members,
+                    createdAtMs = snap.getLong("createdAtMs") ?: 0L
+                )
+            )
+        } catch (e: Throwable) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Updates the current user's live status inside their active Study Circle.
+     */
+    suspend fun updateMyRoomMemberStatus(
+        roomCode: String,
+        username: String,
+        weekMinutes: Int,
+        streakDays: Int,
+        isStudying: Boolean
+    ): Result<Unit> {
+        val clean = roomCode.trim().uppercase(Locale.ROOT)
+        if (clean.length != 6) return Result.success(Unit)
+        val user = currentFirebaseUser() ?: return Result.failure(IllegalStateException("Not signed in"))
+        val db = firestoreDb() ?: return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
+        return try {
+            val displayName = user.displayName?.takeIf { it.isNotBlank() }
+                ?: user.email?.substringBefore("@")
+                ?: "Scholar"
+            withContext(Dispatchers.IO) {
+                db.collection("studyRooms").document(clean).update(
+                    mapOf(
+                        "members.${user.uid}.uid" to user.uid,
+                        "members.${user.uid}.username" to normalizeUsername(username),
+                        "members.${user.uid}.displayName" to displayName,
+                        "members.${user.uid}.weekMinutes" to weekMinutes.coerceAtLeast(0),
+                        "members.${user.uid}.streakDays" to streakDays.coerceAtLeast(0),
+                        "members.${user.uid}.isStudying" to isStudying
+                    )
+                ).awaitTask()
+            }
+            Result.success(Unit)
+        } catch (e: Throwable) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Sends a supportive Study Buddy nudge to a friend in the Study Circle (1 nudge / 30 min cooldown).
+     */
+    suspend fun sendNudge(
+        roomCode: String,
+        targetUid: String,
+        fromUsername: String
+    ): Result<Unit> {
+        val user = currentFirebaseUser()
+            ?: return Result.failure(IllegalStateException("Sign in first to nudge friends."))
+        if (targetUid == user.uid) {
+            return Result.failure(IllegalArgumentException("You cannot nudge yourself."))
+        }
+        val db = firestoreDb() ?: return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
+        val cleanRoom = roomCode.trim().uppercase(Locale.ROOT)
+        val nowMs = System.currentTimeMillis()
+        val cooldownMs = 30L * 60L * 1000L
+
+        return try {
+            withContext(Dispatchers.IO) {
+                val roomRef = db.collection("studyRooms").document(cleanRoom)
+                val snap = roomRef.get().awaitTask()
+                @Suppress("UNCHECKED_CAST")
+                val nudgesMap = snap.get("nudges") as? Map<String, Any> ?: emptyMap()
+                val key = "${user.uid}_${targetUid}"
+                val prevMs = (nudgesMap[key] as? Number)?.toLong() ?: 0L
+                if (nowMs - prevMs < cooldownMs) {
+                    val minsLeft = ((cooldownMs - (nowMs - prevMs)) / 60_000L).coerceAtLeast(1L)
+                    throw IllegalStateException("Wait ${minsLeft}m before nudging again.")
+                }
+
+                val displayName = user.displayName?.takeIf { it.isNotBlank() }
+                    ?: user.email?.substringBefore("@")
+                    ?: "Friend"
+                val senderLabel = if (fromUsername.isNotBlank()) "@${normalizeUsername(fromUsername)}" else displayName
+
+                roomRef.update(mapOf("nudges.$key" to nowMs)).awaitTask()
+                db.collection("users")
+                    .document(targetUid)
+                    .collection("studyflow")
+                    .document("nudge")
+                    .set(
+                        hashMapOf(
+                            "id" to "ndg_${nowMs}",
+                            "fromUsername" to normalizeUsername(fromUsername),
+                            "fromDisplayName" to displayName,
+                            "message" to "$senderLabel sent you a friendly focus nudge — ready for a quick sprint?",
+                            "createdAtMs" to nowMs
+                        )
+                    )
+                    .awaitTask()
+            }
+            Result.success(Unit)
+        } catch (e: Throwable) {
+            val msg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Could not send nudge right now."
+            Result.failure(IllegalStateException(msg))
+        }
+    }
+
+    /**
+     * Fetches the latest supportive nudge sent by a friend (returns null if none).
+     */
+    suspend fun fetchIncomingNudge(): Result<IncomingNudge?> {
+        val user = currentFirebaseUser() ?: return Result.success(null)
+        val db = firestoreDb() ?: return Result.success(null)
+        return try {
+            val snap = withContext(Dispatchers.IO) {
+                db.collection("users")
+                    .document(user.uid)
+                    .collection("studyflow")
+                    .document("nudge")
+                    .get()
+                    .awaitTask()
+            }
+            if (!snap.exists()) return Result.success(null)
+            val id = snap.getString("id") ?: return Result.success(null)
+            val msg = snap.getString("message")?.takeIf { it.isNotBlank() } ?: return Result.success(null)
+            Result.success(
+                IncomingNudge(
+                    id = id,
+                    fromUsername = snap.getString("fromUsername").orEmpty(),
+                    fromDisplayName = snap.getString("fromDisplayName").orEmpty(),
+                    message = msg,
+                    createdAtMs = snap.getLong("createdAtMs") ?: 0L
+                )
+            )
+        } catch (_: Throwable) {
+            Result.success(null)
+        }
+    }
+
+    suspend fun clearIncomingNudge() {
+        val user = currentFirebaseUser() ?: return
+        val db = firestoreDb() ?: return
+        runCatching {
+            withContext(Dispatchers.IO) {
+                db.collection("users")
+                    .document(user.uid)
+                    .collection("studyflow")
+                    .document("nudge")
+                    .delete()
+                    .awaitTask()
+            }
         }
     }
 

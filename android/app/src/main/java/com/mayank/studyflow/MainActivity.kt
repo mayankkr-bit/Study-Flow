@@ -49,6 +49,7 @@ class MainActivity : ComponentActivity() {
     private var updateNotice by mutableStateOf<String?>(null)
     private var adNotice by mutableStateOf<String?>(null)
     private var requestedNotifAfterOnboarding = false
+    private var leftAppAtMs: Long = 0L
 
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -247,9 +248,18 @@ class MainActivity : ComponentActivity() {
                 },
                 onSetFocusPreset = { minutes -> stateStore.setFocusDurationMinutes(minutes, persistNow = true) },
                 onSetBreakDuration = { minutes -> stateStore.setBreakDurationMinutes(minutes) },
-                onStartOrResumeTimer = { stateStore.startOrResumeTimer() },
-                onPauseTimer = { stateStore.pauseTimer() },
-                onResetTimer = { stateStore.resetTimer() },
+                onStartOrResumeTimer = {
+                    stateStore.startOrResumeTimer()
+                    publishLiveSocialStatus()
+                },
+                onPauseTimer = {
+                    stateStore.pauseTimer()
+                    publishLiveSocialStatus()
+                },
+                onResetTimer = {
+                    stateStore.resetTimer()
+                    publishLiveSocialStatus()
+                },
                 onFinishCountUp = {
                     stateStore.finishCountUpSessionEarly()
                     val summary = stateStore.uiState.value.lastCompletedSession
@@ -257,6 +267,7 @@ class MainActivity : ComponentActivity() {
                     if (summary != null && summary.counted && !t.soundMuted) {
                         audioEngine.playChime(t.chimeTone)
                     }
+                    publishLiveSocialStatus()
                 },
                 onEndAndSaveSession = {
                     stateStore.endAndSaveActiveSession()
@@ -265,6 +276,7 @@ class MainActivity : ComponentActivity() {
                     if (summary != null && summary.counted && !t.soundMuted) {
                         audioEngine.playChime(t.chimeTone)
                     }
+                    publishLiveSocialStatus()
                 },
                 onSetFullscreen = { fullscreen -> stateStore.setFullscreen(fullscreen) },
                 onSelectSubject = { subjectId -> stateStore.selectSubject(subjectId) },
@@ -392,6 +404,7 @@ class MainActivity : ComponentActivity() {
                     stateStore.setFocusDurationMinutes(25, persistNow = true)
                     stateStore.startOrResumeTimer()
                     stateStore.setFullscreen(true)
+                    publishLiveSocialStatus()
                 },
                 onUiClick = {
                     if (::audioEngine.isInitialized) {
@@ -416,6 +429,32 @@ class MainActivity : ComponentActivity() {
                         isFullscreen = t.isFullscreen
                     )
                 },
+                onSelectEnergyLevel = { lvl -> stateStore.setEnergyLevel(lvl) },
+                onToggleStrictMode = { enabled -> stateStore.setStrictModeEnabled(enabled) },
+                onExitStrictEarly = {
+                    stateStore.exitStrictModeEarly()
+                    publishLiveSocialStatus()
+                },
+                onToggleExamWeekMode = { enabled -> stateStore.setExamWeekMinimalMode(enabled) },
+                onScheduleRevision = { topic -> stateStore.scheduleSpacedRevision(topic) },
+                onWelcomeBackResume = { stateStore.setWelcomeBackPrompt(false) },
+                onWelcomeBackRestart = {
+                    stateStore.setWelcomeBackPrompt(false)
+                    stateStore.resetTimer()
+                    stateStore.startOrResumeTimer()
+                },
+                onDismissIncomingNudge = {
+                    stateStore.setIncomingNudge(null)
+                    lifecycleScope.launch { syncManager.clearIncomingNudge() }
+                },
+                onRefreshLeaderboard = { handleRefreshLeaderboard() },
+                onClaimUsername = { rawUser, rawTag, cb -> handleClaimUsername(rawUser, rawTag, cb) },
+                onCreateRoom = { roomName, cb -> handleCreateRoom(roomName, cb) },
+                onJoinRoom = { code, cb -> handleJoinRoom(code, cb) },
+                onRefreshRoom = { handleRefreshRoom() },
+                onLeaveRoom = { stateStore.updateStudyRoom(null) },
+                onNudgeMember = { targetUid, cb -> handleNudgeMember(targetUid, cb) },
+                onUnlockPromoBadge = { badgeId -> stateStore.unlockPromoBadge(badgeId) },
                 bannerContent = {
                     AdMobAdaptiveBanner(adsInitialized = adsReady)
                 }
@@ -645,6 +684,166 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun publishLiveSocialStatus() {
+        if (!::syncManager.isInitialized || !syncManager.accountState.value.isSignedIn) return
+        val st = stateStore.uiState.value
+        val weekMins = st.insights.thisWeekReport.totalMinutes
+        val studying = st.timer.isRunning && st.timer.mode != com.mayank.studyflow.data.TimerMode.BREAK
+        val roomCode = st.studyRoom?.code ?: stateStore.getSavedStudyRoomCode()
+        lifecycleScope.launch {
+            syncManager.publishLeaderboardSummary(
+                username = st.personalization.username,
+                examTag = st.personalization.examTag,
+                todayMinutes = st.todayMinutes,
+                weekMinutes = weekMins,
+                streakDays = st.streakDays,
+                isStudying = studying
+            )
+            if (roomCode.length == 6) {
+                syncManager.updateMyRoomMemberStatus(
+                    roomCode = roomCode,
+                    username = st.personalization.username,
+                    weekMinutes = weekMins,
+                    streakDays = st.streakDays,
+                    isStudying = studying
+                )
+            }
+        }
+    }
+
+    private fun handleRefreshLeaderboard() {
+        if (!syncManager.accountState.value.isSignedIn) return
+        lifecycleScope.launch {
+            publishLiveSocialStatus()
+            val list = syncManager.fetchLeaderboard(50L).getOrNull().orEmpty()
+            stateStore.updateLeaderboardEntries(list)
+            val myUid = syncManager.accountState.value.uid
+            val rankIdx = list.indexOfFirst { it.uid == myUid }
+            if (rankIdx >= 0) {
+                stateStore.updateBestGlobalRank(rankIdx + 1)
+            }
+        }
+    }
+
+    private fun handleClaimUsername(rawUsername: String, rawExamTag: String, onDone: (String?) -> Unit) {
+        lifecycleScope.launch {
+            stateStore.setExamTag(rawExamTag)
+            val res = syncManager.claimUsername(
+                rawUsername = rawUsername,
+                previousUsername = stateStore.uiState.value.personalization.username
+            )
+            if (res.isSuccess) {
+                val claimed = res.getOrThrow()
+                stateStore.setUsername(claimed)
+                publishLiveSocialStatus()
+                onDone(null)
+            } else {
+                onDone(res.exceptionOrNull()?.localizedMessage ?: "Could not save @username.")
+            }
+        }
+    }
+
+    private fun handleCreateRoom(roomName: String, onDone: (String?) -> Unit) {
+        lifecycleScope.launch {
+            val st = stateStore.uiState.value
+            val res = syncManager.createStudyRoom(
+                roomName = roomName,
+                username = st.personalization.username,
+                weekMinutes = st.insights.thisWeekReport.totalMinutes,
+                streakDays = st.streakDays,
+                isStudying = st.timer.isRunning && st.timer.mode != com.mayank.studyflow.data.TimerMode.BREAK
+            )
+            if (res.isSuccess) {
+                val room = res.getOrThrow()
+                stateStore.updateStudyRoom(room)
+                stateStore.markCircleJoined(room.code)
+                onDone(null)
+            } else {
+                onDone(res.exceptionOrNull()?.localizedMessage ?: "Could not create room.")
+            }
+        }
+    }
+
+    private fun handleJoinRoom(code: String, onDone: (String?) -> Unit) {
+        lifecycleScope.launch {
+            val st = stateStore.uiState.value
+            val res = syncManager.joinStudyRoom(
+                rawCode = code,
+                username = st.personalization.username,
+                weekMinutes = st.insights.thisWeekReport.totalMinutes,
+                streakDays = st.streakDays,
+                isStudying = st.timer.isRunning && st.timer.mode != com.mayank.studyflow.data.TimerMode.BREAK
+            )
+            if (res.isSuccess) {
+                val room = res.getOrThrow()
+                stateStore.updateStudyRoom(room)
+                stateStore.markCircleJoined(room.code)
+                onDone(null)
+            } else {
+                onDone(res.exceptionOrNull()?.localizedMessage ?: "Could not join room.")
+            }
+        }
+    }
+
+    private fun handleRefreshRoom() {
+        val code = stateStore.uiState.value.studyRoom?.code ?: stateStore.getSavedStudyRoomCode()
+        if (code.length != 6) return
+        lifecycleScope.launch {
+            val loaded = syncManager.fetchStudyRoom(code).getOrNull()
+            if (loaded != null) {
+                stateStore.updateStudyRoom(loaded)
+            }
+        }
+    }
+
+    private fun handleNudgeMember(targetUid: String, onDone: (String?) -> Unit) {
+        val code = stateStore.uiState.value.studyRoom?.code ?: return
+        lifecycleScope.launch {
+            val res = syncManager.sendNudge(
+                roomCode = code,
+                targetUid = targetUid,
+                fromUsername = stateStore.uiState.value.personalization.username
+            )
+            if (res.isSuccess) {
+                handleRefreshRoom()
+                onDone(null)
+            } else {
+                onDone(res.exceptionOrNull()?.localizedMessage ?: "Could not nudge right now.")
+            }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (::stateStore.isInitialized) {
+            val t = stateStore.uiState.value.timer
+            if (t.isRunning && t.mode != com.mayank.studyflow.data.TimerMode.BREAK) {
+                leftAppAtMs = System.currentTimeMillis()
+                val strings = appStringsFor(stateStore.uiState.value.personalization.languageCode)
+                NotificationHelper.scheduleAwayNudge(
+                    context = this,
+                    title = strings.wbNotifTitle,
+                    body = strings.wbNotifBody,
+                    delayMs = 15_000L
+                )
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        NotificationHelper.cancelAwayNudge(this)
+        if (::stateStore.isInitialized && leftAppAtMs > 0L) {
+            val awayMs = System.currentTimeMillis() - leftAppAtMs
+            leftAppAtMs = 0L
+            val t = stateStore.uiState.value.timer
+            val strictLocked = t.strictModeEnabled && t.isRunning && t.mode != com.mayank.studyflow.data.TimerMode.BREAK
+            if (awayMs >= 15_000L && t.isRunning && t.mode != com.mayank.studyflow.data.TimerMode.BREAK && !strictLocked) {
+                stateStore.setWelcomeBackPrompt(true)
+            }
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         if (::stateStore.isInitialized) {
@@ -652,6 +851,15 @@ class MainActivity : ComponentActivity() {
             stateStore.syncNotificationPermission(NotificationHelper.hasNotificationPermission(this))
             if (::syncManager.isInitialized) {
                 syncManager.refreshSessionState()
+                if (syncManager.accountState.value.isSignedIn) {
+                    lifecycleScope.launch {
+                        val nudge = syncManager.fetchIncomingNudge().getOrNull()
+                        if (nudge != null) {
+                            stateStore.setIncomingNudge(nudge)
+                        }
+                    }
+                    handleRefreshRoom()
+                }
             }
             if (::updateChecker.isInitialized) {
                 updateChecker.resumeIfDownloaded {

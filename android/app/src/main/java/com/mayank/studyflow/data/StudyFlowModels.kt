@@ -90,6 +90,66 @@ enum class ChimeTone(val key: String, val label: String) {
     ASCENDING_CHORD("chord", "Rising Triad")
 }
 
+enum class EnergyLevel(val key: String, val label: String) {
+    FRESH("fresh", "Fresh"),
+    NORMAL("normal", "Normal"),
+    LOW("low", "Low Energy")
+}
+
+@Immutable
+data class EnergyInsight(
+    val hasEnoughData: Boolean = false,
+    val bestEnergy: EnergyLevel? = null,
+    val bestWindow: String = "",
+    val percentLonger: Int = 0,
+    val freshAvgMin: Int = 0,
+    val normalAvgMin: Int = 0,
+    val lowAvgMin: Int = 0,
+    val totalTaggedSessions: Int = 0
+)
+
+@Immutable
+data class LeaderboardEntry(
+    val uid: String,
+    val username: String,
+    val displayName: String,
+    val examTag: String = "",
+    val todayMinutes: Int = 0,
+    val weekMinutes: Int = 0,
+    val streakDays: Int = 0,
+    val isStudying: Boolean = false,
+    val updatedAtMs: Long = 0L
+)
+
+@Immutable
+data class StudyRoomMember(
+    val uid: String,
+    val username: String,
+    val displayName: String,
+    val weekMinutes: Int = 0,
+    val streakDays: Int = 0,
+    val isStudying: Boolean = false,
+    val lastNudgedAtMs: Long = 0L
+)
+
+@Immutable
+data class StudyRoom(
+    val code: String,
+    val name: String,
+    val hostUid: String,
+    val members: List<StudyRoomMember> = emptyList(),
+    val createdAtMs: Long = 0L
+)
+
+@Immutable
+data class IncomingNudge(
+    val id: String,
+    val fromUsername: String,
+    val fromDisplayName: String,
+    val message: String,
+    val createdAtMs: Long = 0L
+)
+
 @Immutable
 data class StudySubject(
     val id: String,
@@ -163,7 +223,14 @@ data class PersonalizationState(
     val claimedQuestIds: Set<String> = emptySet(),
     val claimedBadgeIds: Set<String> = emptySet(),
     val hasSeenOnboarding: Boolean = false,
-    val tourCompleted: Boolean = false
+    val tourCompleted: Boolean = false,
+    val examWeekMinimalMode: Boolean = false,
+    val username: String = "",
+    val examTag: String = "",
+    val strictSessionsCompleted: Int = 0,
+    val hasJoinedCircle: Boolean = false,
+    val bestGlobalRank: Int = 0,
+    val unlockedPromoBadges: Set<String> = emptySet()
 ) {
     val proUnlocked: Boolean
         get() = allLooksUnlocked
@@ -211,7 +278,11 @@ data class SessionCompleteSummary(
     val subjectName: String?,
     val taskTitle: String?,
     val counted: Boolean = true,
-    val doubledXp: Boolean = false
+    val doubledXp: Boolean = false,
+    val isStrictMode: Boolean = false,
+    val strictBonusXp: Int = 0,
+    val revisionSaved: Boolean = false,
+    val energyLevel: EnergyLevel = EnergyLevel.NORMAL
 )
 
 @Immutable
@@ -247,7 +318,9 @@ data class TimerUiState(
     val soundMuted: Boolean = false,
     val selectedSubjectId: String? = null, // null == "All"
     val selectedTaskId: String? = null,
-    val selectedTaskTitle: String? = null
+    val selectedTaskTitle: String? = null,
+    val strictModeEnabled: Boolean = false,
+    val energyLevel: EnergyLevel = EnergyLevel.NORMAL
 ) {
     val activeTargetMinutes: Int
         get() = when (mode) {
@@ -307,7 +380,9 @@ data class StudySessionLog(
     val subjectId: String?,
     val subjectName: String?,
     val subjectColorHex: Long?,
-    val taskTitle: String?
+    val taskTitle: String?,
+    val energyLevel: String? = null,
+    val isStrictMode: Boolean = false
 )
 
 @Immutable
@@ -405,7 +480,8 @@ data class InsightsUiState(
         rankName = "Beginner",
         lifetimeXp = 0,
         dailyMinutes = List(7) { 0 }
-    )
+    ),
+    val energyInsight: EnergyInsight = EnergyInsight()
 )
 
 @Immutable
@@ -437,7 +513,11 @@ data class StudyFlowUiState(
     val personalization: PersonalizationState = PersonalizationState(),
     val cloudAccount: CloudAccountState = CloudAccountState(),
     val xpAdsWatchedToday: Int = 0,
-    val freezeAdWatchedToday: Boolean = false
+    val freezeAdWatchedToday: Boolean = false,
+    val welcomeBackPrompt: Boolean = false,
+    val incomingNudge: IncomingNudge? = null,
+    val leaderboardEntries: List<LeaderboardEntry> = emptyList(),
+    val studyRoom: StudyRoom? = null
 ) {
     val rankInfo: RankInfo
         get() = computeRank(lifetimeXp)
