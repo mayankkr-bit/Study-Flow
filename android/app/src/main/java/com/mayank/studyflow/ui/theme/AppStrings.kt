@@ -11,418 +11,399 @@ import com.mayank.studyflow.data.TaskFilter
 import com.mayank.studyflow.data.TaskPriority
 import com.mayank.studyflow.data.TimerMode
 
+/**
+ * Map-backed localized string bundle (only 4 constructor parameters).
+ * Avoids Android ART's 124-argument-register VerifyError on <clinit>.
+ */
 @Immutable
-data class AppStrings(
-    val code: String,
-
-    // Common actions & units
-    val commonDone: String,
-    val commonCancel: String,
-    val commonClose: String,
-    val commonAdd: String,
-    val commonSave: String,
-    val commonDelete: String,
-    val commonEdit: String,
-    val commonStart: String,
-    val commonFocus: String,
-    val commonAll: String,
-    val commonNone: String,
-    val commonActive: String,
-    val commonToday: String,
-    val commonSkip: String,
-    val commonNext: String,
-    val commonUnlock: String,
-    val commonReset: String,
-    val commonLocked: String,
-    val commonClaimed: String,
-    val commonEquipped: String,
-    val commonEquip: String,
-    val commonMinShort: String,
-    val commonHourShort: String,
-    val commonDayShort: String,
-    val commonDays: String,
-    val commonHours: String,
-    val commonMins: String,
-    val commonLeft: String,
-    val commonDark: String,
-    val commonLight: String,
-
-    // Top Header
-    val headerToday: String,
-    val headerLevelShort: String,
-    val headerDaily: String,
-    val headerShop: String,
-    val headerAlertsOn: String,
-    val headerAlertsOff: String,
-    val headerSettings: String,
-    val headerLightMode: String,
-    val headerDarkMode: String,
-    val xpShopTitle: String,
-    val xpShopBalancePrefix: String,
-    val xpShopFreezesOwnedPrefix: String,
-    val xpShopBuyFreezeFmt: String,
-    val xpShopOpenFull: String,
-    val xpShopFreezeAdded: String,
-    val xpShopNeedXpFmt: String,
-
-    // Bottom Dock (6 tabs)
-    val tabTimer: String,
-    val tabInsights: String,
-    val tabTasks: String,
-    val tabPlan: String,
-    val tabCalendar: String,
-    val tabMore: String,
-
-    // Timer modes & dial
-    val modeFocus: String,
-    val modeTimer: String,
-    val modeBreak: String,
-    val dialHintIdle: String,
-    val dialHintRunning: String,
-    val dialHintPaused: String,
-    val dialHintBreak: String,
-    val dialHintCountUp: String,
-    val timerStatToday: String,
-    val timerStatSessions: String,
-    val timerStatGoal: String,
-    val timerStartFocus: String,
-    val timerStartTimer: String,
-    val timerStartBreak: String,
-    val timerPause: String,
-    val timerResume: String,
-    val timerFinishLog: String,
-    val timerReset: String,
-    val timerFullscreen: String,
-    val timerManage: String,
-    val timerNewSubject: String,
-    val timerPickColor: String,
-    val timerPickTask: String,
-    val timerFreeFocus: String,
-    val timerQuickAddTask: String,
-    val timerAddAndLock: String,
-    val timerOpenTasks: String,
-    val timerAutoPomodoro: String,
-    val timerAutoPomodoroSub: String,
-    val timerBreakLabel: String,
-    val timerAutoFullscreen: String,
-    val timerAutoFullscreenSub: String,
-    val timerClockStyleAndFont: String,
-    val timerClockStylesPreview: String,
-    val timerClockFontsCount: String,
-    val timerSoundAudioTitle: String,
-    val timerAmbientOffline: String,
-    val timerAmbientVolume: String,
-    val timerChimeTapPreview: String,
-    val timerSubjectPlaceholder: String,
-    val timerTaskTitlePlaceholder: String,
-
-    // Fullscreen focus
-    val fsPhaseFocus: String,
-    val fsPhaseBreak: String,
-    val fsPhaseTimer: String,
-    val fsTitleFocus: String,
-    val fsTitleBreak: String,
-    val fsTitleCountUp: String,
-    val fsAudioMuted: String,
-    val fsSoundscapePrefix: String,
-    val fsChimePrefix: String,
-    val fsSoundOn: String,
-    val fsMuted: String,
-    val fsExitConfirmTitle: String,
-    val fsExitConfirmBody: String,
-    val fsKeepRunning: String,
-    val fsEndSession: String,
-
-    // Session Complete overlay
-    val scTitleComplete: String,
-    val scTitleBreak: String,
-    val scTitleTooShort: String,
-    val scBodyComplete: String,
-    val scBodyBreak: String,
-    val scBodyTooShort: String,
-    val scFocused: String,
-    val scStreak: String,
-    val scStartBreakFmt: String,
-
-    // Study Buddy tips
-    val buddyTitle: String,
-    val buddyTipTimerActiveFmt: String,
-    val buddyTipTimerIdle: String,
-    val buddyTipInsightsStreakFmt: String,
-    val buddyTipInsightsEmpty: String,
-    val buddyTipTasks: String,
-    val buddyTipPlan: String,
-    val buddyTipCalendar: String,
-    val buddyTipMore: String,
-
-    // Insights screen
-    val insightsTitle: String,
-    val insightsSubtitle: String,
-    val insightsFocusScore: String,
-    val insightsCurrent: String,
-    val insightsBest: String,
-    val insightsTotal: String,
-    val insightsWeeklyCompare: String,
-    val insightsThisWeek: String,
-    val insightsLastWeek: String,
-    val insightsCompareEmpty: String,
-    val insightsHeatmap90: String,
-    val insightsLess: String,
-    val insightsMore: String,
-    val insightsLogged: String,
-    val insightsSubjectDonut: String,
-    val insightsDonutEmpty: String,
-    val insightsMoreSubjectsFmt: String,
-    val insightsPeakHours: String,
-    val insightsTasks7Day: String,
-    val insightsTasksEmpty: String,
-    val insightsStreakRescue: String,
-    val insightsLongest: String,
-    val insightsFreezes: String,
-    val insightsProtectedToday: String,
-    val insightsApplyFreezeFmt: String,
-    val insightsGetFreezeInShop: String,
-    val insightsRecentSessions: String,
-    val insightsRecentEmpty: String,
-    val insightsReportCard: String,
-    val insightsSaveImage: String,
-    val insightsReportSaved: String,
-    val insightsReportFailed: String,
-    val insightsReportSessionsShort: String,
-    val insightsReportStreakShort: String,
-
-    // Tasks screen
-    val tasksTitle: String,
-    val tasksSummaryFmt: String,
-    val tasksLog15: String,
-    val tasksNewTask: String,
-    val tasksRenameGoalTitle: String,
-    val tasksRenameGoalHint: String,
-    val tasksAllSubjects: String,
-    val tasksCompleted: String,
-    val tasksOptions: String,
-    val tasksClearDate: String,
-    val tasksPriorityLow: String,
-    val tasksPriorityMedium: String,
-    val tasksPriorityHigh: String,
-    val tasksFilterAll: String,
-    val tasksFilterActive: String,
-    val tasksFilterDone: String,
-    val tasksEmptyTitle: String,
-    val tasksEmptyBody: String,
-    val tasksQuickLoggedToast: String,
-    val tasksDueLabel: String,
-    val tasksDurationLabel: String,
-    val tasksSubjectLabel: String,
-    val tasksPriorityLabel: String,
-    val tasksEditTaskTitle: String,
-
-    // Plan screen
-    val planTitle: String,
-    val planSubtitle: String,
-    val planDailyLimit: String,
-    val planActiveDaysFmt: String,
-    val planRestDays: String,
-    val planSubjectsExams: String,
-    val planAddEntry: String,
-    val planNoTargetsTitle: String,
-    val planNoTargetsBody: String,
-    val planAutoBlocks: String,
-    val planPlannedFmt: String,
-    val planToTaskBtn: String,
-    val planEditTarget: String,
-    val planDeleteTarget: String,
-    val planDifficultyEasy: String,
-    val planDifficultyMedium: String,
-    val planDifficultyHard: String,
-    val planHoursNeeded: String,
-    val planHoursDone: String,
-    val planExamDate: String,
-
-    // Calendar screen
-    val calTitle: String,
-    val calSubtitle: String,
-    val calLegendExam: String,
-    val calLegendTask: String,
-    val calLegendFocused: String,
-    val calScheduleTitle: String,
-    val calAddTaskBtn: String,
-    val calAddExamBtn: String,
-    val calNothingScheduledFmt: String,
-    val calLiveCountdowns: String,
-    val calNoExamsTitle: String,
-    val calNoExamsBody: String,
-    val calPrepProgress: String,
-    val calSmartReminder: String,
-    val calNotesLabel: String,
-    val calNotesPlaceholder: String,
-    val calReminderActive: String,
-    val calReminderTime: String,
-    val calEditExam: String,
-    val calDeleteExam: String,
-    val calPhaseToday: String,
-    val calPhaseTomorrow: String,
-    val calPhasePassed: String,
-    val calPhaseUpcoming: String,
+class AppStrings(
+    private val map: Map<String, String>,
     val calMonths: List<String>,
     val calWeekdaysShort: List<String>,
-    val calWeekdaysSingle: List<String>,
-
-    // More screen
-    val moreTitle: String,
-    val moreSubtitle: String,
-    val moreDivAppearanceTitle: String,
-    val moreDivAppearanceSub: String,
-    val moreDivClocksTitle: String,
-    val moreDivClocksSub: String,
-    val moreDivSoundTitle: String,
-    val moreDivSoundSub: String,
-    val moreDivQuestsTitle: String,
-    val moreDivQuestsSub: String,
-    val moreDivLangTitle: String,
-    val moreDivLangSub: String,
-    val moreDivAccountTitle: String,
-    val moreDivAccountSub: String,
-    val moreAllPro: String,
-    val moreAllUnlocked: String,
-    val moreUnlockAll: String,
-    val moreLooksCountFmt: String,
-    val morePalettesCountFmt: String,
-    val moreAccentsCountFmt: String,
-    val moreWallpapersCountFmt: String,
-    val moreTapPreview: String,
-    val moreClockStylesSyncedFmt: String,
-    val moreClockFontsRealFmt: String,
-    val moreChimesHeading: String,
-    val moreAmbientHeading: String,
-    val moreAlertsTitle: String,
-    val moreAlertsOnSub: String,
-    val moreAlertsOffSub: String,
-    val moreTestAlertBtn: String,
-    val moreTestAlertTitle: String,
-    val moreTestAlertBody: String,
-    val moreTestAlertSent: String,
-    val moreTestAlertNeedPerm: String,
-    val moreAlertsOnStatus: String,
-    val moreAlertsMutedStatus: String,
-    val moreHapticsTitle: String,
-    val moreHapticsSub: String,
-    val moreQuestsHeading: String,
-    val moreClaimedFmt: String,
-    val moreClaimBtnFmt: String,
-    val moreBadgesHeading: String,
-    val moreViewAllFmt: String,
-    val moreAllBadgesTitle: String,
-    val moreShopHeading: String,
-    val moreXpAvailableFmt: String,
-    val moreStreakFreeze: String,
-    val moreStreakFreezeSubFmt: String,
-    val moreBuddySkinsFmt: String,
-    val moreLanguageFmt: String,
-    val moreGuideTitle: String,
-    val moreGuideSub: String,
-    val moreSyncedStatus: String,
-    val moreAccountTitle: String,
-    val moreAccountDesc: String,
-    val moreAccountNoConfig: String,
-    val moreContinueGoogle: String,
-    val moreSigningIn: String,
-    val moreLastSyncedFmt: String,
-    val moreNotSyncedYet: String,
-    val moreSyncNow: String,
-    val moreSyncing: String,
-    val moreSignOut: String,
-    val moreInviteFriend: String,
-    val moreShareUnavailable: String,
-    val moreRedeemCode: String,
-    val moreRedeemSubUnlocked: String,
-    val moreRedeemSubLocked: String,
-    val moreCheckUpdates: String,
-    val moreInstalledVersionFmt: String,
-    val moreUpToDateFmt: String,
-    val updateAvailableTitle: String,
-    val updateAvailableBodyFmt: String,
-    val updateOnItchBtn: String,
-    val updateLaterBtn: String,
-    val updateChecking: String,
-    val updateOfflineToast: String,
-    val adWatchXpBtn: String,
-    val adLeftTodayFmt: String,
-    val adDailyCapReached: String,
-    val adXpEarnedFmt: String,
-    val adDoubleXpBtn: String,
-    val adDoubleXpEarnedFmt: String,
-    val adDoubleXpClaimed: String,
-    val adWatchFreezeBtn: String,
-    val adFreezeEarned: String,
-    val adNotReadyToast: String,
-    val adNotCompletedToast: String,
-    val morePrivacyPolicy: String,
-    val morePrivacyError: String,
-    val moreResetData: String,
-    val morePreviewUnlockTitle: String,
-    val moreUnlockForXpFmt: String,
-    val moreNeedXpFmt: String,
-    val moreRedeemUnlockAll: String,
-    val moreRedeemDialogTitle: String,
-    val moreRedeemDialogBody: String,
-    val moreRedeemPlaceholder: String,
-    val moreRedeemInvalid: String,
-    val moreRedeemSuccess: String,
-    val moreResetDialogTitle: String,
-    val moreResetDialogBody: String,
-    val moreResetDone: String,
-    val moreAppliedFmt: String,
-    val moreUnlockedAppliedFmt: String,
-    val moreNeedXpOrCodeFmt: String,
-    val morePeriodDaily: String,
-    val morePeriodWeekly: String,
-    val moreQuestFocusTitle: String,
-    val moreQuestFocusSub: String,
-    val moreQuestTasksTitle: String,
-    val moreQuestTasksSub: String,
-    val moreQuestStreakTitle: String,
-    val moreQuestStreakSub: String,
-    val moreQuestMarathonTitle: String,
-    val moreQuestMarathonSub: String,
-    val moreQuestMasterTitle: String,
-    val moreQuestMasterSub: String,
-    val moreBadgeTapXpFmt: String,
-    val moreBadgeUnlockedToastFmt: String,
-
-    // Onboarding slides
-    val guideSlide1Title: String,
-    val guideSlide1Sub: String,
-    val guideSlide2Title: String,
-    val guideSlide2Sub: String,
-    val guideSlide3Title: String,
-    val guideSlide3Sub: String,
-    val guideStartFocusing: String,
-
-    // Ambient & Chime labels
-    val ambientOff: String,
-    val ambientRain: String,
-    val ambientLofi: String,
-    val ambientWhite: String,
-    val ambientForest: String,
-    val ambientCafe: String,
-    val chimeBell: String,
-    val chimeCrystal: String,
-    val chimeGong: String,
-    val chimeWood: String,
-    val chimeChord: String,
-
-    // Clock styles
-    val clockClassic: String,
-    val clockNeon: String,
-    val clockMinimal: String,
-    val clockFlip: String,
-    val clockHourglass: String,
-    val clockOrbit: String,
-    val clockWave: String,
-    val clockSunrise: String,
-    val clockPulse: String
+    val calWeekdaysSingle: List<String>
 ) {
+    val code: String get() = map["code"] ?: "en"
+    val commonDone: String get() = map["commonDone"] ?: "Done"
+    val commonCancel: String get() = map["commonCancel"] ?: "Cancel"
+    val commonClose: String get() = map["commonClose"] ?: "Close"
+    val commonAdd: String get() = map["commonAdd"] ?: "Add"
+    val commonSave: String get() = map["commonSave"] ?: "Save"
+    val commonDelete: String get() = map["commonDelete"] ?: "Delete"
+    val commonEdit: String get() = map["commonEdit"] ?: "Edit"
+    val commonStart: String get() = map["commonStart"] ?: "Start"
+    val commonFocus: String get() = map["commonFocus"] ?: "Focus"
+    val commonAll: String get() = map["commonAll"] ?: "All"
+    val commonNone: String get() = map["commonNone"] ?: "None"
+    val commonActive: String get() = map["commonActive"] ?: "Active"
+    val commonToday: String get() = map["commonToday"] ?: "Today"
+    val commonSkip: String get() = map["commonSkip"] ?: "Skip"
+    val commonNext: String get() = map["commonNext"] ?: "Next"
+    val commonUnlock: String get() = map["commonUnlock"] ?: "Unlock"
+    val commonReset: String get() = map["commonReset"] ?: "Reset"
+    val commonLocked: String get() = map["commonLocked"] ?: "Locked"
+    val commonClaimed: String get() = map["commonClaimed"] ?: "Claimed"
+    val commonEquipped: String get() = map["commonEquipped"] ?: "Equipped"
+    val commonEquip: String get() = map["commonEquip"] ?: "Equip"
+    val commonMinShort: String get() = map["commonMinShort"] ?: "m"
+    val commonHourShort: String get() = map["commonHourShort"] ?: "h"
+    val commonDayShort: String get() = map["commonDayShort"] ?: "d"
+    val commonDays: String get() = map["commonDays"] ?: "Days"
+    val commonHours: String get() = map["commonHours"] ?: "Hours"
+    val commonMins: String get() = map["commonMins"] ?: "Mins"
+    val commonLeft: String get() = map["commonLeft"] ?: "left"
+    val commonDark: String get() = map["commonDark"] ?: "Dark"
+    val commonLight: String get() = map["commonLight"] ?: "Light"
+    val headerToday: String get() = map["headerToday"] ?: "Today"
+    val headerLevelShort: String get() = map["headerLevelShort"] ?: "Lv"
+    val headerDaily: String get() = map["headerDaily"] ?: "Daily"
+    val headerShop: String get() = map["headerShop"] ?: "Shop"
+    val headerAlertsOn: String get() = map["headerAlertsOn"] ?: "Alerts on"
+    val headerAlertsOff: String get() = map["headerAlertsOff"] ?: "Alerts off"
+    val headerSettings: String get() = map["headerSettings"] ?: "Settings"
+    val headerLightMode: String get() = map["headerLightMode"] ?: "Switch to Light Mode"
+    val headerDarkMode: String get() = map["headerDarkMode"] ?: "Switch to Dark Mode"
+    val xpShopTitle: String get() = map["xpShopTitle"] ?: "XP Shop"
+    val xpShopBalancePrefix: String get() = map["xpShopBalancePrefix"] ?: "Balance"
+    val xpShopFreezesOwnedPrefix: String get() = map["xpShopFreezesOwnedPrefix"] ?: "Streak Freezes owned"
+    val xpShopBuyFreezeFmt: String get() = map["xpShopBuyFreezeFmt"] ?: "Buy Streak Freeze (%d XP)"
+    val xpShopOpenFull: String get() = map["xpShopOpenFull"] ?: "Open Full XP Shop"
+    val xpShopFreezeAdded: String get() = map["xpShopFreezeAdded"] ?: "Streak Freeze added!"
+    val xpShopNeedXpFmt: String get() = map["xpShopNeedXpFmt"] ?: "Need %d XP"
+    val tabTimer: String get() = map["tabTimer"] ?: "Timer"
+    val tabInsights: String get() = map["tabInsights"] ?: "Insights"
+    val tabTasks: String get() = map["tabTasks"] ?: "Tasks"
+    val tabPlan: String get() = map["tabPlan"] ?: "Plan"
+    val tabCalendar: String get() = map["tabCalendar"] ?: "Calendar"
+    val tabMore: String get() = map["tabMore"] ?: "More"
+    val modeFocus: String get() = map["modeFocus"] ?: "Focus"
+    val modeTimer: String get() = map["modeTimer"] ?: "Timer Mode"
+    val modeBreak: String get() = map["modeBreak"] ?: "Break"
+    val dialHintIdle: String get() = map["dialHintIdle"] ?: "Drag ring to set minutes"
+    val dialHintRunning: String get() = map["dialHintRunning"] ?: "Stay locked in"
+    val dialHintPaused: String get() = map["dialHintPaused"] ?: "Paused — tap Resume"
+    val dialHintBreak: String get() = map["dialHintBreak"] ?: "Rest & recharge"
+    val dialHintCountUp: String get() = map["dialHintCountUp"] ?: "Stopwatch running"
+    val timerStatToday: String get() = map["timerStatToday"] ?: "Daily Study"
+    val timerStatSessions: String get() = map["timerStatSessions"] ?: "Sessions"
+    val timerStatGoal: String get() = map["timerStatGoal"] ?: "Daily Goal"
+    val timerStartFocus: String get() = map["timerStartFocus"] ?: "Start Focus"
+    val timerStartTimer: String get() = map["timerStartTimer"] ?: "Start Timer"
+    val timerStartBreak: String get() = map["timerStartBreak"] ?: "Start Break"
+    val timerPause: String get() = map["timerPause"] ?: "Pause"
+    val timerResume: String get() = map["timerResume"] ?: "Resume"
+    val timerFinishLog: String get() = map["timerFinishLog"] ?: "Finish & Log"
+    val timerReset: String get() = map["timerReset"] ?: "Reset"
+    val timerFullscreen: String get() = map["timerFullscreen"] ?: "Fullscreen Focus"
+    val timerManage: String get() = map["timerManage"] ?: "+ Manage"
+    val timerNewSubject: String get() = map["timerNewSubject"] ?: "New Subject"
+    val timerPickColor: String get() = map["timerPickColor"] ?: "Pick Color"
+    val timerPickTask: String get() = map["timerPickTask"] ?: "Pick Focus Task"
+    val timerFreeFocus: String get() = map["timerFreeFocus"] ?: "Free Focus (No Task)"
+    val timerQuickAddTask: String get() = map["timerQuickAddTask"] ?: "Quick Add Task"
+    val timerAddAndLock: String get() = map["timerAddAndLock"] ?: "Add & Lock"
+    val timerOpenTasks: String get() = map["timerOpenTasks"] ?: "Open Tasks"
+    val timerAutoPomodoro: String get() = map["timerAutoPomodoro"] ?: "Auto-Pomodoro"
+    val timerAutoPomodoroSub: String get() = map["timerAutoPomodoroSub"] ?: "Cycle Focus and Break automatically"
+    val timerBreakLabel: String get() = map["timerBreakLabel"] ?: "Break:"
+    val timerAutoFullscreen: String get() = map["timerAutoFullscreen"] ?: "Auto Fullscreen on Start"
+    val timerAutoFullscreenSub: String get() = map["timerAutoFullscreenSub"] ?: "Open distraction-free clock automatically"
+    val timerClockStyleAndFont: String get() = map["timerClockStyleAndFont"] ?: "Clock Style & Font"
+    val timerClockStylesPreview: String get() = map["timerClockStylesPreview"] ?: "9 Clock Styles · Live Preview"
+    val timerClockFontsCount: String get() = map["timerClockFontsCount"] ?: "6 Clock Fonts"
+    val timerSoundAudioTitle: String get() = map["timerSoundAudioTitle"] ?: "Focus Audio & Chimes"
+    val timerAmbientOffline: String get() = map["timerAmbientOffline"] ?: "Ambient Sound (100% offline)"
+    val timerAmbientVolume: String get() = map["timerAmbientVolume"] ?: "Ambient Volume"
+    val timerChimeTapPreview: String get() = map["timerChimeTapPreview"] ?: "Completion Chime (tap to preview)"
+    val timerSubjectPlaceholder: String get() = map["timerSubjectPlaceholder"] ?: "Subject name"
+    val timerTaskTitlePlaceholder: String get() = map["timerTaskTitlePlaceholder"] ?: "What are you studying?"
+    val fsPhaseFocus: String get() = map["fsPhaseFocus"] ?: "FOCUS"
+    val fsPhaseBreak: String get() = map["fsPhaseBreak"] ?: "BREAK"
+    val fsPhaseTimer: String get() = map["fsPhaseTimer"] ?: "TIMER"
+    val fsTitleFocus: String get() = map["fsTitleFocus"] ?: "Deep Focus Session"
+    val fsTitleBreak: String get() = map["fsTitleBreak"] ?: "Recharge & Breathe"
+    val fsTitleCountUp: String get() = map["fsTitleCountUp"] ?: "Open Focus Session"
+    val fsAudioMuted: String get() = map["fsAudioMuted"] ?: "Audio muted"
+    val fsSoundscapePrefix: String get() = map["fsSoundscapePrefix"] ?: "Soundscape"
+    val fsChimePrefix: String get() = map["fsChimePrefix"] ?: "Chime"
+    val fsSoundOn: String get() = map["fsSoundOn"] ?: "Sound On"
+    val fsMuted: String get() = map["fsMuted"] ?: "Muted"
+    val fsExitConfirmTitle: String get() = map["fsExitConfirmTitle"] ?: "End or keep running in background?"
+    val fsExitConfirmBody: String get() = map["fsExitConfirmBody"] ?: "Your session is still ticking. Minimize to keep it running or end it now."
+    val fsKeepRunning: String get() = map["fsKeepRunning"] ?: "Keep Running"
+    val fsEndSession: String get() = map["fsEndSession"] ?: "End Session"
+    val scTitleComplete: String get() = map["scTitleComplete"] ?: "Session Complete!"
+    val scTitleBreak: String get() = map["scTitleBreak"] ?: "Break Complete!"
+    val scTitleTooShort: String get() = map["scTitleTooShort"] ?: "Under 10m — Not Logged"
+    val scBodyComplete: String get() = map["scBodyComplete"] ?: "Awesome work staying locked in. Keep the momentum going!"
+    val scBodyBreak: String get() = map["scBodyBreak"] ?: "You're recharged and ready to jump back into deep focus."
+    val scBodyTooShort: String get() = map["scBodyTooShort"] ?: "Timer sessions must be at least 10 minutes to count toward your daily total and XP."
+    val scFocused: String get() = map["scFocused"] ?: "Focused"
+    val scStreak: String get() = map["scStreak"] ?: "Streak"
+    val scStartBreakFmt: String get() = map["scStartBreakFmt"] ?: "Start Break (%dm)"
+    val buddyTitle: String get() = map["buddyTitle"] ?: "Study Buddy"
+    val buddyTipTimerActiveFmt: String get() = map["buddyTipTimerActiveFmt"] ?: "Nice momentum: %dm logged today. Keep your rhythm steady."
+    val buddyTipTimerIdle: String get() = map["buddyTipTimerIdle"] ?: "Ready when you are. Drag me along the edge or collapse me anytime."
+    val buddyTipInsightsStreakFmt: String get() = map["buddyTipInsightsStreakFmt"] ?: "Your %d-day streak is live. Check your Focus Score and report card."
+    val buddyTipInsightsEmpty: String get() = map["buddyTipInsightsEmpty"] ?: "Log your first focus session to unlock heatmaps and weekly report cards."
+    val buddyTipTasks: String get() = map["buddyTipTasks"] ?: "Keep tasks small and clear so each fits inside a single focus block."
+    val buddyTipPlan: String get() = map["buddyTipPlan"] ?: "I stay tucked at bottom-right so Auto-Pomodoro and rest days stay clear."
+    val buddyTipCalendar: String get() = map["buddyTipCalendar"] ?: "Exam countdowns and smart reminders stay fully visible above the dock."
+    val buddyTipMore: String get() = map["buddyTipMore"] ?: "Try new Complete Looks, wallpapers, and Study Buddy skins in Appearance."
+    val insightsTitle: String get() = map["insightsTitle"] ?: "Study Insights"
+    val insightsSubtitle: String get() = map["insightsSubtitle"] ?: "Consistency trends, peak hours, streak defense & weekly report cards."
+    val insightsFocusScore: String get() = map["insightsFocusScore"] ?: "Focus Score"
+    val insightsCurrent: String get() = map["insightsCurrent"] ?: "Current"
+    val insightsBest: String get() = map["insightsBest"] ?: "Best"
+    val insightsTotal: String get() = map["insightsTotal"] ?: "Total"
+    val insightsWeeklyCompare: String get() = map["insightsWeeklyCompare"] ?: "This Week vs. Last Week"
+    val insightsThisWeek: String get() = map["insightsThisWeek"] ?: "This Week"
+    val insightsLastWeek: String get() = map["insightsLastWeek"] ?: "Last Week"
+    val insightsCompareEmpty: String get() = map["insightsCompareEmpty"] ?: "Start a focus session to compare weeks"
+    val insightsHeatmap90: String get() = map["insightsHeatmap90"] ?: "90-Day Activity"
+    val insightsLess: String get() = map["insightsLess"] ?: "Less"
+    val insightsMore: String get() = map["insightsMore"] ?: "More"
+    val insightsLogged: String get() = map["insightsLogged"] ?: "logged"
+    val insightsSubjectDonut: String get() = map["insightsSubjectDonut"] ?: "Time by Subject"
+    val insightsDonutEmpty: String get() = map["insightsDonutEmpty"] ?: "Tag your focus sessions with a subject to visualize your study balance here."
+    val insightsMoreSubjectsFmt: String get() = map["insightsMoreSubjectsFmt"] ?: "+%d more subjects"
+    val insightsPeakHours: String get() = map["insightsPeakHours"] ?: "Peak Study Hours"
+    val insightsTasks7Day: String get() = map["insightsTasks7Day"] ?: "7-Day Tasks Completed"
+    val insightsTasksEmpty: String get() = map["insightsTasksEmpty"] ?: "Completed tasks will appear here as you check them off in the Tasks tab."
+    val insightsStreakRescue: String get() = map["insightsStreakRescue"] ?: "Streak & Rescue"
+    val insightsLongest: String get() = map["insightsLongest"] ?: "Longest"
+    val insightsFreezes: String get() = map["insightsFreezes"] ?: "Freezes"
+    val insightsProtectedToday: String get() = map["insightsProtectedToday"] ?: "Protected Today"
+    val insightsApplyFreezeFmt: String get() = map["insightsApplyFreezeFmt"] ?: "Apply Streak Freeze (%d left)"
+    val insightsGetFreezeInShop: String get() = map["insightsGetFreezeInShop"] ?: "Get Streak Freeze in XP Shop"
+    val insightsRecentSessions: String get() = map["insightsRecentSessions"] ?: "Recent Sessions"
+    val insightsRecentEmpty: String get() = map["insightsRecentEmpty"] ?: "Complete your first focus session on the Timer tab to build your study log."
+    val insightsReportCard: String get() = map["insightsReportCard"] ?: "Weekly Report Card"
+    val insightsSaveImage: String get() = map["insightsSaveImage"] ?: "Save Image"
+    val insightsReportSaved: String get() = map["insightsReportSaved"] ?: "Weekly Report Card saved to Pictures!"
+    val insightsReportFailed: String get() = map["insightsReportFailed"] ?: "Could not save report card"
+    val insightsReportSessionsShort: String get() = map["insightsReportSessionsShort"] ?: "Sess"
+    val insightsReportStreakShort: String get() = map["insightsReportStreakShort"] ?: "Strk"
+    val tasksTitle: String get() = map["tasksTitle"] ?: "Study To-Do List"
+    val tasksSummaryFmt: String get() = map["tasksSummaryFmt"] ?: "%d pending · %d total"
+    val tasksLog15: String get() = map["tasksLog15"] ?: "Log 15 min"
+    val tasksNewTask: String get() = map["tasksNewTask"] ?: "New Task"
+    val tasksRenameGoalTitle: String get() = map["tasksRenameGoalTitle"] ?: "Rename Daily Goal"
+    val tasksRenameGoalHint: String get() = map["tasksRenameGoalHint"] ?: "Goal title"
+    val tasksAllSubjects: String get() = map["tasksAllSubjects"] ?: "All Subjects"
+    val tasksCompleted: String get() = map["tasksCompleted"] ?: "Completed"
+    val tasksOptions: String get() = map["tasksOptions"] ?: "Task Options"
+    val tasksClearDate: String get() = map["tasksClearDate"] ?: "Clear Date"
+    val tasksPriorityLow: String get() = map["tasksPriorityLow"] ?: "Low"
+    val tasksPriorityMedium: String get() = map["tasksPriorityMedium"] ?: "Medium"
+    val tasksPriorityHigh: String get() = map["tasksPriorityHigh"] ?: "High"
+    val tasksFilterAll: String get() = map["tasksFilterAll"] ?: "All"
+    val tasksFilterActive: String get() = map["tasksFilterActive"] ?: "Active"
+    val tasksFilterDone: String get() = map["tasksFilterDone"] ?: "Done"
+    val tasksEmptyTitle: String get() = map["tasksEmptyTitle"] ?: "No tasks here yet"
+    val tasksEmptyBody: String get() = map["tasksEmptyBody"] ?: "Tap + New Task to add a focused study item."
+    val tasksQuickLoggedToast: String get() = map["tasksQuickLoggedToast"] ?: "+15 min logged!"
+    val tasksDueLabel: String get() = map["tasksDueLabel"] ?: "Due Date"
+    val tasksDurationLabel: String get() = map["tasksDurationLabel"] ?: "Duration"
+    val tasksSubjectLabel: String get() = map["tasksSubjectLabel"] ?: "Subject"
+    val tasksPriorityLabel: String get() = map["tasksPriorityLabel"] ?: "Priority"
+    val tasksEditTaskTitle: String get() = map["tasksEditTaskTitle"] ?: "Edit Task"
+    val planTitle: String get() = map["planTitle"] ?: "Adaptive Study Planner"
+    val planSubtitle: String get() = map["planSubtitle"] ?: "Balanced daily blocks built automatically around your exams & rest days."
+    val planDailyLimit: String get() = map["planDailyLimit"] ?: "Daily Study Limit"
+    val planActiveDaysFmt: String get() = map["planActiveDaysFmt"] ?: "%d active days / wk"
+    val planRestDays: String get() = map["planRestDays"] ?: "Rest Days (skipped)"
+    val planSubjectsExams: String get() = map["planSubjectsExams"] ?: "Subjects & Exam Targets"
+    val planAddEntry: String get() = map["planAddEntry"] ?: "Add Entry"
+    val planNoTargetsTitle: String get() = map["planNoTargetsTitle"] ?: "No exam targets yet"
+    val planNoTargetsBody: String get() = map["planNoTargetsBody"] ?: "Tap Add Entry with a subject, exam date, difficulty, and hours needed. StudyFlow will build your adaptive daily schedule automatically."
+    val planAutoBlocks: String get() = map["planAutoBlocks"] ?: "Auto-Generated Study Blocks"
+    val planPlannedFmt: String get() = map["planPlannedFmt"] ?: "%s planned"
+    val planToTaskBtn: String get() = map["planToTaskBtn"] ?: "+ Task"
+    val planEditTarget: String get() = map["planEditTarget"] ?: "Edit Target"
+    val planDeleteTarget: String get() = map["planDeleteTarget"] ?: "Delete Target"
+    val planDifficultyEasy: String get() = map["planDifficultyEasy"] ?: "Easy"
+    val planDifficultyMedium: String get() = map["planDifficultyMedium"] ?: "Medium"
+    val planDifficultyHard: String get() = map["planDifficultyHard"] ?: "Hard"
+    val planHoursNeeded: String get() = map["planHoursNeeded"] ?: "Hours needed"
+    val planHoursDone: String get() = map["planHoursDone"] ?: "Hours done"
+    val planExamDate: String get() = map["planExamDate"] ?: "Exam date"
+    val calTitle: String get() = map["calTitle"] ?: "Exam Calendar"
+    val calSubtitle: String get() = map["calSubtitle"] ?: "Track exam countdowns, daily schedules & smart reminders."
+    val calLegendExam: String get() = map["calLegendExam"] ?: "Exam"
+    val calLegendTask: String get() = map["calLegendTask"] ?: "Task"
+    val calLegendFocused: String get() = map["calLegendFocused"] ?: "Focused"
+    val calScheduleTitle: String get() = map["calScheduleTitle"] ?: "Schedule"
+    val calAddTaskBtn: String get() = map["calAddTaskBtn"] ?: "+ Task"
+    val calAddExamBtn: String get() = map["calAddExamBtn"] ?: "+ Exam"
+    val calNothingScheduledFmt: String get() = map["calNothingScheduledFmt"] ?: "Nothing scheduled on %s yet. Use + Task or + Exam above to plan this day."
+    val calLiveCountdowns: String get() = map["calLiveCountdowns"] ?: "Live Exam Countdowns"
+    val calNoExamsTitle: String get() = map["calNoExamsTitle"] ?: "No exams added yet"
+    val calNoExamsBody: String get() = map["calNoExamsBody"] ?: "Add an exam here or in the Plan tab — both stay synced automatically with live countdowns and adaptive study blocks."
+    val calPrepProgress: String get() = map["calPrepProgress"] ?: "Study prep progress"
+    val calSmartReminder: String get() = map["calSmartReminder"] ?: "Smart Daily Reminder"
+    val calNotesLabel: String get() = map["calNotesLabel"] ?: "Target Score / Notes (Optional)"
+    val calNotesPlaceholder: String get() = map["calNotesPlaceholder"] ?: "e.g., Aim for 95% · Chapters 1–8"
+    val calReminderActive: String get() = map["calReminderActive"] ?: "Reminder active"
+    val calReminderTime: String get() = map["calReminderTime"] ?: "Reminder Time"
+    val calEditExam: String get() = map["calEditExam"] ?: "Edit Exam"
+    val calDeleteExam: String get() = map["calDeleteExam"] ?: "Delete Exam"
+    val calPhaseToday: String get() = map["calPhaseToday"] ?: "TODAY"
+    val calPhaseTomorrow: String get() = map["calPhaseTomorrow"] ?: "TOMORROW"
+    val calPhasePassed: String get() = map["calPhasePassed"] ?: "PASSED"
+    val calPhaseUpcoming: String get() = map["calPhaseUpcoming"] ?: "UPCOMING"
+    val moreTitle: String get() = map["moreTitle"] ?: "More & Extras"
+    val moreSubtitle: String get() = map["moreSubtitle"] ?: "Themes, clocks, quests, audio & cloud sync"
+    val moreDivAppearanceTitle: String get() = map["moreDivAppearanceTitle"] ?: "Appearance & Themes"
+    val moreDivAppearanceSub: String get() = map["moreDivAppearanceSub"] ?: "20 looks · 11 palettes · 16 accents · 27 walls"
+    val moreDivClocksTitle: String get() = map["moreDivClocksTitle"] ?: "Clocks & Typography"
+    val moreDivClocksSub: String get() = map["moreDivClocksSub"] ?: "9 animated styles · 6 real clock fonts"
+    val moreDivSoundTitle: String get() = map["moreDivSoundTitle"] ?: "Sound & Study Reminders"
+    val moreDivSoundSub: String get() = map["moreDivSoundSub"] ?: "5 chimes · 6 ambient tracks · test alert"
+    val moreDivQuestsTitle: String get() = map["moreDivQuestsTitle"] ?: "Quests, Badges & XP Shop"
+    val moreDivQuestsSub: String get() = map["moreDivQuestsSub"] ?: "Quests · 18 badges · Streak Freeze · 4 skins"
+    val moreDivLangTitle: String get() = map["moreDivLangTitle"] ?: "Language & Guide"
+    val moreDivLangSub: String get() = map["moreDivLangSub"] ?: "6 languages · 3-frame quick tour"
+    val moreDivAccountTitle: String get() = map["moreDivAccountTitle"] ?: "Account, Redeem & Info"
+    val moreDivAccountSub: String get() = map["moreDivAccountSub"] ?: "Cloud sync · code unlock · updates & privacy"
+    val moreAllPro: String get() = map["moreAllPro"] ?: "All PRO"
+    val moreAllUnlocked: String get() = map["moreAllUnlocked"] ?: "All Unlocked"
+    val moreUnlockAll: String get() = map["moreUnlockAll"] ?: "Unlock All"
+    val moreLooksCountFmt: String get() = map["moreLooksCountFmt"] ?: "Complete Looks (%d)"
+    val morePalettesCountFmt: String get() = map["morePalettesCountFmt"] ?: "Surface Palettes (%d)"
+    val moreAccentsCountFmt: String get() = map["moreAccentsCountFmt"] ?: "Gradient Accents (%d)"
+    val moreWallpapersCountFmt: String get() = map["moreWallpapersCountFmt"] ?: "Wallpapers (%d)"
+    val moreTapPreview: String get() = map["moreTapPreview"] ?: "Tap preview"
+    val moreClockStylesSyncedFmt: String get() = map["moreClockStylesSyncedFmt"] ?: "Clock Styles (%d · synced with Timer)"
+    val moreClockFontsRealFmt: String get() = map["moreClockFontsRealFmt"] ?: "Clock Fonts (%d · real typeface)"
+    val moreChimesHeading: String get() = map["moreChimesHeading"] ?: "Completion Chime (tap to preview)"
+    val moreAmbientHeading: String get() = map["moreAmbientHeading"] ?: "Ambient Soundscape"
+    val moreAlertsTitle: String get() = map["moreAlertsTitle"] ?: "Notifications & Alerts"
+    val moreAlertsOnSub: String get() = map["moreAlertsOnSub"] ?: "Study reminders enabled"
+    val moreAlertsOffSub: String get() = map["moreAlertsOffSub"] ?: "Tap to allow reminders"
+    val moreTestAlertBtn: String get() = map["moreTestAlertBtn"] ?: "Test Alert"
+    val moreTestAlertTitle: String get() = map["moreTestAlertTitle"] ?: "StudyFlow Test Alert"
+    val moreTestAlertBody: String get() = map["moreTestAlertBody"] ?: "Reminders and completion chimes are working cleanly."
+    val moreTestAlertSent: String get() = map["moreTestAlertSent"] ?: "Test alert & chime sent!"
+    val moreTestAlertNeedPerm: String get() = map["moreTestAlertNeedPerm"] ?: "Played chime — allow notifications to test banner"
+    val moreAlertsOnStatus: String get() = map["moreAlertsOnStatus"] ?: "Alerts On"
+    val moreAlertsMutedStatus: String get() = map["moreAlertsMutedStatus"] ?: "Muted"
+    val moreHapticsTitle: String get() = map["moreHapticsTitle"] ?: "Haptic Feedback"
+    val moreHapticsSub: String get() = map["moreHapticsSub"] ?: "Subtle tactile taps on controls"
+    val moreQuestsHeading: String get() = map["moreQuestsHeading"] ?: "Daily & Weekly Quests"
+    val moreClaimedFmt: String get() = map["moreClaimedFmt"] ?: "%d / %d Claimed"
+    val moreClaimBtnFmt: String get() = map["moreClaimBtnFmt"] ?: "Claim +%d"
+    val moreBadgesHeading: String get() = map["moreBadgesHeading"] ?: "Badges Gallery"
+    val moreViewAllFmt: String get() = map["moreViewAllFmt"] ?: "View All (%d / %d)"
+    val moreAllBadgesTitle: String get() = map["moreAllBadgesTitle"] ?: "All Badges"
+    val moreShopHeading: String get() = map["moreShopHeading"] ?: "XP Shop"
+    val moreXpAvailableFmt: String get() = map["moreXpAvailableFmt"] ?: "%d XP available"
+    val moreStreakFreeze: String get() = map["moreStreakFreeze"] ?: "Streak Freeze"
+    val moreStreakFreezeSubFmt: String get() = map["moreStreakFreezeSubFmt"] ?: "Protect streak 1 day · Owned: %d"
+    val moreBuddySkinsFmt: String get() = map["moreBuddySkinsFmt"] ?: "Study Buddy Skins (%d)"
+    val moreLanguageFmt: String get() = map["moreLanguageFmt"] ?: "Language (%d)"
+    val moreGuideTitle: String get() = map["moreGuideTitle"] ?: "All-Features Guide"
+    val moreGuideSub: String get() = map["moreGuideSub"] ?: "Replay the animated 3-frame StudyFlow tour"
+    val moreSyncedStatus: String get() = map["moreSyncedStatus"] ?: "Synced"
+    val moreAccountTitle: String get() = map["moreAccountTitle"] ?: "Account & Cloud Sync"
+    val moreAccountDesc: String get() = map["moreAccountDesc"] ?: "Sign in with Google to automatically back up sessions, goals, themes & Pro unlocks across devices."
+    val moreAccountNoConfig: String get() = map["moreAccountNoConfig"] ?: "Add google-services.json in android/app/ to connect Google Sign-In & Firestore Cloud Sync."
+    val moreContinueGoogle: String get() = map["moreContinueGoogle"] ?: "Continue with Google"
+    val moreSigningIn: String get() = map["moreSigningIn"] ?: "Signing in..."
+    val moreLastSyncedFmt: String get() = map["moreLastSyncedFmt"] ?: "Last synced: %s"
+    val moreNotSyncedYet: String get() = map["moreNotSyncedYet"] ?: "Not synced yet"
+    val moreSyncNow: String get() = map["moreSyncNow"] ?: "Sync Now"
+    val moreSyncing: String get() = map["moreSyncing"] ?: "Syncing..."
+    val moreSignOut: String get() = map["moreSignOut"] ?: "Sign Out"
+    val moreInviteFriend: String get() = map["moreInviteFriend"] ?: "Invite a Friend"
+    val moreShareUnavailable: String get() = map["moreShareUnavailable"] ?: "Share unavailable on this device"
+    val moreRedeemCode: String get() = map["moreRedeemCode"] ?: "Redeem Code"
+    val moreRedeemSubUnlocked: String get() = map["moreRedeemSubUnlocked"] ?: "All Looks, Palettes, Accents, Wallpapers & Clocks unlocked"
+    val moreRedeemSubLocked: String get() = map["moreRedeemSubLocked"] ?: "Unlock all Looks, Palettes, Accents, Wallpapers & Clocks"
+    val moreCheckUpdates: String get() = map["moreCheckUpdates"] ?: "Check for Updates"
+    val moreInstalledVersionFmt: String get() = map["moreInstalledVersionFmt"] ?: "Installed: StudyFlow v%s"
+    val moreUpToDateFmt: String get() = map["moreUpToDateFmt"] ?: "You're on StudyFlow v%s"
+    val updateAvailableTitle: String get() = map["updateAvailableTitle"] ?: "Update Available"
+    val updateAvailableBodyFmt: String get() = map["updateAvailableBodyFmt"] ?: "StudyFlow v%s is ready (you're on v%s). Update for the latest improvements."
+    val updateOnItchBtn: String get() = map["updateOnItchBtn"] ?: "Update on itch.io"
+    val updateLaterBtn: String get() = map["updateLaterBtn"] ?: "Later"
+    val updateChecking: String get() = map["updateChecking"] ?: "Checking for updates..."
+    val updateOfflineToast: String get() = map["updateOfflineToast"] ?: "Couldn't check for updates right now"
+    val adWatchXpBtn: String get() = map["adWatchXpBtn"] ?: "Watch Short Ad · +50 XP"
+    val adLeftTodayFmt: String get() = map["adLeftTodayFmt"] ?: "%d/%d left today"
+    val adDailyCapReached: String get() = map["adDailyCapReached"] ?: "Daily limit reached"
+    val adXpEarnedFmt: String get() = map["adXpEarnedFmt"] ?: "+%d XP earned!"
+    val adDoubleXpBtn: String get() = map["adDoubleXpBtn"] ?: "Claim 2× Session XP"
+    val adDoubleXpEarnedFmt: String get() = map["adDoubleXpEarnedFmt"] ?: "2× bonus! +%d XP"
+    val adDoubleXpClaimed: String get() = map["adDoubleXpClaimed"] ?: "2× XP Claimed"
+    val adWatchFreezeBtn: String get() = map["adWatchFreezeBtn"] ?: "Watch Ad · Earn 1 Streak Freeze"
+    val adFreezeEarned: String get() = map["adFreezeEarned"] ?: "Streak Freeze earned!"
+    val adNotReadyToast: String get() = map["adNotReadyToast"] ?: "Ad is loading, please try again shortly"
+    val adNotCompletedToast: String get() = map["adNotCompletedToast"] ?: "Watch the full ad to claim your reward"
+    val morePrivacyPolicy: String get() = map["morePrivacyPolicy"] ?: "Privacy Policy"
+    val morePrivacyError: String get() = map["morePrivacyError"] ?: "Unable to open Privacy Policy link"
+    val moreResetData: String get() = map["moreResetData"] ?: "Reset App Data"
+    val morePreviewUnlockTitle: String get() = map["morePreviewUnlockTitle"] ?: "Preview & Unlock"
+    val moreUnlockForXpFmt: String get() = map["moreUnlockForXpFmt"] ?: "Unlock for %d XP"
+    val moreNeedXpFmt: String get() = map["moreNeedXpFmt"] ?: "Need %d XP"
+    val moreRedeemUnlockAll: String get() = map["moreRedeemUnlockAll"] ?: "Redeem Code (Unlock All)"
+    val moreRedeemDialogTitle: String get() = map["moreRedeemDialogTitle"] ?: "Redeem Unlock Code"
+    val moreRedeemDialogBody: String get() = map["moreRedeemDialogBody"] ?: "Enter your private StudyFlow code to unlock all 20 Looks, 11 Palettes, 16 Accents, 27 Wallpapers, and 9 Clock Styles."
+    val moreRedeemPlaceholder: String get() = map["moreRedeemPlaceholder"] ?: "Enter code"
+    val moreRedeemInvalid: String get() = map["moreRedeemInvalid"] ?: "Invalid code. Please double-check and try again."
+    val moreRedeemSuccess: String get() = map["moreRedeemSuccess"] ?: "All Looks, Palettes, Accents, Wallpapers & Clocks unlocked!"
+    val moreResetDialogTitle: String get() = map["moreResetDialogTitle"] ?: "Reset App Data?"
+    val moreResetDialogBody: String get() = map["moreResetDialogBody"] ?: "This clears all study logs, tasks, exam targets, reminders, XP, and theme preferences on this device. This cannot be undone."
+    val moreResetDone: String get() = map["moreResetDone"] ?: "App data reset"
+    val moreAppliedFmt: String get() = map["moreAppliedFmt"] ?: "Applied %s"
+    val moreUnlockedAppliedFmt: String get() = map["moreUnlockedAppliedFmt"] ?: "Unlocked & applied %s!"
+    val moreNeedXpOrCodeFmt: String get() = map["moreNeedXpOrCodeFmt"] ?: "Need %d XP (or redeem a code)"
+    val morePeriodDaily: String get() = map["morePeriodDaily"] ?: "DAILY"
+    val morePeriodWeekly: String get() = map["morePeriodWeekly"] ?: "WEEKLY"
+    val moreQuestFocusTitle: String get() = map["moreQuestFocusTitle"] ?: "Focus Sprint"
+    val moreQuestFocusSub: String get() = map["moreQuestFocusSub"] ?: "Log 25 minutes of deep focus today"
+    val moreQuestTasksTitle: String get() = map["moreQuestTasksTitle"] ?: "Checklist Clear"
+    val moreQuestTasksSub: String get() = map["moreQuestTasksSub"] ?: "Complete 3 study tasks"
+    val moreQuestStreakTitle: String get() = map["moreQuestStreakTitle"] ?: "Streak Keeper"
+    val moreQuestStreakSub: String get() = map["moreQuestStreakSub"] ?: "Reach a 3-day study streak"
+    val moreQuestMarathonTitle: String get() = map["moreQuestMarathonTitle"] ?: "Weekly Marathon"
+    val moreQuestMarathonSub: String get() = map["moreQuestMarathonSub"] ?: "Study 5 hours this week"
+    val moreQuestMasterTitle: String get() = map["moreQuestMasterTitle"] ?: "Task Master"
+    val moreQuestMasterSub: String get() = map["moreQuestMasterSub"] ?: "Complete 10 study tasks overall"
+    val moreBadgeTapXpFmt: String get() = map["moreBadgeTapXpFmt"] ?: "Tap +%d XP"
+    val moreBadgeUnlockedToastFmt: String get() = map["moreBadgeUnlockedToastFmt"] ?: "%s unlocked"
+    val guideSlide1Title: String get() = map["guideSlide1Title"] ?: "Focus Without Friction"
+    val guideSlide1Sub: String get() = map["guideSlide1Sub"] ?: "Drag the dial ring smoothly from 1 to 180 minutes, pick 9 clock styles, 6 fonts, and offline ambient sounds."
+    val guideSlide2Title: String get() = map["guideSlide2Title"] ?: "Track Momentum & Plan"
+    val guideSlide2Sub: String get() = map["guideSlide2Sub"] ?: "See Focus Score, 90-day heatmaps, exam countdowns, adaptive daily blocks, and share 1080×1350 PNG report cards."
+    val guideSlide3Title: String get() = map["guideSlide3Title"] ?: "Customize & Level Up"
+    val guideSlide3Sub: String get() = map["guideSlide3Sub"] ?: "Earn XP from focus sessions, tasks & quests. Unlock 18 badges, Study Buddy skins, streak freezes, and 20 looks."
+    val guideStartFocusing: String get() = map["guideStartFocusing"] ?: "Start Focusing"
+    val ambientOff: String get() = map["ambientOff"] ?: "Off"
+    val ambientRain: String get() = map["ambientRain"] ?: "Rain"
+    val ambientLofi: String get() = map["ambientLofi"] ?: "Lo-Fi Hum"
+    val ambientWhite: String get() = map["ambientWhite"] ?: "White Noise"
+    val ambientForest: String get() = map["ambientForest"] ?: "Forest Wind"
+    val ambientCafe: String get() = map["ambientCafe"] ?: "Cafe / Brown"
+    val chimeBell: String get() = map["chimeBell"] ?: "Soft Bell"
+    val chimeCrystal: String get() = map["chimeCrystal"] ?: "Crystal Ping"
+    val chimeGong: String get() = map["chimeGong"] ?: "Warm Gong"
+    val chimeWood: String get() = map["chimeWood"] ?: "Crisp Chime"
+    val chimeChord: String get() = map["chimeChord"] ?: "Rising Triad"
+    val clockClassic: String get() = map["clockClassic"] ?: "Classic Ring"
+    val clockNeon: String get() = map["clockNeon"] ?: "Neon Glow"
+    val clockMinimal: String get() = map["clockMinimal"] ?: "Minimal Dial"
+    val clockFlip: String get() = map["clockFlip"] ?: "Flip Clock"
+    val clockHourglass: String get() = map["clockHourglass"] ?: "Hourglass"
+    val clockOrbit: String get() = map["clockOrbit"] ?: "Planet Orbit"
+    val clockWave: String get() = map["clockWave"] ?: "Liquid Wave"
+    val clockSunrise: String get() = map["clockSunrise"] ?: "Sunrise Arc"
+    val clockPulse: String get() = map["clockPulse"] ?: "Breathing Pulse"
+
+    override fun equals(other: Any?): Boolean =
+        this === other || (other is AppStrings && code == other.code)
+
+    override fun hashCode(): Int = code.hashCode()
+
     fun tabLabel(tab: StudyTab): String = when (tab) {
         StudyTab.TIMER -> tabTimer
         StudyTab.INSIGHTS -> tabInsights
@@ -485,2302 +466,2321 @@ data class AppStrings(
         ClockStyle.BREATHING_PULSE -> clockPulse
     }
 
-    fun monthName(zeroBased: Int): String = calMonths.getOrElse(zeroBased) { calMonths.first() }
-    fun weekdayShort(zeroBasedSun: Int): String = calWeekdaysShort.getOrElse(zeroBasedSun) { calWeekdaysShort.first() }
-    fun weekdaySingle(zeroBasedSun: Int): String = calWeekdaysSingle.getOrElse(zeroBasedSun) { calWeekdaysSingle.first() }
+    fun monthName(zeroBased: Int): String = calMonths.getOrElse(zeroBased) { calMonths.firstOrNull().orEmpty() }
+    fun weekdayShort(zeroBasedSun: Int): String = calWeekdaysShort.getOrElse(zeroBasedSun) { calWeekdaysShort.firstOrNull().orEmpty() }
+    fun weekdaySingle(zeroBasedSun: Int): String = calWeekdaysSingle.getOrElse(zeroBasedSun) { calWeekdaysSingle.firstOrNull().orEmpty() }
 }
 
-private val APP_STRINGS_EN = AppStrings(
-    code = "en",
-    commonDone = "Done",
-    commonCancel = "Cancel",
-    commonClose = "Close",
-    commonAdd = "Add",
-    commonSave = "Save",
-    commonDelete = "Delete",
-    commonEdit = "Edit",
-    commonStart = "Start",
-    commonFocus = "Focus",
-    commonAll = "All",
-    commonNone = "None",
-    commonActive = "Active",
-    commonToday = "Today",
-    commonSkip = "Skip",
-    commonNext = "Next",
-    commonUnlock = "Unlock",
-    commonReset = "Reset",
-    commonLocked = "Locked",
-    commonClaimed = "Claimed",
-    commonEquipped = "Equipped",
-    commonEquip = "Equip",
-    commonMinShort = "m",
-    commonHourShort = "h",
-    commonDayShort = "d",
-    commonDays = "Days",
-    commonHours = "Hours",
-    commonMins = "Mins",
-    commonLeft = "left",
-    commonDark = "Dark",
-    commonLight = "Light",
-    headerToday = "Today",
-    headerLevelShort = "Lv",
-    headerDaily = "Daily",
-    headerShop = "Shop",
-    headerAlertsOn = "Alerts on",
-    headerAlertsOff = "Alerts off",
-    headerSettings = "Settings",
-    headerLightMode = "Switch to Light Mode",
-    headerDarkMode = "Switch to Dark Mode",
-    xpShopTitle = "XP Shop",
-    xpShopBalancePrefix = "Balance",
-    xpShopFreezesOwnedPrefix = "Streak Freezes owned",
-    xpShopBuyFreezeFmt = "Buy Streak Freeze (%d XP)",
-    xpShopOpenFull = "Open Full XP Shop",
-    xpShopFreezeAdded = "Streak Freeze added!",
-    xpShopNeedXpFmt = "Need %d XP",
-    tabTimer = "Timer",
-    tabInsights = "Insights",
-    tabTasks = "Tasks",
-    tabPlan = "Plan",
-    tabCalendar = "Calendar",
-    tabMore = "More",
-    modeFocus = "Focus",
-    modeTimer = "Timer Mode",
-    modeBreak = "Break",
-    dialHintIdle = "Drag ring to set minutes",
-    dialHintRunning = "Stay locked in",
-    dialHintPaused = "Paused — tap Resume",
-    dialHintBreak = "Rest & recharge",
-    dialHintCountUp = "Stopwatch running",
-    timerStatToday = "Daily Study",
-    timerStatSessions = "Sessions",
-    timerStatGoal = "Daily Goal",
-    timerStartFocus = "Start Focus",
-    timerStartTimer = "Start Timer",
-    timerStartBreak = "Start Break",
-    timerPause = "Pause",
-    timerResume = "Resume",
-    timerFinishLog = "Finish & Log",
-    timerReset = "Reset",
-    timerFullscreen = "Fullscreen Focus",
-    timerManage = "+ Manage",
-    timerNewSubject = "New Subject",
-    timerPickColor = "Pick Color",
-    timerPickTask = "Pick Focus Task",
-    timerFreeFocus = "Free Focus (No Task)",
-    timerQuickAddTask = "Quick Add Task",
-    timerAddAndLock = "Add & Lock",
-    timerOpenTasks = "Open Tasks",
-    timerAutoPomodoro = "Auto-Pomodoro",
-    timerAutoPomodoroSub = "Cycle Focus and Break automatically",
-    timerBreakLabel = "Break:",
-    timerAutoFullscreen = "Auto Fullscreen on Start",
-    timerAutoFullscreenSub = "Open distraction-free clock automatically",
-    timerClockStyleAndFont = "Clock Style & Font",
-    timerClockStylesPreview = "9 Clock Styles · Live Preview",
-    timerClockFontsCount = "6 Clock Fonts",
-    timerSoundAudioTitle = "Focus Audio & Chimes",
-    timerAmbientOffline = "Ambient Sound (100% offline)",
-    timerAmbientVolume = "Ambient Volume",
-    timerChimeTapPreview = "Completion Chime (tap to preview)",
-    timerSubjectPlaceholder = "Subject name",
-    timerTaskTitlePlaceholder = "What are you studying?",
-    fsPhaseFocus = "FOCUS",
-    fsPhaseBreak = "BREAK",
-    fsPhaseTimer = "TIMER",
-    fsTitleFocus = "Deep Focus Session",
-    fsTitleBreak = "Recharge & Breathe",
-    fsTitleCountUp = "Open Focus Session",
-    fsAudioMuted = "Audio muted",
-    fsSoundscapePrefix = "Soundscape",
-    fsChimePrefix = "Chime",
-    fsSoundOn = "Sound On",
-    fsMuted = "Muted",
-    fsExitConfirmTitle = "End or keep running in background?",
-    fsExitConfirmBody = "Your session is still ticking. Minimize to keep it running or end it now.",
-    fsKeepRunning = "Keep Running",
-    fsEndSession = "End Session",
-    scTitleComplete = "Session Complete!",
-    scTitleBreak = "Break Complete!",
-    scTitleTooShort = "Under 10m — Not Logged",
-    scBodyComplete = "Awesome work staying locked in. Keep the momentum going!",
-    scBodyBreak = "You're recharged and ready to jump back into deep focus.",
-    scBodyTooShort = "Timer sessions must be at least 10 minutes to count toward your daily total and XP.",
-    scFocused = "Focused",
-    scStreak = "Streak",
-    scStartBreakFmt = "Start Break (%dm)",
-    buddyTitle = "Study Buddy",
-    buddyTipTimerActiveFmt = "Nice momentum: %dm logged today. Keep your rhythm steady.",
-    buddyTipTimerIdle = "Ready when you are. Drag me along the edge or collapse me anytime.",
-    buddyTipInsightsStreakFmt = "Your %d-day streak is live. Check your Focus Score and report card.",
-    buddyTipInsightsEmpty = "Log your first focus session to unlock heatmaps and weekly report cards.",
-    buddyTipTasks = "Keep tasks small and clear so each fits inside a single focus block.",
-    buddyTipPlan = "I stay tucked at bottom-right so Auto-Pomodoro and rest days stay clear.",
-    buddyTipCalendar = "Exam countdowns and smart reminders stay fully visible above the dock.",
-    buddyTipMore = "Try new Complete Looks, wallpapers, and Study Buddy skins in Appearance.",
-    insightsTitle = "Study Insights",
-    insightsSubtitle = "Consistency trends, peak hours, streak defense & weekly report cards.",
-    insightsFocusScore = "Focus Score",
-    insightsCurrent = "Current",
-    insightsBest = "Best",
-    insightsTotal = "Total",
-    insightsWeeklyCompare = "This Week vs. Last Week",
-    insightsThisWeek = "This Week",
-    insightsLastWeek = "Last Week",
-    insightsCompareEmpty = "Start a focus session to compare weeks",
-    insightsHeatmap90 = "90-Day Activity",
-    insightsLess = "Less",
-    insightsMore = "More",
-    insightsLogged = "logged",
-    insightsSubjectDonut = "Time by Subject",
-    insightsDonutEmpty = "Tag your focus sessions with a subject to visualize your study balance here.",
-    insightsMoreSubjectsFmt = "+%d more subjects",
-    insightsPeakHours = "Peak Study Hours",
-    insightsTasks7Day = "7-Day Tasks Completed",
-    insightsTasksEmpty = "Completed tasks will appear here as you check them off in the Tasks tab.",
-    insightsStreakRescue = "Streak & Rescue",
-    insightsLongest = "Longest",
-    insightsFreezes = "Freezes",
-    insightsProtectedToday = "Protected Today",
-    insightsApplyFreezeFmt = "Apply Streak Freeze (%d left)",
-    insightsGetFreezeInShop = "Get Streak Freeze in XP Shop",
-    insightsRecentSessions = "Recent Sessions",
-    insightsRecentEmpty = "Complete your first focus session on the Timer tab to build your study log.",
-    insightsReportCard = "Weekly Report Card",
-    insightsSaveImage = "Save Image",
-    insightsReportSaved = "Weekly Report Card saved to Pictures!",
-    insightsReportFailed = "Could not save report card",
-    insightsReportSessionsShort = "Sess",
-    insightsReportStreakShort = "Strk",
-    tasksTitle = "Study To-Do List",
-    tasksSummaryFmt = "%d pending · %d total",
-    tasksLog15 = "Log 15 min",
-    tasksNewTask = "New Task",
-    tasksRenameGoalTitle = "Rename Daily Goal",
-    tasksRenameGoalHint = "Goal title",
-    tasksAllSubjects = "All Subjects",
-    tasksCompleted = "Completed",
-    tasksOptions = "Task Options",
-    tasksClearDate = "Clear Date",
-    tasksPriorityLow = "Low",
-    tasksPriorityMedium = "Medium",
-    tasksPriorityHigh = "High",
-    tasksFilterAll = "All",
-    tasksFilterActive = "Active",
-    tasksFilterDone = "Done",
-    tasksEmptyTitle = "No tasks here yet",
-    tasksEmptyBody = "Tap + New Task to add a focused study item.",
-    tasksQuickLoggedToast = "+15 min logged!",
-    tasksDueLabel = "Due Date",
-    tasksDurationLabel = "Duration",
-    tasksSubjectLabel = "Subject",
-    tasksPriorityLabel = "Priority",
-    tasksEditTaskTitle = "Edit Task",
-    planTitle = "Adaptive Study Planner",
-    planSubtitle = "Balanced daily blocks built automatically around your exams & rest days.",
-    planDailyLimit = "Daily Study Limit",
-    planActiveDaysFmt = "%d active days / wk",
-    planRestDays = "Rest Days (skipped)",
-    planSubjectsExams = "Subjects & Exam Targets",
-    planAddEntry = "Add Entry",
-    planNoTargetsTitle = "No exam targets yet",
-    planNoTargetsBody = "Tap Add Entry with a subject, exam date, difficulty, and hours needed. StudyFlow will build your adaptive daily schedule automatically.",
-    planAutoBlocks = "Auto-Generated Study Blocks",
-    planPlannedFmt = "%s planned",
-    planToTaskBtn = "+ Task",
-    planEditTarget = "Edit Target",
-    planDeleteTarget = "Delete Target",
-    planDifficultyEasy = "Easy",
-    planDifficultyMedium = "Medium",
-    planDifficultyHard = "Hard",
-    planHoursNeeded = "Hours needed",
-    planHoursDone = "Hours done",
-    planExamDate = "Exam date",
-    calTitle = "Exam Calendar",
-    calSubtitle = "Track exam countdowns, daily schedules & smart reminders.",
-    calLegendExam = "Exam",
-    calLegendTask = "Task",
-    calLegendFocused = "Focused",
-    calScheduleTitle = "Schedule",
-    calAddTaskBtn = "+ Task",
-    calAddExamBtn = "+ Exam",
-    calNothingScheduledFmt = "Nothing scheduled on %s yet. Use + Task or + Exam above to plan this day.",
-    calLiveCountdowns = "Live Exam Countdowns",
-    calNoExamsTitle = "No exams added yet",
-    calNoExamsBody = "Add an exam here or in the Plan tab — both stay synced automatically with live countdowns and adaptive study blocks.",
-    calPrepProgress = "Study prep progress",
-    calSmartReminder = "Smart Daily Reminder",
-    calNotesLabel = "Target Score / Notes (Optional)",
-    calNotesPlaceholder = "e.g., Aim for 95% · Chapters 1–8",
-    calReminderActive = "Reminder active",
-    calReminderTime = "Reminder Time",
-    calEditExam = "Edit Exam",
-    calDeleteExam = "Delete Exam",
-    calPhaseToday = "TODAY",
-    calPhaseTomorrow = "TOMORROW",
-    calPhasePassed = "PASSED",
-    calPhaseUpcoming = "UPCOMING",
+private fun englishStrings(): AppStrings = AppStrings(
+    map = buildMap(384) {
+        put("code", "en")
+        put("commonDone", "Done")
+        put("commonCancel", "Cancel")
+        put("commonClose", "Close")
+        put("commonAdd", "Add")
+        put("commonSave", "Save")
+        put("commonDelete", "Delete")
+        put("commonEdit", "Edit")
+        put("commonStart", "Start")
+        put("commonFocus", "Focus")
+        put("commonAll", "All")
+        put("commonNone", "None")
+        put("commonActive", "Active")
+        put("commonToday", "Today")
+        put("commonSkip", "Skip")
+        put("commonNext", "Next")
+        put("commonUnlock", "Unlock")
+        put("commonReset", "Reset")
+        put("commonLocked", "Locked")
+        put("commonClaimed", "Claimed")
+        put("commonEquipped", "Equipped")
+        put("commonEquip", "Equip")
+        put("commonMinShort", "m")
+        put("commonHourShort", "h")
+        put("commonDayShort", "d")
+        put("commonDays", "Days")
+        put("commonHours", "Hours")
+        put("commonMins", "Mins")
+        put("commonLeft", "left")
+        put("commonDark", "Dark")
+        put("commonLight", "Light")
+        put("headerToday", "Today")
+        put("headerLevelShort", "Lv")
+        put("headerDaily", "Daily")
+        put("headerShop", "Shop")
+        put("headerAlertsOn", "Alerts on")
+        put("headerAlertsOff", "Alerts off")
+        put("headerSettings", "Settings")
+        put("headerLightMode", "Switch to Light Mode")
+        put("headerDarkMode", "Switch to Dark Mode")
+        put("xpShopTitle", "XP Shop")
+        put("xpShopBalancePrefix", "Balance")
+        put("xpShopFreezesOwnedPrefix", "Streak Freezes owned")
+        put("xpShopBuyFreezeFmt", "Buy Streak Freeze (%d XP)")
+        put("xpShopOpenFull", "Open Full XP Shop")
+        put("xpShopFreezeAdded", "Streak Freeze added!")
+        put("xpShopNeedXpFmt", "Need %d XP")
+        put("tabTimer", "Timer")
+        put("tabInsights", "Insights")
+        put("tabTasks", "Tasks")
+        put("tabPlan", "Plan")
+        put("tabCalendar", "Calendar")
+        put("tabMore", "More")
+        put("modeFocus", "Focus")
+        put("modeTimer", "Timer Mode")
+        put("modeBreak", "Break")
+        put("dialHintIdle", "Drag ring to set minutes")
+        put("dialHintRunning", "Stay locked in")
+        put("dialHintPaused", "Paused — tap Resume")
+        put("dialHintBreak", "Rest & recharge")
+        put("dialHintCountUp", "Stopwatch running")
+        put("timerStatToday", "Daily Study")
+        put("timerStatSessions", "Sessions")
+        put("timerStatGoal", "Daily Goal")
+        put("timerStartFocus", "Start Focus")
+        put("timerStartTimer", "Start Timer")
+        put("timerStartBreak", "Start Break")
+        put("timerPause", "Pause")
+        put("timerResume", "Resume")
+        put("timerFinishLog", "Finish & Log")
+        put("timerReset", "Reset")
+        put("timerFullscreen", "Fullscreen Focus")
+        put("timerManage", "+ Manage")
+        put("timerNewSubject", "New Subject")
+        put("timerPickColor", "Pick Color")
+        put("timerPickTask", "Pick Focus Task")
+        put("timerFreeFocus", "Free Focus (No Task)")
+        put("timerQuickAddTask", "Quick Add Task")
+        put("timerAddAndLock", "Add & Lock")
+        put("timerOpenTasks", "Open Tasks")
+        put("timerAutoPomodoro", "Auto-Pomodoro")
+        put("timerAutoPomodoroSub", "Cycle Focus and Break automatically")
+        put("timerBreakLabel", "Break:")
+        put("timerAutoFullscreen", "Auto Fullscreen on Start")
+        put("timerAutoFullscreenSub", "Open distraction-free clock automatically")
+        put("timerClockStyleAndFont", "Clock Style & Font")
+        put("timerClockStylesPreview", "9 Clock Styles · Live Preview")
+        put("timerClockFontsCount", "6 Clock Fonts")
+        put("timerSoundAudioTitle", "Focus Audio & Chimes")
+        put("timerAmbientOffline", "Ambient Sound (100% offline)")
+        put("timerAmbientVolume", "Ambient Volume")
+        put("timerChimeTapPreview", "Completion Chime (tap to preview)")
+        put("timerSubjectPlaceholder", "Subject name")
+        put("timerTaskTitlePlaceholder", "What are you studying?")
+        put("fsPhaseFocus", "FOCUS")
+        put("fsPhaseBreak", "BREAK")
+        put("fsPhaseTimer", "TIMER")
+        put("fsTitleFocus", "Deep Focus Session")
+        put("fsTitleBreak", "Recharge & Breathe")
+        put("fsTitleCountUp", "Open Focus Session")
+        put("fsAudioMuted", "Audio muted")
+        put("fsSoundscapePrefix", "Soundscape")
+        put("fsChimePrefix", "Chime")
+        put("fsSoundOn", "Sound On")
+        put("fsMuted", "Muted")
+        put("fsExitConfirmTitle", "End or keep running in background?")
+        put("fsExitConfirmBody", "Your session is still ticking. Minimize to keep it running or end it now.")
+        put("fsKeepRunning", "Keep Running")
+        put("fsEndSession", "End Session")
+        put("scTitleComplete", "Session Complete!")
+        put("scTitleBreak", "Break Complete!")
+        put("scTitleTooShort", "Under 10m — Not Logged")
+        put("scBodyComplete", "Awesome work staying locked in. Keep the momentum going!")
+        put("scBodyBreak", "You're recharged and ready to jump back into deep focus.")
+        put("scBodyTooShort", "Timer sessions must be at least 10 minutes to count toward your daily total and XP.")
+        put("scFocused", "Focused")
+        put("scStreak", "Streak")
+        put("scStartBreakFmt", "Start Break (%dm)")
+        put("buddyTitle", "Study Buddy")
+        put("buddyTipTimerActiveFmt", "Nice momentum: %dm logged today. Keep your rhythm steady.")
+        put("buddyTipTimerIdle", "Ready when you are. Drag me along the edge or collapse me anytime.")
+        put("buddyTipInsightsStreakFmt", "Your %d-day streak is live. Check your Focus Score and report card.")
+        put("buddyTipInsightsEmpty", "Log your first focus session to unlock heatmaps and weekly report cards.")
+        put("buddyTipTasks", "Keep tasks small and clear so each fits inside a single focus block.")
+        put("buddyTipPlan", "I stay tucked at bottom-right so Auto-Pomodoro and rest days stay clear.")
+        put("buddyTipCalendar", "Exam countdowns and smart reminders stay fully visible above the dock.")
+        put("buddyTipMore", "Try new Complete Looks, wallpapers, and Study Buddy skins in Appearance.")
+        put("insightsTitle", "Study Insights")
+        put("insightsSubtitle", "Consistency trends, peak hours, streak defense & weekly report cards.")
+        put("insightsFocusScore", "Focus Score")
+        put("insightsCurrent", "Current")
+        put("insightsBest", "Best")
+        put("insightsTotal", "Total")
+        put("insightsWeeklyCompare", "This Week vs. Last Week")
+        put("insightsThisWeek", "This Week")
+        put("insightsLastWeek", "Last Week")
+        put("insightsCompareEmpty", "Start a focus session to compare weeks")
+        put("insightsHeatmap90", "90-Day Activity")
+        put("insightsLess", "Less")
+        put("insightsMore", "More")
+        put("insightsLogged", "logged")
+        put("insightsSubjectDonut", "Time by Subject")
+        put("insightsDonutEmpty", "Tag your focus sessions with a subject to visualize your study balance here.")
+        put("insightsMoreSubjectsFmt", "+%d more subjects")
+        put("insightsPeakHours", "Peak Study Hours")
+        put("insightsTasks7Day", "7-Day Tasks Completed")
+        put("insightsTasksEmpty", "Completed tasks will appear here as you check them off in the Tasks tab.")
+        put("insightsStreakRescue", "Streak & Rescue")
+        put("insightsLongest", "Longest")
+        put("insightsFreezes", "Freezes")
+        put("insightsProtectedToday", "Protected Today")
+        put("insightsApplyFreezeFmt", "Apply Streak Freeze (%d left)")
+        put("insightsGetFreezeInShop", "Get Streak Freeze in XP Shop")
+        put("insightsRecentSessions", "Recent Sessions")
+        put("insightsRecentEmpty", "Complete your first focus session on the Timer tab to build your study log.")
+        put("insightsReportCard", "Weekly Report Card")
+        put("insightsSaveImage", "Save Image")
+        put("insightsReportSaved", "Weekly Report Card saved to Pictures!")
+        put("insightsReportFailed", "Could not save report card")
+        put("insightsReportSessionsShort", "Sess")
+        put("insightsReportStreakShort", "Strk")
+        put("tasksTitle", "Study To-Do List")
+        put("tasksSummaryFmt", "%d pending · %d total")
+        put("tasksLog15", "Log 15 min")
+        put("tasksNewTask", "New Task")
+        put("tasksRenameGoalTitle", "Rename Daily Goal")
+        put("tasksRenameGoalHint", "Goal title")
+        put("tasksAllSubjects", "All Subjects")
+        put("tasksCompleted", "Completed")
+        put("tasksOptions", "Task Options")
+        put("tasksClearDate", "Clear Date")
+        put("tasksPriorityLow", "Low")
+        put("tasksPriorityMedium", "Medium")
+        put("tasksPriorityHigh", "High")
+        put("tasksFilterAll", "All")
+        put("tasksFilterActive", "Active")
+        put("tasksFilterDone", "Done")
+        put("tasksEmptyTitle", "No tasks here yet")
+        put("tasksEmptyBody", "Tap + New Task to add a focused study item.")
+        put("tasksQuickLoggedToast", "+15 min logged!")
+        put("tasksDueLabel", "Due Date")
+        put("tasksDurationLabel", "Duration")
+        put("tasksSubjectLabel", "Subject")
+        put("tasksPriorityLabel", "Priority")
+        put("tasksEditTaskTitle", "Edit Task")
+        put("planTitle", "Adaptive Study Planner")
+        put("planSubtitle", "Balanced daily blocks built automatically around your exams & rest days.")
+        put("planDailyLimit", "Daily Study Limit")
+        put("planActiveDaysFmt", "%d active days / wk")
+        put("planRestDays", "Rest Days (skipped)")
+        put("planSubjectsExams", "Subjects & Exam Targets")
+        put("planAddEntry", "Add Entry")
+        put("planNoTargetsTitle", "No exam targets yet")
+        put("planNoTargetsBody", "Tap Add Entry with a subject, exam date, difficulty, and hours needed. StudyFlow will build your adaptive daily schedule automatically.")
+        put("planAutoBlocks", "Auto-Generated Study Blocks")
+        put("planPlannedFmt", "%s planned")
+        put("planToTaskBtn", "+ Task")
+        put("planEditTarget", "Edit Target")
+        put("planDeleteTarget", "Delete Target")
+        put("planDifficultyEasy", "Easy")
+        put("planDifficultyMedium", "Medium")
+        put("planDifficultyHard", "Hard")
+        put("planHoursNeeded", "Hours needed")
+        put("planHoursDone", "Hours done")
+        put("planExamDate", "Exam date")
+        put("calTitle", "Exam Calendar")
+        put("calSubtitle", "Track exam countdowns, daily schedules & smart reminders.")
+        put("calLegendExam", "Exam")
+        put("calLegendTask", "Task")
+        put("calLegendFocused", "Focused")
+        put("calScheduleTitle", "Schedule")
+        put("calAddTaskBtn", "+ Task")
+        put("calAddExamBtn", "+ Exam")
+        put("calNothingScheduledFmt", "Nothing scheduled on %s yet. Use + Task or + Exam above to plan this day.")
+        put("calLiveCountdowns", "Live Exam Countdowns")
+        put("calNoExamsTitle", "No exams added yet")
+        put("calNoExamsBody", "Add an exam here or in the Plan tab — both stay synced automatically with live countdowns and adaptive study blocks.")
+        put("calPrepProgress", "Study prep progress")
+        put("calSmartReminder", "Smart Daily Reminder")
+        put("calNotesLabel", "Target Score / Notes (Optional)")
+        put("calNotesPlaceholder", "e.g., Aim for 95% · Chapters 1–8")
+        put("calReminderActive", "Reminder active")
+        put("calReminderTime", "Reminder Time")
+        put("calEditExam", "Edit Exam")
+        put("calDeleteExam", "Delete Exam")
+        put("calPhaseToday", "TODAY")
+        put("calPhaseTomorrow", "TOMORROW")
+        put("calPhasePassed", "PASSED")
+        put("calPhaseUpcoming", "UPCOMING")
+        put("moreTitle", "More & Extras")
+        put("moreSubtitle", "Themes, clocks, quests, audio & cloud sync")
+        put("moreDivAppearanceTitle", "Appearance & Themes")
+        put("moreDivAppearanceSub", "20 looks · 11 palettes · 16 accents · 27 walls")
+        put("moreDivClocksTitle", "Clocks & Typography")
+        put("moreDivClocksSub", "9 animated styles · 6 real clock fonts")
+        put("moreDivSoundTitle", "Sound & Study Reminders")
+        put("moreDivSoundSub", "5 chimes · 6 ambient tracks · test alert")
+        put("moreDivQuestsTitle", "Quests, Badges & XP Shop")
+        put("moreDivQuestsSub", "Quests · 18 badges · Streak Freeze · 4 skins")
+        put("moreDivLangTitle", "Language & Guide")
+        put("moreDivLangSub", "6 languages · 3-frame quick tour")
+        put("moreDivAccountTitle", "Account, Redeem & Info")
+        put("moreDivAccountSub", "Cloud sync · code unlock · updates & privacy")
+        put("moreAllPro", "All PRO")
+        put("moreAllUnlocked", "All Unlocked")
+        put("moreUnlockAll", "Unlock All")
+        put("moreLooksCountFmt", "Complete Looks (%d)")
+        put("morePalettesCountFmt", "Surface Palettes (%d)")
+        put("moreAccentsCountFmt", "Gradient Accents (%d)")
+        put("moreWallpapersCountFmt", "Wallpapers (%d)")
+        put("moreTapPreview", "Tap preview")
+        put("moreClockStylesSyncedFmt", "Clock Styles (%d · synced with Timer)")
+        put("moreClockFontsRealFmt", "Clock Fonts (%d · real typeface)")
+        put("moreChimesHeading", "Completion Chime (tap to preview)")
+        put("moreAmbientHeading", "Ambient Soundscape")
+        put("moreAlertsTitle", "Notifications & Alerts")
+        put("moreAlertsOnSub", "Study reminders enabled")
+        put("moreAlertsOffSub", "Tap to allow reminders")
+        put("moreTestAlertBtn", "Test Alert")
+        put("moreTestAlertTitle", "StudyFlow Test Alert")
+        put("moreTestAlertBody", "Reminders and completion chimes are working cleanly.")
+        put("moreTestAlertSent", "Test alert & chime sent!")
+        put("moreTestAlertNeedPerm", "Played chime — allow notifications to test banner")
+        put("moreAlertsOnStatus", "Alerts On")
+        put("moreAlertsMutedStatus", "Muted")
+        put("moreHapticsTitle", "Haptic Feedback")
+        put("moreHapticsSub", "Subtle tactile taps on controls")
+        put("moreQuestsHeading", "Daily & Weekly Quests")
+        put("moreClaimedFmt", "%d / %d Claimed")
+        put("moreClaimBtnFmt", "Claim +%d")
+        put("moreBadgesHeading", "Badges Gallery")
+        put("moreViewAllFmt", "View All (%d / %d)")
+        put("moreAllBadgesTitle", "All Badges")
+        put("moreShopHeading", "XP Shop")
+        put("moreXpAvailableFmt", "%d XP available")
+        put("moreStreakFreeze", "Streak Freeze")
+        put("moreStreakFreezeSubFmt", "Protect streak 1 day · Owned: %d")
+        put("moreBuddySkinsFmt", "Study Buddy Skins (%d)")
+        put("moreLanguageFmt", "Language (%d)")
+        put("moreGuideTitle", "All-Features Guide")
+        put("moreGuideSub", "Replay the animated 3-frame StudyFlow tour")
+        put("moreSyncedStatus", "Synced")
+        put("moreAccountTitle", "Account & Cloud Sync")
+        put("moreAccountDesc", "Sign in with Google to automatically back up sessions, goals, themes & Pro unlocks across devices.")
+        put("moreAccountNoConfig", "Add google-services.json in android/app/ to connect Google Sign-In & Firestore Cloud Sync.")
+        put("moreContinueGoogle", "Continue with Google")
+        put("moreSigningIn", "Signing in...")
+        put("moreLastSyncedFmt", "Last synced: %s")
+        put("moreNotSyncedYet", "Not synced yet")
+        put("moreSyncNow", "Sync Now")
+        put("moreSyncing", "Syncing...")
+        put("moreSignOut", "Sign Out")
+        put("moreInviteFriend", "Invite a Friend")
+        put("moreShareUnavailable", "Share unavailable on this device")
+        put("moreRedeemCode", "Redeem Code")
+        put("moreRedeemSubUnlocked", "All Looks, Palettes, Accents, Wallpapers & Clocks unlocked")
+        put("moreRedeemSubLocked", "Unlock all Looks, Palettes, Accents, Wallpapers & Clocks")
+        put("moreCheckUpdates", "Check for Updates")
+        put("moreInstalledVersionFmt", "Installed: StudyFlow v%s")
+        put("moreUpToDateFmt", "You're on StudyFlow v%s")
+        put("updateAvailableTitle", "Update Available")
+        put("updateAvailableBodyFmt", "StudyFlow v%s is ready (you're on v%s). Update for the latest improvements.")
+        put("updateOnItchBtn", "Update on itch.io")
+        put("updateLaterBtn", "Later")
+        put("updateChecking", "Checking for updates...")
+        put("updateOfflineToast", "Couldn't check for updates right now")
+        put("adWatchXpBtn", "Watch Short Ad · +50 XP")
+        put("adLeftTodayFmt", "%d/%d left today")
+        put("adDailyCapReached", "Daily limit reached")
+        put("adXpEarnedFmt", "+%d XP earned!")
+        put("adDoubleXpBtn", "Claim 2× Session XP")
+        put("adDoubleXpEarnedFmt", "2× bonus! +%d XP")
+        put("adDoubleXpClaimed", "2× XP Claimed")
+        put("adWatchFreezeBtn", "Watch Ad · Earn 1 Streak Freeze")
+        put("adFreezeEarned", "Streak Freeze earned!")
+        put("adNotReadyToast", "Ad is loading, please try again shortly")
+        put("adNotCompletedToast", "Watch the full ad to claim your reward")
+        put("morePrivacyPolicy", "Privacy Policy")
+        put("morePrivacyError", "Unable to open Privacy Policy link")
+        put("moreResetData", "Reset App Data")
+        put("morePreviewUnlockTitle", "Preview & Unlock")
+        put("moreUnlockForXpFmt", "Unlock for %d XP")
+        put("moreNeedXpFmt", "Need %d XP")
+        put("moreRedeemUnlockAll", "Redeem Code (Unlock All)")
+        put("moreRedeemDialogTitle", "Redeem Unlock Code")
+        put("moreRedeemDialogBody", "Enter your private StudyFlow code to unlock all 20 Looks, 11 Palettes, 16 Accents, 27 Wallpapers, and 9 Clock Styles.")
+        put("moreRedeemPlaceholder", "Enter code")
+        put("moreRedeemInvalid", "Invalid code. Please double-check and try again.")
+        put("moreRedeemSuccess", "All Looks, Palettes, Accents, Wallpapers & Clocks unlocked!")
+        put("moreResetDialogTitle", "Reset App Data?")
+        put("moreResetDialogBody", "This clears all study logs, tasks, exam targets, reminders, XP, and theme preferences on this device. This cannot be undone.")
+        put("moreResetDone", "App data reset")
+        put("moreAppliedFmt", "Applied %s")
+        put("moreUnlockedAppliedFmt", "Unlocked & applied %s!")
+        put("moreNeedXpOrCodeFmt", "Need %d XP (or redeem a code)")
+        put("morePeriodDaily", "DAILY")
+        put("morePeriodWeekly", "WEEKLY")
+        put("moreQuestFocusTitle", "Focus Sprint")
+        put("moreQuestFocusSub", "Log 25 minutes of deep focus today")
+        put("moreQuestTasksTitle", "Checklist Clear")
+        put("moreQuestTasksSub", "Complete 3 study tasks")
+        put("moreQuestStreakTitle", "Streak Keeper")
+        put("moreQuestStreakSub", "Reach a 3-day study streak")
+        put("moreQuestMarathonTitle", "Weekly Marathon")
+        put("moreQuestMarathonSub", "Study 5 hours this week")
+        put("moreQuestMasterTitle", "Task Master")
+        put("moreQuestMasterSub", "Complete 10 study tasks overall")
+        put("moreBadgeTapXpFmt", "Tap +%d XP")
+        put("moreBadgeUnlockedToastFmt", "%s unlocked")
+        put("guideSlide1Title", "Focus Without Friction")
+        put("guideSlide1Sub", "Drag the dial ring smoothly from 1 to 180 minutes, pick 9 clock styles, 6 fonts, and offline ambient sounds.")
+        put("guideSlide2Title", "Track Momentum & Plan")
+        put("guideSlide2Sub", "See Focus Score, 90-day heatmaps, exam countdowns, adaptive daily blocks, and share 1080×1350 PNG report cards.")
+        put("guideSlide3Title", "Customize & Level Up")
+        put("guideSlide3Sub", "Earn XP from focus sessions, tasks & quests. Unlock 18 badges, Study Buddy skins, streak freezes, and 20 looks.")
+        put("guideStartFocusing", "Start Focusing")
+        put("ambientOff", "Off")
+        put("ambientRain", "Rain")
+        put("ambientLofi", "Lo-Fi Hum")
+        put("ambientWhite", "White Noise")
+        put("ambientForest", "Forest Wind")
+        put("ambientCafe", "Cafe / Brown")
+        put("chimeBell", "Soft Bell")
+        put("chimeCrystal", "Crystal Ping")
+        put("chimeGong", "Warm Gong")
+        put("chimeWood", "Crisp Chime")
+        put("chimeChord", "Rising Triad")
+        put("clockClassic", "Classic Ring")
+        put("clockNeon", "Neon Glow")
+        put("clockMinimal", "Minimal Dial")
+        put("clockFlip", "Flip Clock")
+        put("clockHourglass", "Hourglass")
+        put("clockOrbit", "Planet Orbit")
+        put("clockWave", "Liquid Wave")
+        put("clockSunrise", "Sunrise Arc")
+        put("clockPulse", "Breathing Pulse")
+    },
     calMonths = listOf("January","February","March","April","May","June","July","August","September","October","November","December"),
     calWeekdaysShort = listOf("Sun","Mon","Tue","Wed","Thu","Fri","Sat"),
-    calWeekdaysSingle = listOf("Su","Mo","Tu","We","Th","Fr","Sa"),
-    moreTitle = "More & Extras",
-    moreSubtitle = "Themes, clocks, quests, audio & cloud sync",
-    moreDivAppearanceTitle = "Appearance & Themes",
-    moreDivAppearanceSub = "20 looks · 11 palettes · 16 accents · 27 walls",
-    moreDivClocksTitle = "Clocks & Typography",
-    moreDivClocksSub = "9 animated styles · 6 real clock fonts",
-    moreDivSoundTitle = "Sound & Study Reminders",
-    moreDivSoundSub = "5 chimes · 6 ambient tracks · test alert",
-    moreDivQuestsTitle = "Quests, Badges & XP Shop",
-    moreDivQuestsSub = "Quests · 18 badges · Streak Freeze · 4 skins",
-    moreDivLangTitle = "Language & Guide",
-    moreDivLangSub = "6 languages · 3-frame quick tour",
-    moreDivAccountTitle = "Account, Redeem & Info",
-    moreDivAccountSub = "Cloud sync · code unlock · updates & privacy",
-    moreAllPro = "All PRO",
-    moreAllUnlocked = "All Unlocked",
-    moreUnlockAll = "Unlock All",
-    moreLooksCountFmt = "Complete Looks (%d)",
-    morePalettesCountFmt = "Surface Palettes (%d)",
-    moreAccentsCountFmt = "Gradient Accents (%d)",
-    moreWallpapersCountFmt = "Wallpapers (%d)",
-    moreTapPreview = "Tap preview",
-    moreClockStylesSyncedFmt = "Clock Styles (%d · synced with Timer)",
-    moreClockFontsRealFmt = "Clock Fonts (%d · real typeface)",
-    moreChimesHeading = "Completion Chime (tap to preview)",
-    moreAmbientHeading = "Ambient Soundscape",
-    moreAlertsTitle = "Notifications & Alerts",
-    moreAlertsOnSub = "Study reminders enabled",
-    moreAlertsOffSub = "Tap to allow reminders",
-    moreTestAlertBtn = "Test Alert",
-    moreTestAlertTitle = "StudyFlow Test Alert",
-    moreTestAlertBody = "Reminders and completion chimes are working cleanly.",
-    moreTestAlertSent = "Test alert & chime sent!",
-    moreTestAlertNeedPerm = "Played chime — allow notifications to test banner",
-    moreAlertsOnStatus = "Alerts On",
-    moreAlertsMutedStatus = "Muted",
-    moreHapticsTitle = "Haptic Feedback",
-    moreHapticsSub = "Subtle tactile taps on controls",
-    moreQuestsHeading = "Daily & Weekly Quests",
-    moreClaimedFmt = "%d / %d Claimed",
-    moreClaimBtnFmt = "Claim +%d",
-    moreBadgesHeading = "Badges Gallery",
-    moreViewAllFmt = "View All (%d / %d)",
-    moreAllBadgesTitle = "All Badges",
-    moreShopHeading = "XP Shop",
-    moreXpAvailableFmt = "%d XP available",
-    moreStreakFreeze = "Streak Freeze",
-    moreStreakFreezeSubFmt = "Protect streak 1 day · Owned: %d",
-    moreBuddySkinsFmt = "Study Buddy Skins (%d)",
-    moreLanguageFmt = "Language (%d)",
-    moreGuideTitle = "All-Features Guide",
-    moreGuideSub = "Replay the animated 3-frame StudyFlow tour",
-    moreSyncedStatus = "Synced",
-    moreAccountTitle = "Account & Cloud Sync",
-    moreAccountDesc = "Sign in with Google to automatically back up sessions, goals, themes & Pro unlocks across devices.",
-    moreAccountNoConfig = "Add google-services.json in android/app/ to connect Google Sign-In & Firestore Cloud Sync.",
-    moreContinueGoogle = "Continue with Google",
-    moreSigningIn = "Signing in...",
-    moreLastSyncedFmt = "Last synced: %s",
-    moreNotSyncedYet = "Not synced yet",
-    moreSyncNow = "Sync Now",
-    moreSyncing = "Syncing...",
-    moreSignOut = "Sign Out",
-    moreInviteFriend = "Invite a Friend",
-    moreShareUnavailable = "Share unavailable on this device",
-    moreRedeemCode = "Redeem Code",
-    moreRedeemSubUnlocked = "All Looks, Palettes, Accents, Wallpapers & Clocks unlocked",
-    moreRedeemSubLocked = "Unlock all Looks, Palettes, Accents, Wallpapers & Clocks",
-    moreCheckUpdates = "Check for Updates",
-    moreInstalledVersionFmt = "Installed: StudyFlow v%s",
-    moreUpToDateFmt = "You're on StudyFlow v%s",
-    updateAvailableTitle = "Update Available",
-    updateAvailableBodyFmt = "StudyFlow v%s is ready (you're on v%s). Update for the latest improvements.",
-    updateOnItchBtn = "Update on itch.io",
-    updateLaterBtn = "Later",
-    updateChecking = "Checking for updates...",
-    updateOfflineToast = "Couldn't check for updates right now",
-    adWatchXpBtn = "Watch Short Ad · +50 XP",
-    adLeftTodayFmt = "%d/%d left today",
-    adDailyCapReached = "Daily limit reached",
-    adXpEarnedFmt = "+%d XP earned!",
-    adDoubleXpBtn = "Claim 2× Session XP",
-    adDoubleXpEarnedFmt = "2× bonus! +%d XP",
-    adDoubleXpClaimed = "2× XP Claimed",
-    adWatchFreezeBtn = "Watch Ad · Earn 1 Streak Freeze",
-    adFreezeEarned = "Streak Freeze earned!",
-    adNotReadyToast = "Ad is loading, please try again shortly",
-    adNotCompletedToast = "Watch the full ad to claim your reward",
-    morePrivacyPolicy = "Privacy Policy",
-    morePrivacyError = "Unable to open Privacy Policy link",
-    moreResetData = "Reset App Data",
-    morePreviewUnlockTitle = "Preview & Unlock",
-    moreUnlockForXpFmt = "Unlock for %d XP",
-    moreNeedXpFmt = "Need %d XP",
-    moreRedeemUnlockAll = "Redeem Code (Unlock All)",
-    moreRedeemDialogTitle = "Redeem Unlock Code",
-    moreRedeemDialogBody = "Enter your private StudyFlow code to unlock all 20 Looks, 11 Palettes, 16 Accents, 27 Wallpapers, and 9 Clock Styles.",
-    moreRedeemPlaceholder = "Enter code",
-    moreRedeemInvalid = "Invalid code. Please double-check and try again.",
-    moreRedeemSuccess = "All Looks, Palettes, Accents, Wallpapers & Clocks unlocked!",
-    moreResetDialogTitle = "Reset App Data?",
-    moreResetDialogBody = "This clears all study logs, tasks, exam targets, reminders, XP, and theme preferences on this device. This cannot be undone.",
-    moreResetDone = "App data reset",
-    moreAppliedFmt = "Applied %s",
-    moreUnlockedAppliedFmt = "Unlocked & applied %s!",
-    moreNeedXpOrCodeFmt = "Need %d XP (or redeem a code)",
-    morePeriodDaily = "DAILY",
-    morePeriodWeekly = "WEEKLY",
-    moreQuestFocusTitle = "Focus Sprint",
-    moreQuestFocusSub = "Log 25 minutes of deep focus today",
-    moreQuestTasksTitle = "Checklist Clear",
-    moreQuestTasksSub = "Complete 3 study tasks",
-    moreQuestStreakTitle = "Streak Keeper",
-    moreQuestStreakSub = "Reach a 3-day study streak",
-    moreQuestMarathonTitle = "Weekly Marathon",
-    moreQuestMarathonSub = "Study 5 hours this week",
-    moreQuestMasterTitle = "Task Master",
-    moreQuestMasterSub = "Complete 10 study tasks overall",
-    moreBadgeTapXpFmt = "Tap +%d XP",
-    moreBadgeUnlockedToastFmt = "%s unlocked",
-    guideSlide1Title = "Focus Without Friction",
-    guideSlide1Sub = "Drag the dial ring smoothly from 1 to 180 minutes, pick 9 clock styles, 6 fonts, and offline ambient sounds.",
-    guideSlide2Title = "Track Momentum & Plan",
-    guideSlide2Sub = "See Focus Score, 90-day heatmaps, exam countdowns, adaptive daily blocks, and share 1080×1350 PNG report cards.",
-    guideSlide3Title = "Customize & Level Up",
-    guideSlide3Sub = "Earn XP from focus sessions, tasks & quests. Unlock 18 badges, Study Buddy skins, streak freezes, and 20 looks.",
-    guideStartFocusing = "Start Focusing",
-    ambientOff = "Off",
-    ambientRain = "Rain",
-    ambientLofi = "Lo-Fi Hum",
-    ambientWhite = "White Noise",
-    ambientForest = "Forest Wind",
-    ambientCafe = "Cafe / Brown",
-    chimeBell = "Soft Bell",
-    chimeCrystal = "Crystal Ping",
-    chimeGong = "Warm Gong",
-    chimeWood = "Crisp Chime",
-    chimeChord = "Rising Triad",
-    clockClassic = "Classic Ring",
-    clockNeon = "Neon Glow",
-    clockMinimal = "Minimal Dial",
-    clockFlip = "Flip Clock",
-    clockHourglass = "Hourglass",
-    clockOrbit = "Planet Orbit",
-    clockWave = "Liquid Wave",
-    clockSunrise = "Sunrise Arc",
-    clockPulse = "Breathing Pulse"
+    calWeekdaysSingle = listOf("Su","Mo","Tu","We","Th","Fr","Sa")
 )
 
-private val APP_STRINGS_HI = AppStrings(
-    code = "hi",
-    commonDone = "हो गया",
-    commonCancel = "रद्द करें",
-    commonClose = "बंद करें",
-    commonAdd = "जोड़ें",
-    commonSave = "सहेजें",
-    commonDelete = "हटाएं",
-    commonEdit = "बदलें",
-    commonStart = "शुरू",
-    commonFocus = "फोकस",
-    commonAll = "सभी",
-    commonNone = "कोई नहीं",
-    commonActive = "सक्रिय",
-    commonToday = "आज",
-    commonSkip = "छोड़ें",
-    commonNext = "आगे",
-    commonUnlock = "अनलॉक",
-    commonReset = "रीसेट",
-    commonLocked = "लॉक",
-    commonClaimed = "प्राप्त",
-    commonEquipped = "सक्रिय",
-    commonEquip = "लगाएं",
-    commonMinShort = "मि",
-    commonHourShort = "घं",
-    commonDayShort = "दि",
-    commonDays = "दिन",
-    commonHours = "घंटे",
-    commonMins = "मिनट",
-    commonLeft = "बाकी",
-    commonDark = "डार्क",
-    commonLight = "लाइट",
-    headerToday = "आज",
-    headerLevelShort = "लेवल",
-    headerDaily = "दैनिक",
-    headerShop = "शॉप",
-    headerAlertsOn = "अलर्ट चालू",
-    headerAlertsOff = "अलर्ट बंद",
-    headerSettings = "सेटिंग्स",
-    headerLightMode = "लाइट मोड पर जाएं",
-    headerDarkMode = "डार्क मोड पर जाएं",
-    xpShopTitle = "XP शॉप",
-    xpShopBalancePrefix = "बैलेंस",
-    xpShopFreezesOwnedPrefix = "उपलब्ध स्ट्रीक फ्रीज़",
-    xpShopBuyFreezeFmt = "स्ट्रीक फ्रीज़ खरीदें (%d XP)",
-    xpShopOpenFull = "पूरा XP शॉप खोलें",
-    xpShopFreezeAdded = "स्ट्रीक फ्रीज़ जुड़ गया!",
-    xpShopNeedXpFmt = "%d XP चाहिए",
-    tabTimer = "टाइमर",
-    tabInsights = "इनसाइट्स",
-    tabTasks = "कार्य",
-    tabPlan = "प्लान",
-    tabCalendar = "कैलेंडर",
-    tabMore = "अधिक",
-    modeFocus = "फोकस",
-    modeTimer = "टाइमर मोड",
-    modeBreak = "ब्रेक",
-    dialHintIdle = "मिनट चुनने के लिए रिंग घुमाएं",
-    dialHintRunning = "ध्यान बनाए रखें",
-    dialHintPaused = "रुका है — जारी रखें",
-    dialHintBreak = "आराम करें और तरोताजा हों",
-    dialHintCountUp = "स्टॉपवॉच चल रही है",
-    timerStatToday = "आज की पढ़ाई",
-    timerStatSessions = "सत्र",
-    timerStatGoal = "दैनिक लक्ष्य",
-    timerStartFocus = "फोकस शुरू करें",
-    timerStartTimer = "टाइमर शुरू करें",
-    timerStartBreak = "ब्रेक शुरू करें",
-    timerPause = "रोकें",
-    timerResume = "जारी रखें",
-    timerFinishLog = "समाप्त करें",
-    timerReset = "रीसेट",
-    timerFullscreen = "फुलस्क्रीन फोकस",
-    timerManage = "+ जोड़ें",
-    timerNewSubject = "नया विषय",
-    timerPickColor = "रंग चुनें",
-    timerPickTask = "फोकस कार्य चुनें",
-    timerFreeFocus = "फ्री फोकस (बिना कार्य)",
-    timerQuickAddTask = "त्वरित कार्य जोड़ें",
-    timerAddAndLock = "जोड़ें व लॉक करें",
-    timerOpenTasks = "कार्य खोलें",
-    timerAutoPomodoro = "ऑटो-पोमोडोरो",
-    timerAutoPomodoroSub = "फोकस और ब्रेक अपने आप बदलें",
-    timerBreakLabel = "ब्रेक:",
-    timerAutoFullscreen = "शुरू पर ऑटो फुलस्क्रीन",
-    timerAutoFullscreenSub = "बिना ध्यान भटके घड़ी अपने आप खुले",
-    timerClockStyleAndFont = "घड़ी स्टाइल और फ़ॉन्ट",
-    timerClockStylesPreview = "9 घड़ी स्टाइल · लाइव प्रीव्यू",
-    timerClockFontsCount = "6 घड़ी फ़ॉन्ट",
-    timerSoundAudioTitle = "ध्वनि और चाइम",
-    timerAmbientOffline = "परिवेश ध्वनि (100% ऑफ़लाइन)",
-    timerAmbientVolume = "आवाज़ स्तर",
-    timerChimeTapPreview = "सत्र समाप्ति घंटी (सुनने हेतु टैप)",
-    timerSubjectPlaceholder = "विषय का नाम",
-    timerTaskTitlePlaceholder = "आप क्या पढ़ रहे हैं?",
-    fsPhaseFocus = "फोकस",
-    fsPhaseBreak = "ब्रेक",
-    fsPhaseTimer = "टाइमर",
-    fsTitleFocus = "गहरा फोकस सत्र",
-    fsTitleBreak = "आराम और गहरी सांस",
-    fsTitleCountUp = "खुला फोकस सत्र",
-    fsAudioMuted = "ध्वनि बंद",
-    fsSoundscapePrefix = "ध्वनि",
-    fsChimePrefix = "घंटी",
-    fsSoundOn = "ध्वनि चालू",
-    fsMuted = "म्यूट",
-    fsExitConfirmTitle = "बंद करें या पृष्ठभूमि में चलने दें?",
-    fsExitConfirmBody = "आपका सत्र अभी चल रहा है। इसे छोटा रखें या अभी समाप्त करें।",
-    fsKeepRunning = "चलने दें",
-    fsEndSession = "सत्र बंद करें",
-    scTitleComplete = "सत्र पूरा हुआ!",
-    scTitleBreak = "ब्रेक पूरा हुआ!",
-    scTitleTooShort = "10 मि से कम — दर्ज नहीं",
-    scBodyComplete = "शानदार एकाग्रता! अपनी लय ऐसे ही बनाए रखें।",
-    scBodyBreak = "आप तरोताजा हैं, अब फिर से पढ़ाई शुरू करें।",
-    scBodyTooShort = "दैनिक लक्ष्य और XP के लिए सत्र कम से कम 10 मिनट का होना चाहिए।",
-    scFocused = "पढ़ाई",
-    scStreak = "स्ट्रीक",
-    scStartBreakFmt = "ब्रेक शुरू (%d मि)",
-    buddyTitle = "स्टडी बडी",
-    buddyTipTimerActiveFmt = "शानदार गति: आज %d मिनट पूरे! अपनी लय बनाए रखें।",
-    buddyTipTimerIdle = "शुरू करने के लिए तैयार! मुझे किनारे खिसकाएं या छोटा करें।",
-    buddyTipInsightsStreakFmt = "आपकी %d दिन की स्ट्रीक चालू है। फोकस स्कोर देखें।",
-    buddyTipInsightsEmpty = "हीटमैप और रिपोर्ट कार्ड देखने के लिए पहला सत्र पूरा करें।",
-    buddyTipTasks = "कार्यों को छोटा रखें ताकि हर कार्य एक फोकस ब्लॉक में पूरा हो।",
-    buddyTipPlan = "मैं नीचे कोने में रहता हूं ताकि प्लानिंग और ब्रेक साफ दिखें।",
-    buddyTipCalendar = "परीक्षा काउंटडाउन और रिमाइंडर हमेशा डॉक के ऊपर दिखते हैं।",
-    buddyTipMore = "अपीयरेंस में नए लुक्स, वॉलपेपर और बडी स्किन आज़माएं।",
-    insightsTitle = "पढ़ाई इनसाइट्स",
-    insightsSubtitle = "निरंतरता, पीक घंटे, स्ट्रीक रक्षा और साप्ताहिक रिपोर्ट कार्ड।",
-    insightsFocusScore = "फोकस स्कोर",
-    insightsCurrent = "वर्तमान",
-    insightsBest = "सर्वश्रेष्ठ",
-    insightsTotal = "कुल",
-    insightsWeeklyCompare = "इस सप्ताह बनाम पिछला सप्ताह",
-    insightsThisWeek = "यह सप्ताह",
-    insightsLastWeek = "पिछला सप्ताह",
-    insightsCompareEmpty = "सप्ताह की तुलना के लिए एक सत्र शुरू करें",
-    insightsHeatmap90 = "90-दिन गतिविधि",
-    insightsLess = "कम",
-    insightsMore = "ज्यादा",
-    insightsLogged = "दर्ज",
-    insightsSubjectDonut = "विषय अनुसार समय",
-    insightsDonutEmpty = "अपना अध्ययन संतुलन देखने के लिए सत्रों में विषय जोड़ें।",
-    insightsMoreSubjectsFmt = "+%d और विषय",
-    insightsPeakHours = "पढ़ाई के पीक घंटे",
-    insightsTasks7Day = "7-दिन पूर्ण कार्य",
-    insightsTasksEmpty = "कार्य टैब में टिक करते ही पूर्ण कार्य यहां दिखेंगे।",
-    insightsStreakRescue = "स्ट्रीक और बचाव",
-    insightsLongest = "सबसे लंबी",
-    insightsFreezes = "फ्रीज़",
-    insightsProtectedToday = "आज सुरक्षित",
-    insightsApplyFreezeFmt = "स्ट्रीक फ्रीज़ लगाएं (%d शेष)",
-    insightsGetFreezeInShop = "XP शॉप से स्ट्रीक फ्रीज़ लें",
-    insightsRecentSessions = "हालिया सत्र",
-    insightsRecentEmpty = "अपना लॉग बनाने के लिए टाइमर टैब से पहला सत्र पूरा करें।",
-    insightsReportCard = "साप्ताहिक रिपोर्ट कार्ड",
-    insightsSaveImage = "इमेज सहेजें",
-    insightsReportSaved = "रिपोर्ट कार्ड गैलरी में सहेजा गया!",
-    insightsReportFailed = "रिपोर्ट कार्ड सहेजा नहीं जा सका",
-    insightsReportSessionsShort = "सत्र",
-    insightsReportStreakShort = "स्ट्रीक",
-    tasksTitle = "अध्ययन टू-डू सूची",
-    tasksSummaryFmt = "%d बाकी · कुल %d",
-    tasksLog15 = "15 मि जोड़ें",
-    tasksNewTask = "नया कार्य",
-    tasksRenameGoalTitle = "लक्ष्य का नाम बदलें",
-    tasksRenameGoalHint = "लक्ष्य शीर्षक",
-    tasksAllSubjects = "सभी विषय",
-    tasksCompleted = "पूर्ण",
-    tasksOptions = "कार्य विकल्प",
-    tasksClearDate = "तिथि हटाएं",
-    tasksPriorityLow = "कम",
-    tasksPriorityMedium = "मध्यम",
-    tasksPriorityHigh = "उच्च",
-    tasksFilterAll = "सभी",
-    tasksFilterActive = "सक्रिय",
-    tasksFilterDone = "पूर्ण",
-    tasksEmptyTitle = "अभी कोई कार्य नहीं",
-    tasksEmptyBody = "नया अध्ययन कार्य जोड़ने के लिए + नया कार्य दबाएं।",
-    tasksQuickLoggedToast = "+15 मिनट जोड़े गए!",
-    tasksDueLabel = "तिथि",
-    tasksDurationLabel = "अवधि",
-    tasksSubjectLabel = "विषय",
-    tasksPriorityLabel = "प्राथमिकता",
-    tasksEditTaskTitle = "कार्य संपादित करें",
-    planTitle = "अनुकूलित स्टडी प्लानर",
-    planSubtitle = "आपकी परीक्षाओं और छुट्टी के दिनों के अनुसार संतुलित दैनिक ब्लॉक।",
-    planDailyLimit = "दैनिक अध्ययन सीमा",
-    planActiveDaysFmt = "%d सक्रिय दिन / सप्ताह",
-    planRestDays = "आराम के दिन (छोड़े जाएंगे)",
-    planSubjectsExams = "विषय और परीक्षा लक्ष्य",
-    planAddEntry = "नया जोड़ें",
-    planNoTargetsTitle = "अभी कोई परीक्षा लक्ष्य नहीं",
-    planNoTargetsBody = "विषय, परीक्षा तिथि, कठिनाई और आवश्यक घंटे जोड़ें। StudyFlow अपने आप दैनिक शेड्यूल बनाएगा।",
-    planAutoBlocks = "स्वतः बने स्टडी ब्लॉक",
-    planPlannedFmt = "%s निर्धारित",
-    planToTaskBtn = "+ कार्य",
-    planEditTarget = "लक्ष्य संपादित करें",
-    planDeleteTarget = "लक्ष्य हटाएं",
-    planDifficultyEasy = "आसान",
-    planDifficultyMedium = "मध्यम",
-    planDifficultyHard = "कठिन",
-    planHoursNeeded = "कुल घंटे",
-    planHoursDone = "पूर्ण घंटे",
-    planExamDate = "परीक्षा तिथि",
-    calTitle = "परीक्षा कैलेंडर",
-    calSubtitle = "परीक्षा काउंटडाउन, दैनिक शेड्यूल और स्मार्ट रिमाइंडर।",
-    calLegendExam = "परीक्षा",
-    calLegendTask = "कार्य",
-    calLegendFocused = "फोकस्ड",
-    calScheduleTitle = "शेड्यूल",
-    calAddTaskBtn = "+ कार्य",
-    calAddExamBtn = "+ परीक्षा",
-    calNothingScheduledFmt = "%s को अभी कुछ निर्धारित नहीं है। ऊपर + कार्य या + परीक्षा से जोड़ें।",
-    calLiveCountdowns = "लाइव परीक्षा काउंटडाउन",
-    calNoExamsTitle = "कोई परीक्षा नहीं जोड़ी गई",
-    calNoExamsBody = "यहां या प्लान टैब में परीक्षा जोड़ें — दोनों अपने आप सिंक रहते हैं।",
-    calPrepProgress = "तैयारी प्रगति",
-    calSmartReminder = "स्मार्ट दैनिक रिमाइंडर",
-    calNotesLabel = "लक्ष्य अंक / नोट्स (वैकल्पिक)",
-    calNotesPlaceholder = "जैसे: 95% लक्ष्य · अध्याय 1–8",
-    calReminderActive = "रिमाइंडर चालू",
-    calReminderTime = "रिमाइंडर समय",
-    calEditExam = "परीक्षा संपादित करें",
-    calDeleteExam = "परीक्षा हटाएं",
-    calPhaseToday = "आज",
-    calPhaseTomorrow = "कल",
-    calPhasePassed = "बीता",
-    calPhaseUpcoming = "आगामी",
+private fun hindiStrings(): AppStrings = AppStrings(
+    map = buildMap(384) {
+        put("code", "hi")
+        put("commonDone", "हो गया")
+        put("commonCancel", "रद्द करें")
+        put("commonClose", "बंद करें")
+        put("commonAdd", "जोड़ें")
+        put("commonSave", "सहेजें")
+        put("commonDelete", "हटाएं")
+        put("commonEdit", "बदलें")
+        put("commonStart", "शुरू")
+        put("commonFocus", "फोकस")
+        put("commonAll", "सभी")
+        put("commonNone", "कोई नहीं")
+        put("commonActive", "सक्रिय")
+        put("commonToday", "आज")
+        put("commonSkip", "छोड़ें")
+        put("commonNext", "आगे")
+        put("commonUnlock", "अनलॉक")
+        put("commonReset", "रीसेट")
+        put("commonLocked", "लॉक")
+        put("commonClaimed", "प्राप्त")
+        put("commonEquipped", "सक्रिय")
+        put("commonEquip", "लगाएं")
+        put("commonMinShort", "मि")
+        put("commonHourShort", "घं")
+        put("commonDayShort", "दि")
+        put("commonDays", "दिन")
+        put("commonHours", "घंटे")
+        put("commonMins", "मिनट")
+        put("commonLeft", "बाकी")
+        put("commonDark", "डार्क")
+        put("commonLight", "लाइट")
+        put("headerToday", "आज")
+        put("headerLevelShort", "लेवल")
+        put("headerDaily", "दैनिक")
+        put("headerShop", "शॉप")
+        put("headerAlertsOn", "अलर्ट चालू")
+        put("headerAlertsOff", "अलर्ट बंद")
+        put("headerSettings", "सेटिंग्स")
+        put("headerLightMode", "लाइट मोड पर जाएं")
+        put("headerDarkMode", "डार्क मोड पर जाएं")
+        put("xpShopTitle", "XP शॉप")
+        put("xpShopBalancePrefix", "बैलेंस")
+        put("xpShopFreezesOwnedPrefix", "उपलब्ध स्ट्रीक फ्रीज़")
+        put("xpShopBuyFreezeFmt", "स्ट्रीक फ्रीज़ खरीदें (%d XP)")
+        put("xpShopOpenFull", "पूरा XP शॉप खोलें")
+        put("xpShopFreezeAdded", "स्ट्रीक फ्रीज़ जुड़ गया!")
+        put("xpShopNeedXpFmt", "%d XP चाहिए")
+        put("tabTimer", "टाइमर")
+        put("tabInsights", "इनसाइट्स")
+        put("tabTasks", "कार्य")
+        put("tabPlan", "प्लान")
+        put("tabCalendar", "कैलेंडर")
+        put("tabMore", "अधिक")
+        put("modeFocus", "फोकस")
+        put("modeTimer", "टाइमर मोड")
+        put("modeBreak", "ब्रेक")
+        put("dialHintIdle", "मिनट चुनने के लिए रिंग घुमाएं")
+        put("dialHintRunning", "ध्यान बनाए रखें")
+        put("dialHintPaused", "रुका है — जारी रखें")
+        put("dialHintBreak", "आराम करें और तरोताजा हों")
+        put("dialHintCountUp", "स्टॉपवॉच चल रही है")
+        put("timerStatToday", "आज की पढ़ाई")
+        put("timerStatSessions", "सत्र")
+        put("timerStatGoal", "दैनिक लक्ष्य")
+        put("timerStartFocus", "फोकस शुरू करें")
+        put("timerStartTimer", "टाइमर शुरू करें")
+        put("timerStartBreak", "ब्रेक शुरू करें")
+        put("timerPause", "रोकें")
+        put("timerResume", "जारी रखें")
+        put("timerFinishLog", "समाप्त करें")
+        put("timerReset", "रीसेट")
+        put("timerFullscreen", "फुलस्क्रीन फोकस")
+        put("timerManage", "+ जोड़ें")
+        put("timerNewSubject", "नया विषय")
+        put("timerPickColor", "रंग चुनें")
+        put("timerPickTask", "फोकस कार्य चुनें")
+        put("timerFreeFocus", "फ्री फोकस (बिना कार्य)")
+        put("timerQuickAddTask", "त्वरित कार्य जोड़ें")
+        put("timerAddAndLock", "जोड़ें व लॉक करें")
+        put("timerOpenTasks", "कार्य खोलें")
+        put("timerAutoPomodoro", "ऑटो-पोमोडोरो")
+        put("timerAutoPomodoroSub", "फोकस और ब्रेक अपने आप बदलें")
+        put("timerBreakLabel", "ब्रेक:")
+        put("timerAutoFullscreen", "शुरू पर ऑटो फुलस्क्रीन")
+        put("timerAutoFullscreenSub", "बिना ध्यान भटके घड़ी अपने आप खुले")
+        put("timerClockStyleAndFont", "घड़ी स्टाइल और फ़ॉन्ट")
+        put("timerClockStylesPreview", "9 घड़ी स्टाइल · लाइव प्रीव्यू")
+        put("timerClockFontsCount", "6 घड़ी फ़ॉन्ट")
+        put("timerSoundAudioTitle", "ध्वनि और चाइम")
+        put("timerAmbientOffline", "परिवेश ध्वनि (100% ऑफ़लाइन)")
+        put("timerAmbientVolume", "आवाज़ स्तर")
+        put("timerChimeTapPreview", "सत्र समाप्ति घंटी (सुनने हेतु टैप)")
+        put("timerSubjectPlaceholder", "विषय का नाम")
+        put("timerTaskTitlePlaceholder", "आप क्या पढ़ रहे हैं?")
+        put("fsPhaseFocus", "फोकस")
+        put("fsPhaseBreak", "ब्रेक")
+        put("fsPhaseTimer", "टाइमर")
+        put("fsTitleFocus", "गहरा फोकस सत्र")
+        put("fsTitleBreak", "आराम और गहरी सांस")
+        put("fsTitleCountUp", "खुला फोकस सत्र")
+        put("fsAudioMuted", "ध्वनि बंद")
+        put("fsSoundscapePrefix", "ध्वनि")
+        put("fsChimePrefix", "घंटी")
+        put("fsSoundOn", "ध्वनि चालू")
+        put("fsMuted", "म्यूट")
+        put("fsExitConfirmTitle", "बंद करें या पृष्ठभूमि में चलने दें?")
+        put("fsExitConfirmBody", "आपका सत्र अभी चल रहा है। इसे छोटा रखें या अभी समाप्त करें।")
+        put("fsKeepRunning", "चलने दें")
+        put("fsEndSession", "सत्र बंद करें")
+        put("scTitleComplete", "सत्र पूरा हुआ!")
+        put("scTitleBreak", "ब्रेक पूरा हुआ!")
+        put("scTitleTooShort", "10 मि से कम — दर्ज नहीं")
+        put("scBodyComplete", "शानदार एकाग्रता! अपनी लय ऐसे ही बनाए रखें।")
+        put("scBodyBreak", "आप तरोताजा हैं, अब फिर से पढ़ाई शुरू करें।")
+        put("scBodyTooShort", "दैनिक लक्ष्य और XP के लिए सत्र कम से कम 10 मिनट का होना चाहिए।")
+        put("scFocused", "पढ़ाई")
+        put("scStreak", "स्ट्रीक")
+        put("scStartBreakFmt", "ब्रेक शुरू (%d मि)")
+        put("buddyTitle", "स्टडी बडी")
+        put("buddyTipTimerActiveFmt", "शानदार गति: आज %d मिनट पूरे! अपनी लय बनाए रखें।")
+        put("buddyTipTimerIdle", "शुरू करने के लिए तैयार! मुझे किनारे खिसकाएं या छोटा करें।")
+        put("buddyTipInsightsStreakFmt", "आपकी %d दिन की स्ट्रीक चालू है। फोकस स्कोर देखें।")
+        put("buddyTipInsightsEmpty", "हीटमैप और रिपोर्ट कार्ड देखने के लिए पहला सत्र पूरा करें।")
+        put("buddyTipTasks", "कार्यों को छोटा रखें ताकि हर कार्य एक फोकस ब्लॉक में पूरा हो।")
+        put("buddyTipPlan", "मैं नीचे कोने में रहता हूं ताकि प्लानिंग और ब्रेक साफ दिखें।")
+        put("buddyTipCalendar", "परीक्षा काउंटडाउन और रिमाइंडर हमेशा डॉक के ऊपर दिखते हैं।")
+        put("buddyTipMore", "अपीयरेंस में नए लुक्स, वॉलपेपर और बडी स्किन आज़माएं।")
+        put("insightsTitle", "पढ़ाई इनसाइट्स")
+        put("insightsSubtitle", "निरंतरता, पीक घंटे, स्ट्रीक रक्षा और साप्ताहिक रिपोर्ट कार्ड।")
+        put("insightsFocusScore", "फोकस स्कोर")
+        put("insightsCurrent", "वर्तमान")
+        put("insightsBest", "सर्वश्रेष्ठ")
+        put("insightsTotal", "कुल")
+        put("insightsWeeklyCompare", "इस सप्ताह बनाम पिछला सप्ताह")
+        put("insightsThisWeek", "यह सप्ताह")
+        put("insightsLastWeek", "पिछला सप्ताह")
+        put("insightsCompareEmpty", "सप्ताह की तुलना के लिए एक सत्र शुरू करें")
+        put("insightsHeatmap90", "90-दिन गतिविधि")
+        put("insightsLess", "कम")
+        put("insightsMore", "ज्यादा")
+        put("insightsLogged", "दर्ज")
+        put("insightsSubjectDonut", "विषय अनुसार समय")
+        put("insightsDonutEmpty", "अपना अध्ययन संतुलन देखने के लिए सत्रों में विषय जोड़ें।")
+        put("insightsMoreSubjectsFmt", "+%d और विषय")
+        put("insightsPeakHours", "पढ़ाई के पीक घंटे")
+        put("insightsTasks7Day", "7-दिन पूर्ण कार्य")
+        put("insightsTasksEmpty", "कार्य टैब में टिक करते ही पूर्ण कार्य यहां दिखेंगे।")
+        put("insightsStreakRescue", "स्ट्रीक और बचाव")
+        put("insightsLongest", "सबसे लंबी")
+        put("insightsFreezes", "फ्रीज़")
+        put("insightsProtectedToday", "आज सुरक्षित")
+        put("insightsApplyFreezeFmt", "स्ट्रीक फ्रीज़ लगाएं (%d शेष)")
+        put("insightsGetFreezeInShop", "XP शॉप से स्ट्रीक फ्रीज़ लें")
+        put("insightsRecentSessions", "हालिया सत्र")
+        put("insightsRecentEmpty", "अपना लॉग बनाने के लिए टाइमर टैब से पहला सत्र पूरा करें।")
+        put("insightsReportCard", "साप्ताहिक रिपोर्ट कार्ड")
+        put("insightsSaveImage", "इमेज सहेजें")
+        put("insightsReportSaved", "रिपोर्ट कार्ड गैलरी में सहेजा गया!")
+        put("insightsReportFailed", "रिपोर्ट कार्ड सहेजा नहीं जा सका")
+        put("insightsReportSessionsShort", "सत्र")
+        put("insightsReportStreakShort", "स्ट्रीक")
+        put("tasksTitle", "अध्ययन टू-डू सूची")
+        put("tasksSummaryFmt", "%d बाकी · कुल %d")
+        put("tasksLog15", "15 मि जोड़ें")
+        put("tasksNewTask", "नया कार्य")
+        put("tasksRenameGoalTitle", "लक्ष्य का नाम बदलें")
+        put("tasksRenameGoalHint", "लक्ष्य शीर्षक")
+        put("tasksAllSubjects", "सभी विषय")
+        put("tasksCompleted", "पूर्ण")
+        put("tasksOptions", "कार्य विकल्प")
+        put("tasksClearDate", "तिथि हटाएं")
+        put("tasksPriorityLow", "कम")
+        put("tasksPriorityMedium", "मध्यम")
+        put("tasksPriorityHigh", "उच्च")
+        put("tasksFilterAll", "सभी")
+        put("tasksFilterActive", "सक्रिय")
+        put("tasksFilterDone", "पूर्ण")
+        put("tasksEmptyTitle", "अभी कोई कार्य नहीं")
+        put("tasksEmptyBody", "नया अध्ययन कार्य जोड़ने के लिए + नया कार्य दबाएं।")
+        put("tasksQuickLoggedToast", "+15 मिनट जोड़े गए!")
+        put("tasksDueLabel", "तिथि")
+        put("tasksDurationLabel", "अवधि")
+        put("tasksSubjectLabel", "विषय")
+        put("tasksPriorityLabel", "प्राथमिकता")
+        put("tasksEditTaskTitle", "कार्य संपादित करें")
+        put("planTitle", "अनुकूलित स्टडी प्लानर")
+        put("planSubtitle", "आपकी परीक्षाओं और छुट्टी के दिनों के अनुसार संतुलित दैनिक ब्लॉक।")
+        put("planDailyLimit", "दैनिक अध्ययन सीमा")
+        put("planActiveDaysFmt", "%d सक्रिय दिन / सप्ताह")
+        put("planRestDays", "आराम के दिन (छोड़े जाएंगे)")
+        put("planSubjectsExams", "विषय और परीक्षा लक्ष्य")
+        put("planAddEntry", "नया जोड़ें")
+        put("planNoTargetsTitle", "अभी कोई परीक्षा लक्ष्य नहीं")
+        put("planNoTargetsBody", "विषय, परीक्षा तिथि, कठिनाई और आवश्यक घंटे जोड़ें। StudyFlow अपने आप दैनिक शेड्यूल बनाएगा।")
+        put("planAutoBlocks", "स्वतः बने स्टडी ब्लॉक")
+        put("planPlannedFmt", "%s निर्धारित")
+        put("planToTaskBtn", "+ कार्य")
+        put("planEditTarget", "लक्ष्य संपादित करें")
+        put("planDeleteTarget", "लक्ष्य हटाएं")
+        put("planDifficultyEasy", "आसान")
+        put("planDifficultyMedium", "मध्यम")
+        put("planDifficultyHard", "कठिन")
+        put("planHoursNeeded", "कुल घंटे")
+        put("planHoursDone", "पूर्ण घंटे")
+        put("planExamDate", "परीक्षा तिथि")
+        put("calTitle", "परीक्षा कैलेंडर")
+        put("calSubtitle", "परीक्षा काउंटडाउन, दैनिक शेड्यूल और स्मार्ट रिमाइंडर।")
+        put("calLegendExam", "परीक्षा")
+        put("calLegendTask", "कार्य")
+        put("calLegendFocused", "फोकस्ड")
+        put("calScheduleTitle", "शेड्यूल")
+        put("calAddTaskBtn", "+ कार्य")
+        put("calAddExamBtn", "+ परीक्षा")
+        put("calNothingScheduledFmt", "%s को अभी कुछ निर्धारित नहीं है। ऊपर + कार्य या + परीक्षा से जोड़ें।")
+        put("calLiveCountdowns", "लाइव परीक्षा काउंटडाउन")
+        put("calNoExamsTitle", "कोई परीक्षा नहीं जोड़ी गई")
+        put("calNoExamsBody", "यहां या प्लान टैब में परीक्षा जोड़ें — दोनों अपने आप सिंक रहते हैं।")
+        put("calPrepProgress", "तैयारी प्रगति")
+        put("calSmartReminder", "स्मार्ट दैनिक रिमाइंडर")
+        put("calNotesLabel", "लक्ष्य अंक / नोट्स (वैकल्पिक)")
+        put("calNotesPlaceholder", "जैसे: 95% लक्ष्य · अध्याय 1–8")
+        put("calReminderActive", "रिमाइंडर चालू")
+        put("calReminderTime", "रिमाइंडर समय")
+        put("calEditExam", "परीक्षा संपादित करें")
+        put("calDeleteExam", "परीक्षा हटाएं")
+        put("calPhaseToday", "आज")
+        put("calPhaseTomorrow", "कल")
+        put("calPhasePassed", "बीता")
+        put("calPhaseUpcoming", "आगामी")
+        put("moreTitle", "अधिक और थीम")
+        put("moreSubtitle", "थीम, घड़ियां, क्वेस्ट, ऑडियो व क्लाउड सिंक")
+        put("moreDivAppearanceTitle", "रूप और थीम")
+        put("moreDivAppearanceSub", "20 लुक · 11 पैलेट · 16 रंग · 27 वॉलपेपर")
+        put("moreDivClocksTitle", "घड़ियां और फ़ॉन्ट")
+        put("moreDivClocksSub", "9 एनिमेटेड स्टाइल · 6 असली फ़ॉन्ट")
+        put("moreDivSoundTitle", "ध्वनि और रिमाइंडर")
+        put("moreDivSoundSub", "5 घंटी · 6 ध्वनियां · टेस्ट अलर्ट")
+        put("moreDivQuestsTitle", "क्वेस्ट, बैज और XP शॉप")
+        put("moreDivQuestsSub", "क्वेस्ट · 18 बैज · फ्रीज़ · 4 स्किन")
+        put("moreDivLangTitle", "भाषा और गाइड")
+        put("moreDivLangSub", "6 भाषाएं · 3-फ्रेम त्वरित गाइड")
+        put("moreDivAccountTitle", "खाता, रिडीम और जानकारी")
+        put("moreDivAccountSub", "क्लाउड सिंक · कोड अनलॉक · अपडेट")
+        put("moreAllPro", "सभी PRO")
+        put("moreAllUnlocked", "सभी अनलॉक")
+        put("moreUnlockAll", "सब अनलॉक")
+        put("moreLooksCountFmt", "पूर्ण लुक (%d)")
+        put("morePalettesCountFmt", "सतह पैलेट (%d)")
+        put("moreAccentsCountFmt", "ग्रेडिएंट रंग (%d)")
+        put("moreWallpapersCountFmt", "वॉलपेपर (%d)")
+        put("moreTapPreview", "प्रीव्यू देखें")
+        put("moreClockStylesSyncedFmt", "घड़ी स्टाइल (%d · टाइमर से सिंक)")
+        put("moreClockFontsRealFmt", "घड़ी फ़ॉन्ट (%d · असली फ़ॉन्ट)")
+        put("moreChimesHeading", "समाप्ति घंटी (सुनने हेतु टैप)")
+        put("moreAmbientHeading", "परिवेश ध्वनि")
+        put("moreAlertsTitle", "सूचनाएं और अलर्ट")
+        put("moreAlertsOnSub", "अध्ययन रिमाइंडर चालू हैं")
+        put("moreAlertsOffSub", "रिमाइंडर अनुमति के लिए टैप करें")
+        put("moreTestAlertBtn", "टेस्ट अलर्ट")
+        put("moreTestAlertTitle", "StudyFlow टेस्ट अलर्ट")
+        put("moreTestAlertBody", "रिमाइंडर और घंटी सही से काम कर रहे हैं।")
+        put("moreTestAlertSent", "टेस्ट अलर्ट और घंटी भेजी गई!")
+        put("moreTestAlertNeedPerm", "घंटी बजी — बैनर हेतु सूचनाएं चालू करें")
+        put("moreAlertsOnStatus", "अलर्ट चालू")
+        put("moreAlertsMutedStatus", "म्यूट")
+        put("moreHapticsTitle", "हैप्टिक फीडबैक")
+        put("moreHapticsSub", "बटनों पर हल्का कंपन")
+        put("moreQuestsHeading", "दैनिक व साप्ताहिक क्वेस्ट")
+        put("moreClaimedFmt", "%d / %d प्राप्त")
+        put("moreClaimBtnFmt", "लें +%d")
+        put("moreBadgesHeading", "बैज गैलरी")
+        put("moreViewAllFmt", "सभी देखें (%d / %d)")
+        put("moreAllBadgesTitle", "सभी बैज")
+        put("moreShopHeading", "XP शॉप")
+        put("moreXpAvailableFmt", "%d XP उपलब्ध")
+        put("moreStreakFreeze", "स्ट्रीक फ्रीज़")
+        put("moreStreakFreezeSubFmt", "1 दिन स्ट्रीक बचाएं · उपलब्ध: %d")
+        put("moreBuddySkinsFmt", "स्टडी बडी स्किन (%d)")
+        put("moreLanguageFmt", "भाषा (%d)")
+        put("moreGuideTitle", "सभी सुविधाएं गाइड")
+        put("moreGuideSub", "3-फ्रेम StudyFlow टूर दोबारा देखें")
+        put("moreSyncedStatus", "सिंक्ड")
+        put("moreAccountTitle", "खाता और क्लाउड सिंक")
+        put("moreAccountDesc", "सत्र, लक्ष्य, थीम और Pro अनलॉक बैकअप के लिए Google से साइन इन करें।")
+        put("moreAccountNoConfig", "क्लाउड सिंक जोड़ने हेतु android/app/ में google-services.json रखें।")
+        put("moreContinueGoogle", "Google से जारी रखें")
+        put("moreSigningIn", "साइन इन हो रहा है...")
+        put("moreLastSyncedFmt", "पिछला सिंक: %s")
+        put("moreNotSyncedYet", "अभी सिंक नहीं हुआ")
+        put("moreSyncNow", "अभी सिंक करें")
+        put("moreSyncing", "सिंक जारी...")
+        put("moreSignOut", "साइन आउट")
+        put("moreInviteFriend", "दोस्त को बुलाएं")
+        put("moreShareUnavailable", "इस डिवाइस पर शेयर उपलब्ध नहीं")
+        put("moreRedeemCode", "रिडीम कोड")
+        put("moreRedeemSubUnlocked", "सभी लुक, पैलेट, रंग, वॉलपेपर और घड़ियां अनलॉक हैं")
+        put("moreRedeemSubLocked", "सभी लुक, पैलेट, रंग, वॉलपेपर और घड़ियां अनलॉक करें")
+        put("moreCheckUpdates", "अपडेट जांचें")
+        put("moreInstalledVersionFmt", "इंस्टॉल्ड: StudyFlow v%s")
+        put("moreUpToDateFmt", "आप StudyFlow v%s पर हैं")
+        put("updateAvailableTitle", "नया अपडेट उपलब्ध है")
+        put("updateAvailableBodyFmt", "StudyFlow v%s तैयार है (अभी v%s)। नए सुधारों के लिए अपडेट करें।")
+        put("updateOnItchBtn", "itch.io पर अपडेट करें")
+        put("updateLaterBtn", "बाद में")
+        put("updateChecking", "अपडेट जांच रहे हैं...")
+        put("updateOfflineToast", "अभी अपडेट की जांच नहीं हो सकी")
+        put("adWatchXpBtn", "छोटा विज्ञापन देखें · +50 XP")
+        put("adLeftTodayFmt", "आज %d/%d शेष")
+        put("adDailyCapReached", "आज की सीमा पूरी हुई")
+        put("adXpEarnedFmt", "+%d XP मिले!")
+        put("adDoubleXpBtn", "2× सेशन XP पाएं")
+        put("adDoubleXpEarnedFmt", "2× बोनस! +%d XP")
+        put("adDoubleXpClaimed", "2× XP प्राप्त")
+        put("adWatchFreezeBtn", "विज्ञापन देखें · 1 स्ट्रीक फ्रीज़ पाएं")
+        put("adFreezeEarned", "स्ट्रीक फ्रीज़ मिला!")
+        put("adNotReadyToast", "विज्ञापन लोड हो रहा है, थोड़ी देर बाद प्रयास करें")
+        put("adNotCompletedToast", "इनाम पाने के लिए पूरा विज्ञापन देखें")
+        put("morePrivacyPolicy", "गोपनीयता नीति")
+        put("morePrivacyError", "गोपनीयता लिंक नहीं खुल सका")
+        put("moreResetData", "ऐप डेटा रीसेट करें")
+        put("morePreviewUnlockTitle", "प्रीव्यू व अनलॉक")
+        put("moreUnlockForXpFmt", "%d XP में अनलॉक करें")
+        put("moreNeedXpFmt", "%d XP चाहिए")
+        put("moreRedeemUnlockAll", "रिडीम कोड (सब अनलॉक)")
+        put("moreRedeemDialogTitle", "अनलॉक कोड रिडीम करें")
+        put("moreRedeemDialogBody", "सभी 20 लुक, 11 पैलेट, 16 रंग, 27 वॉलपेपर व 9 घड़ियां अनलॉक करने हेतु कोड दर्ज करें।")
+        put("moreRedeemPlaceholder", "कोड दर्ज करें")
+        put("moreRedeemInvalid", "गलत कोड। कृपया दोबारा जांचें।")
+        put("moreRedeemSuccess", "सभी थीम और घड़ियां अनलॉक हो गईं!")
+        put("moreResetDialogTitle", "ऐप डेटा रीसेट करें?")
+        put("moreResetDialogBody", "इससे सभी सत्र, कार्य, परीक्षाएं, XP और सेटिंग्स हट जाएंगी। इसे वापस नहीं किया जा सकता।")
+        put("moreResetDone", "ऐप डेटा रीसेट हुआ")
+        put("moreAppliedFmt", "%s लागू हुआ")
+        put("moreUnlockedAppliedFmt", "%s अनलॉक व लागू हुआ!")
+        put("moreNeedXpOrCodeFmt", "%d XP चाहिए (या कोड रिडीम करें)")
+        put("morePeriodDaily", "दैनिक")
+        put("morePeriodWeekly", "साप्ताहिक")
+        put("moreQuestFocusTitle", "फोकस स्प्रिंट")
+        put("moreQuestFocusSub", "आज 25 मिनट गहरा फोकस करें")
+        put("moreQuestTasksTitle", "चेकलिस्ट क्लियर")
+        put("moreQuestTasksSub", "3 अध्ययन कार्य पूरे करें")
+        put("moreQuestStreakTitle", "स्ट्रीक कीपर")
+        put("moreQuestStreakSub", "3 दिन की स्ट्रीक बनाएं")
+        put("moreQuestMarathonTitle", "साप्ताहिक मैराथन")
+        put("moreQuestMarathonSub", "इस सप्ताह 5 घंटे पढ़ें")
+        put("moreQuestMasterTitle", "टास्क मास्टर")
+        put("moreQuestMasterSub", "कुल 10 अध्ययन कार्य पूरे करें")
+        put("moreBadgeTapXpFmt", "टैप +%d XP")
+        put("moreBadgeUnlockedToastFmt", "%s अनलॉक हुआ")
+        put("guideSlide1Title", "बिना रुकावट फोकस करें")
+        put("guideSlide1Sub", "रिंग को 1 से 180 मिनट तक घुमाएं, 9 घड़ी स्टाइल, 6 फ़ॉन्ट और ऑफ़लाइन ध्वनियां चुनें।")
+        put("guideSlide2Title", "प्रगति देखें और प्लान करें")
+        put("guideSlide2Sub", "फोकस स्कोर, 90-दिन हीटमैप, परीक्षा काउंटडाउन और 1080×1350 PNG रिपोर्ट कार्ड शेयर करें।")
+        put("guideSlide3Title", "सजाएं और लेवल बढ़ाएं")
+        put("guideSlide3Sub", "सत्रों, कार्यों और क्वेस्ट से XP कमाएं। 18 बैज, बडी स्किन, फ्रीज़ और 20 लुक अनलॉक करें।")
+        put("guideStartFocusing", "फोकस शुरू करें")
+        put("ambientOff", "बंद")
+        put("ambientRain", "बारिश")
+        put("ambientLofi", "लो-फ़ाई")
+        put("ambientWhite", "व्हाइट नॉइज़")
+        put("ambientForest", "जंगल हवा")
+        put("ambientCafe", "कैफ़े / ब्राउन")
+        put("chimeBell", "सॉफ्ट बेल")
+        put("chimeCrystal", "क्रिस्टल पिंग")
+        put("chimeGong", "वॉर्म गोंग")
+        put("chimeWood", "क्रिस्प चाइम")
+        put("chimeChord", "राइज़िंग ट्रायड")
+        put("clockClassic", "क्लासिक रिंग")
+        put("clockNeon", "नियॉन ग्लो")
+        put("clockMinimal", "मिनिमल डायल")
+        put("clockFlip", "फ़्लिप क्लॉक")
+        put("clockHourglass", "ऑवरग्लास")
+        put("clockOrbit", "प्लैनेट ऑर्बिट")
+        put("clockWave", "लिक्विड वेव")
+        put("clockSunrise", "सनराइज़ आर्क")
+        put("clockPulse", "ब्रीदिंग पल्स")
+    },
     calMonths = listOf("जनवरी","फ़रवरी","मार्च","अप्रैल","मई","जून","जुलाई","अगस्त","सितंबर","अक्टूबर","नवंबर","दिसंबर"),
     calWeekdaysShort = listOf("रवि","सोम","मंगल","बुध","गुरु","शुक्र","शनि"),
-    calWeekdaysSingle = listOf("र","सो","मं","बु","गु","शु","श"),
-    moreTitle = "अधिक और थीम",
-    moreSubtitle = "थीम, घड़ियां, क्वेस्ट, ऑडियो व क्लाउड सिंक",
-    moreDivAppearanceTitle = "रूप और थीम",
-    moreDivAppearanceSub = "20 लुक · 11 पैलेट · 16 रंग · 27 वॉलपेपर",
-    moreDivClocksTitle = "घड़ियां और फ़ॉन्ट",
-    moreDivClocksSub = "9 एनिमेटेड स्टाइल · 6 असली फ़ॉन्ट",
-    moreDivSoundTitle = "ध्वनि और रिमाइंडर",
-    moreDivSoundSub = "5 घंटी · 6 ध्वनियां · टेस्ट अलर्ट",
-    moreDivQuestsTitle = "क्वेस्ट, बैज और XP शॉप",
-    moreDivQuestsSub = "क्वेस्ट · 18 बैज · फ्रीज़ · 4 स्किन",
-    moreDivLangTitle = "भाषा और गाइड",
-    moreDivLangSub = "6 भाषाएं · 3-फ्रेम त्वरित गाइड",
-    moreDivAccountTitle = "खाता, रिडीम और जानकारी",
-    moreDivAccountSub = "क्लाउड सिंक · कोड अनलॉक · अपडेट",
-    moreAllPro = "सभी PRO",
-    moreAllUnlocked = "सभी अनलॉक",
-    moreUnlockAll = "सब अनलॉक",
-    moreLooksCountFmt = "पूर्ण लुक (%d)",
-    morePalettesCountFmt = "सतह पैलेट (%d)",
-    moreAccentsCountFmt = "ग्रेडिएंट रंग (%d)",
-    moreWallpapersCountFmt = "वॉलपेपर (%d)",
-    moreTapPreview = "प्रीव्यू देखें",
-    moreClockStylesSyncedFmt = "घड़ी स्टाइल (%d · टाइमर से सिंक)",
-    moreClockFontsRealFmt = "घड़ी फ़ॉन्ट (%d · असली फ़ॉन्ट)",
-    moreChimesHeading = "समाप्ति घंटी (सुनने हेतु टैप)",
-    moreAmbientHeading = "परिवेश ध्वनि",
-    moreAlertsTitle = "सूचनाएं और अलर्ट",
-    moreAlertsOnSub = "अध्ययन रिमाइंडर चालू हैं",
-    moreAlertsOffSub = "रिमाइंडर अनुमति के लिए टैप करें",
-    moreTestAlertBtn = "टेस्ट अलर्ट",
-    moreTestAlertTitle = "StudyFlow टेस्ट अलर्ट",
-    moreTestAlertBody = "रिमाइंडर और घंटी सही से काम कर रहे हैं।",
-    moreTestAlertSent = "टेस्ट अलर्ट और घंटी भेजी गई!",
-    moreTestAlertNeedPerm = "घंटी बजी — बैनर हेतु सूचनाएं चालू करें",
-    moreAlertsOnStatus = "अलर्ट चालू",
-    moreAlertsMutedStatus = "म्यूट",
-    moreHapticsTitle = "हैप्टिक फीडबैक",
-    moreHapticsSub = "बटनों पर हल्का कंपन",
-    moreQuestsHeading = "दैनिक व साप्ताहिक क्वेस्ट",
-    moreClaimedFmt = "%d / %d प्राप्त",
-    moreClaimBtnFmt = "लें +%d",
-    moreBadgesHeading = "बैज गैलरी",
-    moreViewAllFmt = "सभी देखें (%d / %d)",
-    moreAllBadgesTitle = "सभी बैज",
-    moreShopHeading = "XP शॉप",
-    moreXpAvailableFmt = "%d XP उपलब्ध",
-    moreStreakFreeze = "स्ट्रीक फ्रीज़",
-    moreStreakFreezeSubFmt = "1 दिन स्ट्रीक बचाएं · उपलब्ध: %d",
-    moreBuddySkinsFmt = "स्टडी बडी स्किन (%d)",
-    moreLanguageFmt = "भाषा (%d)",
-    moreGuideTitle = "सभी सुविधाएं गाइड",
-    moreGuideSub = "3-फ्रेम StudyFlow टूर दोबारा देखें",
-    moreSyncedStatus = "सिंक्ड",
-    moreAccountTitle = "खाता और क्लाउड सिंक",
-    moreAccountDesc = "सत्र, लक्ष्य, थीम और Pro अनलॉक बैकअप के लिए Google से साइन इन करें।",
-    moreAccountNoConfig = "क्लाउड सिंक जोड़ने हेतु android/app/ में google-services.json रखें।",
-    moreContinueGoogle = "Google से जारी रखें",
-    moreSigningIn = "साइन इन हो रहा है...",
-    moreLastSyncedFmt = "पिछला सिंक: %s",
-    moreNotSyncedYet = "अभी सिंक नहीं हुआ",
-    moreSyncNow = "अभी सिंक करें",
-    moreSyncing = "सिंक जारी...",
-    moreSignOut = "साइन आउट",
-    moreInviteFriend = "दोस्त को बुलाएं",
-    moreShareUnavailable = "इस डिवाइस पर शेयर उपलब्ध नहीं",
-    moreRedeemCode = "रिडीम कोड",
-    moreRedeemSubUnlocked = "सभी लुक, पैलेट, रंग, वॉलपेपर और घड़ियां अनलॉक हैं",
-    moreRedeemSubLocked = "सभी लुक, पैलेट, रंग, वॉलपेपर और घड़ियां अनलॉक करें",
-    moreCheckUpdates = "अपडेट जांचें",
-    moreInstalledVersionFmt = "इंस्टॉल्ड: StudyFlow v%s",
-    moreUpToDateFmt = "आप StudyFlow v%s पर हैं",
-    updateAvailableTitle = "नया अपडेट उपलब्ध है",
-    updateAvailableBodyFmt = "StudyFlow v%s तैयार है (अभी v%s)। नए सुधारों के लिए अपडेट करें।",
-    updateOnItchBtn = "itch.io पर अपडेट करें",
-    updateLaterBtn = "बाद में",
-    updateChecking = "अपडेट जांच रहे हैं...",
-    updateOfflineToast = "अभी अपडेट की जांच नहीं हो सकी",
-    adWatchXpBtn = "छोटा विज्ञापन देखें · +50 XP",
-    adLeftTodayFmt = "आज %d/%d शेष",
-    adDailyCapReached = "आज की सीमा पूरी हुई",
-    adXpEarnedFmt = "+%d XP मिले!",
-    adDoubleXpBtn = "2× सेशन XP पाएं",
-    adDoubleXpEarnedFmt = "2× बोनस! +%d XP",
-    adDoubleXpClaimed = "2× XP प्राप्त",
-    adWatchFreezeBtn = "विज्ञापन देखें · 1 स्ट्रीक फ्रीज़ पाएं",
-    adFreezeEarned = "स्ट्रीक फ्रीज़ मिला!",
-    adNotReadyToast = "विज्ञापन लोड हो रहा है, थोड़ी देर बाद प्रयास करें",
-    adNotCompletedToast = "इनाम पाने के लिए पूरा विज्ञापन देखें",
-    morePrivacyPolicy = "गोपनीयता नीति",
-    morePrivacyError = "गोपनीयता लिंक नहीं खुल सका",
-    moreResetData = "ऐप डेटा रीसेट करें",
-    morePreviewUnlockTitle = "प्रीव्यू व अनलॉक",
-    moreUnlockForXpFmt = "%d XP में अनलॉक करें",
-    moreNeedXpFmt = "%d XP चाहिए",
-    moreRedeemUnlockAll = "रिडीम कोड (सब अनलॉक)",
-    moreRedeemDialogTitle = "अनलॉक कोड रिडीम करें",
-    moreRedeemDialogBody = "सभी 20 लुक, 11 पैलेट, 16 रंग, 27 वॉलपेपर व 9 घड़ियां अनलॉक करने हेतु कोड दर्ज करें।",
-    moreRedeemPlaceholder = "कोड दर्ज करें",
-    moreRedeemInvalid = "गलत कोड। कृपया दोबारा जांचें।",
-    moreRedeemSuccess = "सभी थीम और घड़ियां अनलॉक हो गईं!",
-    moreResetDialogTitle = "ऐप डेटा रीसेट करें?",
-    moreResetDialogBody = "इससे सभी सत्र, कार्य, परीक्षाएं, XP और सेटिंग्स हट जाएंगी। इसे वापस नहीं किया जा सकता।",
-    moreResetDone = "ऐप डेटा रीसेट हुआ",
-    moreAppliedFmt = "%s लागू हुआ",
-    moreUnlockedAppliedFmt = "%s अनलॉक व लागू हुआ!",
-    moreNeedXpOrCodeFmt = "%d XP चाहिए (या कोड रिडीम करें)",
-    morePeriodDaily = "दैनिक",
-    morePeriodWeekly = "साप्ताहिक",
-    moreQuestFocusTitle = "फोकस स्प्रिंट",
-    moreQuestFocusSub = "आज 25 मिनट गहरा फोकस करें",
-    moreQuestTasksTitle = "चेकलिस्ट क्लियर",
-    moreQuestTasksSub = "3 अध्ययन कार्य पूरे करें",
-    moreQuestStreakTitle = "स्ट्रीक कीपर",
-    moreQuestStreakSub = "3 दिन की स्ट्रीक बनाएं",
-    moreQuestMarathonTitle = "साप्ताहिक मैराथन",
-    moreQuestMarathonSub = "इस सप्ताह 5 घंटे पढ़ें",
-    moreQuestMasterTitle = "टास्क मास्टर",
-    moreQuestMasterSub = "कुल 10 अध्ययन कार्य पूरे करें",
-    moreBadgeTapXpFmt = "टैप +%d XP",
-    moreBadgeUnlockedToastFmt = "%s अनलॉक हुआ",
-    guideSlide1Title = "बिना रुकावट फोकस करें",
-    guideSlide1Sub = "रिंग को 1 से 180 मिनट तक घुमाएं, 9 घड़ी स्टाइल, 6 फ़ॉन्ट और ऑफ़लाइन ध्वनियां चुनें।",
-    guideSlide2Title = "प्रगति देखें और प्लान करें",
-    guideSlide2Sub = "फोकस स्कोर, 90-दिन हीटमैप, परीक्षा काउंटडाउन और 1080×1350 PNG रिपोर्ट कार्ड शेयर करें।",
-    guideSlide3Title = "सजाएं और लेवल बढ़ाएं",
-    guideSlide3Sub = "सत्रों, कार्यों और क्वेस्ट से XP कमाएं। 18 बैज, बडी स्किन, फ्रीज़ और 20 लुक अनलॉक करें।",
-    guideStartFocusing = "फोकस शुरू करें",
-    ambientOff = "बंद",
-    ambientRain = "बारिश",
-    ambientLofi = "लो-फ़ाई",
-    ambientWhite = "व्हाइट नॉइज़",
-    ambientForest = "जंगल हवा",
-    ambientCafe = "कैफ़े / ब्राउन",
-    chimeBell = "सॉफ्ट बेल",
-    chimeCrystal = "क्रिस्टल पिंग",
-    chimeGong = "वॉर्म गोंग",
-    chimeWood = "क्रिस्प चाइम",
-    chimeChord = "राइज़िंग ट्रायड",
-    clockClassic = "क्लासिक रिंग",
-    clockNeon = "नियॉन ग्लो",
-    clockMinimal = "मिनिमल डायल",
-    clockFlip = "फ़्लिप क्लॉक",
-    clockHourglass = "ऑवरग्लास",
-    clockOrbit = "प्लैनेट ऑर्बिट",
-    clockWave = "लिक्विड वेव",
-    clockSunrise = "सनराइज़ आर्क",
-    clockPulse = "ब्रीदिंग पल्स"
+    calWeekdaysSingle = listOf("र","सो","मं","बु","गु","शु","श")
 )
 
-private val APP_STRINGS_ES = AppStrings(
-    code = "es",
-    commonDone = "Listo",
-    commonCancel = "Cancelar",
-    commonClose = "Cerrar",
-    commonAdd = "Añadir",
-    commonSave = "Guardar",
-    commonDelete = "Eliminar",
-    commonEdit = "Editar",
-    commonStart = "Iniciar",
-    commonFocus = "Enfoque",
-    commonAll = "Todo",
-    commonNone = "Ninguno",
-    commonActive = "Activas",
-    commonToday = "Hoy",
-    commonSkip = "Omitir",
-    commonNext = "Siguiente",
-    commonUnlock = "Desbloquear",
-    commonReset = "Reiniciar",
-    commonLocked = "Bloq.",
-    commonClaimed = "Cobrado",
-    commonEquipped = "Equipado",
-    commonEquip = "Equipar",
-    commonMinShort = "m",
-    commonHourShort = "h",
-    commonDayShort = "d",
-    commonDays = "Días",
-    commonHours = "Horas",
-    commonMins = "Min",
-    commonLeft = "rest.",
-    commonDark = "Oscuro",
-    commonLight = "Claro",
-    headerToday = "Hoy",
-    headerLevelShort = "Nv",
-    headerDaily = "Diario",
-    headerShop = "Tienda",
-    headerAlertsOn = "Alertas sí",
-    headerAlertsOff = "Alertas no",
-    headerSettings = "Ajustes",
-    headerLightMode = "Cambiar a modo claro",
-    headerDarkMode = "Cambiar a modo oscuro",
-    xpShopTitle = "Tienda XP",
-    xpShopBalancePrefix = "Saldo",
-    xpShopFreezesOwnedPrefix = "Protectores de racha",
-    xpShopBuyFreezeFmt = "Comprar Protector (%d XP)",
-    xpShopOpenFull = "Abrir Tienda XP",
-    xpShopFreezeAdded = "¡Protector añadido!",
-    xpShopNeedXpFmt = "Faltan %d XP",
-    tabTimer = "Reloj",
-    tabInsights = "Datos",
-    tabTasks = "Tareas",
-    tabPlan = "Plan",
-    tabCalendar = "Agenda",
-    tabMore = "Más",
-    modeFocus = "Enfoque",
-    modeTimer = "Cronómetro",
-    modeBreak = "Pausa",
-    dialHintIdle = "Arrastra el anillo para ajustar min",
-    dialHintRunning = "Mantén el enfoque",
-    dialHintPaused = "En pausa — pulsa Reanudar",
-    dialHintBreak = "Descansa y recarga",
-    dialHintCountUp = "Cronómetro activo",
-    timerStatToday = "Estudio hoy",
-    timerStatSessions = "Sesiones",
-    timerStatGoal = "Meta diaria",
-    timerStartFocus = "Iniciar Enfoque",
-    timerStartTimer = "Iniciar Reloj",
-    timerStartBreak = "Iniciar Pausa",
-    timerPause = "Pausar",
-    timerResume = "Reanudar",
-    timerFinishLog = "Finalizar",
-    timerReset = "Reiniciar",
-    timerFullscreen = "Pantalla completa",
-    timerManage = "+ Gestionar",
-    timerNewSubject = "Nueva materia",
-    timerPickColor = "Elegir color",
-    timerPickTask = "Elegir tarea",
-    timerFreeFocus = "Enfoque libre (sin tarea)",
-    timerQuickAddTask = "Añadir tarea rápida",
-    timerAddAndLock = "Añadir y fijar",
-    timerOpenTasks = "Ver tareas",
-    timerAutoPomodoro = "Auto-Pomodoro",
-    timerAutoPomodoroSub = "Alternar enfoque y pausa automáticamente",
-    timerBreakLabel = "Pausa:",
-    timerAutoFullscreen = "Pantalla completa al iniciar",
-    timerAutoFullscreenSub = "Abrir reloj sin distracciones automáticamente",
-    timerClockStyleAndFont = "Estilo y fuente",
-    timerClockStylesPreview = "9 Estilos · Vista previa",
-    timerClockFontsCount = "6 Fuentes de reloj",
-    timerSoundAudioTitle = "Audio y campanas",
-    timerAmbientOffline = "Sonido ambiente (100% offline)",
-    timerAmbientVolume = "Volumen ambiente",
-    timerChimeTapPreview = "Campana final (toca para oír)",
-    timerSubjectPlaceholder = "Nombre de materia",
-    timerTaskTitlePlaceholder = "¿Qué vas a estudiar?",
-    fsPhaseFocus = "ENFOQUE",
-    fsPhaseBreak = "PAUSA",
-    fsPhaseTimer = "CRONÓM.",
-    fsTitleFocus = "Sesión de enfoque profundo",
-    fsTitleBreak = "Recarga y respira",
-    fsTitleCountUp = "Sesión abierta",
-    fsAudioMuted = "Audio silenciado",
-    fsSoundscapePrefix = "Ambiente",
-    fsChimePrefix = "Campana",
-    fsSoundOn = "Sonido sí",
-    fsMuted = "Silencio",
-    fsExitConfirmTitle = "¿Salir o seguir en segundo plano?",
-    fsExitConfirmBody = "Tu sesión sigue corriendo. Minimízala para seguir o finalízala ahora.",
-    fsKeepRunning = "Seguir activa",
-    fsEndSession = "Finalizar",
-    scTitleComplete = "¡Sesión completada!",
-    scTitleBreak = "¡Pausa completada!",
-    scTitleTooShort = "Menos de 10m — Sin registro",
-    scBodyComplete = "¡Excelente concentración! Sigue con ese ritmo.",
-    scBodyBreak = "Ya estás listo para volver al enfoque profundo.",
-    scBodyTooShort = "Las sesiones deben durar al menos 10 min para sumar al total diario y XP.",
-    scFocused = "Estudiado",
-    scStreak = "Racha",
-    scStartBreakFmt = "Iniciar Pausa (%dm)",
-    buddyTitle = "Study Buddy",
-    buddyTipTimerActiveFmt = "Buen ritmo: %dm hoy. Mantén tu constancia.",
-    buddyTipTimerIdle = "Listo cuando tú lo estés. Arrástrame o contráeme.",
-    buddyTipInsightsStreakFmt = "Racha de %d días activa. Mira tu puntuación.",
-    buddyTipInsightsEmpty = "Registra tu primera sesión para ver mapas y reportes.",
-    buddyTipTasks = "Divide las tareas para completarlas en un bloque.",
-    buddyTipPlan = "Me quedo abajo a la derecha para no tapar el plan.",
-    buddyTipCalendar = "Las cuentas regresivas y alertas siempre se ven claras.",
-    buddyTipMore = "Prueba nuevos estilos, fondos y skins en Apariencia.",
-    insightsTitle = "Estadísticas",
-    insightsSubtitle = "Tendencias, horas pico, racha y reportes semanales.",
-    insightsFocusScore = "Puntuación",
-    insightsCurrent = "Actual",
-    insightsBest = "Mejor",
-    insightsTotal = "Total",
-    insightsWeeklyCompare = "Esta semana vs. anterior",
-    insightsThisWeek = "Esta sem.",
-    insightsLastWeek = "Anterior",
-    insightsCompareEmpty = "Inicia una sesión para comparar semanas",
-    insightsHeatmap90 = "Actividad 90 días",
-    insightsLess = "Menos",
-    insightsMore = "Más",
-    insightsLogged = "reg.",
-    insightsSubjectDonut = "Tiempo por materia",
-    insightsDonutEmpty = "Etiqueta tus sesiones con una materia para ver el balance.",
-    insightsMoreSubjectsFmt = "+%d materias más",
-    insightsPeakHours = "Horas pico",
-    insightsTasks7Day = "Tareas (7 días)",
-    insightsTasksEmpty = "Tus tareas completadas aparecerán aquí.",
-    insightsStreakRescue = "Racha y rescate",
-    insightsLongest = "Máxima",
-    insightsFreezes = "Protect.",
-    insightsProtectedToday = "Protegida hoy",
-    insightsApplyFreezeFmt = "Usar protector (%d disp.)",
-    insightsGetFreezeInShop = "Conseguir protector en Tienda XP",
-    insightsRecentSessions = "Sesiones recientes",
-    insightsRecentEmpty = "Completa tu primera sesión en el reloj para crear tu historial.",
-    insightsReportCard = "Tarjeta semanal",
-    insightsSaveImage = "Guardar PNG",
-    insightsReportSaved = "¡Tarjeta guardada en Imágenes!",
-    insightsReportFailed = "No se pudo guardar la tarjeta",
-    insightsReportSessionsShort = "Ses.",
-    insightsReportStreakShort = "Racha",
-    tasksTitle = "Lista de estudio",
-    tasksSummaryFmt = "%d pend. · %d total",
-    tasksLog15 = "+15 min",
-    tasksNewTask = "Nueva",
-    tasksRenameGoalTitle = "Renombrar meta diaria",
-    tasksRenameGoalHint = "Nombre de meta",
-    tasksAllSubjects = "Todas",
-    tasksCompleted = "Hechas",
-    tasksOptions = "Opciones",
-    tasksClearDate = "Quitar fecha",
-    tasksPriorityLow = "Baja",
-    tasksPriorityMedium = "Media",
-    tasksPriorityHigh = "Alta",
-    tasksFilterAll = "Todas",
-    tasksFilterActive = "Activas",
-    tasksFilterDone = "Hechas",
-    tasksEmptyTitle = "Sin tareas aún",
-    tasksEmptyBody = "Pulsa + Nueva para añadir una tarea de estudio.",
-    tasksQuickLoggedToast = "¡+15 min registrados!",
-    tasksDueLabel = "Fecha",
-    tasksDurationLabel = "Duración",
-    tasksSubjectLabel = "Materia",
-    tasksPriorityLabel = "Prioridad",
-    tasksEditTaskTitle = "Editar tarea",
-    planTitle = "Planificador adaptativo",
-    planSubtitle = "Bloques diarios automáticos según tus exámenes y descansos.",
-    planDailyLimit = "Límite diario",
-    planActiveDaysFmt = "%d días activos / sem",
-    planRestDays = "Días de descanso",
-    planSubjectsExams = "Materias y exámenes",
-    planAddEntry = "Añadir",
-    planNoTargetsTitle = "Sin exámenes aún",
-    planNoTargetsBody = "Añade materia, fecha, dificultad y horas. StudyFlow creará tu horario automáticamente.",
-    planAutoBlocks = "Bloques automáticos",
-    planPlannedFmt = "%s plan.",
-    planToTaskBtn = "+ Tarea",
-    planEditTarget = "Editar meta",
-    planDeleteTarget = "Eliminar meta",
-    planDifficultyEasy = "Fácil",
-    planDifficultyMedium = "Media",
-    planDifficultyHard = "Difícil",
-    planHoursNeeded = "Horas totales",
-    planHoursDone = "Horas hechas",
-    planExamDate = "Fecha examen",
-    calTitle = "Calendario",
-    calSubtitle = "Exámenes, agenda diaria y recordatorios inteligentes.",
-    calLegendExam = "Examen",
-    calLegendTask = "Tarea",
-    calLegendFocused = "Enfoque",
-    calScheduleTitle = "Agenda",
-    calAddTaskBtn = "+ Tarea",
-    calAddExamBtn = "+ Examen",
-    calNothingScheduledFmt = "Nada el %s aún. Usa + Tarea o + Examen arriba.",
-    calLiveCountdowns = "Exámenes en vivo",
-    calNoExamsTitle = "Sin exámenes añadidos",
-    calNoExamsBody = "Añade un examen aquí o en Plan — ambos se sincronizan automáticamente.",
-    calPrepProgress = "Progreso de estudio",
-    calSmartReminder = "Recordatorio diario",
-    calNotesLabel = "Meta / Notas (Opcional)",
-    calNotesPlaceholder = "ej., Meta 95% · Capítulos 1–8",
-    calReminderActive = "Activo",
-    calReminderTime = "Hora",
-    calEditExam = "Editar examen",
-    calDeleteExam = "Eliminar examen",
-    calPhaseToday = "HOY",
-    calPhaseTomorrow = "MAÑANA",
-    calPhasePassed = "PASADO",
-    calPhaseUpcoming = "PRÓXIMO",
+private fun spanishStrings(): AppStrings = AppStrings(
+    map = buildMap(384) {
+        put("code", "es")
+        put("commonDone", "Listo")
+        put("commonCancel", "Cancelar")
+        put("commonClose", "Cerrar")
+        put("commonAdd", "Añadir")
+        put("commonSave", "Guardar")
+        put("commonDelete", "Eliminar")
+        put("commonEdit", "Editar")
+        put("commonStart", "Iniciar")
+        put("commonFocus", "Enfoque")
+        put("commonAll", "Todo")
+        put("commonNone", "Ninguno")
+        put("commonActive", "Activas")
+        put("commonToday", "Hoy")
+        put("commonSkip", "Omitir")
+        put("commonNext", "Siguiente")
+        put("commonUnlock", "Desbloquear")
+        put("commonReset", "Reiniciar")
+        put("commonLocked", "Bloq.")
+        put("commonClaimed", "Cobrado")
+        put("commonEquipped", "Equipado")
+        put("commonEquip", "Equipar")
+        put("commonMinShort", "m")
+        put("commonHourShort", "h")
+        put("commonDayShort", "d")
+        put("commonDays", "Días")
+        put("commonHours", "Horas")
+        put("commonMins", "Min")
+        put("commonLeft", "rest.")
+        put("commonDark", "Oscuro")
+        put("commonLight", "Claro")
+        put("headerToday", "Hoy")
+        put("headerLevelShort", "Nv")
+        put("headerDaily", "Diario")
+        put("headerShop", "Tienda")
+        put("headerAlertsOn", "Alertas sí")
+        put("headerAlertsOff", "Alertas no")
+        put("headerSettings", "Ajustes")
+        put("headerLightMode", "Cambiar a modo claro")
+        put("headerDarkMode", "Cambiar a modo oscuro")
+        put("xpShopTitle", "Tienda XP")
+        put("xpShopBalancePrefix", "Saldo")
+        put("xpShopFreezesOwnedPrefix", "Protectores de racha")
+        put("xpShopBuyFreezeFmt", "Comprar Protector (%d XP)")
+        put("xpShopOpenFull", "Abrir Tienda XP")
+        put("xpShopFreezeAdded", "¡Protector añadido!")
+        put("xpShopNeedXpFmt", "Faltan %d XP")
+        put("tabTimer", "Reloj")
+        put("tabInsights", "Datos")
+        put("tabTasks", "Tareas")
+        put("tabPlan", "Plan")
+        put("tabCalendar", "Agenda")
+        put("tabMore", "Más")
+        put("modeFocus", "Enfoque")
+        put("modeTimer", "Cronómetro")
+        put("modeBreak", "Pausa")
+        put("dialHintIdle", "Arrastra el anillo para ajustar min")
+        put("dialHintRunning", "Mantén el enfoque")
+        put("dialHintPaused", "En pausa — pulsa Reanudar")
+        put("dialHintBreak", "Descansa y recarga")
+        put("dialHintCountUp", "Cronómetro activo")
+        put("timerStatToday", "Estudio hoy")
+        put("timerStatSessions", "Sesiones")
+        put("timerStatGoal", "Meta diaria")
+        put("timerStartFocus", "Iniciar Enfoque")
+        put("timerStartTimer", "Iniciar Reloj")
+        put("timerStartBreak", "Iniciar Pausa")
+        put("timerPause", "Pausar")
+        put("timerResume", "Reanudar")
+        put("timerFinishLog", "Finalizar")
+        put("timerReset", "Reiniciar")
+        put("timerFullscreen", "Pantalla completa")
+        put("timerManage", "+ Gestionar")
+        put("timerNewSubject", "Nueva materia")
+        put("timerPickColor", "Elegir color")
+        put("timerPickTask", "Elegir tarea")
+        put("timerFreeFocus", "Enfoque libre (sin tarea)")
+        put("timerQuickAddTask", "Añadir tarea rápida")
+        put("timerAddAndLock", "Añadir y fijar")
+        put("timerOpenTasks", "Ver tareas")
+        put("timerAutoPomodoro", "Auto-Pomodoro")
+        put("timerAutoPomodoroSub", "Alternar enfoque y pausa automáticamente")
+        put("timerBreakLabel", "Pausa:")
+        put("timerAutoFullscreen", "Pantalla completa al iniciar")
+        put("timerAutoFullscreenSub", "Abrir reloj sin distracciones automáticamente")
+        put("timerClockStyleAndFont", "Estilo y fuente")
+        put("timerClockStylesPreview", "9 Estilos · Vista previa")
+        put("timerClockFontsCount", "6 Fuentes de reloj")
+        put("timerSoundAudioTitle", "Audio y campanas")
+        put("timerAmbientOffline", "Sonido ambiente (100% offline)")
+        put("timerAmbientVolume", "Volumen ambiente")
+        put("timerChimeTapPreview", "Campana final (toca para oír)")
+        put("timerSubjectPlaceholder", "Nombre de materia")
+        put("timerTaskTitlePlaceholder", "¿Qué vas a estudiar?")
+        put("fsPhaseFocus", "ENFOQUE")
+        put("fsPhaseBreak", "PAUSA")
+        put("fsPhaseTimer", "CRONÓM.")
+        put("fsTitleFocus", "Sesión de enfoque profundo")
+        put("fsTitleBreak", "Recarga y respira")
+        put("fsTitleCountUp", "Sesión abierta")
+        put("fsAudioMuted", "Audio silenciado")
+        put("fsSoundscapePrefix", "Ambiente")
+        put("fsChimePrefix", "Campana")
+        put("fsSoundOn", "Sonido sí")
+        put("fsMuted", "Silencio")
+        put("fsExitConfirmTitle", "¿Salir o seguir en segundo plano?")
+        put("fsExitConfirmBody", "Tu sesión sigue corriendo. Minimízala para seguir o finalízala ahora.")
+        put("fsKeepRunning", "Seguir activa")
+        put("fsEndSession", "Finalizar")
+        put("scTitleComplete", "¡Sesión completada!")
+        put("scTitleBreak", "¡Pausa completada!")
+        put("scTitleTooShort", "Menos de 10m — Sin registro")
+        put("scBodyComplete", "¡Excelente concentración! Sigue con ese ritmo.")
+        put("scBodyBreak", "Ya estás listo para volver al enfoque profundo.")
+        put("scBodyTooShort", "Las sesiones deben durar al menos 10 min para sumar al total diario y XP.")
+        put("scFocused", "Estudiado")
+        put("scStreak", "Racha")
+        put("scStartBreakFmt", "Iniciar Pausa (%dm)")
+        put("buddyTitle", "Study Buddy")
+        put("buddyTipTimerActiveFmt", "Buen ritmo: %dm hoy. Mantén tu constancia.")
+        put("buddyTipTimerIdle", "Listo cuando tú lo estés. Arrástrame o contráeme.")
+        put("buddyTipInsightsStreakFmt", "Racha de %d días activa. Mira tu puntuación.")
+        put("buddyTipInsightsEmpty", "Registra tu primera sesión para ver mapas y reportes.")
+        put("buddyTipTasks", "Divide las tareas para completarlas en un bloque.")
+        put("buddyTipPlan", "Me quedo abajo a la derecha para no tapar el plan.")
+        put("buddyTipCalendar", "Las cuentas regresivas y alertas siempre se ven claras.")
+        put("buddyTipMore", "Prueba nuevos estilos, fondos y skins en Apariencia.")
+        put("insightsTitle", "Estadísticas")
+        put("insightsSubtitle", "Tendencias, horas pico, racha y reportes semanales.")
+        put("insightsFocusScore", "Puntuación")
+        put("insightsCurrent", "Actual")
+        put("insightsBest", "Mejor")
+        put("insightsTotal", "Total")
+        put("insightsWeeklyCompare", "Esta semana vs. anterior")
+        put("insightsThisWeek", "Esta sem.")
+        put("insightsLastWeek", "Anterior")
+        put("insightsCompareEmpty", "Inicia una sesión para comparar semanas")
+        put("insightsHeatmap90", "Actividad 90 días")
+        put("insightsLess", "Menos")
+        put("insightsMore", "Más")
+        put("insightsLogged", "reg.")
+        put("insightsSubjectDonut", "Tiempo por materia")
+        put("insightsDonutEmpty", "Etiqueta tus sesiones con una materia para ver el balance.")
+        put("insightsMoreSubjectsFmt", "+%d materias más")
+        put("insightsPeakHours", "Horas pico")
+        put("insightsTasks7Day", "Tareas (7 días)")
+        put("insightsTasksEmpty", "Tus tareas completadas aparecerán aquí.")
+        put("insightsStreakRescue", "Racha y rescate")
+        put("insightsLongest", "Máxima")
+        put("insightsFreezes", "Protect.")
+        put("insightsProtectedToday", "Protegida hoy")
+        put("insightsApplyFreezeFmt", "Usar protector (%d disp.)")
+        put("insightsGetFreezeInShop", "Conseguir protector en Tienda XP")
+        put("insightsRecentSessions", "Sesiones recientes")
+        put("insightsRecentEmpty", "Completa tu primera sesión en el reloj para crear tu historial.")
+        put("insightsReportCard", "Tarjeta semanal")
+        put("insightsSaveImage", "Guardar PNG")
+        put("insightsReportSaved", "¡Tarjeta guardada en Imágenes!")
+        put("insightsReportFailed", "No se pudo guardar la tarjeta")
+        put("insightsReportSessionsShort", "Ses.")
+        put("insightsReportStreakShort", "Racha")
+        put("tasksTitle", "Lista de estudio")
+        put("tasksSummaryFmt", "%d pend. · %d total")
+        put("tasksLog15", "+15 min")
+        put("tasksNewTask", "Nueva")
+        put("tasksRenameGoalTitle", "Renombrar meta diaria")
+        put("tasksRenameGoalHint", "Nombre de meta")
+        put("tasksAllSubjects", "Todas")
+        put("tasksCompleted", "Hechas")
+        put("tasksOptions", "Opciones")
+        put("tasksClearDate", "Quitar fecha")
+        put("tasksPriorityLow", "Baja")
+        put("tasksPriorityMedium", "Media")
+        put("tasksPriorityHigh", "Alta")
+        put("tasksFilterAll", "Todas")
+        put("tasksFilterActive", "Activas")
+        put("tasksFilterDone", "Hechas")
+        put("tasksEmptyTitle", "Sin tareas aún")
+        put("tasksEmptyBody", "Pulsa + Nueva para añadir una tarea de estudio.")
+        put("tasksQuickLoggedToast", "¡+15 min registrados!")
+        put("tasksDueLabel", "Fecha")
+        put("tasksDurationLabel", "Duración")
+        put("tasksSubjectLabel", "Materia")
+        put("tasksPriorityLabel", "Prioridad")
+        put("tasksEditTaskTitle", "Editar tarea")
+        put("planTitle", "Planificador adaptativo")
+        put("planSubtitle", "Bloques diarios automáticos según tus exámenes y descansos.")
+        put("planDailyLimit", "Límite diario")
+        put("planActiveDaysFmt", "%d días activos / sem")
+        put("planRestDays", "Días de descanso")
+        put("planSubjectsExams", "Materias y exámenes")
+        put("planAddEntry", "Añadir")
+        put("planNoTargetsTitle", "Sin exámenes aún")
+        put("planNoTargetsBody", "Añade materia, fecha, dificultad y horas. StudyFlow creará tu horario automáticamente.")
+        put("planAutoBlocks", "Bloques automáticos")
+        put("planPlannedFmt", "%s plan.")
+        put("planToTaskBtn", "+ Tarea")
+        put("planEditTarget", "Editar meta")
+        put("planDeleteTarget", "Eliminar meta")
+        put("planDifficultyEasy", "Fácil")
+        put("planDifficultyMedium", "Media")
+        put("planDifficultyHard", "Difícil")
+        put("planHoursNeeded", "Horas totales")
+        put("planHoursDone", "Horas hechas")
+        put("planExamDate", "Fecha examen")
+        put("calTitle", "Calendario")
+        put("calSubtitle", "Exámenes, agenda diaria y recordatorios inteligentes.")
+        put("calLegendExam", "Examen")
+        put("calLegendTask", "Tarea")
+        put("calLegendFocused", "Enfoque")
+        put("calScheduleTitle", "Agenda")
+        put("calAddTaskBtn", "+ Tarea")
+        put("calAddExamBtn", "+ Examen")
+        put("calNothingScheduledFmt", "Nada el %s aún. Usa + Tarea o + Examen arriba.")
+        put("calLiveCountdowns", "Exámenes en vivo")
+        put("calNoExamsTitle", "Sin exámenes añadidos")
+        put("calNoExamsBody", "Añade un examen aquí o en Plan — ambos se sincronizan automáticamente.")
+        put("calPrepProgress", "Progreso de estudio")
+        put("calSmartReminder", "Recordatorio diario")
+        put("calNotesLabel", "Meta / Notas (Opcional)")
+        put("calNotesPlaceholder", "ej., Meta 95% · Capítulos 1–8")
+        put("calReminderActive", "Activo")
+        put("calReminderTime", "Hora")
+        put("calEditExam", "Editar examen")
+        put("calDeleteExam", "Eliminar examen")
+        put("calPhaseToday", "HOY")
+        put("calPhaseTomorrow", "MAÑANA")
+        put("calPhasePassed", "PASADO")
+        put("calPhaseUpcoming", "PRÓXIMO")
+        put("moreTitle", "Más y Ajustes")
+        put("moreSubtitle", "Temas, relojes, misiones, audio y nube")
+        put("moreDivAppearanceTitle", "Apariencia y Temas")
+        put("moreDivAppearanceSub", "20 looks · 11 paletas · 16 acentos · 27 fondos")
+        put("moreDivClocksTitle", "Relojes y Fuentes")
+        put("moreDivClocksSub", "9 estilos animados · 6 fuentes reales")
+        put("moreDivSoundTitle", "Sonido y Alertas")
+        put("moreDivSoundSub", "5 campanas · 6 ambientes · prueba")
+        put("moreDivQuestsTitle", "Misiones, Insignias y XP")
+        put("moreDivQuestsSub", "Misiones · 18 insignias · skins")
+        put("moreDivLangTitle", "Idioma y Guía")
+        put("moreDivLangSub", "6 idiomas · guía rápida")
+        put("moreDivAccountTitle", "Cuenta, Código e Info")
+        put("moreDivAccountSub", "Nube · canjear · actualizaciones")
+        put("moreAllPro", "Todo PRO")
+        put("moreAllUnlocked", "Desbloqueado")
+        put("moreUnlockAll", "Todo")
+        put("moreLooksCountFmt", "Looks completos (%d)")
+        put("morePalettesCountFmt", "Paletas (%d)")
+        put("moreAccentsCountFmt", "Acentos (%d)")
+        put("moreWallpapersCountFmt", "Fondos (%d)")
+        put("moreTapPreview", "Ver vista")
+        put("moreClockStylesSyncedFmt", "Estilos de reloj (%d · sinc.)")
+        put("moreClockFontsRealFmt", "Fuentes (%d · real)")
+        put("moreChimesHeading", "Campana final (toca para oír)")
+        put("moreAmbientHeading", "Sonido ambiente")
+        put("moreAlertsTitle", "Notificaciones y alertas")
+        put("moreAlertsOnSub", "Recordatorios activados")
+        put("moreAlertsOffSub", "Toca para permitir alertas")
+        put("moreTestAlertBtn", "Probar alerta")
+        put("moreTestAlertTitle", "Alerta de prueba")
+        put("moreTestAlertBody", "Tus recordatorios y campanas funcionan bien.")
+        put("moreTestAlertSent", "¡Alerta y campana enviadas!")
+        put("moreTestAlertNeedPerm", "Campana lista — activa notificaciones")
+        put("moreAlertsOnStatus", "Activas")
+        put("moreAlertsMutedStatus", "Silencio")
+        put("moreHapticsTitle", "Vibración háptica")
+        put("moreHapticsSub", "Toque sutil en controles")
+        put("moreQuestsHeading", "Misiones diarias y semanales")
+        put("moreClaimedFmt", "%d / %d Hechas")
+        put("moreClaimBtnFmt", "+%d XP")
+        put("moreBadgesHeading", "Insignias")
+        put("moreViewAllFmt", "Ver todas (%d / %d)")
+        put("moreAllBadgesTitle", "Todas las insignias")
+        put("moreShopHeading", "Tienda XP")
+        put("moreXpAvailableFmt", "%d XP disp.")
+        put("moreStreakFreeze", "Protector de racha")
+        put("moreStreakFreezeSubFmt", "Protege 1 día · Tienes: %d")
+        put("moreBuddySkinsFmt", "Skins Study Buddy (%d)")
+        put("moreLanguageFmt", "Idioma (%d)")
+        put("moreGuideTitle", "Guía rápida")
+        put("moreGuideSub", "Ver de nuevo el tour de 3 pasos")
+        put("moreSyncedStatus", "Sinc.")
+        put("moreAccountTitle", "Cuenta y nube")
+        put("moreAccountDesc", "Inicia con Google para guardar sesiones, metas y temas.")
+        put("moreAccountNoConfig", "Añade google-services.json en android/app/ para activar la nube.")
+        put("moreContinueGoogle", "Continuar con Google")
+        put("moreSigningIn", "Iniciando...")
+        put("moreLastSyncedFmt", "Última sinc.: %s")
+        put("moreNotSyncedYet", "Sin sincronizar")
+        put("moreSyncNow", "Sincronizar")
+        put("moreSyncing", "Sincronizando...")
+        put("moreSignOut", "Cerrar sesión")
+        put("moreInviteFriend", "Invitar a un amigo")
+        put("moreShareUnavailable", "Compartir no disponible")
+        put("moreRedeemCode", "Canjear código")
+        put("moreRedeemSubUnlocked", "Todos los temas y relojes desbloqueados")
+        put("moreRedeemSubLocked", "Desbloquea todos los temas y relojes")
+        put("moreCheckUpdates", "Buscar actualizaciones")
+        put("moreInstalledVersionFmt", "Instalado: StudyFlow v%s")
+        put("moreUpToDateFmt", "Tienes StudyFlow v%s")
+        put("updateAvailableTitle", "Actualización disponible")
+        put("updateAvailableBodyFmt", "StudyFlow v%s está lista (tienes v%s). Actualiza para ver las mejoras.")
+        put("updateOnItchBtn", "Actualizar en itch.io")
+        put("updateLaterBtn", "Más tarde")
+        put("updateChecking", "Buscando actualizaciones...")
+        put("updateOfflineToast", "No se pudo comprobar ahora")
+        put("adWatchXpBtn", "Ver anuncio corto · +50 XP")
+        put("adLeftTodayFmt", "%d/%d hoy")
+        put("adDailyCapReached", "Límite diario alcanzado")
+        put("adXpEarnedFmt", "¡+%d XP ganados!")
+        put("adDoubleXpBtn", "Reclamar 2× XP de sesión")
+        put("adDoubleXpEarnedFmt", "¡Bono 2×! +%d XP")
+        put("adDoubleXpClaimed", "2× XP obtenido")
+        put("adWatchFreezeBtn", "Ver anuncio · +1 Protección")
+        put("adFreezeEarned", "¡Protección de racha ganada!")
+        put("adNotReadyToast", "Anuncio cargando, inténtalo en un momento")
+        put("adNotCompletedToast", "Mira el anuncio completo para reclamar")
+        put("morePrivacyPolicy", "Privacidad")
+        put("morePrivacyError", "No se pudo abrir el enlace")
+        put("moreResetData", "Reiniciar datos")
+        put("morePreviewUnlockTitle", "Vista previa y desbloqueo")
+        put("moreUnlockForXpFmt", "Desbloquear por %d XP")
+        put("moreNeedXpFmt", "Faltan %d XP")
+        put("moreRedeemUnlockAll", "Canjear código (Todo)")
+        put("moreRedeemDialogTitle", "Canjear código")
+        put("moreRedeemDialogBody", "Ingresa tu código para desbloquear los 20 looks, 11 paletas, 16 acentos, 27 fondos y 9 relojes.")
+        put("moreRedeemPlaceholder", "Código")
+        put("moreRedeemInvalid", "Código inválido. Revisa e intenta de nuevo.")
+        put("moreRedeemSuccess", "¡Todo desbloqueado!")
+        put("moreResetDialogTitle", "¿Reiniciar datos?")
+        put("moreResetDialogBody", "Esto borrará sesiones, tareas, exámenes, XP y preferencias en este dispositivo.")
+        put("moreResetDone", "Datos reiniciados")
+        put("moreAppliedFmt", "%s aplicado")
+        put("moreUnlockedAppliedFmt", "¡%s desbloqueado!")
+        put("moreNeedXpOrCodeFmt", "Necesitas %d XP o un código")
+        put("morePeriodDaily", "DIARIO")
+        put("morePeriodWeekly", "SEMANAL")
+        put("moreQuestFocusTitle", "Sprint de enfoque")
+        put("moreQuestFocusSub", "Estudia 25 min hoy")
+        put("moreQuestTasksTitle", "Lista limpia")
+        put("moreQuestTasksSub", "Completa 3 tareas")
+        put("moreQuestStreakTitle", "Racha firme")
+        put("moreQuestStreakSub", "Alcanza 3 días seguidos")
+        put("moreQuestMarathonTitle", "Maratón semanal")
+        put("moreQuestMarathonSub", "Estudia 5 horas esta semana")
+        put("moreQuestMasterTitle", "Maestro de tareas")
+        put("moreQuestMasterSub", "Completa 10 tareas en total")
+        put("moreBadgeTapXpFmt", "Toca +%d XP")
+        put("moreBadgeUnlockedToastFmt", "%s desbloqueada")
+        put("guideSlide1Title", "Enfoque sin fricción")
+        put("guideSlide1Sub", "Ajusta el reloj de 1 a 180 min, elige 9 estilos, 6 fuentes y audio offline.")
+        put("guideSlide2Title", "Mide y planifica")
+        put("guideSlide2Sub", "Consulta tu puntuación, mapas de 90 días, exámenes y tarjetas PNG.")
+        put("guideSlide3Title", "Personaliza y sube de nivel")
+        put("guideSlide3Sub", "Gana XP con sesiones y misiones. Desbloquea 18 insignias, skins y 20 looks.")
+        put("guideStartFocusing", "Empezar")
+        put("ambientOff", "No")
+        put("ambientRain", "Lluvia")
+        put("ambientLofi", "Lo-Fi")
+        put("ambientWhite", "Ruido blanco")
+        put("ambientForest", "Bosque")
+        put("ambientCafe", "Café")
+        put("chimeBell", "Campana")
+        put("chimeCrystal", "Cristal")
+        put("chimeGong", "Gong")
+        put("chimeWood", "Madera")
+        put("chimeChord", "Acorde")
+        put("clockClassic", "Clásico")
+        put("clockNeon", "Neón")
+        put("clockMinimal", "Mínimo")
+        put("clockFlip", "Flip")
+        put("clockHourglass", "Arena")
+        put("clockOrbit", "Órbita")
+        put("clockWave", "Ola")
+        put("clockSunrise", "Amanecer")
+        put("clockPulse", "Pulso")
+    },
     calMonths = listOf("Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"),
     calWeekdaysShort = listOf("Dom","Lun","Mar","Mié","Jue","Vie","Sáb"),
-    calWeekdaysSingle = listOf("Do","Lu","Ma","Mi","Ju","Vi","Sá"),
-    moreTitle = "Más y Ajustes",
-    moreSubtitle = "Temas, relojes, misiones, audio y nube",
-    moreDivAppearanceTitle = "Apariencia y Temas",
-    moreDivAppearanceSub = "20 looks · 11 paletas · 16 acentos · 27 fondos",
-    moreDivClocksTitle = "Relojes y Fuentes",
-    moreDivClocksSub = "9 estilos animados · 6 fuentes reales",
-    moreDivSoundTitle = "Sonido y Alertas",
-    moreDivSoundSub = "5 campanas · 6 ambientes · prueba",
-    moreDivQuestsTitle = "Misiones, Insignias y XP",
-    moreDivQuestsSub = "Misiones · 18 insignias · skins",
-    moreDivLangTitle = "Idioma y Guía",
-    moreDivLangSub = "6 idiomas · guía rápida",
-    moreDivAccountTitle = "Cuenta, Código e Info",
-    moreDivAccountSub = "Nube · canjear · actualizaciones",
-    moreAllPro = "Todo PRO",
-    moreAllUnlocked = "Desbloqueado",
-    moreUnlockAll = "Todo",
-    moreLooksCountFmt = "Looks completos (%d)",
-    morePalettesCountFmt = "Paletas (%d)",
-    moreAccentsCountFmt = "Acentos (%d)",
-    moreWallpapersCountFmt = "Fondos (%d)",
-    moreTapPreview = "Ver vista",
-    moreClockStylesSyncedFmt = "Estilos de reloj (%d · sinc.)",
-    moreClockFontsRealFmt = "Fuentes (%d · real)",
-    moreChimesHeading = "Campana final (toca para oír)",
-    moreAmbientHeading = "Sonido ambiente",
-    moreAlertsTitle = "Notificaciones y alertas",
-    moreAlertsOnSub = "Recordatorios activados",
-    moreAlertsOffSub = "Toca para permitir alertas",
-    moreTestAlertBtn = "Probar alerta",
-    moreTestAlertTitle = "Alerta de prueba",
-    moreTestAlertBody = "Tus recordatorios y campanas funcionan bien.",
-    moreTestAlertSent = "¡Alerta y campana enviadas!",
-    moreTestAlertNeedPerm = "Campana lista — activa notificaciones",
-    moreAlertsOnStatus = "Activas",
-    moreAlertsMutedStatus = "Silencio",
-    moreHapticsTitle = "Vibración háptica",
-    moreHapticsSub = "Toque sutil en controles",
-    moreQuestsHeading = "Misiones diarias y semanales",
-    moreClaimedFmt = "%d / %d Hechas",
-    moreClaimBtnFmt = "+%d XP",
-    moreBadgesHeading = "Insignias",
-    moreViewAllFmt = "Ver todas (%d / %d)",
-    moreAllBadgesTitle = "Todas las insignias",
-    moreShopHeading = "Tienda XP",
-    moreXpAvailableFmt = "%d XP disp.",
-    moreStreakFreeze = "Protector de racha",
-    moreStreakFreezeSubFmt = "Protege 1 día · Tienes: %d",
-    moreBuddySkinsFmt = "Skins Study Buddy (%d)",
-    moreLanguageFmt = "Idioma (%d)",
-    moreGuideTitle = "Guía rápida",
-    moreGuideSub = "Ver de nuevo el tour de 3 pasos",
-    moreSyncedStatus = "Sinc.",
-    moreAccountTitle = "Cuenta y nube",
-    moreAccountDesc = "Inicia con Google para guardar sesiones, metas y temas.",
-    moreAccountNoConfig = "Añade google-services.json en android/app/ para activar la nube.",
-    moreContinueGoogle = "Continuar con Google",
-    moreSigningIn = "Iniciando...",
-    moreLastSyncedFmt = "Última sinc.: %s",
-    moreNotSyncedYet = "Sin sincronizar",
-    moreSyncNow = "Sincronizar",
-    moreSyncing = "Sincronizando...",
-    moreSignOut = "Cerrar sesión",
-    moreInviteFriend = "Invitar a un amigo",
-    moreShareUnavailable = "Compartir no disponible",
-    moreRedeemCode = "Canjear código",
-    moreRedeemSubUnlocked = "Todos los temas y relojes desbloqueados",
-    moreRedeemSubLocked = "Desbloquea todos los temas y relojes",
-    moreCheckUpdates = "Buscar actualizaciones",
-    moreInstalledVersionFmt = "Instalado: StudyFlow v%s",
-    moreUpToDateFmt = "Tienes StudyFlow v%s",
-    updateAvailableTitle = "Actualización disponible",
-    updateAvailableBodyFmt = "StudyFlow v%s está lista (tienes v%s). Actualiza para ver las mejoras.",
-    updateOnItchBtn = "Actualizar en itch.io",
-    updateLaterBtn = "Más tarde",
-    updateChecking = "Buscando actualizaciones...",
-    updateOfflineToast = "No se pudo comprobar ahora",
-    adWatchXpBtn = "Ver anuncio corto · +50 XP",
-    adLeftTodayFmt = "%d/%d hoy",
-    adDailyCapReached = "Límite diario alcanzado",
-    adXpEarnedFmt = "¡+%d XP ganados!",
-    adDoubleXpBtn = "Reclamar 2× XP de sesión",
-    adDoubleXpEarnedFmt = "¡Bono 2×! +%d XP",
-    adDoubleXpClaimed = "2× XP obtenido",
-    adWatchFreezeBtn = "Ver anuncio · +1 Protección",
-    adFreezeEarned = "¡Protección de racha ganada!",
-    adNotReadyToast = "Anuncio cargando, inténtalo en un momento",
-    adNotCompletedToast = "Mira el anuncio completo para reclamar",
-    morePrivacyPolicy = "Privacidad",
-    morePrivacyError = "No se pudo abrir el enlace",
-    moreResetData = "Reiniciar datos",
-    morePreviewUnlockTitle = "Vista previa y desbloqueo",
-    moreUnlockForXpFmt = "Desbloquear por %d XP",
-    moreNeedXpFmt = "Faltan %d XP",
-    moreRedeemUnlockAll = "Canjear código (Todo)",
-    moreRedeemDialogTitle = "Canjear código",
-    moreRedeemDialogBody = "Ingresa tu código para desbloquear los 20 looks, 11 paletas, 16 acentos, 27 fondos y 9 relojes.",
-    moreRedeemPlaceholder = "Código",
-    moreRedeemInvalid = "Código inválido. Revisa e intenta de nuevo.",
-    moreRedeemSuccess = "¡Todo desbloqueado!",
-    moreResetDialogTitle = "¿Reiniciar datos?",
-    moreResetDialogBody = "Esto borrará sesiones, tareas, exámenes, XP y preferencias en este dispositivo.",
-    moreResetDone = "Datos reiniciados",
-    moreAppliedFmt = "%s aplicado",
-    moreUnlockedAppliedFmt = "¡%s desbloqueado!",
-    moreNeedXpOrCodeFmt = "Necesitas %d XP o un código",
-    morePeriodDaily = "DIARIO",
-    morePeriodWeekly = "SEMANAL",
-    moreQuestFocusTitle = "Sprint de enfoque",
-    moreQuestFocusSub = "Estudia 25 min hoy",
-    moreQuestTasksTitle = "Lista limpia",
-    moreQuestTasksSub = "Completa 3 tareas",
-    moreQuestStreakTitle = "Racha firme",
-    moreQuestStreakSub = "Alcanza 3 días seguidos",
-    moreQuestMarathonTitle = "Maratón semanal",
-    moreQuestMarathonSub = "Estudia 5 horas esta semana",
-    moreQuestMasterTitle = "Maestro de tareas",
-    moreQuestMasterSub = "Completa 10 tareas en total",
-    moreBadgeTapXpFmt = "Toca +%d XP",
-    moreBadgeUnlockedToastFmt = "%s desbloqueada",
-    guideSlide1Title = "Enfoque sin fricción",
-    guideSlide1Sub = "Ajusta el reloj de 1 a 180 min, elige 9 estilos, 6 fuentes y audio offline.",
-    guideSlide2Title = "Mide y planifica",
-    guideSlide2Sub = "Consulta tu puntuación, mapas de 90 días, exámenes y tarjetas PNG.",
-    guideSlide3Title = "Personaliza y sube de nivel",
-    guideSlide3Sub = "Gana XP con sesiones y misiones. Desbloquea 18 insignias, skins y 20 looks.",
-    guideStartFocusing = "Empezar",
-    ambientOff = "No",
-    ambientRain = "Lluvia",
-    ambientLofi = "Lo-Fi",
-    ambientWhite = "Ruido blanco",
-    ambientForest = "Bosque",
-    ambientCafe = "Café",
-    chimeBell = "Campana",
-    chimeCrystal = "Cristal",
-    chimeGong = "Gong",
-    chimeWood = "Madera",
-    chimeChord = "Acorde",
-    clockClassic = "Clásico",
-    clockNeon = "Neón",
-    clockMinimal = "Mínimo",
-    clockFlip = "Flip",
-    clockHourglass = "Arena",
-    clockOrbit = "Órbita",
-    clockWave = "Ola",
-    clockSunrise = "Amanecer",
-    clockPulse = "Pulso"
+    calWeekdaysSingle = listOf("Do","Lu","Ma","Mi","Ju","Vi","Sá")
 )
 
-private val APP_STRINGS_FR = AppStrings(
-    code = "fr",
-    commonDone = "Fait",
-    commonCancel = "Annuler",
-    commonClose = "Fermer",
-    commonAdd = "Ajouter",
-    commonSave = "Enregistrer",
-    commonDelete = "Supprimer",
-    commonEdit = "Modifier",
-    commonStart = "Lancer",
-    commonFocus = "Focus",
-    commonAll = "Tout",
-    commonNone = "Aucun",
-    commonActive = "Actives",
-    commonToday = "Auj.",
-    commonSkip = "Passer",
-    commonNext = "Suivant",
-    commonUnlock = "Débloquer",
-    commonReset = "Réinit.",
-    commonLocked = "Bloq.",
-    commonClaimed = "Reçu",
-    commonEquipped = "Équipé",
-    commonEquip = "Équiper",
-    commonMinShort = "m",
-    commonHourShort = "h",
-    commonDayShort = "j",
-    commonDays = "Jours",
-    commonHours = "Heures",
-    commonMins = "Min",
-    commonLeft = "rest.",
-    commonDark = "Sombre",
-    commonLight = "Clair",
-    headerToday = "Auj.",
-    headerLevelShort = "Nv",
-    headerDaily = "Jour",
-    headerShop = "Boutique",
-    headerAlertsOn = "Alertes on",
-    headerAlertsOff = "Alertes off",
-    headerSettings = "Réglages",
-    headerLightMode = "Passer en mode clair",
-    headerDarkMode = "Passer en mode sombre",
-    xpShopTitle = "Boutique XP",
-    xpShopBalancePrefix = "Solde",
-    xpShopFreezesOwnedPrefix = "Gels de série",
-    xpShopBuyFreezeFmt = "Acheter Gel (%d XP)",
-    xpShopOpenFull = "Ouvrir la Boutique XP",
-    xpShopFreezeAdded = "Gel de série ajouté !",
-    xpShopNeedXpFmt = "%d XP requis",
-    tabTimer = "Chrono",
-    tabInsights = "Stats",
-    tabTasks = "Tâches",
-    tabPlan = "Plan",
-    tabCalendar = "Agenda",
-    tabMore = "Plus",
-    modeFocus = "Focus",
-    modeTimer = "Chrono",
-    modeBreak = "Pause",
-    dialHintIdle = "Glissez l'anneau pour régler",
-    dialHintRunning = "Restez concentré",
-    dialHintPaused = "Pause — reprenez",
-    dialHintBreak = "Repos et recharge",
-    dialHintCountUp = "Chronomètre actif",
-    timerStatToday = "Étude auj.",
-    timerStatSessions = "Sessions",
-    timerStatGoal = "Objectif",
-    timerStartFocus = "Lancer Focus",
-    timerStartTimer = "Lancer Chrono",
-    timerStartBreak = "Lancer Pause",
-    timerPause = "Pause",
-    timerResume = "Reprendre",
-    timerFinishLog = "Terminer",
-    timerReset = "Réinit.",
-    timerFullscreen = "Plein écran",
-    timerManage = "+ Gérer",
-    timerNewSubject = "Nouvelle matière",
-    timerPickColor = "Couleur",
-    timerPickTask = "Choisir une tâche",
-    timerFreeFocus = "Focus libre (sans tâche)",
-    timerQuickAddTask = "Ajout rapide",
-    timerAddAndLock = "Ajouter & fixer",
-    timerOpenTasks = "Voir tâches",
-    timerAutoPomodoro = "Auto-Pomodoro",
-    timerAutoPomodoroSub = "Alterner focus et pause automatiquement",
-    timerBreakLabel = "Pause :",
-    timerAutoFullscreen = "Plein écran au départ",
-    timerAutoFullscreenSub = "Ouvrir l'horloge sans distraction",
-    timerClockStyleAndFont = "Style et police",
-    timerClockStylesPreview = "9 Styles · Aperçu en direct",
-    timerClockFontsCount = "6 Polices d'horloge",
-    timerSoundAudioTitle = "Audio et carillons",
-    timerAmbientOffline = "Son ambiant (100% hors ligne)",
-    timerAmbientVolume = "Volume ambiant",
-    timerChimeTapPreview = "Carillon de fin (appuyer)",
-    timerSubjectPlaceholder = "Nom de la matière",
-    timerTaskTitlePlaceholder = "Que révisez-vous ?",
-    fsPhaseFocus = "FOCUS",
-    fsPhaseBreak = "PAUSE",
-    fsPhaseTimer = "CHRONO",
-    fsTitleFocus = "Session de focus profond",
-    fsTitleBreak = "Pause et respiration",
-    fsTitleCountUp = "Session libre",
-    fsAudioMuted = "Audio coupé",
-    fsSoundscapePrefix = "Ambiance",
-    fsChimePrefix = "Carillon",
-    fsSoundOn = "Son actif",
-    fsMuted = "Muet",
-    fsExitConfirmTitle = "Quitter ou laisser tourner ?",
-    fsExitConfirmBody = "Votre session continue. Réduisez-la ou terminez maintenant.",
-    fsKeepRunning = "Continuer",
-    fsEndSession = "Terminer",
-    scTitleComplete = "Session terminée !",
-    scTitleBreak = "Pause terminée !",
-    scTitleTooShort = "< 10m — Non compté",
-    scBodyComplete = "Bravo pour votre concentration ! Continuez ainsi.",
-    scBodyBreak = "Vous êtes prêt à reprendre le focus.",
-    scBodyTooShort = "Une session doit durer au moins 10 min pour être comptabilisée.",
-    scFocused = "Étudié",
-    scStreak = "Série",
-    scStartBreakFmt = "Lancer Pause (%dm)",
-    buddyTitle = "Study Buddy",
-    buddyTipTimerActiveFmt = "Super rythme : %dm aujourd'hui.",
-    buddyTipTimerIdle = "Prêt quand vous voulez ! Glissez-moi au bord.",
-    buddyTipInsightsStreakFmt = "Série de %d jours active ! Voir vos stats.",
-    buddyTipInsightsEmpty = "Lancez une session pour voir cartes et rapports.",
-    buddyTipTasks = "Découpez vos tâches pour chaque bloc focus.",
-    buddyTipPlan = "Je reste discret en bas à droite.",
-    buddyTipCalendar = "Examens et rappels restent bien visibles.",
-    buddyTipMore = "Découvrez 20 thèmes et skins dans Apparence.",
-    insightsTitle = "Statistiques",
-    insightsSubtitle = "Tendances, heures clés, série et cartes hebdomadaires.",
-    insightsFocusScore = "Score Focus",
-    insightsCurrent = "Actuelle",
-    insightsBest = "Record",
-    insightsTotal = "Total",
-    insightsWeeklyCompare = "Cette semaine vs précédente",
-    insightsThisWeek = "Cette sem.",
-    insightsLastWeek = "Précéd.",
-    insightsCompareEmpty = "Lancez une session pour comparer",
-    insightsHeatmap90 = "Activité 90 jours",
-    insightsLess = "Moins",
-    insightsMore = "Plus",
-    insightsLogged = "noté",
-    insightsSubjectDonut = "Temps par matière",
-    insightsDonutEmpty = "Ajoutez une matière à vos sessions pour voir l'équilibre.",
-    insightsMoreSubjectsFmt = "+%d autres matières",
-    insightsPeakHours = "Heures de pointe",
-    insightsTasks7Day = "Tâches (7 jours)",
-    insightsTasksEmpty = "Vos tâches cochées apparaîtront ici.",
-    insightsStreakRescue = "Série et secours",
-    insightsLongest = "Record",
-    insightsFreezes = "Gels",
-    insightsProtectedToday = "Protégé auj.",
-    insightsApplyFreezeFmt = "Utiliser un gel (%d disp.)",
-    insightsGetFreezeInShop = "Acheter un gel en boutique",
-    insightsRecentSessions = "Sessions récentes",
-    insightsRecentEmpty = "Terminez votre première session pour bâtir l'historique.",
-    insightsReportCard = "Carte hebdomadaire",
-    insightsSaveImage = "Enregistrer",
-    insightsReportSaved = "Carte enregistrée dans Images !",
-    insightsReportFailed = "Échec de l'enregistrement",
-    insightsReportSessionsShort = "Sess.",
-    insightsReportStreakShort = "Série",
-    tasksTitle = "Liste de tâches",
-    tasksSummaryFmt = "%d en cours · %d total",
-    tasksLog15 = "+15 min",
-    tasksNewTask = "Nouvelle",
-    tasksRenameGoalTitle = "Renommer l'objectif",
-    tasksRenameGoalHint = "Nom de l'objectif",
-    tasksAllSubjects = "Toutes",
-    tasksCompleted = "Faites",
-    tasksOptions = "Options",
-    tasksClearDate = "Effacer date",
-    tasksPriorityLow = "Basse",
-    tasksPriorityMedium = "Moyenne",
-    tasksPriorityHigh = "Haute",
-    tasksFilterAll = "Toutes",
-    tasksFilterActive = "Actives",
-    tasksFilterDone = "Faites",
-    tasksEmptyTitle = "Aucune tâche",
-    tasksEmptyBody = "Appuyez sur + Nouvelle pour commencer.",
-    tasksQuickLoggedToast = "+15 min ajoutées !",
-    tasksDueLabel = "Échéance",
-    tasksDurationLabel = "Durée",
-    tasksSubjectLabel = "Matière",
-    tasksPriorityLabel = "Priorité",
-    tasksEditTaskTitle = "Modifier la tâche",
-    planTitle = "Planificateur adaptatif",
-    planSubtitle = "Blocs quotidiens calculés selon vos examens et repos.",
-    planDailyLimit = "Limite quotidienne",
-    planActiveDaysFmt = "%d j actifs / sem",
-    planRestDays = "Jours de repos",
-    planSubjectsExams = "Matières et examens",
-    planAddEntry = "Ajouter",
-    planNoTargetsTitle = "Aucun examen",
-    planNoTargetsBody = "Ajoutez matière, date, difficulté et heures. StudyFlow crée votre planning.",
-    planAutoBlocks = "Blocs générés",
-    planPlannedFmt = "%s prévus",
-    planToTaskBtn = "+ Tâche",
-    planEditTarget = "Modifier",
-    planDeleteTarget = "Supprimer",
-    planDifficultyEasy = "Facile",
-    planDifficultyMedium = "Moyen",
-    planDifficultyHard = "Difficile",
-    planHoursNeeded = "Heures requises",
-    planHoursDone = "Heures faites",
-    planExamDate = "Date d'examen",
-    calTitle = "Calendrier",
-    calSubtitle = "Compte à rebours, agenda et rappels intelligents.",
-    calLegendExam = "Examen",
-    calLegendTask = "Tâche",
-    calLegendFocused = "Focus",
-    calScheduleTitle = "Agenda",
-    calAddTaskBtn = "+ Tâche",
-    calAddExamBtn = "+ Examen",
-    calNothingScheduledFmt = "Rien prévu le %s. Utilisez + Tâche ou + Examen.",
-    calLiveCountdowns = "Examens à venir",
-    calNoExamsTitle = "Aucun examen ajouté",
-    calNoExamsBody = "Ajoutez un examen ici ou dans Plan — tout reste synchronisé.",
-    calPrepProgress = "Progression",
-    calSmartReminder = "Rappel quotidien",
-    calNotesLabel = "Objectif / Notes (Optionnel)",
-    calNotesPlaceholder = "ex., Objectif 95% · Chapitres 1–8",
-    calReminderActive = "Actif",
-    calReminderTime = "Heure",
-    calEditExam = "Modifier l'examen",
-    calDeleteExam = "Supprimer l'examen",
-    calPhaseToday = "AUJ.",
-    calPhaseTomorrow = "DEMAIN",
-    calPhasePassed = "PASSÉ",
-    calPhaseUpcoming = "À VENIR",
+private fun frenchStrings(): AppStrings = AppStrings(
+    map = buildMap(384) {
+        put("code", "fr")
+        put("commonDone", "Fait")
+        put("commonCancel", "Annuler")
+        put("commonClose", "Fermer")
+        put("commonAdd", "Ajouter")
+        put("commonSave", "Enregistrer")
+        put("commonDelete", "Supprimer")
+        put("commonEdit", "Modifier")
+        put("commonStart", "Lancer")
+        put("commonFocus", "Focus")
+        put("commonAll", "Tout")
+        put("commonNone", "Aucun")
+        put("commonActive", "Actives")
+        put("commonToday", "Auj.")
+        put("commonSkip", "Passer")
+        put("commonNext", "Suivant")
+        put("commonUnlock", "Débloquer")
+        put("commonReset", "Réinit.")
+        put("commonLocked", "Bloq.")
+        put("commonClaimed", "Reçu")
+        put("commonEquipped", "Équipé")
+        put("commonEquip", "Équiper")
+        put("commonMinShort", "m")
+        put("commonHourShort", "h")
+        put("commonDayShort", "j")
+        put("commonDays", "Jours")
+        put("commonHours", "Heures")
+        put("commonMins", "Min")
+        put("commonLeft", "rest.")
+        put("commonDark", "Sombre")
+        put("commonLight", "Clair")
+        put("headerToday", "Auj.")
+        put("headerLevelShort", "Nv")
+        put("headerDaily", "Jour")
+        put("headerShop", "Boutique")
+        put("headerAlertsOn", "Alertes on")
+        put("headerAlertsOff", "Alertes off")
+        put("headerSettings", "Réglages")
+        put("headerLightMode", "Passer en mode clair")
+        put("headerDarkMode", "Passer en mode sombre")
+        put("xpShopTitle", "Boutique XP")
+        put("xpShopBalancePrefix", "Solde")
+        put("xpShopFreezesOwnedPrefix", "Gels de série")
+        put("xpShopBuyFreezeFmt", "Acheter Gel (%d XP)")
+        put("xpShopOpenFull", "Ouvrir la Boutique XP")
+        put("xpShopFreezeAdded", "Gel de série ajouté !")
+        put("xpShopNeedXpFmt", "%d XP requis")
+        put("tabTimer", "Chrono")
+        put("tabInsights", "Stats")
+        put("tabTasks", "Tâches")
+        put("tabPlan", "Plan")
+        put("tabCalendar", "Agenda")
+        put("tabMore", "Plus")
+        put("modeFocus", "Focus")
+        put("modeTimer", "Chrono")
+        put("modeBreak", "Pause")
+        put("dialHintIdle", "Glissez l'anneau pour régler")
+        put("dialHintRunning", "Restez concentré")
+        put("dialHintPaused", "Pause — reprenez")
+        put("dialHintBreak", "Repos et recharge")
+        put("dialHintCountUp", "Chronomètre actif")
+        put("timerStatToday", "Étude auj.")
+        put("timerStatSessions", "Sessions")
+        put("timerStatGoal", "Objectif")
+        put("timerStartFocus", "Lancer Focus")
+        put("timerStartTimer", "Lancer Chrono")
+        put("timerStartBreak", "Lancer Pause")
+        put("timerPause", "Pause")
+        put("timerResume", "Reprendre")
+        put("timerFinishLog", "Terminer")
+        put("timerReset", "Réinit.")
+        put("timerFullscreen", "Plein écran")
+        put("timerManage", "+ Gérer")
+        put("timerNewSubject", "Nouvelle matière")
+        put("timerPickColor", "Couleur")
+        put("timerPickTask", "Choisir une tâche")
+        put("timerFreeFocus", "Focus libre (sans tâche)")
+        put("timerQuickAddTask", "Ajout rapide")
+        put("timerAddAndLock", "Ajouter & fixer")
+        put("timerOpenTasks", "Voir tâches")
+        put("timerAutoPomodoro", "Auto-Pomodoro")
+        put("timerAutoPomodoroSub", "Alterner focus et pause automatiquement")
+        put("timerBreakLabel", "Pause :")
+        put("timerAutoFullscreen", "Plein écran au départ")
+        put("timerAutoFullscreenSub", "Ouvrir l'horloge sans distraction")
+        put("timerClockStyleAndFont", "Style et police")
+        put("timerClockStylesPreview", "9 Styles · Aperçu en direct")
+        put("timerClockFontsCount", "6 Polices d'horloge")
+        put("timerSoundAudioTitle", "Audio et carillons")
+        put("timerAmbientOffline", "Son ambiant (100% hors ligne)")
+        put("timerAmbientVolume", "Volume ambiant")
+        put("timerChimeTapPreview", "Carillon de fin (appuyer)")
+        put("timerSubjectPlaceholder", "Nom de la matière")
+        put("timerTaskTitlePlaceholder", "Que révisez-vous ?")
+        put("fsPhaseFocus", "FOCUS")
+        put("fsPhaseBreak", "PAUSE")
+        put("fsPhaseTimer", "CHRONO")
+        put("fsTitleFocus", "Session de focus profond")
+        put("fsTitleBreak", "Pause et respiration")
+        put("fsTitleCountUp", "Session libre")
+        put("fsAudioMuted", "Audio coupé")
+        put("fsSoundscapePrefix", "Ambiance")
+        put("fsChimePrefix", "Carillon")
+        put("fsSoundOn", "Son actif")
+        put("fsMuted", "Muet")
+        put("fsExitConfirmTitle", "Quitter ou laisser tourner ?")
+        put("fsExitConfirmBody", "Votre session continue. Réduisez-la ou terminez maintenant.")
+        put("fsKeepRunning", "Continuer")
+        put("fsEndSession", "Terminer")
+        put("scTitleComplete", "Session terminée !")
+        put("scTitleBreak", "Pause terminée !")
+        put("scTitleTooShort", "< 10m — Non compté")
+        put("scBodyComplete", "Bravo pour votre concentration ! Continuez ainsi.")
+        put("scBodyBreak", "Vous êtes prêt à reprendre le focus.")
+        put("scBodyTooShort", "Une session doit durer au moins 10 min pour être comptabilisée.")
+        put("scFocused", "Étudié")
+        put("scStreak", "Série")
+        put("scStartBreakFmt", "Lancer Pause (%dm)")
+        put("buddyTitle", "Study Buddy")
+        put("buddyTipTimerActiveFmt", "Super rythme : %dm aujourd'hui.")
+        put("buddyTipTimerIdle", "Prêt quand vous voulez ! Glissez-moi au bord.")
+        put("buddyTipInsightsStreakFmt", "Série de %d jours active ! Voir vos stats.")
+        put("buddyTipInsightsEmpty", "Lancez une session pour voir cartes et rapports.")
+        put("buddyTipTasks", "Découpez vos tâches pour chaque bloc focus.")
+        put("buddyTipPlan", "Je reste discret en bas à droite.")
+        put("buddyTipCalendar", "Examens et rappels restent bien visibles.")
+        put("buddyTipMore", "Découvrez 20 thèmes et skins dans Apparence.")
+        put("insightsTitle", "Statistiques")
+        put("insightsSubtitle", "Tendances, heures clés, série et cartes hebdomadaires.")
+        put("insightsFocusScore", "Score Focus")
+        put("insightsCurrent", "Actuelle")
+        put("insightsBest", "Record")
+        put("insightsTotal", "Total")
+        put("insightsWeeklyCompare", "Cette semaine vs précédente")
+        put("insightsThisWeek", "Cette sem.")
+        put("insightsLastWeek", "Précéd.")
+        put("insightsCompareEmpty", "Lancez une session pour comparer")
+        put("insightsHeatmap90", "Activité 90 jours")
+        put("insightsLess", "Moins")
+        put("insightsMore", "Plus")
+        put("insightsLogged", "noté")
+        put("insightsSubjectDonut", "Temps par matière")
+        put("insightsDonutEmpty", "Ajoutez une matière à vos sessions pour voir l'équilibre.")
+        put("insightsMoreSubjectsFmt", "+%d autres matières")
+        put("insightsPeakHours", "Heures de pointe")
+        put("insightsTasks7Day", "Tâches (7 jours)")
+        put("insightsTasksEmpty", "Vos tâches cochées apparaîtront ici.")
+        put("insightsStreakRescue", "Série et secours")
+        put("insightsLongest", "Record")
+        put("insightsFreezes", "Gels")
+        put("insightsProtectedToday", "Protégé auj.")
+        put("insightsApplyFreezeFmt", "Utiliser un gel (%d disp.)")
+        put("insightsGetFreezeInShop", "Acheter un gel en boutique")
+        put("insightsRecentSessions", "Sessions récentes")
+        put("insightsRecentEmpty", "Terminez votre première session pour bâtir l'historique.")
+        put("insightsReportCard", "Carte hebdomadaire")
+        put("insightsSaveImage", "Enregistrer")
+        put("insightsReportSaved", "Carte enregistrée dans Images !")
+        put("insightsReportFailed", "Échec de l'enregistrement")
+        put("insightsReportSessionsShort", "Sess.")
+        put("insightsReportStreakShort", "Série")
+        put("tasksTitle", "Liste de tâches")
+        put("tasksSummaryFmt", "%d en cours · %d total")
+        put("tasksLog15", "+15 min")
+        put("tasksNewTask", "Nouvelle")
+        put("tasksRenameGoalTitle", "Renommer l'objectif")
+        put("tasksRenameGoalHint", "Nom de l'objectif")
+        put("tasksAllSubjects", "Toutes")
+        put("tasksCompleted", "Faites")
+        put("tasksOptions", "Options")
+        put("tasksClearDate", "Effacer date")
+        put("tasksPriorityLow", "Basse")
+        put("tasksPriorityMedium", "Moyenne")
+        put("tasksPriorityHigh", "Haute")
+        put("tasksFilterAll", "Toutes")
+        put("tasksFilterActive", "Actives")
+        put("tasksFilterDone", "Faites")
+        put("tasksEmptyTitle", "Aucune tâche")
+        put("tasksEmptyBody", "Appuyez sur + Nouvelle pour commencer.")
+        put("tasksQuickLoggedToast", "+15 min ajoutées !")
+        put("tasksDueLabel", "Échéance")
+        put("tasksDurationLabel", "Durée")
+        put("tasksSubjectLabel", "Matière")
+        put("tasksPriorityLabel", "Priorité")
+        put("tasksEditTaskTitle", "Modifier la tâche")
+        put("planTitle", "Planificateur adaptatif")
+        put("planSubtitle", "Blocs quotidiens calculés selon vos examens et repos.")
+        put("planDailyLimit", "Limite quotidienne")
+        put("planActiveDaysFmt", "%d j actifs / sem")
+        put("planRestDays", "Jours de repos")
+        put("planSubjectsExams", "Matières et examens")
+        put("planAddEntry", "Ajouter")
+        put("planNoTargetsTitle", "Aucun examen")
+        put("planNoTargetsBody", "Ajoutez matière, date, difficulté et heures. StudyFlow crée votre planning.")
+        put("planAutoBlocks", "Blocs générés")
+        put("planPlannedFmt", "%s prévus")
+        put("planToTaskBtn", "+ Tâche")
+        put("planEditTarget", "Modifier")
+        put("planDeleteTarget", "Supprimer")
+        put("planDifficultyEasy", "Facile")
+        put("planDifficultyMedium", "Moyen")
+        put("planDifficultyHard", "Difficile")
+        put("planHoursNeeded", "Heures requises")
+        put("planHoursDone", "Heures faites")
+        put("planExamDate", "Date d'examen")
+        put("calTitle", "Calendrier")
+        put("calSubtitle", "Compte à rebours, agenda et rappels intelligents.")
+        put("calLegendExam", "Examen")
+        put("calLegendTask", "Tâche")
+        put("calLegendFocused", "Focus")
+        put("calScheduleTitle", "Agenda")
+        put("calAddTaskBtn", "+ Tâche")
+        put("calAddExamBtn", "+ Examen")
+        put("calNothingScheduledFmt", "Rien prévu le %s. Utilisez + Tâche ou + Examen.")
+        put("calLiveCountdowns", "Examens à venir")
+        put("calNoExamsTitle", "Aucun examen ajouté")
+        put("calNoExamsBody", "Ajoutez un examen ici ou dans Plan — tout reste synchronisé.")
+        put("calPrepProgress", "Progression")
+        put("calSmartReminder", "Rappel quotidien")
+        put("calNotesLabel", "Objectif / Notes (Optionnel)")
+        put("calNotesPlaceholder", "ex., Objectif 95% · Chapitres 1–8")
+        put("calReminderActive", "Actif")
+        put("calReminderTime", "Heure")
+        put("calEditExam", "Modifier l'examen")
+        put("calDeleteExam", "Supprimer l'examen")
+        put("calPhaseToday", "AUJ.")
+        put("calPhaseTomorrow", "DEMAIN")
+        put("calPhasePassed", "PASSÉ")
+        put("calPhaseUpcoming", "À VENIR")
+        put("moreTitle", "Plus et Réglages")
+        put("moreSubtitle", "Thèmes, horloges, quêtes, audio et cloud")
+        put("moreDivAppearanceTitle", "Apparence et Thèmes")
+        put("moreDivAppearanceSub", "20 looks · 11 palettes · 16 accents · 27 fonds")
+        put("moreDivClocksTitle", "Horloges et Polices")
+        put("moreDivClocksSub", "9 styles animés · 6 polices réelles")
+        put("moreDivSoundTitle", "Audio et Rappels")
+        put("moreDivSoundSub", "5 carillons · 6 ambiances · test")
+        put("moreDivQuestsTitle", "Quêtes, Badges et XP")
+        put("moreDivQuestsSub", "Quêtes · 18 badges · gels · skins")
+        put("moreDivLangTitle", "Langue et Guide")
+        put("moreDivLangSub", "6 langues · guide rapide")
+        put("moreDivAccountTitle", "Compte, Code et Infos")
+        put("moreDivAccountSub", "Cloud · code · mises à jour")
+        put("moreAllPro", "Tout PRO")
+        put("moreAllUnlocked", "Débloqué")
+        put("moreUnlockAll", "Tout")
+        put("moreLooksCountFmt", "Looks complets (%d)")
+        put("morePalettesCountFmt", "Palettes (%d)")
+        put("moreAccentsCountFmt", "Accents (%d)")
+        put("moreWallpapersCountFmt", "Fonds (%d)")
+        put("moreTapPreview", "Aperçu")
+        put("moreClockStylesSyncedFmt", "Styles d'horloge (%d · synchro)")
+        put("moreClockFontsRealFmt", "Polices (%d · réel)")
+        put("moreChimesHeading", "Carillon de fin (appuyer)")
+        put("moreAmbientHeading", "Son ambiant")
+        put("moreAlertsTitle", "Notifications et alertes")
+        put("moreAlertsOnSub", "Rappels activés")
+        put("moreAlertsOffSub", "Appuyez pour activer")
+        put("moreTestAlertBtn", "Tester l'alerte")
+        put("moreTestAlertTitle", "Test StudyFlow")
+        put("moreTestAlertBody", "Rappels et carillons fonctionnent parfaitement.")
+        put("moreTestAlertSent", "Alerte et carillon envoyés !")
+        put("moreTestAlertNeedPerm", "Son joué — activez les notifications")
+        put("moreAlertsOnStatus", "Actives")
+        put("moreAlertsMutedStatus", "Muet")
+        put("moreHapticsTitle", "Retour haptique")
+        put("moreHapticsSub", "Légères vibrations tactiles")
+        put("moreQuestsHeading", "Quêtes quotidiennes et hebdo")
+        put("moreClaimedFmt", "%d / %d Reçues")
+        put("moreClaimBtnFmt", "+%d XP")
+        put("moreBadgesHeading", "Badges")
+        put("moreViewAllFmt", "Tout voir (%d / %d)")
+        put("moreAllBadgesTitle", "Tous les badges")
+        put("moreShopHeading", "Boutique XP")
+        put("moreXpAvailableFmt", "%d XP disp.")
+        put("moreStreakFreeze", "Gel de série")
+        put("moreStreakFreezeSubFmt", "Protège 1 jour · Stock : %d")
+        put("moreBuddySkinsFmt", "Skins Study Buddy (%d)")
+        put("moreLanguageFmt", "Langue (%d)")
+        put("moreGuideTitle", "Guide complet")
+        put("moreGuideSub", "Revoir le tour en 3 étapes")
+        put("moreSyncedStatus", "Synchro")
+        put("moreAccountTitle", "Compte et Cloud")
+        put("moreAccountDesc", "Connectez Google pour sauvegarder sessions, thèmes et déblocages.")
+        put("moreAccountNoConfig", "Ajoutez google-services.json dans android/app/.")
+        put("moreContinueGoogle", "Continuer avec Google")
+        put("moreSigningIn", "Connexion...")
+        put("moreLastSyncedFmt", "Dernière synchro : %s")
+        put("moreNotSyncedYet", "Pas encore synchronisé")
+        put("moreSyncNow", "Synchroniser")
+        put("moreSyncing", "Synchro...")
+        put("moreSignOut", "Déconnexion")
+        put("moreInviteFriend", "Inviter un ami")
+        put("moreShareUnavailable", "Partage indisponible")
+        put("moreRedeemCode", "Code promo")
+        put("moreRedeemSubUnlocked", "Tous les thèmes et horloges débloqués")
+        put("moreRedeemSubLocked", "Débloquez tous les thèmes et horloges")
+        put("moreCheckUpdates", "Mises à jour")
+        put("moreInstalledVersionFmt", "Installé : StudyFlow v%s")
+        put("moreUpToDateFmt", "Vous avez StudyFlow v%s")
+        put("updateAvailableTitle", "Mise à jour disponible")
+        put("updateAvailableBodyFmt", "StudyFlow v%s est prête (vous avez v%s). Mettez à jour pour les nouveautés.")
+        put("updateOnItchBtn", "Mettre à jour (itch.io)")
+        put("updateLaterBtn", "Plus tard")
+        put("updateChecking", "Recherche de mises à jour...")
+        put("updateOfflineToast", "Vérification impossible pour l'instant")
+        put("adWatchXpBtn", "Courte pub · +50 XP")
+        put("adLeftTodayFmt", "%d/%d restants aujourd'hui")
+        put("adDailyCapReached", "Limite quotidienne atteinte")
+        put("adXpEarnedFmt", "+%d XP gagnés !")
+        put("adDoubleXpBtn", "Obtenir 2× XP de session")
+        put("adDoubleXpEarnedFmt", "Bonus 2× ! +%d XP")
+        put("adDoubleXpClaimed", "2× XP réclamé")
+        put("adWatchFreezeBtn", "Voir une pub · +1 Gel de série")
+        put("adFreezeEarned", "Gel de série gagné !")
+        put("adNotReadyToast", "Pub en chargement, réessayez vite")
+        put("adNotCompletedToast", "Regardez la pub entière pour gagner")
+        put("morePrivacyPolicy", "Confidentialité")
+        put("morePrivacyError", "Lien indisponible")
+        put("moreResetData", "Réinitialiser")
+        put("morePreviewUnlockTitle", "Aperçu et déblocage")
+        put("moreUnlockForXpFmt", "Débloquer pour %d XP")
+        put("moreNeedXpFmt", "%d XP requis")
+        put("moreRedeemUnlockAll", "Utiliser un code (Tout)")
+        put("moreRedeemDialogTitle", "Utiliser un code")
+        put("moreRedeemDialogBody", "Entrez votre code pour débloquer les 20 looks, 11 palettes, 16 accents, 27 fonds et 9 horloges.")
+        put("moreRedeemPlaceholder", "Code")
+        put("moreRedeemInvalid", "Code invalide.")
+        put("moreRedeemSuccess", "Tout est débloqué !")
+        put("moreResetDialogTitle", "Réinitialiser l'app ?")
+        put("moreResetDialogBody", "Supprime toutes vos données, tâches, examens et réglages sur cet appareil.")
+        put("moreResetDone", "Données réinitialisées")
+        put("moreAppliedFmt", "%s appliqué")
+        put("moreUnlockedAppliedFmt", "%s débloqué !")
+        put("moreNeedXpOrCodeFmt", "%d XP requis ou code")
+        put("morePeriodDaily", "JOUR")
+        put("morePeriodWeekly", "SEMAINE")
+        put("moreQuestFocusTitle", "Sprint Focus")
+        put("moreQuestFocusSub", "25 min de focus aujourd'hui")
+        put("moreQuestTasksTitle", "Liste claire")
+        put("moreQuestTasksSub", "Terminer 3 tâches")
+        put("moreQuestStreakTitle", "Gardien de série")
+        put("moreQuestStreakSub", "Atteindre 3 jours d'affilée")
+        put("moreQuestMarathonTitle", "Marathon hebdo")
+        put("moreQuestMarathonSub", "Étudier 5 heures cette semaine")
+        put("moreQuestMasterTitle", "Maître des tâches")
+        put("moreQuestMasterSub", "Terminer 10 tâches au total")
+        put("moreBadgeTapXpFmt", "Tap +%d XP")
+        put("moreBadgeUnlockedToastFmt", "%s débloqué")
+        put("guideSlide1Title", "Focus sans friction")
+        put("guideSlide1Sub", "Réglez l'anneau de 1 à 180 min, 9 styles, 6 polices et sons hors ligne.")
+        put("guideSlide2Title", "Suivez et planifiez")
+        put("guideSlide2Sub", "Score Focus, carte 90 jours, examens et cartes PNG à partager.")
+        put("guideSlide3Title", "Personnalisez")
+        put("guideSlide3Sub", "Gagnez des XP et débloquez 18 badges, skins et 20 looks.")
+        put("guideStartFocusing", "Commencer")
+        put("ambientOff", "Non")
+        put("ambientRain", "Pluie")
+        put("ambientLofi", "Lo-Fi")
+        put("ambientWhite", "Bruit blanc")
+        put("ambientForest", "Forêt")
+        put("ambientCafe", "Café")
+        put("chimeBell", "Cloche")
+        put("chimeCrystal", "Cristal")
+        put("chimeGong", "Gong")
+        put("chimeWood", "Bois")
+        put("chimeChord", "Accord")
+        put("clockClassic", "Classique")
+        put("clockNeon", "Néon")
+        put("clockMinimal", "Minimal")
+        put("clockFlip", "Flip")
+        put("clockHourglass", "Sablier")
+        put("clockOrbit", "Orbite")
+        put("clockWave", "Vague")
+        put("clockSunrise", "Aurore")
+        put("clockPulse", "Pulsation")
+    },
     calMonths = listOf("Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"),
     calWeekdaysShort = listOf("Dim","Lun","Mar","Mer","Jeu","Ven","Sam"),
-    calWeekdaysSingle = listOf("Di","Lu","Ma","Me","Je","Ve","Sa"),
-    moreTitle = "Plus et Réglages",
-    moreSubtitle = "Thèmes, horloges, quêtes, audio et cloud",
-    moreDivAppearanceTitle = "Apparence et Thèmes",
-    moreDivAppearanceSub = "20 looks · 11 palettes · 16 accents · 27 fonds",
-    moreDivClocksTitle = "Horloges et Polices",
-    moreDivClocksSub = "9 styles animés · 6 polices réelles",
-    moreDivSoundTitle = "Audio et Rappels",
-    moreDivSoundSub = "5 carillons · 6 ambiances · test",
-    moreDivQuestsTitle = "Quêtes, Badges et XP",
-    moreDivQuestsSub = "Quêtes · 18 badges · gels · skins",
-    moreDivLangTitle = "Langue et Guide",
-    moreDivLangSub = "6 langues · guide rapide",
-    moreDivAccountTitle = "Compte, Code et Infos",
-    moreDivAccountSub = "Cloud · code · mises à jour",
-    moreAllPro = "Tout PRO",
-    moreAllUnlocked = "Débloqué",
-    moreUnlockAll = "Tout",
-    moreLooksCountFmt = "Looks complets (%d)",
-    morePalettesCountFmt = "Palettes (%d)",
-    moreAccentsCountFmt = "Accents (%d)",
-    moreWallpapersCountFmt = "Fonds (%d)",
-    moreTapPreview = "Aperçu",
-    moreClockStylesSyncedFmt = "Styles d'horloge (%d · synchro)",
-    moreClockFontsRealFmt = "Polices (%d · réel)",
-    moreChimesHeading = "Carillon de fin (appuyer)",
-    moreAmbientHeading = "Son ambiant",
-    moreAlertsTitle = "Notifications et alertes",
-    moreAlertsOnSub = "Rappels activés",
-    moreAlertsOffSub = "Appuyez pour activer",
-    moreTestAlertBtn = "Tester l'alerte",
-    moreTestAlertTitle = "Test StudyFlow",
-    moreTestAlertBody = "Rappels et carillons fonctionnent parfaitement.",
-    moreTestAlertSent = "Alerte et carillon envoyés !",
-    moreTestAlertNeedPerm = "Son joué — activez les notifications",
-    moreAlertsOnStatus = "Actives",
-    moreAlertsMutedStatus = "Muet",
-    moreHapticsTitle = "Retour haptique",
-    moreHapticsSub = "Légères vibrations tactiles",
-    moreQuestsHeading = "Quêtes quotidiennes et hebdo",
-    moreClaimedFmt = "%d / %d Reçues",
-    moreClaimBtnFmt = "+%d XP",
-    moreBadgesHeading = "Badges",
-    moreViewAllFmt = "Tout voir (%d / %d)",
-    moreAllBadgesTitle = "Tous les badges",
-    moreShopHeading = "Boutique XP",
-    moreXpAvailableFmt = "%d XP disp.",
-    moreStreakFreeze = "Gel de série",
-    moreStreakFreezeSubFmt = "Protège 1 jour · Stock : %d",
-    moreBuddySkinsFmt = "Skins Study Buddy (%d)",
-    moreLanguageFmt = "Langue (%d)",
-    moreGuideTitle = "Guide complet",
-    moreGuideSub = "Revoir le tour en 3 étapes",
-    moreSyncedStatus = "Synchro",
-    moreAccountTitle = "Compte et Cloud",
-    moreAccountDesc = "Connectez Google pour sauvegarder sessions, thèmes et déblocages.",
-    moreAccountNoConfig = "Ajoutez google-services.json dans android/app/.",
-    moreContinueGoogle = "Continuer avec Google",
-    moreSigningIn = "Connexion...",
-    moreLastSyncedFmt = "Dernière synchro : %s",
-    moreNotSyncedYet = "Pas encore synchronisé",
-    moreSyncNow = "Synchroniser",
-    moreSyncing = "Synchro...",
-    moreSignOut = "Déconnexion",
-    moreInviteFriend = "Inviter un ami",
-    moreShareUnavailable = "Partage indisponible",
-    moreRedeemCode = "Code promo",
-    moreRedeemSubUnlocked = "Tous les thèmes et horloges débloqués",
-    moreRedeemSubLocked = "Débloquez tous les thèmes et horloges",
-    moreCheckUpdates = "Mises à jour",
-    moreInstalledVersionFmt = "Installé : StudyFlow v%s",
-    moreUpToDateFmt = "Vous avez StudyFlow v%s",
-    updateAvailableTitle = "Mise à jour disponible",
-    updateAvailableBodyFmt = "StudyFlow v%s est prête (vous avez v%s). Mettez à jour pour les nouveautés.",
-    updateOnItchBtn = "Mettre à jour (itch.io)",
-    updateLaterBtn = "Plus tard",
-    updateChecking = "Recherche de mises à jour...",
-    updateOfflineToast = "Vérification impossible pour l'instant",
-    adWatchXpBtn = "Courte pub · +50 XP",
-    adLeftTodayFmt = "%d/%d restants aujourd'hui",
-    adDailyCapReached = "Limite quotidienne atteinte",
-    adXpEarnedFmt = "+%d XP gagnés !",
-    adDoubleXpBtn = "Obtenir 2× XP de session",
-    adDoubleXpEarnedFmt = "Bonus 2× ! +%d XP",
-    adDoubleXpClaimed = "2× XP réclamé",
-    adWatchFreezeBtn = "Voir une pub · +1 Gel de série",
-    adFreezeEarned = "Gel de série gagné !",
-    adNotReadyToast = "Pub en chargement, réessayez vite",
-    adNotCompletedToast = "Regardez la pub entière pour gagner",
-    morePrivacyPolicy = "Confidentialité",
-    morePrivacyError = "Lien indisponible",
-    moreResetData = "Réinitialiser",
-    morePreviewUnlockTitle = "Aperçu et déblocage",
-    moreUnlockForXpFmt = "Débloquer pour %d XP",
-    moreNeedXpFmt = "%d XP requis",
-    moreRedeemUnlockAll = "Utiliser un code (Tout)",
-    moreRedeemDialogTitle = "Utiliser un code",
-    moreRedeemDialogBody = "Entrez votre code pour débloquer les 20 looks, 11 palettes, 16 accents, 27 fonds et 9 horloges.",
-    moreRedeemPlaceholder = "Code",
-    moreRedeemInvalid = "Code invalide.",
-    moreRedeemSuccess = "Tout est débloqué !",
-    moreResetDialogTitle = "Réinitialiser l'app ?",
-    moreResetDialogBody = "Supprime toutes vos données, tâches, examens et réglages sur cet appareil.",
-    moreResetDone = "Données réinitialisées",
-    moreAppliedFmt = "%s appliqué",
-    moreUnlockedAppliedFmt = "%s débloqué !",
-    moreNeedXpOrCodeFmt = "%d XP requis ou code",
-    morePeriodDaily = "JOUR",
-    morePeriodWeekly = "SEMAINE",
-    moreQuestFocusTitle = "Sprint Focus",
-    moreQuestFocusSub = "25 min de focus aujourd'hui",
-    moreQuestTasksTitle = "Liste claire",
-    moreQuestTasksSub = "Terminer 3 tâches",
-    moreQuestStreakTitle = "Gardien de série",
-    moreQuestStreakSub = "Atteindre 3 jours d'affilée",
-    moreQuestMarathonTitle = "Marathon hebdo",
-    moreQuestMarathonSub = "Étudier 5 heures cette semaine",
-    moreQuestMasterTitle = "Maître des tâches",
-    moreQuestMasterSub = "Terminer 10 tâches au total",
-    moreBadgeTapXpFmt = "Tap +%d XP",
-    moreBadgeUnlockedToastFmt = "%s débloqué",
-    guideSlide1Title = "Focus sans friction",
-    guideSlide1Sub = "Réglez l'anneau de 1 à 180 min, 9 styles, 6 polices et sons hors ligne.",
-    guideSlide2Title = "Suivez et planifiez",
-    guideSlide2Sub = "Score Focus, carte 90 jours, examens et cartes PNG à partager.",
-    guideSlide3Title = "Personnalisez",
-    guideSlide3Sub = "Gagnez des XP et débloquez 18 badges, skins et 20 looks.",
-    guideStartFocusing = "Commencer",
-    ambientOff = "Non",
-    ambientRain = "Pluie",
-    ambientLofi = "Lo-Fi",
-    ambientWhite = "Bruit blanc",
-    ambientForest = "Forêt",
-    ambientCafe = "Café",
-    chimeBell = "Cloche",
-    chimeCrystal = "Cristal",
-    chimeGong = "Gong",
-    chimeWood = "Bois",
-    chimeChord = "Accord",
-    clockClassic = "Classique",
-    clockNeon = "Néon",
-    clockMinimal = "Minimal",
-    clockFlip = "Flip",
-    clockHourglass = "Sablier",
-    clockOrbit = "Orbite",
-    clockWave = "Vague",
-    clockSunrise = "Aurore",
-    clockPulse = "Pulsation"
+    calWeekdaysSingle = listOf("Di","Lu","Ma","Me","Je","Ve","Sa")
 )
 
-private val APP_STRINGS_DE = AppStrings(
-    code = "de",
-    commonDone = "Fertig",
-    commonCancel = "Abbrechen",
-    commonClose = "Schließen",
-    commonAdd = "Hinzuf.",
-    commonSave = "Speichern",
-    commonDelete = "Löschen",
-    commonEdit = "Bearb.",
-    commonStart = "Start",
-    commonFocus = "Fokus",
-    commonAll = "Alle",
-    commonNone = "Keine",
-    commonActive = "Aktiv",
-    commonToday = "Heute",
-    commonSkip = "Überspr.",
-    commonNext = "Weiter",
-    commonUnlock = "Freisch.",
-    commonReset = "Reset",
-    commonLocked = "Gesp.",
-    commonClaimed = "Erhalten",
-    commonEquipped = "Aktiv",
-    commonEquip = "Wählen",
-    commonMinShort = "m",
-    commonHourShort = "h",
-    commonDayShort = "T",
-    commonDays = "Tage",
-    commonHours = "Std",
-    commonMins = "Min",
-    commonLeft = "übrig",
-    commonDark = "Dunkel",
-    commonLight = "Hell",
-    headerToday = "Heute",
-    headerLevelShort = "Lv",
-    headerDaily = "Heute",
-    headerShop = "Shop",
-    headerAlertsOn = "Alarme an",
-    headerAlertsOff = "Alarme aus",
-    headerSettings = "Optionen",
-    headerLightMode = "Zum Hellmodus",
-    headerDarkMode = "Zum Dunkelmodus",
-    xpShopTitle = "XP-Shop",
-    xpShopBalancePrefix = "Guthaben",
-    xpShopFreezesOwnedPrefix = "Serien-Schutz",
-    xpShopBuyFreezeFmt = "Schutz kaufen (%d XP)",
-    xpShopOpenFull = "XP-Shop öffnen",
-    xpShopFreezeAdded = "Serien-Schutz hinzugefügt!",
-    xpShopNeedXpFmt = "%d XP nötig",
-    tabTimer = "Timer",
-    tabInsights = "Stats",
-    tabTasks = "Aufg.",
-    tabPlan = "Plan",
-    tabCalendar = "Kalender",
-    tabMore = "Mehr",
-    modeFocus = "Fokus",
-    modeTimer = "Stoppuhr",
-    modeBreak = "Pause",
-    dialHintIdle = "Ring ziehen für Minuten",
-    dialHintRunning = "Dranbleiben",
-    dialHintPaused = "Pausiert — Fortsetzen",
-    dialHintBreak = "Ausruhen & auftanken",
-    dialHintCountUp = "Stoppuhr läuft",
-    timerStatToday = "Heute",
-    timerStatSessions = "Sitzungen",
-    timerStatGoal = "Tagesziel",
-    timerStartFocus = "Fokus starten",
-    timerStartTimer = "Timer starten",
-    timerStartBreak = "Pause starten",
-    timerPause = "Pause",
-    timerResume = "Weiter",
-    timerFinishLog = "Beenden",
-    timerReset = "Reset",
-    timerFullscreen = "Vollbild-Fokus",
-    timerManage = "+ Verwalten",
-    timerNewSubject = "Neues Fach",
-    timerPickColor = "Farbe wählen",
-    timerPickTask = "Aufgabe wählen",
-    timerFreeFocus = "Freier Fokus",
-    timerQuickAddTask = "Schnell hinzufügen",
-    timerAddAndLock = "Speichern",
-    timerOpenTasks = "Zu Aufgaben",
-    timerAutoPomodoro = "Auto-Pomodoro",
-    timerAutoPomodoroSub = "Fokus & Pause automatisch wechseln",
-    timerBreakLabel = "Pause:",
-    timerAutoFullscreen = "Auto-Vollbild bei Start",
-    timerAutoFullscreenSub = "Ruhige Vollbild-Uhr automatisch öffnen",
-    timerClockStyleAndFont = "Stil & Schrift",
-    timerClockStylesPreview = "9 Stile · Live-Vorschau",
-    timerClockFontsCount = "6 Schriften",
-    timerSoundAudioTitle = "Audio & Klänge",
-    timerAmbientOffline = "Umgebungsklang (offline)",
-    timerAmbientVolume = "Lautstärke",
-    timerChimeTapPreview = "Endton (tippen zum Hören)",
-    timerSubjectPlaceholder = "Fachname",
-    timerTaskTitlePlaceholder = "Was lernst du?",
-    fsPhaseFocus = "FOKUS",
-    fsPhaseBreak = "PAUSE",
-    fsPhaseTimer = "TIMER",
-    fsTitleFocus = "Tiefe Fokus-Sitzung",
-    fsTitleBreak = "Pause & atmen",
-    fsTitleCountUp = "Offene Sitzung",
-    fsAudioMuted = "Ton aus",
-    fsSoundscapePrefix = "Klang",
-    fsChimePrefix = "Ton",
-    fsSoundOn = "Ton an",
-    fsMuted = "Stumm",
-    fsExitConfirmTitle = "Beenden oder weiterlaufen?",
-    fsExitConfirmBody = "Deine Sitzung läuft weiter. Minimieren oder jetzt beenden.",
-    fsKeepRunning = "Weiterlaufen",
-    fsEndSession = "Beenden",
-    scTitleComplete = "Sitzung fertig!",
-    scTitleBreak = "Pause fertig!",
-    scTitleTooShort = "Unter 10m — Nicht gezählt",
-    scBodyComplete = "Starke Konzentration! Bleib im Flow.",
-    scBodyBreak = "Du bist bereit für den nächsten Fokus-Block.",
-    scBodyTooShort = "Sitzungen müssen mindestens 10 Min dauern, um gezählt zu werden.",
-    scFocused = "Gelernt",
-    scStreak = "Serie",
-    scStartBreakFmt = "Pause starten (%dm)",
-    buddyTitle = "Study Buddy",
-    buddyTipTimerActiveFmt = "Stark: %dm heute geschafft!",
-    buddyTipTimerIdle = "Bereit! Zieh mich an den Rand oder klapp mich ein.",
-    buddyTipInsightsStreakFmt = "%d-Tage-Serie aktiv! Schau in deinen Fokus-Score.",
-    buddyTipInsightsEmpty = "Starte deine erste Sitzung für Charts & Reports.",
-    buddyTipTasks = "Halte Aufgaben klein für einen Fokus-Block.",
-    buddyTipPlan = "Ich bleibe unten rechts, damit alles frei bleibt.",
-    buddyTipCalendar = "Countdowns & Erinnerungen bleiben immer sichtbar.",
-    buddyTipMore = "Entdecke 20 Looks, Wallpaper & Skins unter Design.",
-    insightsTitle = "Einblicke",
-    insightsSubtitle = "Trends, Bestzeiten, Serie & Wochenkarten.",
-    insightsFocusScore = "Fokus-Score",
-    insightsCurrent = "Aktuell",
-    insightsBest = "Rekord",
-    insightsTotal = "Gesamt",
-    insightsWeeklyCompare = "Diese Woche vs. letzte",
-    insightsThisWeek = "Diese W.",
-    insightsLastWeek = "Letzte W.",
-    insightsCompareEmpty = "Starte eine Sitzung zum Vergleichen",
-    insightsHeatmap90 = "90-Tage-Aktivität",
-    insightsLess = "Weniger",
-    insightsMore = "Mehr",
-    insightsLogged = "geloggt",
-    insightsSubjectDonut = "Zeit pro Fach",
-    insightsDonutEmpty = "Wähle ein Fach pro Sitzung für deine Übersicht.",
-    insightsMoreSubjectsFmt = "+%d weitere Fächer",
-    insightsPeakHours = "Beste Lernzeiten",
-    insightsTasks7Day = "Aufgaben (7 Tage)",
-    insightsTasksEmpty = "Erledigte Aufgaben erscheinen hier.",
-    insightsStreakRescue = "Serie & Rettung",
-    insightsLongest = "Längste",
-    insightsFreezes = "Schutz",
-    insightsProtectedToday = "Heute geschützt",
-    insightsApplyFreezeFmt = "Schutz nutzen (%d übrig)",
-    insightsGetFreezeInShop = "Schutz im XP-Shop holen",
-    insightsRecentSessions = "Letzte Sitzungen",
-    insightsRecentEmpty = "Beende deine erste Sitzung für dein Lernprotokoll.",
-    insightsReportCard = "Wochenkarte",
-    insightsSaveImage = "Speichern",
-    insightsReportSaved = "Wochenkarte gespeichert!",
-    insightsReportFailed = "Speichern fehlgeschlagen",
-    insightsReportSessionsShort = "Sitz.",
-    insightsReportStreakShort = "Serie",
-    tasksTitle = "Lern-Aufgaben",
-    tasksSummaryFmt = "%d offen · %d gesamt",
-    tasksLog15 = "+15 Min",
-    tasksNewTask = "Neu",
-    tasksRenameGoalTitle = "Ziel umbenennen",
-    tasksRenameGoalHint = "Zielname",
-    tasksAllSubjects = "Alle Fächer",
-    tasksCompleted = "Erledigt",
-    tasksOptions = "Optionen",
-    tasksClearDate = "Datum löschen",
-    tasksPriorityLow = "Niedrig",
-    tasksPriorityMedium = "Mittel",
-    tasksPriorityHigh = "Hoch",
-    tasksFilterAll = "Alle",
-    tasksFilterActive = "Aktiv",
-    tasksFilterDone = "Fertig",
-    tasksEmptyTitle = "Noch keine Aufgaben",
-    tasksEmptyBody = "Tippe auf + Neu für eine neue Lernaufgabe.",
-    tasksQuickLoggedToast = "+15 Min hinzugefügt!",
-    tasksDueLabel = "Datum",
-    tasksDurationLabel = "Dauer",
-    tasksSubjectLabel = "Fach",
-    tasksPriorityLabel = "Priorität",
-    tasksEditTaskTitle = "Aufgabe bearbeiten",
-    planTitle = "Adaptiver Planer",
-    planSubtitle = "Tägliche Blöcke automatisch nach Prüfungen & Pausen.",
-    planDailyLimit = "Tageslimit",
-    planActiveDaysFmt = "%d aktive Tage / W.",
-    planRestDays = "Ruhetage",
-    planSubjectsExams = "Fächer & Prüfungen",
-    planAddEntry = "Neu",
-    planNoTargetsTitle = "Keine Prüfungen",
-    planNoTargetsBody = "Füge Fach, Datum, Schwierigkeit & Stunden hinzu.",
-    planAutoBlocks = "Automatische Blöcke",
-    planPlannedFmt = "%s geplant",
-    planToTaskBtn = "+ Aufg.",
-    planEditTarget = "Bearbeiten",
-    planDeleteTarget = "Löschen",
-    planDifficultyEasy = "Leicht",
-    planDifficultyMedium = "Mittel",
-    planDifficultyHard = "Schwer",
-    planHoursNeeded = "Stunden nötig",
-    planHoursDone = "Erledigt",
-    planExamDate = "Prüfungsdatum",
-    calTitle = "Kalender",
-    calSubtitle = "Countdowns, Tagesplan & smarte Erinnerungen.",
-    calLegendExam = "Prüfung",
-    calLegendTask = "Aufgabe",
-    calLegendFocused = "Fokus",
-    calScheduleTitle = "Plan",
-    calAddTaskBtn = "+ Aufg.",
-    calAddExamBtn = "+ Prüf.",
-    calNothingScheduledFmt = "Nichts am %s geplant. Nutze + Aufg. oder + Prüf.",
-    calLiveCountdowns = "Prüfungs-Countdowns",
-    calNoExamsTitle = "Keine Prüfungen",
-    calNoExamsBody = "Hier oder im Plan hinzufügen — beide sind synchron.",
-    calPrepProgress = "Vorbereitung",
-    calSmartReminder = "Tägliche Erinnerung",
-    calNotesLabel = "Zielnote / Notizen (Optional)",
-    calNotesPlaceholder = "z. B. Ziel 95% · Kapitel 1–8",
-    calReminderActive = "Aktiv",
-    calReminderTime = "Uhrzeit",
-    calEditExam = "Prüfung bearbeiten",
-    calDeleteExam = "Prüfung löschen",
-    calPhaseToday = "HEUTE",
-    calPhaseTomorrow = "MORGEN",
-    calPhasePassed = "VORBEI",
-    calPhaseUpcoming = "BALD",
+private fun germanStrings(): AppStrings = AppStrings(
+    map = buildMap(384) {
+        put("code", "de")
+        put("commonDone", "Fertig")
+        put("commonCancel", "Abbrechen")
+        put("commonClose", "Schließen")
+        put("commonAdd", "Hinzuf.")
+        put("commonSave", "Speichern")
+        put("commonDelete", "Löschen")
+        put("commonEdit", "Bearb.")
+        put("commonStart", "Start")
+        put("commonFocus", "Fokus")
+        put("commonAll", "Alle")
+        put("commonNone", "Keine")
+        put("commonActive", "Aktiv")
+        put("commonToday", "Heute")
+        put("commonSkip", "Überspr.")
+        put("commonNext", "Weiter")
+        put("commonUnlock", "Freisch.")
+        put("commonReset", "Reset")
+        put("commonLocked", "Gesp.")
+        put("commonClaimed", "Erhalten")
+        put("commonEquipped", "Aktiv")
+        put("commonEquip", "Wählen")
+        put("commonMinShort", "m")
+        put("commonHourShort", "h")
+        put("commonDayShort", "T")
+        put("commonDays", "Tage")
+        put("commonHours", "Std")
+        put("commonMins", "Min")
+        put("commonLeft", "übrig")
+        put("commonDark", "Dunkel")
+        put("commonLight", "Hell")
+        put("headerToday", "Heute")
+        put("headerLevelShort", "Lv")
+        put("headerDaily", "Heute")
+        put("headerShop", "Shop")
+        put("headerAlertsOn", "Alarme an")
+        put("headerAlertsOff", "Alarme aus")
+        put("headerSettings", "Optionen")
+        put("headerLightMode", "Zum Hellmodus")
+        put("headerDarkMode", "Zum Dunkelmodus")
+        put("xpShopTitle", "XP-Shop")
+        put("xpShopBalancePrefix", "Guthaben")
+        put("xpShopFreezesOwnedPrefix", "Serien-Schutz")
+        put("xpShopBuyFreezeFmt", "Schutz kaufen (%d XP)")
+        put("xpShopOpenFull", "XP-Shop öffnen")
+        put("xpShopFreezeAdded", "Serien-Schutz hinzugefügt!")
+        put("xpShopNeedXpFmt", "%d XP nötig")
+        put("tabTimer", "Timer")
+        put("tabInsights", "Stats")
+        put("tabTasks", "Aufg.")
+        put("tabPlan", "Plan")
+        put("tabCalendar", "Kalender")
+        put("tabMore", "Mehr")
+        put("modeFocus", "Fokus")
+        put("modeTimer", "Stoppuhr")
+        put("modeBreak", "Pause")
+        put("dialHintIdle", "Ring ziehen für Minuten")
+        put("dialHintRunning", "Dranbleiben")
+        put("dialHintPaused", "Pausiert — Fortsetzen")
+        put("dialHintBreak", "Ausruhen & auftanken")
+        put("dialHintCountUp", "Stoppuhr läuft")
+        put("timerStatToday", "Heute")
+        put("timerStatSessions", "Sitzungen")
+        put("timerStatGoal", "Tagesziel")
+        put("timerStartFocus", "Fokus starten")
+        put("timerStartTimer", "Timer starten")
+        put("timerStartBreak", "Pause starten")
+        put("timerPause", "Pause")
+        put("timerResume", "Weiter")
+        put("timerFinishLog", "Beenden")
+        put("timerReset", "Reset")
+        put("timerFullscreen", "Vollbild-Fokus")
+        put("timerManage", "+ Verwalten")
+        put("timerNewSubject", "Neues Fach")
+        put("timerPickColor", "Farbe wählen")
+        put("timerPickTask", "Aufgabe wählen")
+        put("timerFreeFocus", "Freier Fokus")
+        put("timerQuickAddTask", "Schnell hinzufügen")
+        put("timerAddAndLock", "Speichern")
+        put("timerOpenTasks", "Zu Aufgaben")
+        put("timerAutoPomodoro", "Auto-Pomodoro")
+        put("timerAutoPomodoroSub", "Fokus & Pause automatisch wechseln")
+        put("timerBreakLabel", "Pause:")
+        put("timerAutoFullscreen", "Auto-Vollbild bei Start")
+        put("timerAutoFullscreenSub", "Ruhige Vollbild-Uhr automatisch öffnen")
+        put("timerClockStyleAndFont", "Stil & Schrift")
+        put("timerClockStylesPreview", "9 Stile · Live-Vorschau")
+        put("timerClockFontsCount", "6 Schriften")
+        put("timerSoundAudioTitle", "Audio & Klänge")
+        put("timerAmbientOffline", "Umgebungsklang (offline)")
+        put("timerAmbientVolume", "Lautstärke")
+        put("timerChimeTapPreview", "Endton (tippen zum Hören)")
+        put("timerSubjectPlaceholder", "Fachname")
+        put("timerTaskTitlePlaceholder", "Was lernst du?")
+        put("fsPhaseFocus", "FOKUS")
+        put("fsPhaseBreak", "PAUSE")
+        put("fsPhaseTimer", "TIMER")
+        put("fsTitleFocus", "Tiefe Fokus-Sitzung")
+        put("fsTitleBreak", "Pause & atmen")
+        put("fsTitleCountUp", "Offene Sitzung")
+        put("fsAudioMuted", "Ton aus")
+        put("fsSoundscapePrefix", "Klang")
+        put("fsChimePrefix", "Ton")
+        put("fsSoundOn", "Ton an")
+        put("fsMuted", "Stumm")
+        put("fsExitConfirmTitle", "Beenden oder weiterlaufen?")
+        put("fsExitConfirmBody", "Deine Sitzung läuft weiter. Minimieren oder jetzt beenden.")
+        put("fsKeepRunning", "Weiterlaufen")
+        put("fsEndSession", "Beenden")
+        put("scTitleComplete", "Sitzung fertig!")
+        put("scTitleBreak", "Pause fertig!")
+        put("scTitleTooShort", "Unter 10m — Nicht gezählt")
+        put("scBodyComplete", "Starke Konzentration! Bleib im Flow.")
+        put("scBodyBreak", "Du bist bereit für den nächsten Fokus-Block.")
+        put("scBodyTooShort", "Sitzungen müssen mindestens 10 Min dauern, um gezählt zu werden.")
+        put("scFocused", "Gelernt")
+        put("scStreak", "Serie")
+        put("scStartBreakFmt", "Pause starten (%dm)")
+        put("buddyTitle", "Study Buddy")
+        put("buddyTipTimerActiveFmt", "Stark: %dm heute geschafft!")
+        put("buddyTipTimerIdle", "Bereit! Zieh mich an den Rand oder klapp mich ein.")
+        put("buddyTipInsightsStreakFmt", "%d-Tage-Serie aktiv! Schau in deinen Fokus-Score.")
+        put("buddyTipInsightsEmpty", "Starte deine erste Sitzung für Charts & Reports.")
+        put("buddyTipTasks", "Halte Aufgaben klein für einen Fokus-Block.")
+        put("buddyTipPlan", "Ich bleibe unten rechts, damit alles frei bleibt.")
+        put("buddyTipCalendar", "Countdowns & Erinnerungen bleiben immer sichtbar.")
+        put("buddyTipMore", "Entdecke 20 Looks, Wallpaper & Skins unter Design.")
+        put("insightsTitle", "Einblicke")
+        put("insightsSubtitle", "Trends, Bestzeiten, Serie & Wochenkarten.")
+        put("insightsFocusScore", "Fokus-Score")
+        put("insightsCurrent", "Aktuell")
+        put("insightsBest", "Rekord")
+        put("insightsTotal", "Gesamt")
+        put("insightsWeeklyCompare", "Diese Woche vs. letzte")
+        put("insightsThisWeek", "Diese W.")
+        put("insightsLastWeek", "Letzte W.")
+        put("insightsCompareEmpty", "Starte eine Sitzung zum Vergleichen")
+        put("insightsHeatmap90", "90-Tage-Aktivität")
+        put("insightsLess", "Weniger")
+        put("insightsMore", "Mehr")
+        put("insightsLogged", "geloggt")
+        put("insightsSubjectDonut", "Zeit pro Fach")
+        put("insightsDonutEmpty", "Wähle ein Fach pro Sitzung für deine Übersicht.")
+        put("insightsMoreSubjectsFmt", "+%d weitere Fächer")
+        put("insightsPeakHours", "Beste Lernzeiten")
+        put("insightsTasks7Day", "Aufgaben (7 Tage)")
+        put("insightsTasksEmpty", "Erledigte Aufgaben erscheinen hier.")
+        put("insightsStreakRescue", "Serie & Rettung")
+        put("insightsLongest", "Längste")
+        put("insightsFreezes", "Schutz")
+        put("insightsProtectedToday", "Heute geschützt")
+        put("insightsApplyFreezeFmt", "Schutz nutzen (%d übrig)")
+        put("insightsGetFreezeInShop", "Schutz im XP-Shop holen")
+        put("insightsRecentSessions", "Letzte Sitzungen")
+        put("insightsRecentEmpty", "Beende deine erste Sitzung für dein Lernprotokoll.")
+        put("insightsReportCard", "Wochenkarte")
+        put("insightsSaveImage", "Speichern")
+        put("insightsReportSaved", "Wochenkarte gespeichert!")
+        put("insightsReportFailed", "Speichern fehlgeschlagen")
+        put("insightsReportSessionsShort", "Sitz.")
+        put("insightsReportStreakShort", "Serie")
+        put("tasksTitle", "Lern-Aufgaben")
+        put("tasksSummaryFmt", "%d offen · %d gesamt")
+        put("tasksLog15", "+15 Min")
+        put("tasksNewTask", "Neu")
+        put("tasksRenameGoalTitle", "Ziel umbenennen")
+        put("tasksRenameGoalHint", "Zielname")
+        put("tasksAllSubjects", "Alle Fächer")
+        put("tasksCompleted", "Erledigt")
+        put("tasksOptions", "Optionen")
+        put("tasksClearDate", "Datum löschen")
+        put("tasksPriorityLow", "Niedrig")
+        put("tasksPriorityMedium", "Mittel")
+        put("tasksPriorityHigh", "Hoch")
+        put("tasksFilterAll", "Alle")
+        put("tasksFilterActive", "Aktiv")
+        put("tasksFilterDone", "Fertig")
+        put("tasksEmptyTitle", "Noch keine Aufgaben")
+        put("tasksEmptyBody", "Tippe auf + Neu für eine neue Lernaufgabe.")
+        put("tasksQuickLoggedToast", "+15 Min hinzugefügt!")
+        put("tasksDueLabel", "Datum")
+        put("tasksDurationLabel", "Dauer")
+        put("tasksSubjectLabel", "Fach")
+        put("tasksPriorityLabel", "Priorität")
+        put("tasksEditTaskTitle", "Aufgabe bearbeiten")
+        put("planTitle", "Adaptiver Planer")
+        put("planSubtitle", "Tägliche Blöcke automatisch nach Prüfungen & Pausen.")
+        put("planDailyLimit", "Tageslimit")
+        put("planActiveDaysFmt", "%d aktive Tage / W.")
+        put("planRestDays", "Ruhetage")
+        put("planSubjectsExams", "Fächer & Prüfungen")
+        put("planAddEntry", "Neu")
+        put("planNoTargetsTitle", "Keine Prüfungen")
+        put("planNoTargetsBody", "Füge Fach, Datum, Schwierigkeit & Stunden hinzu.")
+        put("planAutoBlocks", "Automatische Blöcke")
+        put("planPlannedFmt", "%s geplant")
+        put("planToTaskBtn", "+ Aufg.")
+        put("planEditTarget", "Bearbeiten")
+        put("planDeleteTarget", "Löschen")
+        put("planDifficultyEasy", "Leicht")
+        put("planDifficultyMedium", "Mittel")
+        put("planDifficultyHard", "Schwer")
+        put("planHoursNeeded", "Stunden nötig")
+        put("planHoursDone", "Erledigt")
+        put("planExamDate", "Prüfungsdatum")
+        put("calTitle", "Kalender")
+        put("calSubtitle", "Countdowns, Tagesplan & smarte Erinnerungen.")
+        put("calLegendExam", "Prüfung")
+        put("calLegendTask", "Aufgabe")
+        put("calLegendFocused", "Fokus")
+        put("calScheduleTitle", "Plan")
+        put("calAddTaskBtn", "+ Aufg.")
+        put("calAddExamBtn", "+ Prüf.")
+        put("calNothingScheduledFmt", "Nichts am %s geplant. Nutze + Aufg. oder + Prüf.")
+        put("calLiveCountdowns", "Prüfungs-Countdowns")
+        put("calNoExamsTitle", "Keine Prüfungen")
+        put("calNoExamsBody", "Hier oder im Plan hinzufügen — beide sind synchron.")
+        put("calPrepProgress", "Vorbereitung")
+        put("calSmartReminder", "Tägliche Erinnerung")
+        put("calNotesLabel", "Zielnote / Notizen (Optional)")
+        put("calNotesPlaceholder", "z. B. Ziel 95% · Kapitel 1–8")
+        put("calReminderActive", "Aktiv")
+        put("calReminderTime", "Uhrzeit")
+        put("calEditExam", "Prüfung bearbeiten")
+        put("calDeleteExam", "Prüfung löschen")
+        put("calPhaseToday", "HEUTE")
+        put("calPhaseTomorrow", "MORGEN")
+        put("calPhasePassed", "VORBEI")
+        put("calPhaseUpcoming", "BALD")
+        put("moreTitle", "Mehr & Design")
+        put("moreSubtitle", "Themes, Uhren, Quests, Audio & Cloud")
+        put("moreDivAppearanceTitle", "Design & Themes")
+        put("moreDivAppearanceSub", "20 Looks · 11 Paletten · 16 Farben · 27 Wände")
+        put("moreDivClocksTitle", "Uhren & Schriften")
+        put("moreDivClocksSub", "9 animierte Stile · 6 echte Schriften")
+        put("moreDivSoundTitle", "Audio & Erinnerungen")
+        put("moreDivSoundSub", "5 Töne · 6 Klänge · Test-Alarm")
+        put("moreDivQuestsTitle", "Quests, Badges & Shop")
+        put("moreDivQuestsSub", "Quests · 18 Badges · Schutz · Skins")
+        put("moreDivLangTitle", "Sprache & Guide")
+        put("moreDivLangSub", "6 Sprachen · Kurztour")
+        put("moreDivAccountTitle", "Konto, Code & Info")
+        put("moreDivAccountSub", "Cloud · Code · Updates")
+        put("moreAllPro", "Alle PRO")
+        put("moreAllUnlocked", "Offen")
+        put("moreUnlockAll", "Alle")
+        put("moreLooksCountFmt", "Komplette Looks (%d)")
+        put("morePalettesCountFmt", "Paletten (%d)")
+        put("moreAccentsCountFmt", "Akzente (%d)")
+        put("moreWallpapersCountFmt", "Hintergründe (%d)")
+        put("moreTapPreview", "Vorschau")
+        put("moreClockStylesSyncedFmt", "Uhrenstile (%d · synchr.)")
+        put("moreClockFontsRealFmt", "Schriften (%d · echt)")
+        put("moreChimesHeading", "Endton (tippen zum Hören)")
+        put("moreAmbientHeading", "Umgebungsklang")
+        put("moreAlertsTitle", "Benachrichtigungen")
+        put("moreAlertsOnSub", "Erinnerungen aktiv")
+        put("moreAlertsOffSub", "Tippen zum Erlauben")
+        put("moreTestAlertBtn", "Alarm testen")
+        put("moreTestAlertTitle", "StudyFlow Test")
+        put("moreTestAlertBody", "Erinnerungen & Töne funktionieren.")
+        put("moreTestAlertSent", "Test-Alarm gesendet!")
+        put("moreTestAlertNeedPerm", "Ton gespielt — Benachr. erlauben")
+        put("moreAlertsOnStatus", "An")
+        put("moreAlertsMutedStatus", "Stumm")
+        put("moreHapticsTitle", "Haptik-Feedback")
+        put("moreHapticsSub", "Leichte Vibration bei Tipp")
+        put("moreQuestsHeading", "Tages- & Wochenquests")
+        put("moreClaimedFmt", "%d / %d Erhalten")
+        put("moreClaimBtnFmt", "+%d XP")
+        put("moreBadgesHeading", "Abzeichen")
+        put("moreViewAllFmt", "Alle (%d / %d)")
+        put("moreAllBadgesTitle", "Alle Abzeichen")
+        put("moreShopHeading", "XP-Shop")
+        put("moreXpAvailableFmt", "%d XP frei")
+        put("moreStreakFreeze", "Serien-Schutz")
+        put("moreStreakFreezeSubFmt", "Schützt 1 Tag · Bestand: %d")
+        put("moreBuddySkinsFmt", "Buddy-Skins (%d)")
+        put("moreLanguageFmt", "Sprache (%d)")
+        put("moreGuideTitle", "App-Guide")
+        put("moreGuideSub", "3-Schritte-Tour neu starten")
+        put("moreSyncedStatus", "Synchr.")
+        put("moreAccountTitle", "Konto & Cloud-Sync")
+        put("moreAccountDesc", "Mit Google anmelden für automatisches Backup.")
+        put("moreAccountNoConfig", "google-services.json in android/app/ einfügen.")
+        put("moreContinueGoogle", "Mit Google fortfahren")
+        put("moreSigningIn", "Anmelden...")
+        put("moreLastSyncedFmt", "Zuletzt: %s")
+        put("moreNotSyncedYet", "Noch nicht synchronisiert")
+        put("moreSyncNow", "Sync starten")
+        put("moreSyncing", "Läuft...")
+        put("moreSignOut", "Abmelden")
+        put("moreInviteFriend", "Freunde einladen")
+        put("moreShareUnavailable", "Teilen nicht verfügbar")
+        put("moreRedeemCode", "Code einlösen")
+        put("moreRedeemSubUnlocked", "Alle Themes & Uhren freigeschaltet")
+        put("moreRedeemSubLocked", "Alle Themes & Uhren freischalten")
+        put("moreCheckUpdates", "Nach Updates suchen")
+        put("moreInstalledVersionFmt", "Installiert: StudyFlow v%s")
+        put("moreUpToDateFmt", "Du nutzt StudyFlow v%s")
+        put("updateAvailableTitle", "Update verfügbar")
+        put("updateAvailableBodyFmt", "StudyFlow v%s ist bereit (aktuell v%s). Aktualisiere für die neuesten Verbesserungen.")
+        put("updateOnItchBtn", "Auf itch.io aktualisieren")
+        put("updateLaterBtn", "Später")
+        put("updateChecking", "Suche nach Updates...")
+        put("updateOfflineToast", "Update-Prüfung derzeit nicht möglich")
+        put("adWatchXpBtn", "Kurze Werbung · +50 XP")
+        put("adLeftTodayFmt", "Heute %d/%d übrig")
+        put("adDailyCapReached", "Tageslimit erreicht")
+        put("adXpEarnedFmt", "+%d XP erhalten!")
+        put("adDoubleXpBtn", "2× Session-XP sichern")
+        put("adDoubleXpEarnedFmt", "2× Bonus! +%d XP")
+        put("adDoubleXpClaimed", "2× XP erhalten")
+        put("adWatchFreezeBtn", "Werbung · +1 Streak-Schutz")
+        put("adFreezeEarned", "Streak-Schutz erhalten!")
+        put("adNotReadyToast", "Werbung lädt noch, gleich erneut")
+        put("adNotCompletedToast", "Werbung ganz ansehen für Belohnung")
+        put("morePrivacyPolicy", "Datenschutz")
+        put("morePrivacyError", "Link nicht erreichbar")
+        put("moreResetData", "Daten zurücksetzen")
+        put("morePreviewUnlockTitle", "Vorschau & Freischalten")
+        put("moreUnlockForXpFmt", "Für %d XP freischalten")
+        put("moreNeedXpFmt", "%d XP nötig")
+        put("moreRedeemUnlockAll", "Code einlösen (Alle)")
+        put("moreRedeemDialogTitle", "Code einlösen")
+        put("moreRedeemDialogBody", "Code eingeben für alle 20 Looks, 11 Paletten, 16 Akzente, 27 Wände & 9 Uhren.")
+        put("moreRedeemPlaceholder", "Code")
+        put("moreRedeemInvalid", "Ungültiger Code.")
+        put("moreRedeemSuccess", "Alles freigeschaltet!")
+        put("moreResetDialogTitle", "Daten zurücksetzen?")
+        put("moreResetDialogBody", "Löscht alle Sitzungen, Aufgaben, Prüfungen, XP und Einstellungen lokal.")
+        put("moreResetDone", "Daten zurückgesetzt")
+        put("moreAppliedFmt", "%s aktiv")
+        put("moreUnlockedAppliedFmt", "%s freigeschaltet!")
+        put("moreNeedXpOrCodeFmt", "%d XP oder Code nötig")
+        put("morePeriodDaily", "TÄGLICH")
+        put("morePeriodWeekly", "WOCHE")
+        put("moreQuestFocusTitle", "Fokus-Sprint")
+        put("moreQuestFocusSub", "Heute 25 Min lernen")
+        put("moreQuestTasksTitle", "Checkliste")
+        put("moreQuestTasksSub", "3 Aufgaben erledigen")
+        put("moreQuestStreakTitle", "Serien-Hüter")
+        put("moreQuestStreakSub", "3-Tage-Serie erreichen")
+        put("moreQuestMarathonTitle", "Wochen-Marathon")
+        put("moreQuestMarathonSub", "5 Stunden diese Woche")
+        put("moreQuestMasterTitle", "Aufgaben-Profi")
+        put("moreQuestMasterSub", "10 Aufgaben erledigen")
+        put("moreBadgeTapXpFmt", "Tippen +%d XP")
+        put("moreBadgeUnlockedToastFmt", "%s erhalten")
+        put("guideSlide1Title", "Fokus ohne Hürden")
+        put("guideSlide1Sub", "Ring von 1–180 Min ziehen, 9 Stile, 6 Schriften & Offline-Klänge.")
+        put("guideSlide2Title", "Fortschritt & Plan")
+        put("guideSlide2Sub", "Fokus-Score, 90-Tage-Heatmap, Prüfungen & PNG-Wochenkarte.")
+        put("guideSlide3Title", "Anpassen & Aufsteigen")
+        put("guideSlide3Sub", "XP sammeln für 18 Badges, Buddy-Skins & 20 Looks.")
+        put("guideStartFocusing", "Los geht's")
+        put("ambientOff", "Aus")
+        put("ambientRain", "Regen")
+        put("ambientLofi", "Lo-Fi")
+        put("ambientWhite", "Weißes R.")
+        put("ambientForest", "Wald")
+        put("ambientCafe", "Café")
+        put("chimeBell", "Glocke")
+        put("chimeCrystal", "Kristall")
+        put("chimeGong", "Gong")
+        put("chimeWood", "Holz")
+        put("chimeChord", "Akkord")
+        put("clockClassic", "Klassisch")
+        put("clockNeon", "Neon")
+        put("clockMinimal", "Minimal")
+        put("clockFlip", "Flip")
+        put("clockHourglass", "Sanduhr")
+        put("clockOrbit", "Orbit")
+        put("clockWave", "Welle")
+        put("clockSunrise", "Morgen")
+        put("clockPulse", "Puls")
+    },
     calMonths = listOf("Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"),
     calWeekdaysShort = listOf("So","Mo","Di","Mi","Do","Fr","Sa"),
-    calWeekdaysSingle = listOf("So","Mo","Di","Mi","Do","Fr","Sa"),
-    moreTitle = "Mehr & Design",
-    moreSubtitle = "Themes, Uhren, Quests, Audio & Cloud",
-    moreDivAppearanceTitle = "Design & Themes",
-    moreDivAppearanceSub = "20 Looks · 11 Paletten · 16 Farben · 27 Wände",
-    moreDivClocksTitle = "Uhren & Schriften",
-    moreDivClocksSub = "9 animierte Stile · 6 echte Schriften",
-    moreDivSoundTitle = "Audio & Erinnerungen",
-    moreDivSoundSub = "5 Töne · 6 Klänge · Test-Alarm",
-    moreDivQuestsTitle = "Quests, Badges & Shop",
-    moreDivQuestsSub = "Quests · 18 Badges · Schutz · Skins",
-    moreDivLangTitle = "Sprache & Guide",
-    moreDivLangSub = "6 Sprachen · Kurztour",
-    moreDivAccountTitle = "Konto, Code & Info",
-    moreDivAccountSub = "Cloud · Code · Updates",
-    moreAllPro = "Alle PRO",
-    moreAllUnlocked = "Offen",
-    moreUnlockAll = "Alle",
-    moreLooksCountFmt = "Komplette Looks (%d)",
-    morePalettesCountFmt = "Paletten (%d)",
-    moreAccentsCountFmt = "Akzente (%d)",
-    moreWallpapersCountFmt = "Hintergründe (%d)",
-    moreTapPreview = "Vorschau",
-    moreClockStylesSyncedFmt = "Uhrenstile (%d · synchr.)",
-    moreClockFontsRealFmt = "Schriften (%d · echt)",
-    moreChimesHeading = "Endton (tippen zum Hören)",
-    moreAmbientHeading = "Umgebungsklang",
-    moreAlertsTitle = "Benachrichtigungen",
-    moreAlertsOnSub = "Erinnerungen aktiv",
-    moreAlertsOffSub = "Tippen zum Erlauben",
-    moreTestAlertBtn = "Alarm testen",
-    moreTestAlertTitle = "StudyFlow Test",
-    moreTestAlertBody = "Erinnerungen & Töne funktionieren.",
-    moreTestAlertSent = "Test-Alarm gesendet!",
-    moreTestAlertNeedPerm = "Ton gespielt — Benachr. erlauben",
-    moreAlertsOnStatus = "An",
-    moreAlertsMutedStatus = "Stumm",
-    moreHapticsTitle = "Haptik-Feedback",
-    moreHapticsSub = "Leichte Vibration bei Tipp",
-    moreQuestsHeading = "Tages- & Wochenquests",
-    moreClaimedFmt = "%d / %d Erhalten",
-    moreClaimBtnFmt = "+%d XP",
-    moreBadgesHeading = "Abzeichen",
-    moreViewAllFmt = "Alle (%d / %d)",
-    moreAllBadgesTitle = "Alle Abzeichen",
-    moreShopHeading = "XP-Shop",
-    moreXpAvailableFmt = "%d XP frei",
-    moreStreakFreeze = "Serien-Schutz",
-    moreStreakFreezeSubFmt = "Schützt 1 Tag · Bestand: %d",
-    moreBuddySkinsFmt = "Buddy-Skins (%d)",
-    moreLanguageFmt = "Sprache (%d)",
-    moreGuideTitle = "App-Guide",
-    moreGuideSub = "3-Schritte-Tour neu starten",
-    moreSyncedStatus = "Synchr.",
-    moreAccountTitle = "Konto & Cloud-Sync",
-    moreAccountDesc = "Mit Google anmelden für automatisches Backup.",
-    moreAccountNoConfig = "google-services.json in android/app/ einfügen.",
-    moreContinueGoogle = "Mit Google fortfahren",
-    moreSigningIn = "Anmelden...",
-    moreLastSyncedFmt = "Zuletzt: %s",
-    moreNotSyncedYet = "Noch nicht synchronisiert",
-    moreSyncNow = "Sync starten",
-    moreSyncing = "Läuft...",
-    moreSignOut = "Abmelden",
-    moreInviteFriend = "Freunde einladen",
-    moreShareUnavailable = "Teilen nicht verfügbar",
-    moreRedeemCode = "Code einlösen",
-    moreRedeemSubUnlocked = "Alle Themes & Uhren freigeschaltet",
-    moreRedeemSubLocked = "Alle Themes & Uhren freischalten",
-    moreCheckUpdates = "Nach Updates suchen",
-    moreInstalledVersionFmt = "Installiert: StudyFlow v%s",
-    moreUpToDateFmt = "Du nutzt StudyFlow v%s",
-    updateAvailableTitle = "Update verfügbar",
-    updateAvailableBodyFmt = "StudyFlow v%s ist bereit (aktuell v%s). Aktualisiere für die neuesten Verbesserungen.",
-    updateOnItchBtn = "Auf itch.io aktualisieren",
-    updateLaterBtn = "Später",
-    updateChecking = "Suche nach Updates...",
-    updateOfflineToast = "Update-Prüfung derzeit nicht möglich",
-    adWatchXpBtn = "Kurze Werbung · +50 XP",
-    adLeftTodayFmt = "Heute %d/%d übrig",
-    adDailyCapReached = "Tageslimit erreicht",
-    adXpEarnedFmt = "+%d XP erhalten!",
-    adDoubleXpBtn = "2× Session-XP sichern",
-    adDoubleXpEarnedFmt = "2× Bonus! +%d XP",
-    adDoubleXpClaimed = "2× XP erhalten",
-    adWatchFreezeBtn = "Werbung · +1 Streak-Schutz",
-    adFreezeEarned = "Streak-Schutz erhalten!",
-    adNotReadyToast = "Werbung lädt noch, gleich erneut",
-    adNotCompletedToast = "Werbung ganz ansehen für Belohnung",
-    morePrivacyPolicy = "Datenschutz",
-    morePrivacyError = "Link nicht erreichbar",
-    moreResetData = "Daten zurücksetzen",
-    morePreviewUnlockTitle = "Vorschau & Freischalten",
-    moreUnlockForXpFmt = "Für %d XP freischalten",
-    moreNeedXpFmt = "%d XP nötig",
-    moreRedeemUnlockAll = "Code einlösen (Alle)",
-    moreRedeemDialogTitle = "Code einlösen",
-    moreRedeemDialogBody = "Code eingeben für alle 20 Looks, 11 Paletten, 16 Akzente, 27 Wände & 9 Uhren.",
-    moreRedeemPlaceholder = "Code",
-    moreRedeemInvalid = "Ungültiger Code.",
-    moreRedeemSuccess = "Alles freigeschaltet!",
-    moreResetDialogTitle = "Daten zurücksetzen?",
-    moreResetDialogBody = "Löscht alle Sitzungen, Aufgaben, Prüfungen, XP und Einstellungen lokal.",
-    moreResetDone = "Daten zurückgesetzt",
-    moreAppliedFmt = "%s aktiv",
-    moreUnlockedAppliedFmt = "%s freigeschaltet!",
-    moreNeedXpOrCodeFmt = "%d XP oder Code nötig",
-    morePeriodDaily = "TÄGLICH",
-    morePeriodWeekly = "WOCHE",
-    moreQuestFocusTitle = "Fokus-Sprint",
-    moreQuestFocusSub = "Heute 25 Min lernen",
-    moreQuestTasksTitle = "Checkliste",
-    moreQuestTasksSub = "3 Aufgaben erledigen",
-    moreQuestStreakTitle = "Serien-Hüter",
-    moreQuestStreakSub = "3-Tage-Serie erreichen",
-    moreQuestMarathonTitle = "Wochen-Marathon",
-    moreQuestMarathonSub = "5 Stunden diese Woche",
-    moreQuestMasterTitle = "Aufgaben-Profi",
-    moreQuestMasterSub = "10 Aufgaben erledigen",
-    moreBadgeTapXpFmt = "Tippen +%d XP",
-    moreBadgeUnlockedToastFmt = "%s erhalten",
-    guideSlide1Title = "Fokus ohne Hürden",
-    guideSlide1Sub = "Ring von 1–180 Min ziehen, 9 Stile, 6 Schriften & Offline-Klänge.",
-    guideSlide2Title = "Fortschritt & Plan",
-    guideSlide2Sub = "Fokus-Score, 90-Tage-Heatmap, Prüfungen & PNG-Wochenkarte.",
-    guideSlide3Title = "Anpassen & Aufsteigen",
-    guideSlide3Sub = "XP sammeln für 18 Badges, Buddy-Skins & 20 Looks.",
-    guideStartFocusing = "Los geht's",
-    ambientOff = "Aus",
-    ambientRain = "Regen",
-    ambientLofi = "Lo-Fi",
-    ambientWhite = "Weißes R.",
-    ambientForest = "Wald",
-    ambientCafe = "Café",
-    chimeBell = "Glocke",
-    chimeCrystal = "Kristall",
-    chimeGong = "Gong",
-    chimeWood = "Holz",
-    chimeChord = "Akkord",
-    clockClassic = "Klassisch",
-    clockNeon = "Neon",
-    clockMinimal = "Minimal",
-    clockFlip = "Flip",
-    clockHourglass = "Sanduhr",
-    clockOrbit = "Orbit",
-    clockWave = "Welle",
-    clockSunrise = "Morgen",
-    clockPulse = "Puls"
+    calWeekdaysSingle = listOf("So","Mo","Di","Mi","Do","Fr","Sa")
 )
 
-private val APP_STRINGS_PT = AppStrings(
-    code = "pt",
-    commonDone = "Feito",
-    commonCancel = "Cancelar",
-    commonClose = "Fechar",
-    commonAdd = "Adicionar",
-    commonSave = "Salvar",
-    commonDelete = "Excluir",
-    commonEdit = "Editar",
-    commonStart = "Iniciar",
-    commonFocus = "Foco",
-    commonAll = "Tudo",
-    commonNone = "Nenhum",
-    commonActive = "Ativas",
-    commonToday = "Hoje",
-    commonSkip = "Pular",
-    commonNext = "Avançar",
-    commonUnlock = "Liberar",
-    commonReset = "Resetar",
-    commonLocked = "Bloq.",
-    commonClaimed = "Coletado",
-    commonEquipped = "Equipado",
-    commonEquip = "Equipar",
-    commonMinShort = "m",
-    commonHourShort = "h",
-    commonDayShort = "d",
-    commonDays = "Dias",
-    commonHours = "Horas",
-    commonMins = "Min",
-    commonLeft = "rest.",
-    commonDark = "Escuro",
-    commonLight = "Claro",
-    headerToday = "Hoje",
-    headerLevelShort = "Nv",
-    headerDaily = "Diário",
-    headerShop = "Loja",
-    headerAlertsOn = "Alertas on",
-    headerAlertsOff = "Alertas off",
-    headerSettings = "Ajustes",
-    headerLightMode = "Modo claro",
-    headerDarkMode = "Modo escuro",
-    xpShopTitle = "Loja XP",
-    xpShopBalancePrefix = "Saldo",
-    xpShopFreezesOwnedPrefix = "Proteções de sequência",
-    xpShopBuyFreezeFmt = "Comprar Proteção (%d XP)",
-    xpShopOpenFull = "Abrir Loja XP",
-    xpShopFreezeAdded = "Proteção adicionada!",
-    xpShopNeedXpFmt = "Faltam %d XP",
-    tabTimer = "Timer",
-    tabInsights = "Dados",
-    tabTasks = "Tarefas",
-    tabPlan = "Plano",
-    tabCalendar = "Agenda",
-    tabMore = "Mais",
-    modeFocus = "Foco",
-    modeTimer = "Cronôm.",
-    modeBreak = "Pausa",
-    dialHintIdle = "Arraste o anel para ajustar min",
-    dialHintRunning = "Mantenha o foco",
-    dialHintPaused = "Pausado — retome",
-    dialHintBreak = "Descanse e recarregue",
-    dialHintCountUp = "Cronômetro ativo",
-    timerStatToday = "Estudo hoje",
-    timerStatSessions = "Sessões",
-    timerStatGoal = "Meta diária",
-    timerStartFocus = "Iniciar Foco",
-    timerStartTimer = "Iniciar Timer",
-    timerStartBreak = "Iniciar Pausa",
-    timerPause = "Pausar",
-    timerResume = "Retomar",
-    timerFinishLog = "Finalizar",
-    timerReset = "Resetar",
-    timerFullscreen = "Tela cheia",
-    timerManage = "+ Gerir",
-    timerNewSubject = "Nova matéria",
-    timerPickColor = "Escolher cor",
-    timerPickTask = "Escolher tarefa",
-    timerFreeFocus = "Foco livre (sem tarefa)",
-    timerQuickAddTask = "Adicionar tarefa",
-    timerAddAndLock = "Salvar e fixar",
-    timerOpenTasks = "Ver tarefas",
-    timerAutoPomodoro = "Auto-Pomodoro",
-    timerAutoPomodoroSub = "Alternar foco e pausa automaticamente",
-    timerBreakLabel = "Pausa:",
-    timerAutoFullscreen = "Tela cheia ao iniciar",
-    timerAutoFullscreenSub = "Abrir relógio sem distrações",
-    timerClockStyleAndFont = "Estilo e fonte",
-    timerClockStylesPreview = "9 Estilos · Prévia ao vivo",
-    timerClockFontsCount = "6 Fontes de relógio",
-    timerSoundAudioTitle = "Áudio e sinos",
-    timerAmbientOffline = "Som ambiente (100% offline)",
-    timerAmbientVolume = "Volume ambiente",
-    timerChimeTapPreview = "Sino final (toque para ouvir)",
-    timerSubjectPlaceholder = "Nome da matéria",
-    timerTaskTitlePlaceholder = "O que vai estudar?",
-    fsPhaseFocus = "FOCO",
-    fsPhaseBreak = "PAUSA",
-    fsPhaseTimer = "TIMER",
-    fsTitleFocus = "Sessão de foco profundo",
-    fsTitleBreak = "Pausa e respiração",
-    fsTitleCountUp = "Sessão aberta",
-    fsAudioMuted = "Áudio mudo",
-    fsSoundscapePrefix = "Ambiente",
-    fsChimePrefix = "Sino",
-    fsSoundOn = "Som ligado",
-    fsMuted = "Mudo",
-    fsExitConfirmTitle = "Sair ou manter rodando?",
-    fsExitConfirmBody = "Sua sessão continua ativa. Minimize ou encerre agora.",
-    fsKeepRunning = "Manter ativa",
-    fsEndSession = "Encerrar",
-    scTitleComplete = "Sessão concluída!",
-    scTitleBreak = "Pausa concluída!",
-    scTitleTooShort = "< 10m — Não salvo",
-    scBodyComplete = "Excelente foco! Continue nesse ritmo.",
-    scBodyBreak = "Pronto para voltar ao foco profundo.",
-    scBodyTooShort = "Sessões precisam ter pelo menos 10 min para contar no total e XP.",
-    scFocused = "Focado",
-    scStreak = "Seq.",
-    scStartBreakFmt = "Iniciar Pausa (%dm)",
-    buddyTitle = "Study Buddy",
-    buddyTipTimerActiveFmt = "Ótimo ritmo: %dm hoje.",
-    buddyTipTimerIdle = "Pronto quando você quiser! Arraste-me pela borda.",
-    buddyTipInsightsStreakFmt = "Sequência de %d dias ativa! Veja seu score.",
-    buddyTipInsightsEmpty = "Faça sua primeira sessão para mapas e relatórios.",
-    buddyTipTasks = "Divida tarefas para caberem em um bloco.",
-    buddyTipPlan = "Fico no canto para não cobrir seu plano.",
-    buddyTipCalendar = "Contagens e lembretes ficam sempre visíveis.",
-    buddyTipMore = "Teste novos looks, fundos e skins em Aparência.",
-    insightsTitle = "Estatísticas",
-    insightsSubtitle = "Tendências, horários, sequência e relatórios.",
-    insightsFocusScore = "Score Foco",
-    insightsCurrent = "Atual",
-    insightsBest = "Melhor",
-    insightsTotal = "Total",
-    insightsWeeklyCompare = "Esta semana vs. anterior",
-    insightsThisWeek = "Esta sem.",
-    insightsLastWeek = "Anterior",
-    insightsCompareEmpty = "Inicie uma sessão para comparar",
-    insightsHeatmap90 = "Atividade 90 dias",
-    insightsLess = "Menos",
-    insightsMore = "Mais",
-    insightsLogged = "reg.",
-    insightsSubjectDonut = "Tempo por matéria",
-    insightsDonutEmpty = "Marque sessões com matéria para ver o equilíbrio.",
-    insightsMoreSubjectsFmt = "+%d matérias",
-    insightsPeakHours = "Horários de pico",
-    insightsTasks7Day = "Tarefas (7 dias)",
-    insightsTasksEmpty = "Tarefas concluídas aparecerão aqui.",
-    insightsStreakRescue = "Sequência e resgate",
-    insightsLongest = "Maior",
-    insightsFreezes = "Proteç.",
-    insightsProtectedToday = "Protegido hoje",
-    insightsApplyFreezeFmt = "Usar proteção (%d rest.)",
-    insightsGetFreezeInShop = "Obter proteção na Loja XP",
-    insightsRecentSessions = "Sessões recentes",
-    insightsRecentEmpty = "Complete sua primeira sessão no timer.",
-    insightsReportCard = "Relatório semanal",
-    insightsSaveImage = "Salvar PNG",
-    insightsReportSaved = "Relatório salvo em Imagens!",
-    insightsReportFailed = "Erro ao salvar imagem",
-    insightsReportSessionsShort = "Sess.",
-    insightsReportStreakShort = "Seq.",
-    tasksTitle = "Lista de estudos",
-    tasksSummaryFmt = "%d pend. · %d total",
-    tasksLog15 = "+15 min",
-    tasksNewTask = "Nova",
-    tasksRenameGoalTitle = "Renomear meta",
-    tasksRenameGoalHint = "Nome da meta",
-    tasksAllSubjects = "Todas",
-    tasksCompleted = "Feitas",
-    tasksOptions = "Opções",
-    tasksClearDate = "Limpar data",
-    tasksPriorityLow = "Baixa",
-    tasksPriorityMedium = "Média",
-    tasksPriorityHigh = "Alta",
-    tasksFilterAll = "Todas",
-    tasksFilterActive = "Ativas",
-    tasksFilterDone = "Feitas",
-    tasksEmptyTitle = "Sem tarefas ainda",
-    tasksEmptyBody = "Toque em + Nova para adicionar.",
-    tasksQuickLoggedToast = "+15 min registrados!",
-    tasksDueLabel = "Data",
-    tasksDurationLabel = "Duração",
-    tasksSubjectLabel = "Matéria",
-    tasksPriorityLabel = "Prioridade",
-    tasksEditTaskTitle = "Editar tarefa",
-    planTitle = "Planejador adaptativo",
-    planSubtitle = "Blocos diários automáticos para provas e folgas.",
-    planDailyLimit = "Limite diário",
-    planActiveDaysFmt = "%d dias ativos / sem",
-    planRestDays = "Dias de descanso",
-    planSubjectsExams = "Matérias e provas",
-    planAddEntry = "Adicionar",
-    planNoTargetsTitle = "Sem provas ainda",
-    planNoTargetsBody = "Adicione matéria, data, dificuldade e horas.",
-    planAutoBlocks = "Blocos automáticos",
-    planPlannedFmt = "%s plan.",
-    planToTaskBtn = "+ Tarefa",
-    planEditTarget = "Editar",
-    planDeleteTarget = "Excluir",
-    planDifficultyEasy = "Fácil",
-    planDifficultyMedium = "Média",
-    planDifficultyHard = "Difícil",
-    planHoursNeeded = "Horas necessárias",
-    planHoursDone = "Horas feitas",
-    planExamDate = "Data da prova",
-    calTitle = "Calendário",
-    calSubtitle = "Provas, agenda diária e lembretes.",
-    calLegendExam = "Prova",
-    calLegendTask = "Tarefa",
-    calLegendFocused = "Foco",
-    calScheduleTitle = "Agenda",
-    calAddTaskBtn = "+ Tarefa",
-    calAddExamBtn = "+ Prova",
-    calNothingScheduledFmt = "Nada em %s ainda. Use + Tarefa ou + Prova.",
-    calLiveCountdowns = "Provas em contagem",
-    calNoExamsTitle = "Sem provas adicionadas",
-    calNoExamsBody = "Adicione aqui ou no Plano — ambos sincronizam.",
-    calPrepProgress = "Progresso",
-    calSmartReminder = "Lembrete diário",
-    calNotesLabel = "Meta / Notas (Opcional)",
-    calNotesPlaceholder = "ex., Meta 95% · Capítulos 1–8",
-    calReminderActive = "Ativo",
-    calReminderTime = "Hora",
-    calEditExam = "Editar prova",
-    calDeleteExam = "Excluir prova",
-    calPhaseToday = "HOJE",
-    calPhaseTomorrow = "AMANHÃ",
-    calPhasePassed = "PASSOU",
-    calPhaseUpcoming = "EM BREVE",
+private fun portugueseStrings(): AppStrings = AppStrings(
+    map = buildMap(384) {
+        put("code", "pt")
+        put("commonDone", "Feito")
+        put("commonCancel", "Cancelar")
+        put("commonClose", "Fechar")
+        put("commonAdd", "Adicionar")
+        put("commonSave", "Salvar")
+        put("commonDelete", "Excluir")
+        put("commonEdit", "Editar")
+        put("commonStart", "Iniciar")
+        put("commonFocus", "Foco")
+        put("commonAll", "Tudo")
+        put("commonNone", "Nenhum")
+        put("commonActive", "Ativas")
+        put("commonToday", "Hoje")
+        put("commonSkip", "Pular")
+        put("commonNext", "Avançar")
+        put("commonUnlock", "Liberar")
+        put("commonReset", "Resetar")
+        put("commonLocked", "Bloq.")
+        put("commonClaimed", "Coletado")
+        put("commonEquipped", "Equipado")
+        put("commonEquip", "Equipar")
+        put("commonMinShort", "m")
+        put("commonHourShort", "h")
+        put("commonDayShort", "d")
+        put("commonDays", "Dias")
+        put("commonHours", "Horas")
+        put("commonMins", "Min")
+        put("commonLeft", "rest.")
+        put("commonDark", "Escuro")
+        put("commonLight", "Claro")
+        put("headerToday", "Hoje")
+        put("headerLevelShort", "Nv")
+        put("headerDaily", "Diário")
+        put("headerShop", "Loja")
+        put("headerAlertsOn", "Alertas on")
+        put("headerAlertsOff", "Alertas off")
+        put("headerSettings", "Ajustes")
+        put("headerLightMode", "Modo claro")
+        put("headerDarkMode", "Modo escuro")
+        put("xpShopTitle", "Loja XP")
+        put("xpShopBalancePrefix", "Saldo")
+        put("xpShopFreezesOwnedPrefix", "Proteções de sequência")
+        put("xpShopBuyFreezeFmt", "Comprar Proteção (%d XP)")
+        put("xpShopOpenFull", "Abrir Loja XP")
+        put("xpShopFreezeAdded", "Proteção adicionada!")
+        put("xpShopNeedXpFmt", "Faltam %d XP")
+        put("tabTimer", "Timer")
+        put("tabInsights", "Dados")
+        put("tabTasks", "Tarefas")
+        put("tabPlan", "Plano")
+        put("tabCalendar", "Agenda")
+        put("tabMore", "Mais")
+        put("modeFocus", "Foco")
+        put("modeTimer", "Cronôm.")
+        put("modeBreak", "Pausa")
+        put("dialHintIdle", "Arraste o anel para ajustar min")
+        put("dialHintRunning", "Mantenha o foco")
+        put("dialHintPaused", "Pausado — retome")
+        put("dialHintBreak", "Descanse e recarregue")
+        put("dialHintCountUp", "Cronômetro ativo")
+        put("timerStatToday", "Estudo hoje")
+        put("timerStatSessions", "Sessões")
+        put("timerStatGoal", "Meta diária")
+        put("timerStartFocus", "Iniciar Foco")
+        put("timerStartTimer", "Iniciar Timer")
+        put("timerStartBreak", "Iniciar Pausa")
+        put("timerPause", "Pausar")
+        put("timerResume", "Retomar")
+        put("timerFinishLog", "Finalizar")
+        put("timerReset", "Resetar")
+        put("timerFullscreen", "Tela cheia")
+        put("timerManage", "+ Gerir")
+        put("timerNewSubject", "Nova matéria")
+        put("timerPickColor", "Escolher cor")
+        put("timerPickTask", "Escolher tarefa")
+        put("timerFreeFocus", "Foco livre (sem tarefa)")
+        put("timerQuickAddTask", "Adicionar tarefa")
+        put("timerAddAndLock", "Salvar e fixar")
+        put("timerOpenTasks", "Ver tarefas")
+        put("timerAutoPomodoro", "Auto-Pomodoro")
+        put("timerAutoPomodoroSub", "Alternar foco e pausa automaticamente")
+        put("timerBreakLabel", "Pausa:")
+        put("timerAutoFullscreen", "Tela cheia ao iniciar")
+        put("timerAutoFullscreenSub", "Abrir relógio sem distrações")
+        put("timerClockStyleAndFont", "Estilo e fonte")
+        put("timerClockStylesPreview", "9 Estilos · Prévia ao vivo")
+        put("timerClockFontsCount", "6 Fontes de relógio")
+        put("timerSoundAudioTitle", "Áudio e sinos")
+        put("timerAmbientOffline", "Som ambiente (100% offline)")
+        put("timerAmbientVolume", "Volume ambiente")
+        put("timerChimeTapPreview", "Sino final (toque para ouvir)")
+        put("timerSubjectPlaceholder", "Nome da matéria")
+        put("timerTaskTitlePlaceholder", "O que vai estudar?")
+        put("fsPhaseFocus", "FOCO")
+        put("fsPhaseBreak", "PAUSA")
+        put("fsPhaseTimer", "TIMER")
+        put("fsTitleFocus", "Sessão de foco profundo")
+        put("fsTitleBreak", "Pausa e respiração")
+        put("fsTitleCountUp", "Sessão aberta")
+        put("fsAudioMuted", "Áudio mudo")
+        put("fsSoundscapePrefix", "Ambiente")
+        put("fsChimePrefix", "Sino")
+        put("fsSoundOn", "Som ligado")
+        put("fsMuted", "Mudo")
+        put("fsExitConfirmTitle", "Sair ou manter rodando?")
+        put("fsExitConfirmBody", "Sua sessão continua ativa. Minimize ou encerre agora.")
+        put("fsKeepRunning", "Manter ativa")
+        put("fsEndSession", "Encerrar")
+        put("scTitleComplete", "Sessão concluída!")
+        put("scTitleBreak", "Pausa concluída!")
+        put("scTitleTooShort", "< 10m — Não salvo")
+        put("scBodyComplete", "Excelente foco! Continue nesse ritmo.")
+        put("scBodyBreak", "Pronto para voltar ao foco profundo.")
+        put("scBodyTooShort", "Sessões precisam ter pelo menos 10 min para contar no total e XP.")
+        put("scFocused", "Focado")
+        put("scStreak", "Seq.")
+        put("scStartBreakFmt", "Iniciar Pausa (%dm)")
+        put("buddyTitle", "Study Buddy")
+        put("buddyTipTimerActiveFmt", "Ótimo ritmo: %dm hoje.")
+        put("buddyTipTimerIdle", "Pronto quando você quiser! Arraste-me pela borda.")
+        put("buddyTipInsightsStreakFmt", "Sequência de %d dias ativa! Veja seu score.")
+        put("buddyTipInsightsEmpty", "Faça sua primeira sessão para mapas e relatórios.")
+        put("buddyTipTasks", "Divida tarefas para caberem em um bloco.")
+        put("buddyTipPlan", "Fico no canto para não cobrir seu plano.")
+        put("buddyTipCalendar", "Contagens e lembretes ficam sempre visíveis.")
+        put("buddyTipMore", "Teste novos looks, fundos e skins em Aparência.")
+        put("insightsTitle", "Estatísticas")
+        put("insightsSubtitle", "Tendências, horários, sequência e relatórios.")
+        put("insightsFocusScore", "Score Foco")
+        put("insightsCurrent", "Atual")
+        put("insightsBest", "Melhor")
+        put("insightsTotal", "Total")
+        put("insightsWeeklyCompare", "Esta semana vs. anterior")
+        put("insightsThisWeek", "Esta sem.")
+        put("insightsLastWeek", "Anterior")
+        put("insightsCompareEmpty", "Inicie uma sessão para comparar")
+        put("insightsHeatmap90", "Atividade 90 dias")
+        put("insightsLess", "Menos")
+        put("insightsMore", "Mais")
+        put("insightsLogged", "reg.")
+        put("insightsSubjectDonut", "Tempo por matéria")
+        put("insightsDonutEmpty", "Marque sessões com matéria para ver o equilíbrio.")
+        put("insightsMoreSubjectsFmt", "+%d matérias")
+        put("insightsPeakHours", "Horários de pico")
+        put("insightsTasks7Day", "Tarefas (7 dias)")
+        put("insightsTasksEmpty", "Tarefas concluídas aparecerão aqui.")
+        put("insightsStreakRescue", "Sequência e resgate")
+        put("insightsLongest", "Maior")
+        put("insightsFreezes", "Proteç.")
+        put("insightsProtectedToday", "Protegido hoje")
+        put("insightsApplyFreezeFmt", "Usar proteção (%d rest.)")
+        put("insightsGetFreezeInShop", "Obter proteção na Loja XP")
+        put("insightsRecentSessions", "Sessões recentes")
+        put("insightsRecentEmpty", "Complete sua primeira sessão no timer.")
+        put("insightsReportCard", "Relatório semanal")
+        put("insightsSaveImage", "Salvar PNG")
+        put("insightsReportSaved", "Relatório salvo em Imagens!")
+        put("insightsReportFailed", "Erro ao salvar imagem")
+        put("insightsReportSessionsShort", "Sess.")
+        put("insightsReportStreakShort", "Seq.")
+        put("tasksTitle", "Lista de estudos")
+        put("tasksSummaryFmt", "%d pend. · %d total")
+        put("tasksLog15", "+15 min")
+        put("tasksNewTask", "Nova")
+        put("tasksRenameGoalTitle", "Renomear meta")
+        put("tasksRenameGoalHint", "Nome da meta")
+        put("tasksAllSubjects", "Todas")
+        put("tasksCompleted", "Feitas")
+        put("tasksOptions", "Opções")
+        put("tasksClearDate", "Limpar data")
+        put("tasksPriorityLow", "Baixa")
+        put("tasksPriorityMedium", "Média")
+        put("tasksPriorityHigh", "Alta")
+        put("tasksFilterAll", "Todas")
+        put("tasksFilterActive", "Ativas")
+        put("tasksFilterDone", "Feitas")
+        put("tasksEmptyTitle", "Sem tarefas ainda")
+        put("tasksEmptyBody", "Toque em + Nova para adicionar.")
+        put("tasksQuickLoggedToast", "+15 min registrados!")
+        put("tasksDueLabel", "Data")
+        put("tasksDurationLabel", "Duração")
+        put("tasksSubjectLabel", "Matéria")
+        put("tasksPriorityLabel", "Prioridade")
+        put("tasksEditTaskTitle", "Editar tarefa")
+        put("planTitle", "Planejador adaptativo")
+        put("planSubtitle", "Blocos diários automáticos para provas e folgas.")
+        put("planDailyLimit", "Limite diário")
+        put("planActiveDaysFmt", "%d dias ativos / sem")
+        put("planRestDays", "Dias de descanso")
+        put("planSubjectsExams", "Matérias e provas")
+        put("planAddEntry", "Adicionar")
+        put("planNoTargetsTitle", "Sem provas ainda")
+        put("planNoTargetsBody", "Adicione matéria, data, dificuldade e horas.")
+        put("planAutoBlocks", "Blocos automáticos")
+        put("planPlannedFmt", "%s plan.")
+        put("planToTaskBtn", "+ Tarefa")
+        put("planEditTarget", "Editar")
+        put("planDeleteTarget", "Excluir")
+        put("planDifficultyEasy", "Fácil")
+        put("planDifficultyMedium", "Média")
+        put("planDifficultyHard", "Difícil")
+        put("planHoursNeeded", "Horas necessárias")
+        put("planHoursDone", "Horas feitas")
+        put("planExamDate", "Data da prova")
+        put("calTitle", "Calendário")
+        put("calSubtitle", "Provas, agenda diária e lembretes.")
+        put("calLegendExam", "Prova")
+        put("calLegendTask", "Tarefa")
+        put("calLegendFocused", "Foco")
+        put("calScheduleTitle", "Agenda")
+        put("calAddTaskBtn", "+ Tarefa")
+        put("calAddExamBtn", "+ Prova")
+        put("calNothingScheduledFmt", "Nada em %s ainda. Use + Tarefa ou + Prova.")
+        put("calLiveCountdowns", "Provas em contagem")
+        put("calNoExamsTitle", "Sem provas adicionadas")
+        put("calNoExamsBody", "Adicione aqui ou no Plano — ambos sincronizam.")
+        put("calPrepProgress", "Progresso")
+        put("calSmartReminder", "Lembrete diário")
+        put("calNotesLabel", "Meta / Notas (Opcional)")
+        put("calNotesPlaceholder", "ex., Meta 95% · Capítulos 1–8")
+        put("calReminderActive", "Ativo")
+        put("calReminderTime", "Hora")
+        put("calEditExam", "Editar prova")
+        put("calDeleteExam", "Excluir prova")
+        put("calPhaseToday", "HOJE")
+        put("calPhaseTomorrow", "AMANHÃ")
+        put("calPhasePassed", "PASSOU")
+        put("calPhaseUpcoming", "EM BREVE")
+        put("moreTitle", "Mais e Ajustes")
+        put("moreSubtitle", "Temas, relógios, missões, áudio e nuvem")
+        put("moreDivAppearanceTitle", "Aparência e Temas")
+        put("moreDivAppearanceSub", "20 looks · 11 paletas · 16 cores · 27 fundos")
+        put("moreDivClocksTitle", "Relógios e Fontes")
+        put("moreDivClocksSub", "9 estilos animados · 6 fontes reais")
+        put("moreDivSoundTitle", "Áudio e Lembretes")
+        put("moreDivSoundSub", "5 sinos · 6 ambientes · teste")
+        put("moreDivQuestsTitle", "Missões, Emblemas e XP")
+        put("moreDivQuestsSub", "Missões · 18 emblemas · skins")
+        put("moreDivLangTitle", "Idioma e Guia")
+        put("moreDivLangSub", "6 idiomas · tour rápido")
+        put("moreDivAccountTitle", "Conta, Código e Info")
+        put("moreDivAccountSub", "Nuvem · código · atualizações")
+        put("moreAllPro", "Tudo PRO")
+        put("moreAllUnlocked", "Liberado")
+        put("moreUnlockAll", "Tudo")
+        put("moreLooksCountFmt", "Looks completos (%d)")
+        put("morePalettesCountFmt", "Paletas (%d)")
+        put("moreAccentsCountFmt", "Cores (%d)")
+        put("moreWallpapersCountFmt", "Fundos (%d)")
+        put("moreTapPreview", "Prévia")
+        put("moreClockStylesSyncedFmt", "Estilos (%d · sinc.)")
+        put("moreClockFontsRealFmt", "Fontes (%d · real)")
+        put("moreChimesHeading", "Sino final (toque para ouvir)")
+        put("moreAmbientHeading", "Som ambiente")
+        put("moreAlertsTitle", "Notificações e alertas")
+        put("moreAlertsOnSub", "Lembretes ativados")
+        put("moreAlertsOffSub", "Toque para permitir")
+        put("moreTestAlertBtn", "Testar alerta")
+        put("moreTestAlertTitle", "Teste StudyFlow")
+        put("moreTestAlertBody", "Lembretes e sinos estão funcionando.")
+        put("moreTestAlertSent", "Alerta e sino enviados!")
+        put("moreTestAlertNeedPerm", "Sino tocado — ative notificações")
+        put("moreAlertsOnStatus", "Ativos")
+        put("moreAlertsMutedStatus", "Mudo")
+        put("moreHapticsTitle", "Resposta háptica")
+        put("moreHapticsSub", "Leve vibração nos toques")
+        put("moreQuestsHeading", "Missões diárias e semanais")
+        put("moreClaimedFmt", "%d / %d Coletadas")
+        put("moreClaimBtnFmt", "+%d XP")
+        put("moreBadgesHeading", "Emblemas")
+        put("moreViewAllFmt", "Ver todos (%d / %d)")
+        put("moreAllBadgesTitle", "Todos os emblemas")
+        put("moreShopHeading", "Loja XP")
+        put("moreXpAvailableFmt", "%d XP disp.")
+        put("moreStreakFreeze", "Proteção de sequência")
+        put("moreStreakFreezeSubFmt", "Protege 1 dia · Tem: %d")
+        put("moreBuddySkinsFmt", "Skins Study Buddy (%d)")
+        put("moreLanguageFmt", "Idioma (%d)")
+        put("moreGuideTitle", "Guia completo")
+        put("moreGuideSub", "Rever tour de 3 etapas")
+        put("moreSyncedStatus", "Sinc.")
+        put("moreAccountTitle", "Conta e nuvem")
+        put("moreAccountDesc", "Entre com Google para salvar sessões, metas e temas.")
+        put("moreAccountNoConfig", "Adicione google-services.json em android/app/.")
+        put("moreContinueGoogle", "Continuar com Google")
+        put("moreSigningIn", "Entrando...")
+        put("moreLastSyncedFmt", "Última sinc.: %s")
+        put("moreNotSyncedYet", "Ainda não sincronizado")
+        put("moreSyncNow", "Sincronizar")
+        put("moreSyncing", "Sincronizando...")
+        put("moreSignOut", "Sair")
+        put("moreInviteFriend", "Convidar amigo")
+        put("moreShareUnavailable", "Compartilhamento indisponível")
+        put("moreRedeemCode", "Resgatar código")
+        put("moreRedeemSubUnlocked", "Todos os temas e relógios liberados")
+        put("moreRedeemSubLocked", "Libere todos os temas e relógios")
+        put("moreCheckUpdates", "Verificar atualizações")
+        put("moreInstalledVersionFmt", "Instalado: StudyFlow v%s")
+        put("moreUpToDateFmt", "Você está no StudyFlow v%s")
+        put("updateAvailableTitle", "Atualização disponível")
+        put("updateAvailableBodyFmt", "StudyFlow v%s está pronta (você está na v%s). Atualize para as melhorias.")
+        put("updateOnItchBtn", "Atualizar no itch.io")
+        put("updateLaterBtn", "Depois")
+        put("updateChecking", "Verificando atualizações...")
+        put("updateOfflineToast", "Não foi possível verificar agora")
+        put("adWatchXpBtn", "Ver anúncio curto · +50 XP")
+        put("adLeftTodayFmt", "%d/%d restantes hoje")
+        put("adDailyCapReached", "Limite diário atingido")
+        put("adXpEarnedFmt", "+%d XP ganhos!")
+        put("adDoubleXpBtn", "Ganhar 2× XP da sessão")
+        put("adDoubleXpEarnedFmt", "Bônus 2×! +%d XP")
+        put("adDoubleXpClaimed", "2× XP recebido")
+        put("adWatchFreezeBtn", "Ver anúncio · +1 Proteção")
+        put("adFreezeEarned", "Proteção de sequência ganha!")
+        put("adNotReadyToast", "Anúncio carregando, tente em instantes")
+        put("adNotCompletedToast", "Assista ao anúncio inteiro para ganhar")
+        put("morePrivacyPolicy", "Privacidade")
+        put("morePrivacyError", "Link indisponível")
+        put("moreResetData", "Resetar dados")
+        put("morePreviewUnlockTitle", "Prévia e desbloqueio")
+        put("moreUnlockForXpFmt", "Liberar por %d XP")
+        put("moreNeedXpFmt", "Faltam %d XP")
+        put("moreRedeemUnlockAll", "Resgatar código (Tudo)")
+        put("moreRedeemDialogTitle", "Resgatar código")
+        put("moreRedeemDialogBody", "Digite seu código para liberar os 20 looks, 11 paletas, 16 cores, 27 fundos e 9 relógios.")
+        put("moreRedeemPlaceholder", "Código")
+        put("moreRedeemInvalid", "Código inválido.")
+        put("moreRedeemSuccess", "Tudo liberado!")
+        put("moreResetDialogTitle", "Resetar dados?")
+        put("moreResetDialogBody", "Isso apaga sessões, tarefas, provas, XP e ajustes neste aparelho.")
+        put("moreResetDone", "Dados resetados")
+        put("moreAppliedFmt", "%s aplicado")
+        put("moreUnlockedAppliedFmt", "%s liberado!")
+        put("moreNeedXpOrCodeFmt", "Precisa de %d XP ou código")
+        put("morePeriodDaily", "DIÁRIO")
+        put("morePeriodWeekly", "SEMANAL")
+        put("moreQuestFocusTitle", "Sprint de foco")
+        put("moreQuestFocusSub", "Estude 25 min hoje")
+        put("moreQuestTasksTitle", "Lista limpa")
+        put("moreQuestTasksSub", "Conclua 3 tarefas")
+        put("moreQuestStreakTitle", "Sequência firme")
+        put("moreQuestStreakSub", "Alcance 3 dias seguidos")
+        put("moreQuestMarathonTitle", "Maratona semanal")
+        put("moreQuestMarathonSub", "Estude 5 horas na semana")
+        put("moreQuestMasterTitle", "Mestre das tarefas")
+        put("moreQuestMasterSub", "Conclua 10 tarefas no total")
+        put("moreBadgeTapXpFmt", "Toque +%d XP")
+        put("moreBadgeUnlockedToastFmt", "%s liberado")
+        put("guideSlide1Title", "Foco sem atrito")
+        put("guideSlide1Sub", "Ajuste de 1 a 180 min, 9 estilos, 6 fontes e sons offline.")
+        put("guideSlide2Title", "Acompanhe e planeje")
+        put("guideSlide2Sub", "Score Foco, mapa 90 dias, provas e relatório PNG.")
+        put("guideSlide3Title", "Personalize")
+        put("guideSlide3Sub", "Ganhe XP para 18 emblemas, skins e 20 looks.")
+        put("guideStartFocusing", "Começar")
+        put("ambientOff", "Não")
+        put("ambientRain", "Chuva")
+        put("ambientLofi", "Lo-Fi")
+        put("ambientWhite", "Ruído branco")
+        put("ambientForest", "Floresta")
+        put("ambientCafe", "Café")
+        put("chimeBell", "Sino")
+        put("chimeCrystal", "Cristal")
+        put("chimeGong", "Gongo")
+        put("chimeWood", "Madeira")
+        put("chimeChord", "Acorde")
+        put("clockClassic", "Clássico")
+        put("clockNeon", "Neon")
+        put("clockMinimal", "Mínimo")
+        put("clockFlip", "Flip")
+        put("clockHourglass", "Ampulheta")
+        put("clockOrbit", "Órbita")
+        put("clockWave", "Onda")
+        put("clockSunrise", "Amanhecer")
+        put("clockPulse", "Pulso")
+    },
     calMonths = listOf("Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"),
     calWeekdaysShort = listOf("Dom","Seg","Ter","Qua","Qui","Sex","Sáb"),
-    calWeekdaysSingle = listOf("Do","Se","Te","Qa","Qi","Sx","Sá"),
-    moreTitle = "Mais e Ajustes",
-    moreSubtitle = "Temas, relógios, missões, áudio e nuvem",
-    moreDivAppearanceTitle = "Aparência e Temas",
-    moreDivAppearanceSub = "20 looks · 11 paletas · 16 cores · 27 fundos",
-    moreDivClocksTitle = "Relógios e Fontes",
-    moreDivClocksSub = "9 estilos animados · 6 fontes reais",
-    moreDivSoundTitle = "Áudio e Lembretes",
-    moreDivSoundSub = "5 sinos · 6 ambientes · teste",
-    moreDivQuestsTitle = "Missões, Emblemas e XP",
-    moreDivQuestsSub = "Missões · 18 emblemas · skins",
-    moreDivLangTitle = "Idioma e Guia",
-    moreDivLangSub = "6 idiomas · tour rápido",
-    moreDivAccountTitle = "Conta, Código e Info",
-    moreDivAccountSub = "Nuvem · código · atualizações",
-    moreAllPro = "Tudo PRO",
-    moreAllUnlocked = "Liberado",
-    moreUnlockAll = "Tudo",
-    moreLooksCountFmt = "Looks completos (%d)",
-    morePalettesCountFmt = "Paletas (%d)",
-    moreAccentsCountFmt = "Cores (%d)",
-    moreWallpapersCountFmt = "Fundos (%d)",
-    moreTapPreview = "Prévia",
-    moreClockStylesSyncedFmt = "Estilos (%d · sinc.)",
-    moreClockFontsRealFmt = "Fontes (%d · real)",
-    moreChimesHeading = "Sino final (toque para ouvir)",
-    moreAmbientHeading = "Som ambiente",
-    moreAlertsTitle = "Notificações e alertas",
-    moreAlertsOnSub = "Lembretes ativados",
-    moreAlertsOffSub = "Toque para permitir",
-    moreTestAlertBtn = "Testar alerta",
-    moreTestAlertTitle = "Teste StudyFlow",
-    moreTestAlertBody = "Lembretes e sinos estão funcionando.",
-    moreTestAlertSent = "Alerta e sino enviados!",
-    moreTestAlertNeedPerm = "Sino tocado — ative notificações",
-    moreAlertsOnStatus = "Ativos",
-    moreAlertsMutedStatus = "Mudo",
-    moreHapticsTitle = "Resposta háptica",
-    moreHapticsSub = "Leve vibração nos toques",
-    moreQuestsHeading = "Missões diárias e semanais",
-    moreClaimedFmt = "%d / %d Coletadas",
-    moreClaimBtnFmt = "+%d XP",
-    moreBadgesHeading = "Emblemas",
-    moreViewAllFmt = "Ver todos (%d / %d)",
-    moreAllBadgesTitle = "Todos os emblemas",
-    moreShopHeading = "Loja XP",
-    moreXpAvailableFmt = "%d XP disp.",
-    moreStreakFreeze = "Proteção de sequência",
-    moreStreakFreezeSubFmt = "Protege 1 dia · Tem: %d",
-    moreBuddySkinsFmt = "Skins Study Buddy (%d)",
-    moreLanguageFmt = "Idioma (%d)",
-    moreGuideTitle = "Guia completo",
-    moreGuideSub = "Rever tour de 3 etapas",
-    moreSyncedStatus = "Sinc.",
-    moreAccountTitle = "Conta e nuvem",
-    moreAccountDesc = "Entre com Google para salvar sessões, metas e temas.",
-    moreAccountNoConfig = "Adicione google-services.json em android/app/.",
-    moreContinueGoogle = "Continuar com Google",
-    moreSigningIn = "Entrando...",
-    moreLastSyncedFmt = "Última sinc.: %s",
-    moreNotSyncedYet = "Ainda não sincronizado",
-    moreSyncNow = "Sincronizar",
-    moreSyncing = "Sincronizando...",
-    moreSignOut = "Sair",
-    moreInviteFriend = "Convidar amigo",
-    moreShareUnavailable = "Compartilhamento indisponível",
-    moreRedeemCode = "Resgatar código",
-    moreRedeemSubUnlocked = "Todos os temas e relógios liberados",
-    moreRedeemSubLocked = "Libere todos os temas e relógios",
-    moreCheckUpdates = "Verificar atualizações",
-    moreInstalledVersionFmt = "Instalado: StudyFlow v%s",
-    moreUpToDateFmt = "Você está no StudyFlow v%s",
-    updateAvailableTitle = "Atualização disponível",
-    updateAvailableBodyFmt = "StudyFlow v%s está pronta (você está na v%s). Atualize para as melhorias.",
-    updateOnItchBtn = "Atualizar no itch.io",
-    updateLaterBtn = "Depois",
-    updateChecking = "Verificando atualizações...",
-    updateOfflineToast = "Não foi possível verificar agora",
-    adWatchXpBtn = "Ver anúncio curto · +50 XP",
-    adLeftTodayFmt = "%d/%d restantes hoje",
-    adDailyCapReached = "Limite diário atingido",
-    adXpEarnedFmt = "+%d XP ganhos!",
-    adDoubleXpBtn = "Ganhar 2× XP da sessão",
-    adDoubleXpEarnedFmt = "Bônus 2×! +%d XP",
-    adDoubleXpClaimed = "2× XP recebido",
-    adWatchFreezeBtn = "Ver anúncio · +1 Proteção",
-    adFreezeEarned = "Proteção de sequência ganha!",
-    adNotReadyToast = "Anúncio carregando, tente em instantes",
-    adNotCompletedToast = "Assista ao anúncio inteiro para ganhar",
-    morePrivacyPolicy = "Privacidade",
-    morePrivacyError = "Link indisponível",
-    moreResetData = "Resetar dados",
-    morePreviewUnlockTitle = "Prévia e desbloqueio",
-    moreUnlockForXpFmt = "Liberar por %d XP",
-    moreNeedXpFmt = "Faltam %d XP",
-    moreRedeemUnlockAll = "Resgatar código (Tudo)",
-    moreRedeemDialogTitle = "Resgatar código",
-    moreRedeemDialogBody = "Digite seu código para liberar os 20 looks, 11 paletas, 16 cores, 27 fundos e 9 relógios.",
-    moreRedeemPlaceholder = "Código",
-    moreRedeemInvalid = "Código inválido.",
-    moreRedeemSuccess = "Tudo liberado!",
-    moreResetDialogTitle = "Resetar dados?",
-    moreResetDialogBody = "Isso apaga sessões, tarefas, provas, XP e ajustes neste aparelho.",
-    moreResetDone = "Dados resetados",
-    moreAppliedFmt = "%s aplicado",
-    moreUnlockedAppliedFmt = "%s liberado!",
-    moreNeedXpOrCodeFmt = "Precisa de %d XP ou código",
-    morePeriodDaily = "DIÁRIO",
-    morePeriodWeekly = "SEMANAL",
-    moreQuestFocusTitle = "Sprint de foco",
-    moreQuestFocusSub = "Estude 25 min hoje",
-    moreQuestTasksTitle = "Lista limpa",
-    moreQuestTasksSub = "Conclua 3 tarefas",
-    moreQuestStreakTitle = "Sequência firme",
-    moreQuestStreakSub = "Alcance 3 dias seguidos",
-    moreQuestMarathonTitle = "Maratona semanal",
-    moreQuestMarathonSub = "Estude 5 horas na semana",
-    moreQuestMasterTitle = "Mestre das tarefas",
-    moreQuestMasterSub = "Conclua 10 tarefas no total",
-    moreBadgeTapXpFmt = "Toque +%d XP",
-    moreBadgeUnlockedToastFmt = "%s liberado",
-    guideSlide1Title = "Foco sem atrito",
-    guideSlide1Sub = "Ajuste de 1 a 180 min, 9 estilos, 6 fontes e sons offline.",
-    guideSlide2Title = "Acompanhe e planeje",
-    guideSlide2Sub = "Score Foco, mapa 90 dias, provas e relatório PNG.",
-    guideSlide3Title = "Personalize",
-    guideSlide3Sub = "Ganhe XP para 18 emblemas, skins e 20 looks.",
-    guideStartFocusing = "Começar",
-    ambientOff = "Não",
-    ambientRain = "Chuva",
-    ambientLofi = "Lo-Fi",
-    ambientWhite = "Ruído branco",
-    ambientForest = "Floresta",
-    ambientCafe = "Café",
-    chimeBell = "Sino",
-    chimeCrystal = "Cristal",
-    chimeGong = "Gongo",
-    chimeWood = "Madeira",
-    chimeChord = "Acorde",
-    clockClassic = "Clássico",
-    clockNeon = "Neon",
-    clockMinimal = "Mínimo",
-    clockFlip = "Flip",
-    clockHourglass = "Ampulheta",
-    clockOrbit = "Órbita",
-    clockWave = "Onda",
-    clockSunrise = "Amanhecer",
-    clockPulse = "Pulso"
+    calWeekdaysSingle = listOf("Do","Se","Te","Qa","Qi","Sx","Sá")
 )
+
+private val APP_STRINGS_EN: AppStrings by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { englishStrings() }
+private val APP_STRINGS_HI: AppStrings by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { hindiStrings() }
+private val APP_STRINGS_ES: AppStrings by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { spanishStrings() }
+private val APP_STRINGS_FR: AppStrings by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { frenchStrings() }
+private val APP_STRINGS_DE: AppStrings by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { germanStrings() }
+private val APP_STRINGS_PT: AppStrings by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { portugueseStrings() }
 
 fun appStringsFor(languageCode: String): AppStrings = when (languageCode) {
     "hi" -> APP_STRINGS_HI
