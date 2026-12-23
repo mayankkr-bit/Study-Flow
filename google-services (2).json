@@ -1,0 +1,55 @@
+{
+  "project_info": {
+    "project_number": "606676904203",
+    "project_id": "studyflowmk",
+    "storage_bucket": "studyflowmk.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:606676904203:android:aa83a9cec40cad9dac1a0e",
+        "android_client_info": {
+          "package_name": "com.mayank.studyflow"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "606676904203-7i2osdt2us55c6ha0bg2qros5hskncjp.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.mayank.studyflow",
+            "certificate_hash": "9df21dcab97b63396a5fc8e4412305669ebfc3fc"
+          }
+        },
+        {
+          "client_id": "606676904203-qfppf6hums5la2ves40m185brvf8emmc.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.mayank.studyflow",
+            "certificate_hash": "5c6869fdea55de310b9a272a5fd00c944b8b65c1"
+          }
+        },
+        {
+          "client_id": "606676904203-luibfh1cvtutci5flc3bpar3sf8d8pp6.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDtoW_TXZQ7li5BKGgm3tiYav5Ji45NLn8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "606676904203-luibfh1cvtutci5flc3bpar3sf8d8pp6.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
