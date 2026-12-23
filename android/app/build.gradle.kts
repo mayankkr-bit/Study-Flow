@@ -102,8 +102,9 @@ android {
             buildConfigField("String", "REWARDED_INTERSTITIAL_AD_UNIT_ID", "\"$resolvedRewardedInterstitialAdUnitId\"")
         }
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // Temporarily disabled to isolate shared Debug/Release launch crash; proguard-rules.pro kept intact
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

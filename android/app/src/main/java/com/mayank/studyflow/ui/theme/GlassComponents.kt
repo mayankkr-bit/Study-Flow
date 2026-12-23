@@ -60,13 +60,17 @@ object LiquidGlassDefaults {
  */
 fun Modifier.staticFrostedBlur(radiusDp: Dp): Modifier = this.graphicsLayer {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && radiusDp.value > 0f) {
-        val px = radiusDp.toPx()
-        if (px > 0.5f) {
-            renderEffect = RenderEffect.createBlurEffect(
-                px,
-                px,
-                Shader.TileMode.CLAMP
-            ).asComposeRenderEffect()
+        try {
+            val px = radiusDp.toPx()
+            if (px > 0.5f) {
+                renderEffect = RenderEffect.createBlurEffect(
+                    px,
+                    px,
+                    Shader.TileMode.CLAMP
+                ).asComposeRenderEffect()
+            }
+        } catch (_: Throwable) {
+            // Skip blur cleanly on devices with buggy RenderEffect GPU drivers
         }
     }
 }
@@ -309,13 +313,15 @@ fun LiquidModalBackdrop(
                 )
             )
             .drawBehind {
+                if (size.width <= 0f || size.height <= 0f) return@drawBehind
+                val r = (size.width * 0.85f).coerceAtLeast(1f)
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(colors.accentStart.copy(alpha = 0.10f), Color.Transparent),
                         center = Offset(size.width * 0.5f, size.height * 0.35f),
-                        radius = size.width * 0.85f
+                        radius = r
                     ),
-                    radius = size.width * 0.85f,
+                    radius = r,
                     center = Offset(size.width * 0.5f, size.height * 0.35f)
                 )
             }

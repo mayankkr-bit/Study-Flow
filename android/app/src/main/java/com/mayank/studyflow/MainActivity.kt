@@ -1,39 +1,28 @@
 package com.mayank.studyflow
 
 import android.Manifest
+import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -66,7 +55,7 @@ class MainActivity : ComponentActivity() {
     private var availableUpdate by mutableStateOf<AvailableUpdate?>(null)
     private var updateNotice by mutableStateOf<String?>(null)
     private var adNotice by mutableStateOf<String?>(null)
-    private var lastCrashReport by mutableStateOf<String?>(null)
+    private var activeCrashDialog: AlertDialog? = null
 
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -91,21 +80,22 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         CrashDiagnostic.install(this)
-        lastCrashReport = CrashDiagnostic.getLastCrash(this)
+        val previousCrash = CrashDiagnostic.getLastCrash(this)
 
-        stateStore = StudyFlowStateStore(applicationContext)
-        syncManager = FirebaseSyncManager(applicationContext)
         try {
-            stateStore.updateCloudAccountState(syncManager.accountState.value)
-        } catch (_: Throwable) {
-        }
-        try {
-            stateStore.syncNotificationPermission(NotificationHelper.hasNotificationPermission(this))
-        } catch (_: Throwable) {
-        }
-        adManager = AdManager(this)
-        audioEngine = StudyFlowAudioEngine()
-        updateChecker = AppUpdateChecker(this)
+            stateStore = StudyFlowStateStore(applicationContext)
+            syncManager = FirebaseSyncManager(applicationContext)
+            try {
+                stateStore.updateCloudAccountState(syncManager.accountState.value)
+            } catch (_: Throwable) {
+            }
+            try {
+                stateStore.syncNotificationPermission(NotificationHelper.hasNotificationPermission(this))
+            } catch (_: Throwable) {
+            }
+            adManager = AdManager(this)
+            audioEngine = StudyFlowAudioEngine()
+            updateChecker = AppUpdateChecker(this)
 
         // Mirror cloud account updates cleanly into UI state
         lifecycleScope.launch {
@@ -374,64 +364,13 @@ class MainActivity : ComponentActivity() {
                     AdMobAdaptiveBanner(adsInitialized = adsReady)
                 }
             )
+        }
 
-            val crashText = lastCrashReport
-            if (crashText != null && !showSplash) {
-                var copied by remember(crashText) { mutableStateOf(false) }
-                AlertDialog(
-                    onDismissRequest = { lastCrashReport = null },
-                    title = {
-                        Text(
-                            text = "Last Crash Report",
-                            fontWeight = FontWeight.Bold
-                        )
-                    },
-                    text = {
-                        Column(
-                            modifier = Modifier
-                                .heightIn(max = 260.dp)
-                                .verticalScroll(rememberScrollState())
-                        ) {
-                            Text(
-                                text = "Copy and share this error to diagnose what closed the app last time.",
-                                fontSize = 12.sp
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            SelectionContainer {
-                                Text(
-                                    text = crashText,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 11.sp,
-                                    lineHeight = 15.sp
-                                )
-                            }
-                        }
-                    },
-                    confirmButton = {
-                        TextButton(
-                            onClick = {
-                                try {
-                                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                    cm?.setPrimaryClip(ClipData.newPlainText("StudyFlow Crash", crashText))
-                                    copied = true
-                                } catch (_: Throwable) {
-                                }
-                            }
-                        ) {
-                            Text(text = if (copied) "Copied" else "Copy Error")
-                        }
-                    },
-                    dismissButton = {
-                        TextButton(
-                            onClick = {
-                                CrashDiagnostic.clear(this@MainActivity)
-                                lastCrashReport = null
-                            }
-                        ) {
-                            Text(text = "Clear")
-                        }
-                    }
-                )
+        if (previousCrash != null) {
+            try {
+                window.decorView.post { showNativeCrashDialog(previousCrash) }
+            } catch (_: Throwable) {
+                showNativeCrashDialog(previousCrash)
             }
         }
 
@@ -465,6 +404,61 @@ class MainActivity : ComponentActivity() {
                 throw e
             } catch (_: Throwable) {
             }
+        }
+        } catch (t: Throwable) {
+            CrashDiagnostic.recordNonFatal(this, "MainActivity.onCreate", t)
+            val fallback = CrashDiagnostic.getLastCrash(this)
+                ?: "${t::class.java.name}: ${t.message ?: "(no message)"}"
+            showNativeCrashDialog(fallback)
+        }
+    }
+
+    private fun showNativeCrashDialog(crashText: String) {
+        if (isFinishing || isDestroyed) return
+        try {
+            activeCrashDialog?.dismiss()
+            val padPx = (20 * resources.displayMetrics.density).toInt()
+            val topPadPx = (10 * resources.displayMetrics.density).toInt()
+            val bodyText = TextView(this).apply {
+                text = "Copy and share this error to diagnose what closed the app last time.\n\n$crashText"
+                textSize = 12f
+                typeface = Typeface.MONOSPACE
+                setTextColor(Color.parseColor("#E2E8F0"))
+                setTextIsSelectable(true)
+                setPadding(padPx, topPadPx, padPx, topPadPx)
+            }
+            val scrollView = ScrollView(this).apply {
+                setBackgroundColor(Color.parseColor("#0F172A"))
+                addView(bodyText)
+            }
+            val dialog = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Last Crash Report")
+                .setView(scrollView)
+                .setCancelable(true)
+                .setPositiveButton("Copy Error") { _, _ ->
+                    try {
+                        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        cm?.setPrimaryClip(ClipData.newPlainText("StudyFlow Crash", crashText))
+                        Toast.makeText(this, "Crash report copied", Toast.LENGTH_SHORT).show()
+                    } catch (_: Throwable) {
+                    }
+                }
+                .setNeutralButton("Clear") { d, _ ->
+                    CrashDiagnostic.clear(this)
+                    d.dismiss()
+                }
+                .setNegativeButton("Continue") { d, _ ->
+                    d.dismiss()
+                }
+                .create()
+            dialog.setOnDismissListener {
+                if (activeCrashDialog === dialog) {
+                    activeCrashDialog = null
+                }
+            }
+            activeCrashDialog = dialog
+            dialog.show()
+        } catch (_: Throwable) {
         }
     }
 
@@ -633,6 +627,11 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        try {
+            activeCrashDialog?.dismiss()
+        } catch (_: Throwable) {
+        }
+        activeCrashDialog = null
         if (::updateChecker.isInitialized) {
             updateChecker.release()
         }

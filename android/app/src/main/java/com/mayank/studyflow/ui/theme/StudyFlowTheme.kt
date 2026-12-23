@@ -358,6 +358,7 @@ fun AuroraBackdrop(
             .drawBehind {
                 val w = size.width
                 val h = size.height
+                if (w <= 0f || h <= 0f) return@drawBehind
                 val p = phaseState.value
 
                 val useWallpaperColors = wallpaper.isLight != colors.isDark

@@ -148,8 +148,9 @@ fun FullscreenFocusOverlay(
                 .fillMaxSize()
                 .background(Color(0xFF050811))
                 .drawBehind {
-                    val center = Offset(size.width * 0.5f, size.height * 0.44f)
                     val radius = size.minDimension * 0.78f
+                    if (radius <= 0f) return@drawBehind
+                    val center = Offset(size.width * 0.5f, size.height * 0.44f)
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(accent.copy(alpha = 0.17f), Color.Transparent),
