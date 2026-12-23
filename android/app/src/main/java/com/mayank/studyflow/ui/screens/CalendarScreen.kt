@@ -90,6 +90,7 @@ import com.mayank.studyflow.data.StudySubject
 import com.mayank.studyflow.data.TaskPriority
 import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.GradientPillButton
+import com.mayank.studyflow.ui.theme.LocalAppStrings
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -119,6 +120,7 @@ fun CalendarScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
     val dayFmt = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
     val todayCal = remember { Calendar.getInstance() }
     val todayKey = remember { dayFmt.format(todayCal.time) }
@@ -182,7 +184,7 @@ fun CalendarScreen(
                     .padding(horizontal = 2.dp, vertical = 2.dp)
             ) {
                 Text(
-                    text = "Exam Calendar",
+                    text = strings.calTitle,
                     color = colors.textPrimary,
                     fontSize = 21.sp,
                     fontWeight = FontWeight.Bold,
@@ -190,7 +192,7 @@ fun CalendarScreen(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "Track exam countdowns, daily schedules & smart reminders.",
+                    text = strings.calSubtitle,
                     color = colors.textSecondary,
                     fontSize = 12.sp
                 )
@@ -249,11 +251,11 @@ fun CalendarScreen(
                 },
                 onToggleTaskCompleted = { taskId ->
                     val xp = onToggleTaskCompleted(taskId)
-                    if (xp > 0) onShowToast("Task completed! +$xp XP")
+                    if (xp > 0) onShowToast("${strings.tasksCompleted}! +$xp XP")
                 },
                 onFocusTask = { task ->
                     onFocusTask(task)
-                    onShowToast("Loaded into Focus Timer")
+                    onShowToast(strings.commonFocus)
                 }
             )
         }
@@ -269,13 +271,15 @@ fun CalendarScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Live Exam Countdowns",
+                        text = strings.calLiveCountdowns,
                         color = colors.textPrimary,
                         fontSize = 16.5.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = if (sortedExams.isEmpty()) "Synced with Plan tab targets" else "${sortedExams.size} exam${if (sortedExams.size == 1) "" else "s"} tracked",
+                        text = "${sortedExams.size}",
                         color = colors.textSecondary,
                         fontSize = 11.5.sp
                     )
@@ -296,10 +300,12 @@ fun CalendarScreen(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "Add Exam",
+                        text = strings.calAddExamBtn,
                         color = Color.White,
                         fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
@@ -333,13 +339,13 @@ fun CalendarScreen(
                             )
                         }
                         Text(
-                            text = "No exams added yet",
+                            text = strings.calNoExamsTitle,
                             color = colors.textPrimary,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Add an exam here or in the Plan tab — both stay synced automatically with live countdowns and adaptive study blocks.",
+                            text = strings.calNoExamsBody,
                             color = colors.textSecondary,
                             fontSize = 12.5.sp,
                             lineHeight = 18.sp,
@@ -364,7 +370,7 @@ fun CalendarScreen(
                     },
                     onDelete = {
                         onDeleteExam(exam.id)
-                        onShowToast("Exam removed.")
+                        onShowToast(strings.commonDelete)
                     }
                 )
             }
@@ -389,7 +395,7 @@ fun CalendarScreen(
             onSave = { name, colorHex, dateKey, notes, reminderOn ->
                 onSaveExam(editingExam?.id, name, colorHex, dateKey, notes, reminderOn)
                 showExamModal = false
-                onShowToast(if (editingExam == null) "Exam added & synced with Plan!" else "Exam updated!")
+                onShowToast(strings.commonSave)
             }
         )
     }
@@ -402,7 +408,7 @@ fun CalendarScreen(
             onSave = { title, subjectId, duration ->
                 onSaveTask(null, title, subjectId, TaskPriority.MEDIUM, duration, selectedDayKey)
                 showQuickTaskModal = false
-                onShowToast("Task scheduled for ${formatCalendarDateShort(selectedDayKey)}")
+                onShowToast(strings.commonSave)
             }
         )
     }
@@ -427,17 +433,12 @@ private fun MonthlyCalendarCard(
     onSelectDay: (String) -> Unit
 ) {
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
     val haptic = LocalHapticFeedback.current
     val dayFmt = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
-    val monthFmt = remember { SimpleDateFormat("MMMM yyyy", Locale.US) }
 
-    val monthTitle = remember(year, month) {
-        val cal = Calendar.getInstance().apply {
-            set(Calendar.YEAR, year)
-            set(Calendar.MONTH, month)
-            set(Calendar.DAY_OF_MONTH, 1)
-        }
-        monthFmt.format(cal.time)
+    val monthTitle = remember(year, month, strings) {
+        "${strings.monthName(month)} $year"
     }
 
     // Build 6x7 (or 5x7) grid cells (null for leading/trailing blanks)
@@ -463,7 +464,7 @@ private fun MonthlyCalendarCard(
         result
     }
 
-    val weekdays = listOf("Su", "Mo", "Tu", "We", "Th", "Fr", "Sa")
+    val weekdays = strings.calWeekdaysSingle
 
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
@@ -517,15 +518,17 @@ private fun MonthlyCalendarCard(
                     border = BorderStroke(1.dp, colors.cardBorder)
                 ) {
                     Text(
-                        text = "Today",
+                        text = strings.commonToday,
                         color = colors.accentStart,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
-                MonthArrowButton(icon = Icons.Rounded.ChevronLeft, desc = "Previous Month", onClick = onPrevMonth)
-                MonthArrowButton(icon = Icons.Rounded.ChevronRight, desc = "Next Month", onClick = onNextMonth)
+                MonthArrowButton(icon = Icons.Rounded.ChevronLeft, desc = strings.commonSkip, onClick = onPrevMonth)
+                MonthArrowButton(icon = Icons.Rounded.ChevronRight, desc = strings.commonNext, onClick = onNextMonth)
             }
         }
 
@@ -658,11 +661,11 @@ private fun MonthlyCalendarCard(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            CalendarLegendItem(color = EXAM_DOT_COLOR, label = "Exam")
+            CalendarLegendItem(color = EXAM_DOT_COLOR, label = strings.calLegendExam)
             Text(text = "  ·  ", color = colors.textSecondary, fontSize = 11.sp)
-            CalendarLegendItem(color = TASK_DOT_COLOR, label = "Task")
+            CalendarLegendItem(color = TASK_DOT_COLOR, label = strings.calLegendTask)
             Text(text = "  ·  ", color = colors.textSecondary, fontSize = 11.sp)
-            CalendarLegendItem(color = FOCUS_DOT_COLOR, label = "Focused")
+            CalendarLegendItem(color = FOCUS_DOT_COLOR, label = strings.calLegendFocused)
         }
     }
 }
@@ -731,6 +734,7 @@ private fun SelectedDayScheduleCard(
     onFocusTask: (FocusTaskOption) -> Unit
 ) {
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
     val dateLabel = remember(selectedDayKey) { formatCalendarDateLong(selectedDayKey) }
     val isEmpty = dayExams.isEmpty() && dayTasks.isEmpty() && daySessions.isEmpty()
     val timeFmt = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
@@ -743,7 +747,7 @@ private fun SelectedDayScheduleCard(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Schedule",
+                    text = strings.calScheduleTitle,
                     color = colors.textSecondary,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold
@@ -767,10 +771,12 @@ private fun SelectedDayScheduleCard(
                     border = BorderStroke(1.dp, TASK_DOT_COLOR.copy(alpha = 0.38f))
                 ) {
                     Text(
-                        text = "+ Task",
+                        text = strings.calAddTaskBtn,
                         color = TASK_DOT_COLOR,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                     )
                 }
@@ -783,10 +789,12 @@ private fun SelectedDayScheduleCard(
                     border = BorderStroke(1.dp, EXAM_DOT_COLOR.copy(alpha = 0.38f))
                 ) {
                     Text(
-                        text = "+ Exam",
+                        text = strings.calAddExamBtn,
                         color = EXAM_DOT_COLOR,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                     )
                 }
@@ -797,7 +805,7 @@ private fun SelectedDayScheduleCard(
 
         if (isEmpty) {
             Text(
-                text = "Nothing scheduled on $dateLabel yet. Use + Task or + Exam above to plan this day.",
+                text = strings.calNothingScheduledFmt.format(dateLabel),
                 color = colors.textSecondary,
                 fontSize = 12.5.sp,
                 lineHeight = 18.sp
@@ -833,7 +841,7 @@ private fun SelectedDayScheduleCard(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = exam.targetNotes.ifBlank { "Exam date" },
+                                text = exam.targetNotes.ifBlank { strings.planExamDate },
                                 color = colors.textSecondary,
                                 fontSize = 11.sp,
                                 maxLines = 1,
@@ -845,7 +853,7 @@ private fun SelectedDayScheduleCard(
                             color = EXAM_DOT_COLOR.copy(alpha = 0.18f)
                         ) {
                             Text(
-                                text = "Exam",
+                                text = strings.calLegendExam,
                                 color = EXAM_DOT_COLOR,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
@@ -885,7 +893,7 @@ private fun SelectedDayScheduleCard(
                             if (task.completed) {
                                 Icon(
                                     imageVector = Icons.Rounded.Check,
-                                    contentDescription = "Done",
+                                    contentDescription = strings.commonDone,
                                     tint = Color.White,
                                     modifier = Modifier.size(13.dp)
                                 )
@@ -902,7 +910,7 @@ private fun SelectedDayScheduleCard(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${task.durationMinutes}m" + (if (sub != null) " · ${sub.name}" else ""),
+                                text = "${task.durationMinutes}${strings.commonMinShort}" + (if (sub != null) " · ${sub.name}" else ""),
                                 color = colors.textSecondary,
                                 fontSize = 11.sp
                             )
@@ -922,15 +930,17 @@ private fun SelectedDayScheduleCard(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.PlayArrow,
-                                    contentDescription = "Focus",
+                                    contentDescription = strings.commonFocus,
                                     tint = colors.accentStart,
                                     modifier = Modifier.size(12.dp)
                                 )
                                 Text(
-                                    text = "Focus",
+                                    text = strings.commonFocus,
                                     color = colors.accentStart,
                                     fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }
@@ -958,7 +968,7 @@ private fun SelectedDayScheduleCard(
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = sess.taskTitle?.takeIf { it.isNotBlank() } ?: sess.subjectName ?: "Focus Session",
+                                text = sess.taskTitle?.takeIf { it.isNotBlank() } ?: sess.subjectName ?: strings.fsTitleFocus,
                                 color = colors.textPrimary,
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -996,6 +1006,7 @@ private fun ExamCountdownCard(
     onDelete: () -> Unit
 ) {
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
     val subColor = Color(exam.colorHex)
 
     val countdown = remember(exam.examDateKey, nowMs) {
@@ -1005,24 +1016,20 @@ private fun ExamCountdownCard(
     val phaseColor: Color
     when {
         countdown.isPast -> {
-            phaseLabel = "Completed"
+            phaseLabel = strings.calPhasePassed
             phaseColor = colors.textSecondary
         }
         countdown.days == 0L -> {
-            phaseLabel = "Exam Day!"
+            phaseLabel = strings.calPhaseToday
             phaseColor = colors.danger
         }
-        countdown.days <= 3L -> {
-            phaseLabel = "Final Sprint"
+        countdown.days == 1L -> {
+            phaseLabel = strings.calPhaseTomorrow
             phaseColor = colors.danger
-        }
-        countdown.days <= 14L -> {
-            phaseLabel = "Revision Mode"
-            phaseColor = colors.warning
         }
         else -> {
-            phaseLabel = "Foundation Phase"
-            phaseColor = colors.success
+            phaseLabel = strings.calPhaseUpcoming
+            phaseColor = if (countdown.days <= 14L) colors.warning else colors.success
         }
     }
 
@@ -1063,7 +1070,7 @@ private fun ExamCountdownCard(
                 if (exam.dailyReminderEnabled) {
                     Icon(
                         imageVector = Icons.Rounded.NotificationsActive,
-                        contentDescription = "Reminder active",
+                        contentDescription = strings.calReminderActive,
                         tint = colors.accentStart,
                         modifier = Modifier.size(14.dp)
                     )
@@ -1077,7 +1084,7 @@ private fun ExamCountdownCard(
                         .clickable { onEdit() },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Rounded.Edit, contentDescription = "Edit Exam", tint = colors.textSecondary, modifier = Modifier.size(15.dp))
+                    Icon(Icons.Rounded.Edit, contentDescription = strings.calEditExam, tint = colors.textSecondary, modifier = Modifier.size(15.dp))
                 }
                 Box(
                     modifier = Modifier
@@ -1086,7 +1093,7 @@ private fun ExamCountdownCard(
                         .clickable { onDelete() },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Rounded.Delete, contentDescription = "Delete Exam", tint = colors.danger.copy(alpha = 0.85f), modifier = Modifier.size(15.dp))
+                    Icon(Icons.Rounded.Delete, contentDescription = strings.calDeleteExam, tint = colors.danger.copy(alpha = 0.85f), modifier = Modifier.size(15.dp))
                 }
             }
         }
@@ -1140,9 +1147,9 @@ private fun ExamCountdownCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                CountdownUnitTile(value = "${countdown.days}", label = "Days", accent = subColor, modifier = Modifier.weight(1f))
-                CountdownUnitTile(value = "%02d".format(countdown.hours), label = "Hours", accent = colors.textPrimary, modifier = Modifier.weight(1f))
-                CountdownUnitTile(value = "%02d".format(countdown.minutes), label = "Mins", accent = colors.textPrimary, modifier = Modifier.weight(1f))
+                CountdownUnitTile(value = "${countdown.days}", label = strings.commonDays, accent = subColor, modifier = Modifier.weight(1f))
+                CountdownUnitTile(value = "%02d".format(countdown.hours), label = strings.commonHours, accent = colors.textPrimary, modifier = Modifier.weight(1f))
+                CountdownUnitTile(value = "%02d".format(countdown.minutes), label = strings.commonMins, accent = colors.textPrimary, modifier = Modifier.weight(1f))
             }
             Spacer(modifier = Modifier.height(10.dp))
         }
@@ -1153,7 +1160,7 @@ private fun ExamCountdownCard(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = "Study prep progress",
+                text = strings.calPrepProgress,
                 color = colors.textSecondary,
                 fontSize = 10.5.sp
             )
@@ -1233,6 +1240,7 @@ private fun SmartDailyRemindersCard(
     onShowToast: (String) -> Unit
 ) {
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
     val context = LocalContext.current
     val friendlyTime = remember(reminder.hour, reminder.minute) {
         formatFriendlyTime(reminder.hour, reminder.minute)
@@ -1265,17 +1273,13 @@ private fun SmartDailyRemindersCard(
                 }
                 Column {
                     Text(
-                        text = "Smart Daily Reminder",
+                        text = strings.calSmartReminder,
                         color = colors.textPrimary,
                         fontSize = 14.5.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = when {
-                            reminder.enabled && !alertsPermissionGranted -> "Allow notifications to deliver at $friendlyTime"
-                            reminder.enabled -> "Daily nudge scheduled for $friendlyTime"
-                            else -> "Paused — toggle on to stay consistent"
-                        },
+                        text = if (reminder.enabled) strings.calReminderActive else strings.headerAlertsOff,
                         color = colors.textSecondary,
                         fontSize = 11.5.sp
                     )
@@ -1285,9 +1289,7 @@ private fun SmartDailyRemindersCard(
                 checked = reminder.enabled,
                 onCheckedChange = { enabled ->
                     onUpdateReminder(enabled, reminder.hour, reminder.minute)
-                    onShowToast(
-                        if (enabled) "Daily reminder set for $friendlyTime" else "Daily reminder turned off"
-                    )
+                    onShowToast(if (enabled) strings.calReminderActive else strings.headerAlertsOff)
                 },
                 colors = SwitchDefaults.colors(
                     checkedThumbColor = Color.White,
@@ -1338,7 +1340,7 @@ private fun SmartDailyRemindersCard(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "Reminder Time",
+                        text = strings.calReminderTime,
                         color = colors.textSecondary,
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Medium
@@ -1367,6 +1369,7 @@ private fun ExamEditorDialog(
     onSave: (name: String, colorHex: Long, examDateKey: String, targetNotes: String, dailyReminderEnabled: Boolean) -> Unit
 ) {
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
     val context = LocalContext.current
 
     var name by remember(existingExam) { mutableStateOf(existingExam?.name.orEmpty()) }
@@ -1403,7 +1406,7 @@ private fun ExamEditorDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (existingExam == null) "Add Exam" else "Edit Exam",
+                        text = if (existingExam == null) strings.calAddExamBtn else strings.calEditExam,
                         color = colors.textPrimary,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
@@ -1416,15 +1419,15 @@ private fun ExamEditorDialog(
                             .clickable { onDismiss() },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Close", tint = colors.textSecondary, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.Close, contentDescription = strings.commonClose, tint = colors.textSecondary, modifier = Modifier.size(16.dp))
                     }
                 }
 
                 OutlinedTextField(
                     value = name,
                     onValueChange = { if (it.length <= 36) name = it },
-                    label = { Text("Exam / Subject Name") },
-                    placeholder = { Text("e.g., Physics Final") },
+                    label = { Text(strings.calLegendExam) },
+                    placeholder = { Text(strings.timerSubjectPlaceholder) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
@@ -1433,7 +1436,7 @@ private fun ExamEditorDialog(
 
                 // Color Tag Row
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Subject Color Tag", color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(strings.timerPickColor, color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1458,7 +1461,7 @@ private fun ExamEditorDialog(
 
                 // Exam Date Picker
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Exam Date", color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(strings.planExamDate, color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1504,8 +1507,8 @@ private fun ExamEditorDialog(
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { if (it.length <= 160) notes = it },
-                    label = { Text("Target Score / Notes (Optional)") },
-                    placeholder = { Text("e.g., Aim for 95% · Chapters 1–8") },
+                    label = { Text(strings.calNotesLabel) },
+                    placeholder = { Text(strings.calNotesPlaceholder) },
                     maxLines = 2,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
@@ -1519,8 +1522,8 @@ private fun ExamEditorDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Daily Exam Reminder", color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Includes this exam in your daily notification.", color = colors.textSecondary, fontSize = 11.sp)
+                        Text(strings.calSmartReminder, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(strings.calReminderActive, color = colors.textSecondary, fontSize = 11.sp)
                     }
                     Switch(
                         checked = dailyReminderOn,
@@ -1541,7 +1544,7 @@ private fun ExamEditorDialog(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = if (existingExam == null) "Save Exam" else "Update Exam",
+                        text = strings.commonSave,
                         color = Color.White,
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.Bold
@@ -1560,6 +1563,7 @@ private fun QuickDayTaskDialog(
     onSave: (title: String, subjectId: String?, durationMinutes: Int) -> Unit
 ) {
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
     var title by remember { mutableStateOf("") }
     var selectedSubjectId by remember { mutableStateOf<String?>(null) }
     var durationMinutes by remember { mutableIntStateOf(25) }
@@ -1579,7 +1583,7 @@ private fun QuickDayTaskDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Text("Schedule Task", color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        Text(strings.tasksNewTask, color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                         Text(formatCalendarDateShort(dueDateKey), color = colors.textSecondary, fontSize = 11.5.sp)
                     }
                     Box(
@@ -1590,13 +1594,13 @@ private fun QuickDayTaskDialog(
                             .clickable { onDismiss() },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Close", tint = colors.textSecondary, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.Close, contentDescription = strings.commonClose, tint = colors.textSecondary, modifier = Modifier.size(16.dp))
                     }
                 }
                 OutlinedTextField(
                     value = title,
                     onValueChange = { if (it.length <= 60) title = it },
-                    placeholder = { Text("Task title") },
+                    placeholder = { Text(strings.timerTaskTitlePlaceholder) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
@@ -1653,7 +1657,7 @@ private fun QuickDayTaskDialog(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = "${m}m",
+                                    text = "$m${strings.commonMinShort}",
                                     color = if (picked) colors.accentStart else colors.textSecondary,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold
@@ -1668,7 +1672,7 @@ private fun QuickDayTaskDialog(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Rounded.Event, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
-                    Text("Add to Schedule", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text(strings.commonAdd, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }

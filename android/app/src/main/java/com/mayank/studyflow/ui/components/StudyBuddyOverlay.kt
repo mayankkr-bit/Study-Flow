@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mayank.studyflow.data.StudyFlowStateStore
 import com.mayank.studyflow.data.StudyTab
+import com.mayank.studyflow.ui.theme.LocalAppStrings
 import com.mayank.studyflow.ui.theme.PersonalizationCatalog
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
 import com.mayank.studyflow.ui.theme.liquidGlassSurface
@@ -96,27 +97,28 @@ fun StudyBuddyOverlay(
     skinId: String = "classic"
 ) {
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
     val skin = remember(skinId) { PersonalizationCatalog.buddySkinById(skinId) }
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val latestOffsetDp by rememberUpdatedState(verticalOffsetDp)
 
-    val tipMessage = remember(activeTab, todayMinutes, streakDays) {
+    val tipMessage = remember(activeTab, todayMinutes, streakDays, strings) {
         when (activeTab) {
             StudyTab.TIMER -> if (todayMinutes > 0) {
-                "Nice momentum: ${todayMinutes}m logged today. Keep your rhythm steady."
+                strings.buddyTipTimerActiveFmt.format(todayMinutes)
             } else {
-                "Ready when you are. Drag me along the edge or collapse me anytime."
+                strings.buddyTipTimerIdle
             }
             StudyTab.INSIGHTS -> if (streakDays > 0) {
-                "Your ${streakDays}-day streak is live. Check your Focus Score and report card."
+                strings.buddyTipInsightsStreakFmt.format(streakDays)
             } else {
-                "Log your first focus session to unlock heatmaps and weekly report cards."
+                strings.buddyTipInsightsEmpty
             }
-            StudyTab.TASKS -> "Keep tasks small and clear so each fits inside a single focus block."
-            StudyTab.PLAN -> "I stay tucked at bottom-right so Auto-Pomodoro and rest days stay clear."
-            StudyTab.CALENDAR -> "Exam countdowns and smart reminders stay fully visible above the dock."
-            StudyTab.MORE -> "Try new Complete Looks, wallpapers, and Study Buddy skins in Appearance."
+            StudyTab.TASKS -> strings.buddyTipTasks
+            StudyTab.PLAN -> strings.buddyTipPlan
+            StudyTab.CALENDAR -> strings.buddyTipCalendar
+            StudyTab.MORE -> strings.buddyTipMore
         }
     }
 
@@ -191,7 +193,7 @@ fun StudyBuddyOverlay(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Study Buddy",
+                            text = strings.buddyTitle,
                             color = colors.accentStart,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold
@@ -209,7 +211,7 @@ fun StudyBuddyOverlay(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
-                                contentDescription = "Dismiss tip",
+                                contentDescription = strings.commonClose,
                                 tint = colors.textSecondary,
                                 modifier = Modifier.size(13.dp)
                             )
@@ -278,7 +280,7 @@ fun StudyBuddyOverlay(
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Rounded.SmartToy,
-                                contentDescription = "Expand Study Buddy",
+                                contentDescription = strings.buddyTitle,
                                 tint = colors.accentStart,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -306,7 +308,7 @@ fun StudyBuddyOverlay(
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Rounded.KeyboardArrowRight,
-                                    contentDescription = "Collapse Study Buddy",
+                                    contentDescription = strings.buddyTitle,
                                     tint = colors.textSecondary,
                                     modifier = Modifier.size(14.dp)
                                 )

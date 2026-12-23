@@ -73,6 +73,7 @@ import com.mayank.studyflow.data.TimerMode
 import com.mayank.studyflow.data.TimerUiState
 import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.GradientPillButton
+import com.mayank.studyflow.ui.theme.LocalAppStrings
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
 
 /**
@@ -128,17 +129,18 @@ fun FullscreenFocusOverlay(
         modifier = Modifier.fillMaxSize()
     ) {
         val accent = subjectColor ?: StudyFlowTheme.colors.accentStart
+        val strings = LocalAppStrings.current
         val phaseLabel = when (timer.mode) {
-            TimerMode.BREAK -> "BREAK"
-            TimerMode.COUNT_UP -> "TIMER"
-            TimerMode.FOCUS -> "FOCUS"
+            TimerMode.BREAK -> strings.fsPhaseBreak
+            TimerMode.COUNT_UP -> strings.fsPhaseTimer
+            TimerMode.FOCUS -> strings.fsPhaseFocus
         }
         val activeTitle = timer.selectedTaskTitle?.takeIf { it.isNotBlank() }
             ?: subjectName?.takeIf { it.isNotBlank() }
             ?: when (timer.mode) {
-                TimerMode.BREAK -> "Recharge & Breathe"
-                TimerMode.COUNT_UP -> "Open Focus Session"
-                TimerMode.FOCUS -> "Deep Focus Session"
+                TimerMode.BREAK -> strings.fsTitleBreak
+                TimerMode.COUNT_UP -> strings.fsTitleCountUp
+                TimerMode.FOCUS -> strings.fsTitleFocus
             }
 
         Box(
@@ -221,7 +223,7 @@ fun FullscreenFocusOverlay(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.GraphicEq,
-                                    contentDescription = "Choose soundscape",
+                                    contentDescription = strings.moreAmbientHeading,
                                     tint = if (!timer.soundMuted && timer.ambientSound != AmbientSound.OFF) accent else Color(0xFFCBD5E1),
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -242,7 +244,7 @@ fun FullscreenFocusOverlay(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.CloseFullscreen,
-                                    contentDescription = "Exit fullscreen",
+                                    contentDescription = strings.commonClose,
                                     tint = Color.White,
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -282,9 +284,9 @@ fun FullscreenFocusOverlay(
                 ) {
                     Text(
                         text = when {
-                            timer.soundMuted -> "Audio muted"
-                            timer.ambientSound != AmbientSound.OFF -> "Soundscape: ${timer.ambientSound.label}"
-                            else -> "Chime: ${timer.chimeTone.label}"
+                            timer.soundMuted -> strings.fsAudioMuted
+                            timer.ambientSound != AmbientSound.OFF -> "${strings.fsSoundscapePrefix}: ${strings.ambientLabel(timer.ambientSound)}"
+                            else -> "${strings.fsChimePrefix}: ${strings.chimeLabel(timer.chimeTone)}"
                         },
                         color = Color(0xFF94A3B8),
                         fontSize = 12.sp,
@@ -311,15 +313,17 @@ fun FullscreenFocusOverlay(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = when {
-                                    timer.isRunning -> "Pause"
-                                    timer.isPaused -> "Resume"
-                                    timer.mode == TimerMode.BREAK -> "Start Break"
-                                    timer.mode == TimerMode.COUNT_UP -> "Start Timer"
-                                    else -> "Start Focus"
+                                    timer.isRunning -> strings.timerPause
+                                    timer.isPaused -> strings.timerResume
+                                    timer.mode == TimerMode.BREAK -> strings.timerStartBreak
+                                    timer.mode == TimerMode.COUNT_UP -> strings.timerStartTimer
+                                    else -> strings.timerStartFocus
                                 },
                                 color = Color.White,
                                 fontSize = 14.5.sp,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
 
@@ -345,15 +349,17 @@ fun FullscreenFocusOverlay(
                             ) {
                                 Icon(
                                     imageVector = if (timer.soundMuted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
-                                    contentDescription = if (timer.soundMuted) "Sound Off" else "Sound On",
+                                    contentDescription = if (timer.soundMuted) strings.fsMuted else strings.fsSoundOn,
                                     tint = if (timer.soundMuted) Color(0xFF94A3B8) else Color.White,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
-                                    text = if (timer.soundMuted) "Muted" else "Sound On",
+                                    text = if (timer.soundMuted) strings.fsMuted else strings.fsSoundOn,
                                     color = if (timer.soundMuted) Color(0xFFCBD5E1) else Color.White,
                                     fontSize = 13.5.sp,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }
@@ -390,14 +396,14 @@ fun FullscreenFocusOverlay(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                text = "End or keep running in background?",
+                                text = strings.fsExitConfirmTitle,
                                 color = StudyFlowTheme.colors.textPrimary,
                                 fontSize = 16.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center
                             )
                             Text(
-                                text = "Your ${phaseLabel.lowercase()} session is still ticking. You can minimize to keep it running or end it now.",
+                                text = strings.fsExitConfirmBody,
                                 color = StudyFlowTheme.colors.textSecondary,
                                 fontSize = 12.5.sp,
                                 lineHeight = 18.sp,
@@ -411,10 +417,12 @@ fun FullscreenFocusOverlay(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    text = "Keep Running",
+                                    text = strings.fsKeepRunning,
                                     color = Color.White,
                                     fontSize = 13.5.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                             Row(
@@ -443,10 +451,12 @@ fun FullscreenFocusOverlay(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
-                                            text = "End Session",
+                                            text = strings.fsEndSession,
                                             color = Color(0xFFFB7185),
                                             fontSize = 12.5.sp,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            softWrap = false
                                         )
                                     }
                                 }
@@ -464,10 +474,12 @@ fun FullscreenFocusOverlay(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
-                                            text = "Cancel",
+                                            text = strings.commonCancel,
                                             color = StudyFlowTheme.colors.textPrimary,
                                             fontSize = 12.5.sp,
-                                            fontWeight = FontWeight.SemiBold
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            softWrap = false
                                         )
                                     }
                                 }
@@ -510,6 +522,7 @@ fun SoundAndChimeSheet(
     onDismiss: () -> Unit
 ) {
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
     val haptic = LocalHapticFeedback.current
 
     AnimatedVisibility(
@@ -553,7 +566,7 @@ fun SoundAndChimeSheet(
                                 modifier = Modifier.size(20.dp)
                             )
                             Text(
-                                text = "Focus Audio & Chimes",
+                                text = strings.timerSoundAudioTitle,
                                 color = colors.textPrimary,
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold
@@ -569,7 +582,7 @@ fun SoundAndChimeSheet(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
-                                contentDescription = "Close audio picker",
+                                contentDescription = strings.commonClose,
                                 tint = colors.textSecondary,
                                 modifier = Modifier.size(16.dp)
                             )
@@ -577,7 +590,7 @@ fun SoundAndChimeSheet(
                     }
 
                     Text(
-                        text = "Ambient Sound (100% offline)",
+                        text = strings.timerAmbientOffline,
                         color = colors.textSecondary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
@@ -617,7 +630,7 @@ fun SoundAndChimeSheet(
                                         )
                                     }
                                     Text(
-                                        text = sound.label,
+                                        text = strings.ambientLabel(sound),
                                         color = if (selected) colors.textPrimary else colors.textSecondary,
                                         fontSize = 12.5.sp,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
@@ -634,7 +647,7 @@ fun SoundAndChimeSheet(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "Ambient Volume",
+                                text = strings.timerAmbientVolume,
                                 color = colors.textSecondary,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium
@@ -671,7 +684,7 @@ fun SoundAndChimeSheet(
                             modifier = Modifier.size(15.dp)
                         )
                         Text(
-                            text = "Completion Chime (tap to preview)",
+                            text = strings.timerChimeTapPreview,
                             color = colors.textSecondary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
@@ -700,7 +713,7 @@ fun SoundAndChimeSheet(
                                     }
                             ) {
                                 Text(
-                                    text = tone.label,
+                                    text = strings.chimeLabel(tone),
                                     color = if (selected) colors.textPrimary else colors.textSecondary,
                                     fontSize = 12.5.sp,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
@@ -717,7 +730,7 @@ fun SoundAndChimeSheet(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "Done",
+                            text = strings.commonDone,
                             color = Color.White,
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.Bold

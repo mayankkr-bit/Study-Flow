@@ -58,6 +58,7 @@ import com.mayank.studyflow.data.SessionCompleteSummary
 import com.mayank.studyflow.data.TimerMode
 import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.GradientPillButton
+import com.mayank.studyflow.ui.theme.LocalAppStrings
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
 import kotlin.math.PI
 import kotlin.math.cos
@@ -89,6 +90,7 @@ fun SessionCompleteOverlay(
     onDismiss: () -> Unit
 ) {
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
     val confettiProgress = remember { Animatable(0f) }
 
     val particles = remember(summary) {
@@ -235,9 +237,9 @@ fun SessionCompleteOverlay(
 
                         Text(
                             text = when {
-                                !data.counted -> "Under 10m — Not Logged"
-                                data.mode == TimerMode.BREAK -> "Break Complete!"
-                                else -> "Session Complete!"
+                                !data.counted -> strings.scTitleTooShort
+                                data.mode == TimerMode.BREAK -> strings.scTitleBreak
+                                else -> strings.scTitleComplete
                             },
                             color = colors.textPrimary,
                             fontSize = 20.sp,
@@ -249,9 +251,9 @@ fun SessionCompleteOverlay(
 
                         Text(
                             text = when {
-                                !data.counted -> "Timer Mode sessions must be at least 10 minutes to count toward your daily total and XP."
-                                data.mode == TimerMode.BREAK -> "You're recharged and ready to jump back into deep focus."
-                                else -> "Awesome work staying locked in. Keep the momentum going!"
+                                !data.counted -> strings.scBodyTooShort
+                                data.mode == TimerMode.BREAK -> strings.scBodyBreak
+                                else -> strings.scBodyComplete
                             },
                             color = colors.textSecondary,
                             fontSize = 13.sp,
@@ -287,8 +289,8 @@ fun SessionCompleteOverlay(
                         ) {
                             SessionStatTile(
                                 icon = Icons.Rounded.Schedule,
-                                value = "${data.minutesCompleted}m",
-                                label = "Focused",
+                                value = "${data.minutesCompleted}${strings.commonMinShort}",
+                                label = strings.scFocused,
                                 tint = colors.accentStart,
                                 modifier = Modifier.weight(1f)
                             )
@@ -301,8 +303,8 @@ fun SessionCompleteOverlay(
                             )
                             SessionStatTile(
                                 icon = Icons.Rounded.LocalFireDepartment,
-                                value = "${data.newStreakDays}d",
-                                label = "Streak",
+                                value = "${data.newStreakDays}${strings.commonDayShort}",
+                                label = strings.scStreak,
                                 tint = Color(0xFFFB923C),
                                 modifier = Modifier.weight(1f)
                             )
@@ -323,10 +325,12 @@ fun SessionCompleteOverlay(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "Start Break (${breakDurationMinutes}m)",
+                                    text = strings.scStartBreakFmt.format(breakDurationMinutes),
                                     color = Color.White,
                                     fontSize = 13.5.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                             Spacer(modifier = Modifier.height(8.dp))
@@ -340,7 +344,7 @@ fun SessionCompleteOverlay(
                                     .clickable(onClick = onDismiss)
                             ) {
                                 Text(
-                                    text = "Done",
+                                    text = strings.commonDone,
                                     color = colors.textPrimary,
                                     fontSize = 13.5.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -356,7 +360,7 @@ fun SessionCompleteOverlay(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    text = "Done",
+                                    text = strings.commonDone,
                                     color = Color.White,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold

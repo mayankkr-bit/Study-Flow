@@ -77,6 +77,7 @@ import com.mayank.studyflow.data.StudyFlowUiState
 import com.mayank.studyflow.data.SubjectDifficulty
 import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.GradientPillButton
+import com.mayank.studyflow.ui.theme.LocalAppStrings
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -101,6 +102,7 @@ fun PlanScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
     val planner = state.planner
 
     var targetModalOpen by remember { mutableStateOf(false) }
@@ -123,7 +125,7 @@ fun PlanScreen(
                     .padding(horizontal = 2.dp, vertical = 2.dp)
             ) {
                 Text(
-                    text = "Adaptive Study Planner",
+                    text = strings.planTitle,
                     color = colors.textPrimary,
                     fontSize = 21.sp,
                     fontWeight = FontWeight.Bold,
@@ -131,7 +133,7 @@ fun PlanScreen(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "Balanced daily blocks built automatically around your exams & rest days.",
+                    text = strings.planSubtitle,
                     color = colors.textSecondary,
                     fontSize = 12.sp
                 )
@@ -159,13 +161,15 @@ fun PlanScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Subjects & Exam Targets",
+                        text = strings.planSubjectsExams,
                         color = colors.textPrimary,
                         fontSize = 16.5.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = if (planner.targets.isEmpty()) "Add your subjects to begin" else "${planner.targets.size} active target${if (planner.targets.size == 1) "" else "s"}",
+                        text = "${planner.targets.size}",
                         color = colors.textSecondary,
                         fontSize = 11.5.sp
                     )
@@ -185,10 +189,12 @@ fun PlanScreen(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "Add Entry",
+                        text = strings.planAddEntry,
                         color = Color.White,
                         fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
@@ -223,13 +229,13 @@ fun PlanScreen(
                             )
                         }
                         Text(
-                            text = "No exam targets yet",
+                            text = strings.planNoTargetsTitle,
                             color = colors.textPrimary,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Tap + Add Entry with a subject, exam date, difficulty, and hours needed. StudyFlow will build your adaptive daily schedule automatically.",
+                            text = strings.planNoTargetsBody,
                             color = colors.textSecondary,
                             fontSize = 12.5.sp,
                             lineHeight = 18.sp,
@@ -251,7 +257,7 @@ fun PlanScreen(
                     },
                     onDelete = {
                         onDeleteTarget(target.id)
-                        onShowToast("Target removed.")
+                        onShowToast(strings.commonDelete)
                     }
                 )
             }
@@ -273,7 +279,7 @@ fun PlanScreen(
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    text = "Auto-Generated Study Blocks",
+                    text = strings.planAutoBlocks,
                     color = colors.textPrimary,
                     fontSize = 16.5.sp,
                     fontWeight = FontWeight.Bold
@@ -288,11 +294,7 @@ fun PlanScreen(
                     shape = RoundedCornerShape(20.dp)
                 ) {
                     Text(
-                        text = if (planner.targets.isEmpty()) {
-                            "Once you add subjects above, balanced blocks will appear here based on exam urgency, difficulty, remaining hours, daily cap, and rest days."
-                        } else {
-                            "All active targets are either completed or scheduled past your selected dates. Adjust hours or exam dates to regenerate blocks."
-                        },
+                        text = strings.planNoTargetsBody,
                         color = colors.textSecondary,
                         fontSize = 12.5.sp,
                         lineHeight = 18.sp
@@ -317,7 +319,7 @@ fun PlanScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "${StudyFlowUiState.formatMinutesCompact(dayTotalMin)} planned",
+                            text = strings.planPlannedFmt.format(StudyFlowUiState.formatMinutesCompact(dayTotalMin)),
                             color = colors.textSecondary,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold
@@ -332,11 +334,11 @@ fun PlanScreen(
                         block = block,
                         onStart = {
                             onStartStudyBlock(block)
-                            onShowToast("Loaded ${block.subjectName} (${block.recommendedMinutes}m) into Timer")
+                            onShowToast("${block.subjectName} (${block.recommendedMinutes}${strings.commonMinShort})")
                         },
                         onConvertToTask = {
                             onConvertBlockToTask(block)
-                            onShowToast("Added to Tasks!")
+                            onShowToast(strings.tasksNewTask)
                         }
                     )
                 }
@@ -351,7 +353,7 @@ fun PlanScreen(
             onSave = { name, colorHex, examDateKey, difficulty, totalHours, doneHours ->
                 onSaveTarget(editingTarget?.id, name, colorHex, examDateKey, difficulty, totalHours, doneHours)
                 targetModalOpen = false
-                onShowToast(if (editingTarget == null) "Target added & schedule updated!" else "Target updated!")
+                onShowToast(strings.commonSave)
             }
         )
     }
@@ -365,15 +367,17 @@ private fun PlannerSettingsCard(
     onToggleRestDay: (Int) -> Unit
 ) {
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
     val haptic = LocalHapticFeedback.current
     var sliderValue by remember(dailyHoursLimit) { mutableFloatStateOf(dailyHoursLimit) }
     var lastHapticStep by remember(dailyHoursLimit) { mutableIntStateOf((dailyHoursLimit * 2f).roundToInt()) }
 
-    val formattedHours = remember(sliderValue) {
+    val formattedHours = remember(sliderValue, strings) {
         val snapped = (sliderValue * 2f).roundToInt() / 2f
-        if (snapped % 1f == 0f) "${snapped.toInt()}h / day" else "${snapped}h / day"
+        val num = if (snapped % 1f == 0f) "${snapped.toInt()}" else "$snapped"
+        "$num${strings.commonHourShort}"
     }
-    val dayLabels = listOf("Su", "Mo", "Tu", "We", "Th", "Fr", "Sa")
+    val dayLabels = strings.calWeekdaysSingle
     val activeDaysCount = (7 - restDays.size).coerceAtLeast(1)
 
     GlassCard(
@@ -405,7 +409,7 @@ private fun PlannerSettingsCard(
                     )
                 }
                 Text(
-                    text = "Daily Study Limit",
+                    text = strings.planDailyLimit,
                     color = colors.textPrimary,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
@@ -421,6 +425,8 @@ private fun PlannerSettingsCard(
                     color = colors.accentStart,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                 )
             }
@@ -460,15 +466,20 @@ private fun PlannerSettingsCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Rest Days (skipped)",
+                text = strings.planRestDays,
                 color = colors.textSecondary,
                 fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
             Text(
-                text = "$activeDaysCount active days / wk",
+                text = strings.planActiveDaysFmt.format(activeDaysCount),
                 color = colors.textSecondary,
-                fontSize = 11.sp
+                fontSize = 11.sp,
+                maxLines = 1,
+                softWrap = false
             )
         }
         Spacer(modifier = Modifier.height(8.dp))
@@ -524,6 +535,7 @@ private fun PlannerTargetCard(
     onDelete: () -> Unit
 ) {
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
     val subColor = Color(target.colorHex)
     val diffColor = Color(target.difficulty.colorHex)
     val animatedProgress by animateFloatAsState(
@@ -533,10 +545,10 @@ private fun PlannerTargetCard(
     )
     val daysLeft = remember(target.examDateKey) { computeDaysUntil(target.examDateKey) }
     val countdownLabel = when {
-        daysLeft < 0 -> "Past due"
-        daysLeft == 0 -> "Exam today"
-        daysLeft == 1 -> "1d left"
-        else -> "${daysLeft}d left"
+        daysLeft < 0 -> strings.calPhasePassed
+        daysLeft == 0 -> strings.calPhaseToday
+        daysLeft == 1 -> strings.calPhaseTomorrow
+        else -> "$daysLeft${strings.commonDayShort} ${strings.commonLeft}"
     }
     val countdownColor = when {
         daysLeft <= 3 -> colors.danger
@@ -600,7 +612,7 @@ private fun PlannerTargetCard(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Edit,
-                        contentDescription = "Edit Target",
+                        contentDescription = strings.planEditTarget,
                         tint = colors.textSecondary,
                         modifier = Modifier.size(15.dp)
                     )
@@ -614,7 +626,7 @@ private fun PlannerTargetCard(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Delete,
-                        contentDescription = "Delete Target",
+                        contentDescription = strings.planDeleteTarget,
                         tint = colors.danger.copy(alpha = 0.85f),
                         modifier = Modifier.size(15.dp)
                     )
@@ -633,7 +645,7 @@ private fun PlannerTargetCard(
                 color = diffColor.copy(alpha = 0.14f)
             ) {
                 Text(
-                    text = target.difficulty.label,
+                    text = strings.difficultyLabel(target.difficulty),
                     color = diffColor,
                     fontSize = 10.5.sp,
                     fontWeight = FontWeight.Bold,
@@ -641,7 +653,7 @@ private fun PlannerTargetCard(
                 )
             }
             Text(
-                text = "${formatHoursCompact(target.hoursCompleted)} / ${formatHoursCompact(target.totalHoursNeeded)}h",
+                text = "${formatHoursCompact(target.hoursCompleted)} / ${formatHoursCompact(target.totalHoursNeeded)}${strings.commonHourShort}",
                 color = colors.textSecondary,
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.SemiBold
@@ -680,6 +692,7 @@ private fun StudyBlockCard(
     onConvertToTask: () -> Unit
 ) {
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
     val subColor = Color(block.colorHex)
 
     GlassCard(
@@ -722,10 +735,12 @@ private fun StudyBlockCard(
                         modifier = Modifier.size(12.dp)
                     )
                     Text(
-                        text = "${block.recommendedMinutes}m · ${block.difficulty.label} · ${block.daysUntilExam}d left",
+                        text = "${block.recommendedMinutes}${strings.commonMinShort} · ${strings.difficultyLabel(block.difficulty)} · ${block.daysUntilExam}${strings.commonDayShort}",
                         color = colors.textSecondary,
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -742,10 +757,12 @@ private fun StudyBlockCard(
                     border = BorderStroke(1.dp, colors.cardBorder)
                 ) {
                     Text(
-                        text = "+ Task",
+                        text = strings.planToTaskBtn,
                         color = colors.textSecondary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
                     )
                 }
@@ -761,10 +778,12 @@ private fun StudyBlockCard(
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = "Start",
+                        text = strings.commonStart,
                         color = Color.White,
                         fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
@@ -779,6 +798,7 @@ private fun PlannerTargetEditorDialog(
     onSave: (name: String, colorHex: Long, examDateKey: String, difficulty: SubjectDifficulty, totalHoursNeeded: Float, hoursCompleted: Float) -> Unit
 ) {
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
     val context = LocalContext.current
     val defaultExamKey = remember {
         val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 14) }
@@ -826,7 +846,7 @@ private fun PlannerTargetEditorDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (existingTarget == null) "Add Subject Target" else "Edit Subject Target",
+                        text = if (existingTarget == null) strings.planAddEntry else strings.planEditTarget,
                         color = colors.textPrimary,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
@@ -841,7 +861,7 @@ private fun PlannerTargetEditorDialog(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
-                            contentDescription = "Close",
+                            contentDescription = strings.commonClose,
                             tint = colors.textSecondary,
                             modifier = Modifier.size(16.dp)
                         )
@@ -851,8 +871,8 @@ private fun PlannerTargetEditorDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { if (it.length <= 30) name = it },
-                    label = { Text("Subject Name") },
-                    placeholder = { Text("e.g., Organic Chemistry") },
+                    label = { Text(strings.tasksSubjectLabel) },
+                    placeholder = { Text(strings.timerSubjectPlaceholder) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
@@ -861,7 +881,7 @@ private fun PlannerTargetEditorDialog(
 
                 // Color Tag Row
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Color Tag", color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(strings.timerPickColor, color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -886,7 +906,7 @@ private fun PlannerTargetEditorDialog(
 
                 // Exam Date Picker
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Exam Date", color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(strings.planExamDate, color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -937,7 +957,7 @@ private fun PlannerTargetEditorDialog(
 
                 // Difficulty selector
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Difficulty", color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(strings.planDifficultyMedium, color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -964,10 +984,12 @@ private fun PlannerTargetEditorDialog(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = d.label,
+                                        text = strings.difficultyLabel(d),
                                         color = if (selected) dColor else colors.textSecondary,
                                         fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                             }
@@ -983,7 +1005,7 @@ private fun PlannerTargetEditorDialog(
                     OutlinedTextField(
                         value = totalHoursText,
                         onValueChange = { totalHoursText = it.filter { ch -> ch.isDigit() || ch == '.' }.take(5) },
-                        label = { Text("Total Hrs") },
+                        label = { Text(strings.planHoursNeeded, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1f),
@@ -993,7 +1015,7 @@ private fun PlannerTargetEditorDialog(
                     OutlinedTextField(
                         value = doneHoursText,
                         onValueChange = { doneHoursText = it.filter { ch -> ch.isDigit() || ch == '.' }.take(5) },
-                        label = { Text("Done Hrs") },
+                        label = { Text(strings.planHoursDone, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1f),
@@ -1013,7 +1035,7 @@ private fun PlannerTargetEditorDialog(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = if (existingTarget == null) "Save & Generate Schedule" else "Update Target",
+                        text = strings.commonSave,
                         color = Color.White,
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.Bold

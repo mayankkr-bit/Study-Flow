@@ -55,6 +55,7 @@ import com.mayank.studyflow.data.ClockFont
 import com.mayank.studyflow.data.ClockStyle
 import com.mayank.studyflow.data.TimerMode
 import com.mayank.studyflow.data.TimerUiState
+import com.mayank.studyflow.ui.theme.LocalAppStrings
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
 import com.mayank.studyflow.ui.theme.toClockTextStyle
 import kotlin.math.PI
@@ -135,14 +136,15 @@ fun InteractiveTimerDial(
         else -> colors.accentEnd
     }
 
+    val strings = LocalAppStrings.current
     val statusText = when {
-        timer.isRunning && timer.mode == TimerMode.BREAK -> "Recharging..."
-        timer.isRunning && timer.mode == TimerMode.COUNT_UP -> "Counting up · min 10m to log"
-        timer.isRunning -> "Deep focus active"
-        timer.isPaused -> "Paused"
-        timer.mode == TimerMode.BREAK -> "Ready for a break"
-        timer.mode == TimerMode.COUNT_UP -> "Open-ended focus"
-        else -> "Drag ring to set minutes"
+        timer.isRunning && timer.mode == TimerMode.BREAK -> strings.dialHintBreak
+        timer.isRunning && timer.mode == TimerMode.COUNT_UP -> strings.dialHintCountUp
+        timer.isRunning -> strings.dialHintRunning
+        timer.isPaused -> strings.dialHintPaused
+        timer.mode == TimerMode.BREAK -> strings.dialHintBreak
+        timer.mode == TimerMode.COUNT_UP -> strings.dialHintCountUp
+        else -> strings.dialHintIdle
     }
 
     val dragModifier = Modifier

@@ -84,6 +84,7 @@ import com.mayank.studyflow.data.TaskFilter
 import com.mayank.studyflow.data.TaskPriority
 import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.GradientPillButton
+import com.mayank.studyflow.ui.theme.LocalAppStrings
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -108,6 +109,7 @@ fun TasksScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
     var selectedFilter by remember { mutableStateOf(TaskFilter.ALL) }
     var selectedSubjectFilter by remember { mutableStateOf<String?>(null) }
     var showGoalEditDialog by remember { mutableStateOf(false) }
@@ -144,7 +146,7 @@ fun TasksScreen(
                 onEditTitle = { showGoalEditDialog = true },
                 onLogQuick15 = {
                     onLogQuickMinutes(15)
-                    onShowToast("+15 min logged! XP & Insights updated.")
+                    onShowToast(strings.tasksQuickLoggedToast)
                 }
             )
         }
@@ -161,14 +163,14 @@ fun TasksScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Study To-Do List",
+                            text = strings.tasksTitle,
                             color = colors.textPrimary,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = (-0.3).sp
                         )
                         Text(
-                            text = "$pendingCount pending · ${state.tasks.size} total",
+                            text = strings.tasksSummaryFmt.format(pendingCount, state.tasks.size),
                             color = colors.textSecondary,
                             fontSize = 12.sp
                         )
@@ -188,10 +190,12 @@ fun TasksScreen(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = "New Task",
+                            text = strings.tasksNewTask,
                             color = Color.White,
                             fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -220,10 +224,12 @@ fun TasksScreen(
                             )
                         ) {
                             Text(
-                                text = filter.label,
+                                text = strings.taskFilterLabel(filter),
                                 color = if (active) Color.White else colors.textSecondary,
                                 fontSize = 12.sp,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
                             )
                         }
@@ -239,7 +245,7 @@ fun TasksScreen(
                         horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
                         SubjectFilterChip(
-                            label = "All Subjects",
+                            label = strings.tasksAllSubjects,
                             dotColor = null,
                             selected = selectedSubjectFilter == null,
                             onClick = { selectedSubjectFilter = null }
@@ -288,17 +294,13 @@ fun TasksScreen(
                             )
                         }
                         Text(
-                            text = if (state.tasks.isEmpty()) "No study tasks yet" else "No matching tasks",
+                            text = strings.tasksEmptyTitle,
                             color = colors.textPrimary,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = if (state.tasks.isEmpty()) {
-                                "Tap + New Task to add your first goal, tag a subject, and launch straight into focus mode."
-                            } else {
-                                "Try switching filters or add a new task for this view."
-                            },
+                            text = strings.tasksEmptyBody,
                             color = colors.textSecondary,
                             fontSize = 12.5.sp,
                             lineHeight = 18.sp,
@@ -318,7 +320,7 @@ fun TasksScreen(
                     onToggleDone = {
                         val xp = onToggleTaskCompleted(task.id)
                         if (xp > 0) {
-                            onShowToast("Task completed! +$xp XP")
+                            onShowToast("${strings.tasksCompleted}! +$xp XP")
                         }
                     },
                     onEdit = {
@@ -327,11 +329,11 @@ fun TasksScreen(
                     },
                     onDelete = {
                         onDeleteTask(task.id)
-                        onShowToast("Task deleted.")
+                        onShowToast(strings.commonDelete)
                     },
                     onFocus = {
                         onFocusTask(task)
-                        onShowToast("Loaded into Focus Timer")
+                        onShowToast(strings.commonFocus)
                     }
                 )
             }
@@ -345,7 +347,7 @@ fun TasksScreen(
             onSave = { newTitle ->
                 onUpdateGoalTitle(newTitle)
                 showGoalEditDialog = false
-                onShowToast("Goal title updated.")
+                onShowToast(strings.commonSave)
             }
         )
     }
@@ -359,7 +361,7 @@ fun TasksScreen(
             onSave = { title, subjectId, priority, durationMinutes, dueDateKey ->
                 onSaveTask(editingTask?.id, title, subjectId, priority, durationMinutes, dueDateKey)
                 taskModalOpen = false
-                onShowToast(if (editingTask == null) "Task added!" else "Task updated!")
+                onShowToast(strings.commonSave)
             }
         )
     }
@@ -375,6 +377,7 @@ private fun DailyStudyGoalCard(
     onLogQuick15: () -> Unit
 ) {
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
     val targetFrac = (dailyGoalPercent / 100f).coerceIn(0f, 1f)
     val animatedFrac by animateFloatAsState(
         targetValue = targetFrac,
@@ -418,7 +421,7 @@ private fun DailyStudyGoalCard(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Edit,
-                        contentDescription = "Rename Goal",
+                        contentDescription = strings.tasksRenameGoalTitle,
                         tint = colors.textSecondary,
                         modifier = Modifier.size(14.dp)
                     )
@@ -477,10 +480,12 @@ private fun DailyStudyGoalCard(
                     modifier = Modifier.size(15.dp)
                 )
                 Text(
-                    text = "Log 15 min",
+                    text = strings.tasksLog15,
                     color = Color.White,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }
@@ -567,6 +572,7 @@ private fun TaskCardItem(
     onFocus: () -> Unit
 ) {
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
     val haptic = LocalHapticFeedback.current
     var menuExpanded by remember { mutableStateOf(false) }
 
@@ -622,7 +628,7 @@ private fun TaskCardItem(
                 if (task.completed) {
                     Icon(
                         imageVector = Icons.Rounded.Check,
-                        contentDescription = "Completed",
+                        contentDescription = strings.tasksCompleted,
                         tint = Color.White,
                         modifier = Modifier.size(16.dp)
                     )
@@ -693,10 +699,12 @@ private fun TaskCardItem(
                                 modifier = Modifier.size(10.dp)
                             )
                             Text(
-                                text = task.priority.label,
+                                text = strings.priorityLabel(task.priority),
                                 color = priorityColor,
                                 fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
@@ -718,7 +726,7 @@ private fun TaskCardItem(
                                 modifier = Modifier.size(10.dp)
                             )
                             Text(
-                                text = "${task.durationMinutes}m",
+                                text = "${task.durationMinutes}${strings.commonMinShort}",
                                 color = colors.textSecondary,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.SemiBold
@@ -777,15 +785,17 @@ private fun TaskCardItem(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.PlayArrow,
-                            contentDescription = "Focus",
+                            contentDescription = strings.commonFocus,
                             tint = colors.accentStart,
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            text = "Focus",
+                            text = strings.commonFocus,
                             color = colors.accentStart,
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -800,7 +810,7 @@ private fun TaskCardItem(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.MoreVert,
-                            contentDescription = "Task Options",
+                            contentDescription = strings.tasksOptions,
                             tint = colors.textSecondary,
                             modifier = Modifier.size(17.dp)
                         )
@@ -811,7 +821,7 @@ private fun TaskCardItem(
                         containerColor = colors.cardSurfaceElevated
                     ) {
                         DropdownMenuItem(
-                            text = { Text("Edit", color = colors.textPrimary, fontSize = 13.sp) },
+                            text = { Text(strings.commonEdit, color = colors.textPrimary, fontSize = 13.sp) },
                             leadingIcon = {
                                 Icon(
                                     Icons.Rounded.Edit,
@@ -826,7 +836,7 @@ private fun TaskCardItem(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("Delete", color = colors.danger, fontSize = 13.sp) },
+                            text = { Text(strings.commonDelete, color = colors.danger, fontSize = 13.sp) },
                             leadingIcon = {
                                 Icon(
                                     Icons.Rounded.Delete,
@@ -854,6 +864,7 @@ private fun EditGoalTitleDialog(
     onSave: (String) -> Unit
 ) {
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
     var draft by remember(currentTitle) { mutableStateOf(currentTitle) }
 
     Dialog(onDismissRequest = onDismiss) {
@@ -865,7 +876,7 @@ private fun EditGoalTitleDialog(
             elevated = true
         ) {
             Text(
-                text = "Rename Daily Goal",
+                text = strings.tasksRenameGoalTitle,
                 color = colors.textPrimary,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold
@@ -874,7 +885,7 @@ private fun EditGoalTitleDialog(
             OutlinedTextField(
                 value = draft,
                 onValueChange = { if (it.length <= 40) draft = it },
-                placeholder = { Text("e.g., Deep Study Goal", color = colors.textSecondary) },
+                placeholder = { Text(strings.tasksRenameGoalHint, color = colors.textSecondary) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
@@ -900,14 +911,14 @@ private fun EditGoalTitleDialog(
                             .padding(vertical = 10.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("Cancel", color = colors.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(strings.commonCancel, color = colors.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 GradientPillButton(
                     onClick = { onSave(draft) },
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("Save", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text(strings.commonSave, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -923,6 +934,7 @@ private fun TaskEditorDialog(
     onSave: (title: String, subjectId: String?, priority: TaskPriority, durationMinutes: Int, dueDateKey: String?) -> Unit
 ) {
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
     val context = LocalContext.current
 
     var title by remember(existingTask) { mutableStateOf(existingTask?.title.orEmpty()) }
@@ -960,7 +972,7 @@ private fun TaskEditorDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (existingTask == null) "New Study Task" else "Edit Task",
+                        text = if (existingTask == null) strings.tasksNewTask else strings.tasksEditTaskTitle,
                         color = colors.textPrimary,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
@@ -975,7 +987,7 @@ private fun TaskEditorDialog(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
-                            contentDescription = "Close",
+                            contentDescription = strings.commonClose,
                             tint = colors.textSecondary,
                             modifier = Modifier.size(16.dp)
                         )
@@ -986,8 +998,8 @@ private fun TaskEditorDialog(
                 OutlinedTextField(
                     value = title,
                     onValueChange = { if (it.length <= 60) title = it },
-                    label = { Text("Task Title") },
-                    placeholder = { Text("e.g., Chapter 4 practice problems") },
+                    label = { Text(strings.tasksNewTask) },
+                    placeholder = { Text(strings.timerTaskTitlePlaceholder) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
@@ -1001,9 +1013,9 @@ private fun TaskEditorDialog(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Subject", color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(strings.tasksSubjectLabel, color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         Text(
-                            text = if (showInlineSubject) "Hide" else "+ New Subject",
+                            text = if (showInlineSubject) strings.commonClose else "+ ${strings.timerNewSubject}",
                             color = colors.accentStart,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold,
@@ -1017,7 +1029,7 @@ private fun TaskEditorDialog(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         SubjectFilterChip(
-                            label = "None",
+                            label = strings.commonNone,
                             dotColor = null,
                             selected = selectedSubjectId == null,
                             onClick = { selectedSubjectId = null }
@@ -1043,7 +1055,7 @@ private fun TaskEditorDialog(
                             OutlinedTextField(
                                 value = newSubName,
                                 onValueChange = { if (it.length <= 24) newSubName = it },
-                                placeholder = { Text("Subject name", fontSize = 12.sp) },
+                                placeholder = { Text(strings.timerSubjectPlaceholder, fontSize = 12.sp) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(12.dp),
@@ -1085,7 +1097,7 @@ private fun TaskEditorDialog(
                                     color = colors.accentStart
                                 ) {
                                     Text(
-                                        text = "Add",
+                                        text = strings.commonAdd,
                                         color = Color.White,
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.Bold,
@@ -1099,7 +1111,7 @@ private fun TaskEditorDialog(
 
                 // Priority chips
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Priority", color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(strings.tasksPriorityLabel, color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1126,10 +1138,12 @@ private fun TaskEditorDialog(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = p.label,
+                                        text = strings.priorityLabel(p),
                                         color = if (selected) pColor else colors.textSecondary,
                                         fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                             }
@@ -1139,7 +1153,7 @@ private fun TaskEditorDialog(
 
                 // Estimated Minutes
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Estimated Duration", color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(strings.tasksDurationLabel, color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1168,7 +1182,7 @@ private fun TaskEditorDialog(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = "${preset}m",
+                                        text = "$preset${strings.commonMinShort}",
                                         color = if (selected) colors.accentStart else colors.textSecondary,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold
@@ -1184,7 +1198,7 @@ private fun TaskEditorDialog(
                             customDurationText = digits
                             digits.toIntOrNull()?.let { durationMinutes = it.coerceIn(5, 180) }
                         },
-                        label = { Text("Custom minutes (5–180)") },
+                        label = { Text("${strings.tasksDurationLabel} (5–180)") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth(),
@@ -1195,7 +1209,7 @@ private fun TaskEditorDialog(
 
                 // Optional Due Date Picker
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Due Date (Optional)", color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(strings.tasksDueLabel, color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1242,7 +1256,7 @@ private fun TaskEditorDialog(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
-                                    text = formatDueDateShort(dueDateKey) ?: "Pick a due date",
+                                    text = formatDueDateShort(dueDateKey) ?: strings.tasksDueLabel,
                                     color = if (dueDateKey != null) colors.textPrimary else colors.textSecondary,
                                     fontSize = 13.sp
                                 )
@@ -1259,7 +1273,7 @@ private fun TaskEditorDialog(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Clear Date",
+                                    contentDescription = strings.tasksClearDate,
                                     tint = colors.textSecondary,
                                     modifier = Modifier.size(16.dp)
                                 )
@@ -1284,7 +1298,7 @@ private fun TaskEditorDialog(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = if (existingTask == null) "Save Task" else "Update Task",
+                        text = strings.commonSave,
                         color = Color.White,
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.Bold

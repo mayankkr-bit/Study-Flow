@@ -36,6 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,8 +79,10 @@ import com.mayank.studyflow.ui.theme.CompleteLookPreset
 import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.GradientPillButton
 import com.mayank.studyflow.ui.theme.LiquidModalBackdrop
+import com.mayank.studyflow.ui.theme.LocalAppStrings
 import com.mayank.studyflow.ui.theme.PersonalizationCatalog
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
+import com.mayank.studyflow.ui.theme.appStringsFor
 import com.mayank.studyflow.ui.theme.liquidGlassSurface
 import kotlinx.coroutines.delay
 
@@ -163,12 +166,17 @@ fun StudyFlowAppRoot(
     onResetAllData: () -> Unit,
     bannerContent: @Composable () -> Unit
 ) {
+    val appStrings = remember(state.personalization.languageCode) {
+        appStringsFor(state.personalization.languageCode)
+    }
+    CompositionLocalProvider(LocalAppStrings provides appStrings) {
     StudyFlowTheme(
         isDarkTheme = state.isDarkTheme,
         paletteId = state.personalization.paletteId,
         accentId = state.personalization.accentId
     ) {
         val colors = StudyFlowTheme.colors
+        val strings = LocalAppStrings.current
         val density = LocalDensity.current
         val tabSlidePx = remember(density) { with(density) { 24.dp.roundToPx() } }
 
@@ -463,7 +471,7 @@ fun StudyFlowAppRoot(
                                             modifier = Modifier.size(20.dp)
                                         )
                                         Text(
-                                            text = "XP Shop",
+                                            text = strings.xpShopTitle,
                                             color = colors.textPrimary,
                                             fontSize = 18.sp,
                                             fontWeight = FontWeight.Bold
@@ -479,7 +487,7 @@ fun StudyFlowAppRoot(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.Close,
-                                            contentDescription = "Close Shop",
+                                            contentDescription = strings.commonClose,
                                             tint = colors.textSecondary,
                                             modifier = Modifier.size(16.dp)
                                         )
@@ -487,14 +495,14 @@ fun StudyFlowAppRoot(
                                 }
                                 Spacer(modifier = Modifier.height(10.dp))
                                 Text(
-                                    text = "Balance: ${state.spendableXp} XP",
+                                    text = "${strings.xpShopBalancePrefix}: ${state.spendableXp} XP",
                                     color = colors.warning,
                                     fontSize = 13.5.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = "Streak Freezes owned: ${state.insights.streakFreezes}",
+                                    text = "${strings.xpShopFreezesOwnedPrefix}: ${state.insights.streakFreezes}",
                                     color = colors.textSecondary,
                                     fontSize = 12.5.sp,
                                     lineHeight = 18.sp
@@ -504,18 +512,20 @@ fun StudyFlowAppRoot(
                                     onClick = {
                                         val ok = onPurchaseStreakFreeze()
                                         if (ok) {
-                                            toastMessage = "Streak Freeze added!"
+                                            toastMessage = strings.xpShopFreezeAdded
                                         } else {
-                                            toastMessage = "Need ${PersonalizationCatalog.STREAK_FREEZE_COST_XP} XP"
+                                            toastMessage = strings.xpShopNeedXpFmt.format(PersonalizationCatalog.STREAK_FREEZE_COST_XP)
                                         }
                                     },
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(
-                                        text = "Buy Streak Freeze (${PersonalizationCatalog.STREAK_FREEZE_COST_XP} XP)",
+                                        text = strings.xpShopBuyFreezeFmt.format(PersonalizationCatalog.STREAK_FREEZE_COST_XP),
                                         color = Color.White,
                                         fontSize = 12.5.sp,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                                 Spacer(modifier = Modifier.height(8.dp))
@@ -536,10 +546,12 @@ fun StudyFlowAppRoot(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
-                                            text = "Open Full XP Shop",
+                                            text = strings.xpShopOpenFull,
                                             color = colors.textPrimary,
                                             fontSize = 12.5.sp,
-                                            fontWeight = FontWeight.SemiBold
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            softWrap = false
                                         )
                                     }
                                 }
@@ -601,5 +613,6 @@ fun StudyFlowAppRoot(
                 }
             )
         }
+    }
     }
 }

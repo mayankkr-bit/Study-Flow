@@ -95,6 +95,7 @@ import com.mayank.studyflow.ui.components.InteractiveTimerDial
 import com.mayank.studyflow.ui.components.SoundAndChimeSheet
 import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.GradientPillButton
+import com.mayank.studyflow.ui.theme.LocalAppStrings
 import com.mayank.studyflow.ui.theme.PersonalizationCatalog
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
 import com.mayank.studyflow.ui.theme.toClockTextStyle
@@ -134,6 +135,7 @@ fun TimerScreen(
     onShowToast: (String) -> Unit
 ) {
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
     val haptic = LocalHapticFeedback.current
     val timer = state.timer
 
@@ -163,21 +165,21 @@ fun TimerScreen(
             ) {
                 TimerStatCard(
                     icon = Icons.Rounded.Schedule,
-                    label = "Daily Study",
+                    label = strings.timerStatToday,
                     value = state.formattedTodayShort,
                     accent = colors.accentStart,
                     modifier = Modifier.weight(1f)
                 )
                 TimerStatCard(
                     icon = Icons.Rounded.TrendingUp,
-                    label = "Sessions",
+                    label = strings.timerStatSessions,
                     value = state.sessionsToday.toString(),
                     accent = colors.accentEnd,
                     modifier = Modifier.weight(1f)
                 )
                 TimerStatCard(
                     icon = Icons.Rounded.Flag,
-                    label = "Daily Goal",
+                    label = strings.timerStatGoal,
                     value = "${state.dailyGoalPercent}%",
                     accent = colors.success,
                     modifier = Modifier.weight(1f)
@@ -237,11 +239,12 @@ fun TimerScreen(
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            text = "${timer.clockStyle.label} · ${timer.clockFont.label}",
+                            text = "${strings.clockStyleLabel(timer.clockStyle)} · ${timer.clockFont.label}",
                             color = colors.textPrimary,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -297,7 +300,7 @@ fun TimerScreen(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = timer.selectedTaskTitle ?: "Free Focus — tap to pick",
+                                text = timer.selectedTaskTitle ?: strings.timerFreeFocus,
                                 color = colors.textPrimary,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -306,13 +309,14 @@ fun TimerScreen(
                             )
                             Text(
                                 text = if (timer.selectedTaskTitle != null) {
-                                    "Tap to switch or clear focus task"
+                                    strings.timerPickTask
                                 } else {
-                                    "Link a task to lock in your goal"
+                                    strings.timerQuickAddTask
                                 },
                                 color = colors.textSecondary,
                                 fontSize = 11.sp,
-                                maxLines = 1
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -331,10 +335,12 @@ fun TimerScreen(
                             }
                     ) {
                         Text(
-                            text = "+ Manage",
+                            text = strings.timerManage,
                             color = colors.accentStart,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
                     }
@@ -362,16 +368,18 @@ fun TimerScreen(
                     Spacer(modifier = Modifier.width(5.dp))
                     Text(
                         text = when {
-                            timer.isRunning -> "Pause"
-                            timer.isPaused -> "Resume"
-                            timer.mode == TimerMode.BREAK -> "Start Break"
-                            timer.mode == TimerMode.COUNT_UP -> "Start Timer"
-                            else -> "Start Focus"
+                            timer.isRunning -> strings.timerPause
+                            timer.isPaused -> strings.timerResume
+                            timer.mode == TimerMode.BREAK -> strings.timerStartBreak
+                            timer.mode == TimerMode.COUNT_UP -> strings.timerStartTimer
+                            else -> strings.timerStartFocus
                         },
                         color = Color.White,
-                        fontSize = 13.5.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
-                        maxLines = 1
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
@@ -396,15 +404,17 @@ fun TimerScreen(
                     ) {
                         Icon(
                             imageVector = if (showFinish) Icons.Rounded.Stop else Icons.Rounded.Refresh,
-                            contentDescription = if (showFinish) "Finish" else "Reset",
+                            contentDescription = if (showFinish) strings.timerFinishLog else strings.timerReset,
                             tint = colors.textPrimary,
                             modifier = Modifier.size(17.dp)
                         )
                         Text(
-                            text = if (showFinish) "Finish" else "Reset",
+                            text = if (showFinish) strings.timerFinishLog else strings.timerReset,
                             color = colors.textPrimary,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -429,7 +439,7 @@ fun TimerScreen(
                 ) {
                     Icon(
                         imageVector = if (soundActive) Icons.Rounded.GraphicEq else Icons.Rounded.MusicNote,
-                        contentDescription = "Ambient sound",
+                        contentDescription = strings.timerSoundAudioTitle,
                         tint = if (soundActive) colors.accentStart else colors.textPrimary,
                         modifier = Modifier.size(19.dp)
                     )
@@ -460,7 +470,7 @@ fun TimerScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.OpenInFull,
-                        contentDescription = "Fullscreen Focus",
+                        contentDescription = strings.timerFullscreen,
                         tint = colors.textPrimary,
                         modifier = Modifier.size(18.dp)
                     )
@@ -492,7 +502,7 @@ fun TimerScreen(
                                 }
                         ) {
                             Text(
-                                text = "$mins min",
+                                text = "$mins ${strings.commonMins.lowercase()}",
                                 color = when {
                                     active -> colors.accentStart
                                     enabled -> colors.textPrimary
@@ -548,13 +558,13 @@ fun TimerScreen(
                             }
                             Column {
                                 Text(
-                                    text = "Auto-Pomodoro",
+                                    text = strings.timerAutoPomodoro,
                                     color = colors.textPrimary,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "Cycle Focus and Break automatically",
+                                    text = strings.timerAutoPomodoroSub,
                                     color = colors.textSecondary,
                                     fontSize = 11.5.sp
                                 )
@@ -584,7 +594,7 @@ fun TimerScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "Break:",
+                            text = strings.timerBreakLabel,
                             color = colors.textSecondary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
@@ -606,7 +616,7 @@ fun TimerScreen(
                                     }
                             ) {
                                 Text(
-                                    text = "${bMin}m",
+                                    text = "$bMin${strings.commonMinShort}",
                                     color = if (selected) colors.textPrimary else colors.textSecondary,
                                     fontSize = 12.sp,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
@@ -649,13 +659,13 @@ fun TimerScreen(
                             }
                             Column {
                                 Text(
-                                    text = "Auto Fullscreen on Start",
+                                    text = strings.timerAutoFullscreen,
                                     color = colors.textPrimary,
                                     fontSize = 13.5.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "Open distraction-free clock automatically",
+                                    text = strings.timerAutoFullscreenSub,
                                     color = colors.textSecondary,
                                     fontSize = 11.sp
                                 )
@@ -705,7 +715,7 @@ fun TimerScreen(
             onUnlockClockStyle = { style ->
                 when (onUnlockCustomization("clock", style.key, style.costXp)) {
                     "unlocked" -> {
-                        onShowToast("Unlocked & applied ${style.label}!")
+                        onShowToast(strings.moreUnlockedAppliedFmt.format(strings.clockStyleLabel(style)))
                         true
                     }
                     "already_unlocked" -> {
@@ -713,7 +723,7 @@ fun TimerScreen(
                         true
                     }
                     else -> {
-                        onShowToast("Need ${style.costXp} XP (or redeem a code in More)")
+                        onShowToast(strings.moreNeedXpOrCodeFmt.format(style.costXp))
                         false
                     }
                 }
@@ -809,6 +819,7 @@ private fun ModeSwitcherPill(
     onSelectMode: (TimerMode) -> Unit
 ) {
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
     val modes = TimerMode.entries
     val selectedIndex = modes.indexOf(activeMode).coerceAtLeast(0)
     val animatedIndexState = animateFloatAsState(
@@ -845,9 +856,9 @@ private fun ModeSwitcherPill(
             modes.forEach { mode ->
                 val isSelected = mode == activeMode
                 val label = when (mode) {
-                    TimerMode.FOCUS -> "Focus"
-                    TimerMode.COUNT_UP -> "Timer Mode"
-                    TimerMode.BREAK -> "Break (${breakMinutes}m)"
+                    TimerMode.FOCUS -> strings.modeFocus
+                    TimerMode.COUNT_UP -> strings.modeTimer
+                    TimerMode.BREAK -> "${strings.modeBreak} (${breakMinutes}${strings.commonMinShort})"
                 }
                 Box(
                     modifier = Modifier
@@ -860,9 +871,10 @@ private fun ModeSwitcherPill(
                     Text(
                         text = label,
                         color = if (isSelected) Color.White else colors.textSecondary,
-                        fontSize = 12.sp,
+                        fontSize = 11.5.sp,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -880,6 +892,7 @@ private fun SubjectFilterRow(
     onOpenAddDialog: () -> Unit
 ) {
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -897,10 +910,12 @@ private fun SubjectFilterRow(
                 .clickable { onSelectSubject(null) }
         ) {
             Text(
-                text = "All",
+                text = strings.commonAll,
                 color = if (allSelected) colors.textPrimary else colors.textSecondary,
                 fontSize = 12.sp,
                 fontWeight = if (allSelected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                softWrap = false,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
             )
         }
@@ -942,7 +957,7 @@ private fun SubjectFilterRow(
                     if (selected) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
-                            contentDescription = "Remove subject",
+                            contentDescription = strings.commonDelete,
                             tint = colors.textSecondary,
                             modifier = Modifier
                                 .size(14.dp)
@@ -974,10 +989,12 @@ private fun SubjectFilterRow(
                     modifier = Modifier.size(14.dp)
                 )
                 Text(
-                    text = "Add",
+                    text = strings.commonAdd,
                     color = colors.accentStart,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }
@@ -992,6 +1009,7 @@ private fun AddSubjectDialog(
     onAdd: (String, Long) -> Unit
 ) {
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
     var name by remember { mutableStateOf("") }
     var chosenColorHex by remember { mutableLongStateOf(StudyFlowUiState.SUBJECT_PALETTE.first()) }
 
@@ -1018,7 +1036,7 @@ private fun AddSubjectDialog(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
-                        text = "New Subject",
+                        text = strings.timerNewSubject,
                         color = colors.textPrimary,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
@@ -1026,7 +1044,7 @@ private fun AddSubjectDialog(
                     OutlinedTextField(
                         value = name,
                         onValueChange = { if (it.length <= 24) name = it },
-                        placeholder = { Text("e.g. Physics, Coding, History", color = colors.textSecondary) },
+                        placeholder = { Text(strings.timerSubjectPlaceholder, color = colors.textSecondary) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -1038,7 +1056,7 @@ private fun AddSubjectDialog(
                         )
                     )
                     Text(
-                        text = "Pick Color",
+                        text = strings.timerPickColor,
                         color = colors.textSecondary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
@@ -1087,7 +1105,7 @@ private fun AddSubjectDialog(
                                 .clickable(onClick = onDismiss)
                         ) {
                             Text(
-                                text = "Cancel",
+                                text = strings.commonCancel,
                                 color = colors.textSecondary,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -1107,7 +1125,7 @@ private fun AddSubjectDialog(
                             modifier = Modifier.weight(1f)
                         ) {
                             Text(
-                                text = "Add",
+                                text = strings.commonAdd,
                                 color = Color.White,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold
@@ -1134,6 +1152,7 @@ private fun ClockStyleAndFontSheet(
     onDismiss: () -> Unit
 ) {
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
     val haptic = LocalHapticFeedback.current
     var previewLockedStyle by remember { mutableStateOf<ClockStyle?>(null) }
 
@@ -1181,7 +1200,7 @@ private fun ClockStyleAndFontSheet(
                                 modifier = Modifier.size(20.dp)
                             )
                             Text(
-                                text = "Clock Style & Font",
+                                text = strings.timerClockStyleAndFont,
                                 color = colors.textPrimary,
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold
@@ -1200,7 +1219,7 @@ private fun ClockStyleAndFontSheet(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
-                                contentDescription = "Close",
+                                contentDescription = strings.commonClose,
                                 tint = colors.textSecondary,
                                 modifier = Modifier.size(16.dp)
                             )
@@ -1228,7 +1247,7 @@ private fun ClockStyleAndFontSheet(
                     )
 
                     Text(
-                        text = "9 Clock Styles · Live Preview",
+                        text = strings.timerClockStylesPreview,
                         color = colors.textSecondary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
@@ -1287,7 +1306,7 @@ private fun ClockStyleAndFontSheet(
                                             pulse = previewPulse.value
                                         )
                                         Text(
-                                            text = style.label,
+                                            text = strings.clockStyleLabel(style),
                                             color = if (selected) colors.textPrimary else colors.textSecondary,
                                             fontSize = 10.5.sp,
                                             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
@@ -1312,7 +1331,7 @@ private fun ClockStyleAndFontSheet(
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Rounded.Lock,
-                                                    contentDescription = "Locked",
+                                                    contentDescription = strings.commonLocked,
                                                     tint = Color(0xFFFBBF24),
                                                     modifier = Modifier.size(9.dp)
                                                 )
@@ -1359,7 +1378,7 @@ private fun ClockStyleAndFontSheet(
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Text(
-                                        text = lockedPreview.label,
+                                        text = strings.clockStyleLabel(lockedPreview),
                                         color = colors.textPrimary,
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.Bold,
@@ -1367,7 +1386,7 @@ private fun ClockStyleAndFontSheet(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "Balance: $spendableXp XP",
+                                        text = "${strings.xpShopBalancePrefix}: $spendableXp XP",
                                         color = colors.textSecondary,
                                         fontSize = 11.sp,
                                         maxLines = 1,
@@ -1390,7 +1409,7 @@ private fun ClockStyleAndFontSheet(
                                             modifier = Modifier.size(13.dp)
                                         )
                                         Text(
-                                            text = "Unlock ${lockedPreview.costXp} XP",
+                                            text = strings.moreUnlockForXpFmt.format(lockedPreview.costXp),
                                             color = Color.White,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
@@ -1406,7 +1425,7 @@ private fun ClockStyleAndFontSheet(
                     Spacer(modifier = Modifier.height(2.dp))
 
                     Text(
-                        text = "6 Clock Fonts",
+                        text = strings.timerClockFontsCount,
                         color = colors.textSecondary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
@@ -1462,7 +1481,7 @@ private fun ClockStyleAndFontSheet(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "Done",
+                            text = strings.commonDone,
                             color = Color.White,
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.Bold
@@ -1485,6 +1504,7 @@ private fun FocusTaskPickerSheet(
     onDismiss: () -> Unit
 ) {
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
     var quickTitle by remember { mutableStateOf("") }
     var quickDuration by remember { mutableIntStateOf(25) }
 
@@ -1519,7 +1539,7 @@ private fun FocusTaskPickerSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Pick Focus Task",
+                            text = strings.timerPickTask,
                             color = colors.textPrimary,
                             fontSize = 17.sp,
                             fontWeight = FontWeight.Bold
@@ -1534,7 +1554,7 @@ private fun FocusTaskPickerSheet(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
-                                contentDescription = "Close",
+                                contentDescription = strings.commonClose,
                                 tint = colors.textSecondary,
                                 modifier = Modifier.size(16.dp)
                             )
@@ -1557,7 +1577,7 @@ private fun FocusTaskPickerSheet(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "Free Focus (No Task)",
+                                text = strings.timerFreeFocus,
                                 color = colors.textPrimary,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold
@@ -1600,7 +1620,7 @@ private fun FocusTaskPickerSheet(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "${task.durationMinutes} min",
+                                        text = "${task.durationMinutes} ${strings.commonMinShort}",
                                         color = colors.textSecondary,
                                         fontSize = 11.sp
                                     )
@@ -1619,7 +1639,7 @@ private fun FocusTaskPickerSheet(
 
                     // Quick add task right from Timer screen
                     Text(
-                        text = "Quick Add Task",
+                        text = strings.timerQuickAddTask,
                         color = colors.textSecondary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
@@ -1627,7 +1647,7 @@ private fun FocusTaskPickerSheet(
                     OutlinedTextField(
                         value = quickTitle,
                         onValueChange = { if (it.length <= 60) quickTitle = it },
-                        placeholder = { Text("What are you studying?", color = colors.textSecondary) },
+                        placeholder = { Text(strings.timerTaskTitlePlaceholder, color = colors.textSecondary) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -1653,7 +1673,7 @@ private fun FocusTaskPickerSheet(
                                     .clickable { quickDuration = mins }
                             ) {
                                 Text(
-                                    text = "${mins}m",
+                                    text = "$mins${strings.commonMinShort}",
                                     color = if (active) colors.textPrimary else colors.textSecondary,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -1676,10 +1696,13 @@ private fun FocusTaskPickerSheet(
                                 .clickable(onClick = onOpenFullTasksTab)
                         ) {
                             Text(
-                                text = "Open Tasks",
+                                text = strings.timerOpenTasks,
                                 color = colors.textPrimary,
-                                fontSize = 12.5.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1696,10 +1719,12 @@ private fun FocusTaskPickerSheet(
                             modifier = Modifier.weight(1f)
                         ) {
                             Text(
-                                text = "Add & Lock",
+                                text = strings.timerAddAndLock,
                                 color = Color.White,
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Bold
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }

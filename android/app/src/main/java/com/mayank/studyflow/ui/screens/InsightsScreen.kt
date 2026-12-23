@@ -84,6 +84,7 @@ import com.mayank.studyflow.ui.components.StudyFlowLogo
 import com.mayank.studyflow.ui.insights.WeeklyReportCardGenerator
 import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.GradientPillButton
+import com.mayank.studyflow.ui.theme.LocalAppStrings
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -107,6 +108,7 @@ fun InsightsScreen(
 ) {
     val insights = state.insights
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -121,7 +123,7 @@ fun InsightsScreen(
                     .padding(horizontal = 2.dp, vertical = 2.dp)
             ) {
                 Text(
-                    text = "Study Insights",
+                    text = strings.insightsTitle,
                     color = colors.textPrimary,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
@@ -129,7 +131,7 @@ fun InsightsScreen(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "Consistency trends, peak hours, streak defense & weekly report cards.",
+                    text = strings.insightsSubtitle,
                     color = colors.textSecondary,
                     fontSize = 12.5.sp
                 )
@@ -198,13 +200,13 @@ fun InsightsScreen(
             ) {
                 SectionHeaderRow(
                     icon = Icons.Rounded.History,
-                    title = "Recent Sessions",
-                    badgeText = if (insights.recentSessions.isEmpty()) "0 logged" else "${insights.recentSessions.size} recent"
+                    title = strings.insightsRecentSessions,
+                    badgeText = "${insights.recentSessions.size} ${strings.insightsLogged}"
                 )
                 if (insights.recentSessions.isEmpty()) {
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = "Complete your first focus session on the Timer tab to build your study log.",
+                        text = strings.insightsRecentEmpty,
                         color = colors.textSecondary,
                         fontSize = 12.5.sp,
                         lineHeight = 18.sp
@@ -288,6 +290,7 @@ private fun SectionHeaderRow(
 @Composable
 private fun FocusScoreCard(insights: InsightsUiState) {
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
     val targetFraction = (insights.focusScore / 100f).coerceIn(0f, 1f)
     val animatedProgress = remember { Animatable(0f) }
 
@@ -316,7 +319,7 @@ private fun FocusScoreCard(insights: InsightsUiState) {
     ) {
         SectionHeaderRow(
             icon = Icons.Rounded.TrendingUp,
-            title = "Focus Score",
+            title = strings.insightsFocusScore,
             badgeText = insights.focusTier,
             badgeColor = tierColor
         )
@@ -398,18 +401,18 @@ private fun FocusScoreCard(insights: InsightsUiState) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     MiniStatPill(
-                        label = "Total",
+                        label = strings.insightsTotal,
                         value = totalHoursText,
                         modifier = Modifier.weight(1f)
                     )
                     MiniStatPill(
-                        label = "Active",
-                        value = "${insights.activeDaysAllTime}d",
+                        label = strings.commonActive,
+                        value = "${insights.activeDaysAllTime}${strings.commonDayShort}",
                         modifier = Modifier.weight(1f)
                     )
                     MiniStatPill(
-                        label = "Best",
-                        value = "${insights.longestStreakDays}d",
+                        label = strings.insightsBest,
+                        value = "${insights.longestStreakDays}${strings.commonDayShort}",
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -460,6 +463,7 @@ private fun MiniStatPill(
 @Composable
 private fun WeeklyComparisonChartCard(weeklyComparison: List<WeeklyDayComparison>) {
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
     val haptic = LocalHapticFeedback.current
 
     val todayWeekdayIndex = remember {
@@ -468,12 +472,12 @@ private fun WeeklyComparisonChartCard(weeklyComparison: List<WeeklyDayComparison
     }
     var selectedDayIndex by remember { mutableIntStateOf(todayWeekdayIndex) }
 
-    val safeDays = remember(weeklyComparison) {
+    val safeDays = remember(weeklyComparison, strings) {
         if (weeklyComparison.size == 7) {
             weeklyComparison
         } else {
-            listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun").map {
-                WeeklyDayComparison(it, 0, 0, "", "")
+            listOf(1, 2, 3, 4, 5, 6, 0).map { dowIdx ->
+                WeeklyDayComparison(strings.weekdayShort(dowIdx), 0, 0, "", "")
             }
         }
     }
@@ -491,9 +495,9 @@ private fun WeeklyComparisonChartCard(weeklyComparison: List<WeeklyDayComparison
         else -> colors.textSecondary
     }
     val deltaLabel = when {
-        deltaMin > 0 -> "+${deltaMin}m vs last wk"
-        deltaMin < 0 -> "${deltaMin}m vs last wk"
-        else -> "Same as last wk"
+        deltaMin > 0 -> "+$deltaMin${strings.commonMinShort}"
+        deltaMin < 0 -> "$deltaMin${strings.commonMinShort}"
+        else -> "0${strings.commonMinShort}"
     }
 
     val lastWeekBarColor = Color(0xFF38BDF8).copy(alpha = if (colors.isDark) 0.52f else 0.62f)
@@ -506,7 +510,7 @@ private fun WeeklyComparisonChartCard(weeklyComparison: List<WeeklyDayComparison
     GlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
         SectionHeaderRow(
             icon = Icons.Rounded.BarChart,
-            title = "This Week vs. Last Week",
+            title = strings.insightsWeeklyCompare,
             badgeText = selectedDay.dayLabel,
             badgeColor = colors.accentStart
         )
@@ -517,8 +521,8 @@ private fun WeeklyComparisonChartCard(weeklyComparison: List<WeeklyDayComparison
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            LegendDotItem(color = colors.accentStart, label = "This Week")
-            LegendDotItem(color = lastWeekBarColor, label = "Last Week")
+            LegendDotItem(color = colors.accentStart, label = strings.insightsThisWeek)
+            LegendDotItem(color = lastWeekBarColor, label = strings.insightsLastWeek)
         }
         Spacer(modifier = Modifier.height(12.dp))
 
@@ -671,7 +675,7 @@ private fun WeeklyComparisonChartCard(weeklyComparison: List<WeeklyDayComparison
                     )
                     if (!hasAnyData) {
                         Text(
-                            text = "Start a focus session to compare weeks",
+                            text = strings.insightsCompareEmpty,
                             color = colors.textSecondary,
                             fontSize = 11.sp
                         )
@@ -717,12 +721,13 @@ private fun LegendDotItem(color: Color, label: String) {
 @Composable
 private fun ActivityHeatmapCard(heatmapDays: List<HeatmapDayCell>) {
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
     val haptic = LocalHapticFeedback.current
     val safeDays = remember(heatmapDays) {
         if (heatmapDays.size == 90) {
             heatmapDays
         } else {
-            List(90) { HeatmapDayCell("", "Day ${it + 1}", 0, 0, false) }
+            List(90) { HeatmapDayCell("", "${it + 1}", 0, 0, false) }
         }
     }
     var selectedIdx by remember { mutableIntStateOf(safeDays.lastIndex.coerceAtLeast(0)) }
@@ -732,11 +737,11 @@ private fun ActivityHeatmapCard(heatmapDays: List<HeatmapDayCell>) {
     GlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
         SectionHeaderRow(
             icon = Icons.Rounded.GridView,
-            title = "90-Day Activity",
+            title = strings.insightsHeatmap90,
             badgeText = if (selectedCell.isFrozen) {
-                "Frozen"
+                strings.insightsProtectedToday
             } else {
-                "${selectedCell.minutes}m"
+                "${selectedCell.minutes}${strings.commonMinShort}"
             },
             badgeColor = if (selectedCell.isFrozen) frozenColor else colors.accentStart
         )
@@ -822,7 +827,7 @@ private fun ActivityHeatmapCard(heatmapDays: List<HeatmapDayCell>) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Text(text = "Less", color = colors.textSecondary, fontSize = 9.5.sp)
+                Text(text = strings.insightsLess, color = colors.textSecondary, fontSize = 9.5.sp)
                 listOf(0f, 0.24f, 0.45f, 0.72f, 1f).forEach { alpha ->
                     Box(
                         modifier = Modifier
@@ -831,7 +836,7 @@ private fun ActivityHeatmapCard(heatmapDays: List<HeatmapDayCell>) {
                             .background(if (alpha == 0f) colors.pillBg else colors.accentStart.copy(alpha = alpha))
                     )
                 }
-                Text(text = "More", color = colors.textSecondary, fontSize = 9.5.sp)
+                Text(text = strings.insightsMore, color = colors.textSecondary, fontSize = 9.5.sp)
             }
         }
     }
@@ -844,6 +849,7 @@ private fun ActivityHeatmapCard(heatmapDays: List<HeatmapDayCell>) {
 @Composable
 private fun SubjectDonutCard(slices: List<SubjectTimeSlice>) {
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
     val totalMinutes = remember(slices) { slices.sumOf { it.minutes } }
     val sweepAnim = remember { Animatable(0f) }
 
@@ -855,8 +861,8 @@ private fun SubjectDonutCard(slices: List<SubjectTimeSlice>) {
     GlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
         SectionHeaderRow(
             icon = Icons.Rounded.PieChart,
-            title = "Time by Subject",
-            badgeText = if (slices.isEmpty()) "No logs" else "${slices.size} tracked"
+            title = strings.insightsSubjectDonut,
+            badgeText = "${slices.size}"
         )
         Spacer(modifier = Modifier.height(14.dp))
 
@@ -914,7 +920,7 @@ private fun SubjectDonutCard(slices: List<SubjectTimeSlice>) {
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "logged",
+                        text = strings.insightsLogged,
                         color = colors.textSecondary,
                         fontSize = 10.sp
                     )
@@ -927,7 +933,7 @@ private fun SubjectDonutCard(slices: List<SubjectTimeSlice>) {
             ) {
                 if (slices.isEmpty()) {
                     Text(
-                        text = "Tag your focus sessions with a subject to visualize your study balance here.",
+                        text = strings.insightsDonutEmpty,
                         color = colors.textSecondary,
                         fontSize = 12.sp,
                         lineHeight = 17.sp
@@ -969,7 +975,7 @@ private fun SubjectDonutCard(slices: List<SubjectTimeSlice>) {
                     }
                     if (slices.size > 5) {
                         Text(
-                            text = "+${slices.size - 5} more subjects",
+                            text = strings.insightsMoreSubjectsFmt.format(slices.size - 5),
                             color = colors.textSecondary,
                             fontSize = 11.sp
                         )
@@ -990,6 +996,7 @@ private fun PeakHoursCard(
     peakIndex: Int
 ) {
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
     val safeBuckets = remember(buckets) {
         if (buckets.size == 4) {
             buckets
@@ -1003,12 +1010,12 @@ private fun PeakHoursCard(
         }
     }
     val maxMin = remember(safeBuckets) { safeBuckets.maxOf { it.minutes }.coerceAtLeast(30) }
-    val peakLabel = if (peakIndex in safeBuckets.indices) safeBuckets[peakIndex].label else "Not set yet"
+    val peakLabel = if (peakIndex in safeBuckets.indices) safeBuckets[peakIndex].label else "—"
 
     GlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
         SectionHeaderRow(
             icon = Icons.Rounded.Schedule,
-            title = "Peak Study Hours",
+            title = strings.insightsPeakHours,
             badgeText = peakLabel,
             badgeColor = if (peakIndex >= 0) colors.warning else colors.textSecondary
         )
@@ -1088,6 +1095,7 @@ private fun PeakHoursCard(
 @Composable
 private fun WeeklyTasksCard(days: List<DailyTaskCount>) {
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
     val safeDays = remember(days) {
         if (days.size == 7) days else List(7) { DailyTaskCount("-", "", 0) }
     }
@@ -1097,8 +1105,8 @@ private fun WeeklyTasksCard(days: List<DailyTaskCount>) {
     GlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
         SectionHeaderRow(
             icon = Icons.Rounded.TaskAlt,
-            title = "7-Day Tasks Completed",
-            badgeText = "$totalTasks done",
+            title = strings.insightsTasks7Day,
+            badgeText = "$totalTasks ${strings.tasksCompleted.lowercase()}",
             badgeColor = if (totalTasks > 0) colors.success else colors.textSecondary
         )
         Spacer(modifier = Modifier.height(12.dp))
@@ -1159,7 +1167,7 @@ private fun WeeklyTasksCard(days: List<DailyTaskCount>) {
         if (totalTasks == 0) {
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Completed tasks will appear here as you check them off in the Tasks tab.",
+                text = strings.insightsTasksEmpty,
                 color = colors.textSecondary,
                 fontSize = 11.5.sp
             )
@@ -1182,13 +1190,14 @@ private fun StreakRescueCard(
     onShowToast: (String) -> Unit
 ) {
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
     val iceBlue = Color(0xFF38BDF8)
 
     GlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
         SectionHeaderRow(
             icon = Icons.Rounded.LocalFireDepartment,
-            title = "Streak & Rescue",
-            badgeText = if (isTodayFrozen) "Protected" else "$streakFreezes Freeze${if (streakFreezes == 1) "" else "s"}",
+            title = strings.insightsStreakRescue,
+            badgeText = if (isTodayFrozen) strings.insightsProtectedToday else "$streakFreezes ${strings.insightsFreezes}",
             badgeColor = if (isTodayFrozen || streakFreezes > 0) iceBlue else colors.warning
         )
         Spacer(modifier = Modifier.height(14.dp))
@@ -1198,19 +1207,19 @@ private fun StreakRescueCard(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             StreakMetricBox(
-                label = "Current",
-                value = "${currentStreak}d",
+                label = strings.insightsCurrent,
+                value = "$currentStreak${strings.commonDayShort}",
                 accent = colors.warning,
                 modifier = Modifier.weight(1f)
             )
             StreakMetricBox(
-                label = "Longest",
-                value = "${longestStreak}d",
+                label = strings.insightsLongest,
+                value = "$longestStreak${strings.commonDayShort}",
                 accent = colors.accentStart,
                 modifier = Modifier.weight(1f)
             )
             StreakMetricBox(
-                label = "Freezes",
+                label = strings.insightsFreezes,
                 value = "$streakFreezes",
                 accent = iceBlue,
                 modifier = Modifier.weight(1f)
@@ -1242,7 +1251,7 @@ private fun StreakRescueCard(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Protected Today",
+                            text = strings.insightsProtectedToday,
                             color = iceBlue,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold
@@ -1255,9 +1264,9 @@ private fun StreakRescueCard(
                     onClick = {
                         val applied = onApplyStreakFreeze()
                         if (applied) {
-                            onShowToast("Streak Freeze applied for today!")
+                            onShowToast(strings.insightsProtectedToday)
                         } else {
-                            onShowToast("Today is already protected.")
+                            onShowToast(strings.insightsProtectedToday)
                         }
                     },
                     modifier = Modifier.fillMaxWidth()
@@ -1269,10 +1278,13 @@ private fun StreakRescueCard(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "Apply Streak Freeze ($streakFreezes left)",
+                        text = strings.insightsApplyFreezeFmt.format(streakFreezes),
                         color = Color.White,
                         fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -1301,10 +1313,13 @@ private fun StreakRescueCard(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Get Streak Freeze in XP Shop",
+                            text = strings.insightsGetFreezeInShop,
                             color = colors.accentStart,
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -1360,6 +1375,7 @@ private fun WeeklyReportCardSection(
     onShowToast: (String) -> Unit
 ) {
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showThisWeek by remember { mutableStateOf(true) }
@@ -1370,7 +1386,7 @@ private fun WeeklyReportCardSection(
     GlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
         SectionHeaderRow(
             icon = Icons.Rounded.Share,
-            title = "Weekly Report Card",
+            title = strings.insightsReportCard,
             badgeText = "1080×1350 PNG"
         )
         Spacer(modifier = Modifier.height(12.dp))
@@ -1385,13 +1401,13 @@ private fun WeeklyReportCardSection(
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             ReportWeekTogglePill(
-                label = "This Week",
+                label = strings.insightsThisWeek,
                 selected = showThisWeek,
                 onClick = { showThisWeek = true },
                 modifier = Modifier.weight(1f)
             )
             ReportWeekTogglePill(
-                label = "Last Week",
+                label = strings.insightsLastWeek,
                 selected = !showThisWeek,
                 onClick = { showThisWeek = false },
                 modifier = Modifier.weight(1f)
@@ -1420,7 +1436,7 @@ private fun WeeklyReportCardSection(
                         }
                         isExporting = false
                         res.onFailure {
-                            onShowToast("Could not share report image.")
+                            onShowToast(strings.insightsReportFailed)
                         }
                     }
                 },
@@ -1434,10 +1450,12 @@ private fun WeeklyReportCardSection(
                     modifier = Modifier.size(15.dp)
                 )
                 Text(
-                    text = if (isExporting) "Working..." else "Share PNG",
+                    text = if (isExporting) "..." else "PNG",
                     color = Color.White,
                     fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
 
@@ -1452,10 +1470,10 @@ private fun WeeklyReportCardSection(
                                 WeeklyReportCardGenerator.saveReportPngToGallery(context, selectedReport)
                             }
                             isExporting = false
-                            res.onSuccess { msg ->
-                                onShowToast(msg)
+                            res.onSuccess {
+                                onShowToast(strings.insightsReportSaved)
                             }.onFailure {
-                                onShowToast("Could not save image to gallery.")
+                                onShowToast(strings.insightsReportFailed)
                             }
                         }
                     },
@@ -1478,10 +1496,13 @@ private fun WeeklyReportCardSection(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Save Image",
+                        text = strings.insightsSaveImage,
                         color = colors.textPrimary,
                         fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -1521,6 +1542,7 @@ private fun ReportWeekTogglePill(
 
 @Composable
 private fun DarkAuroraReportPreview(report: WeeklyReportData) {
+    val strings = LocalAppStrings.current
     val maxDayMin = remember(report.dailyMinutes) {
         (report.dailyMinutes.maxOrNull() ?: 0).coerceAtLeast(30)
     }
@@ -1558,7 +1580,7 @@ private fun DarkAuroraReportPreview(report: WeeklyReportData) {
                     border = BorderStroke(1.dp, Color(0x66F43F5E))
                 ) {
                     Text(
-                        text = "Lv ${report.level} · ${report.lifetimeXp} XP",
+                        text = "${strings.headerLevelShort} ${report.level} · ${report.lifetimeXp} XP",
                         color = Color(0xFFFBBF24),
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
@@ -1587,15 +1609,15 @@ private fun DarkAuroraReportPreview(report: WeeklyReportData) {
                         fontWeight = FontWeight.ExtraBold
                     )
                     Text(
-                        text = report.dateRangeLabel.ifBlank { "Past 7 Days" },
+                        text = report.dateRangeLabel.ifBlank { strings.insightsReportCard },
                         color = Color(0xFF94A3B8),
                         fontSize = 10.5.sp
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    PreviewStatChip(value = "${report.sessionsCount}", label = "Sess", accent = Color(0xFFF43F5E))
-                    PreviewStatChip(value = "${report.activeDays}/7", label = "Days", accent = Color(0xFF34D399))
-                    PreviewStatChip(value = "${report.streakDays}d", label = "Strk", accent = Color(0xFFFB923C))
+                    PreviewStatChip(value = "${report.sessionsCount}", label = strings.insightsReportSessionsShort, accent = Color(0xFFF43F5E))
+                    PreviewStatChip(value = "${report.activeDays}/7", label = strings.commonDays, accent = Color(0xFF34D399))
+                    PreviewStatChip(value = "${report.streakDays}${strings.commonDayShort}", label = strings.insightsReportStreakShort, accent = Color(0xFFFB923C))
                 }
             }
 
@@ -1668,6 +1690,7 @@ private fun PreviewStatChip(value: String, label: String, accent: Color) {
 @Composable
 private fun SessionHistoryRow(session: StudySessionLog) {
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
     val formatter = remember { SimpleDateFormat("MMM d · h:mm a", Locale.getDefault()) }
     val dateText = remember(session.timestampMs) {
         if (session.timestampMs > 0L) formatter.format(Date(session.timestampMs)) else session.dayKey
@@ -1675,7 +1698,7 @@ private fun SessionHistoryRow(session: StudySessionLog) {
     val subjectColor = session.subjectColorHex?.let { Color(it) } ?: colors.accentStart
     val titleText = session.taskTitle?.takeIf { it.isNotBlank() }
         ?: session.subjectName?.takeIf { it.isNotBlank() }
-        ?: "Focus Session"
+        ?: strings.fsTitleFocus
 
     GlassCard(
         modifier = Modifier.fillMaxWidth(),

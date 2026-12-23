@@ -130,6 +130,7 @@ import com.mayank.studyflow.ui.theme.BadgeSpec
 import com.mayank.studyflow.ui.theme.CompleteLookPreset
 import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.GradientPillButton
+import com.mayank.studyflow.ui.theme.LocalAppStrings
 import com.mayank.studyflow.ui.theme.PersonalizationCatalog
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
 import com.mayank.studyflow.ui.theme.SurfacePaletteSpec
@@ -154,6 +155,7 @@ private data class QuestItem(
     val title: String,
     val subtitle: String,
     val periodLabel: String,
+    val isDaily: Boolean,
     val current: Int,
     val target: Int,
     val xpReward: Int
@@ -245,7 +247,7 @@ fun MoreScreen(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val p = state.personalization
-    val strings = remember(p.languageCode) { PersonalizationCatalog.stringsFor(p.languageCode) }
+    val strings = LocalAppStrings.current
 
     // 6 clean collapsible divisions (only Appearance & Themes expanded by default for low RAM & clean scanning)
     var appearanceExpanded by remember { mutableStateOf(true) }
@@ -280,50 +282,56 @@ fun MoreScreen(
         state.todayMinutes,
         completedTasks,
         state.streakDays,
-        weekTotalMin
+        weekTotalMin,
+        strings
     ) {
         listOf(
             QuestItem(
                 id = "q_daily_focus_$dayStamp",
-                title = "Focus Sprint",
-                subtitle = "Log 25 minutes of deep focus today",
-                periodLabel = "DAILY",
+                title = strings.moreQuestFocusTitle,
+                subtitle = strings.moreQuestFocusSub,
+                periodLabel = strings.morePeriodDaily,
+                isDaily = true,
                 current = state.todayMinutes.coerceAtMost(25),
                 target = 25,
                 xpReward = 50
             ),
             QuestItem(
                 id = "q_daily_tasks_$dayStamp",
-                title = "Checklist Clear",
-                subtitle = "Complete 3 study tasks",
-                periodLabel = "DAILY",
+                title = strings.moreQuestTasksTitle,
+                subtitle = strings.moreQuestTasksSub,
+                periodLabel = strings.morePeriodDaily,
+                isDaily = true,
                 current = completedTasks.coerceAtMost(3),
                 target = 3,
                 xpReward = 60
             ),
             QuestItem(
                 id = "q_daily_streak_$dayStamp",
-                title = "Streak Keeper",
-                subtitle = "Reach a 3-day study streak",
-                periodLabel = "DAILY",
+                title = strings.moreQuestStreakTitle,
+                subtitle = strings.moreQuestStreakSub,
+                periodLabel = strings.morePeriodDaily,
+                isDaily = true,
                 current = state.streakDays.coerceAtMost(3),
                 target = 3,
                 xpReward = 75
             ),
             QuestItem(
                 id = "q_weekly_marathon_$weekStamp",
-                title = "Weekly Marathon",
-                subtitle = "Study 5 hours this week",
-                periodLabel = "WEEKLY",
+                title = strings.moreQuestMarathonTitle,
+                subtitle = strings.moreQuestMarathonSub,
+                periodLabel = strings.morePeriodWeekly,
+                isDaily = false,
                 current = weekTotalMin.coerceAtMost(300),
                 target = 300,
                 xpReward = 120
             ),
             QuestItem(
                 id = "q_weekly_tasks_$weekStamp",
-                title = "Task Master",
-                subtitle = "Complete 10 study tasks overall",
-                periodLabel = "WEEKLY",
+                title = strings.moreQuestMasterTitle,
+                subtitle = strings.moreQuestMasterSub,
+                periodLabel = strings.morePeriodWeekly,
+                isDaily = false,
                 current = completedTasks.coerceAtMost(10),
                 target = 10,
                 xpReward = 150
@@ -391,7 +399,7 @@ fun MoreScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "Themes, clocks, quests, audio & cloud sync",
+                        text = strings.moreSubtitle,
                         color = colors.textSecondary,
                         fontSize = 12.sp,
                         maxLines = 1,
@@ -434,9 +442,9 @@ fun MoreScreen(
                 icon = Icons.Rounded.Palette,
                 gradientStart = Color(0xFFEC4899),
                 gradientEnd = Color(0xFF8B5CF6),
-                title = "Appearance & Themes",
-                subtitle = "20 looks · 11 palettes · 16 accents · 27 walls",
-                statusText = if (p.proUnlocked) "All PRO" else "$unlockedLookCount/20",
+                title = strings.moreDivAppearanceTitle,
+                subtitle = strings.moreDivAppearanceSub,
+                statusText = if (p.proUnlocked) strings.moreAllPro else "$unlockedLookCount/20",
                 expanded = appearanceExpanded,
                 onToggle = {
                     tapHaptic()
@@ -446,8 +454,8 @@ fun MoreScreen(
             ) {
                 // 20 Complete Looks
                 SubHeading(
-                    label = "Complete Looks (${PersonalizationCatalog.COMPLETE_LOOKS.size})",
-                    trailing = if (!p.proUnlocked) "Unlock All" else "All Unlocked",
+                    label = String.format(strings.moreLooksCountFmt, PersonalizationCatalog.COMPLETE_LOOKS.size),
+                    trailing = if (!p.proUnlocked) strings.moreUnlockAll else strings.moreAllUnlocked,
                     onTrailingClick = if (!p.proUnlocked) {
                         {
                             tapHaptic()
@@ -475,7 +483,7 @@ fun MoreScreen(
                                         previewTarget = PreviewUnlockTarget.Look(look, palette, accent, wp)
                                     } else {
                                         onApplyLook(look)
-                                        onShowToast("Applied ${look.name}")
+                                        onShowToast(String.format(strings.moreAppliedFmt, look.name))
                                     }
                                 },
                             shape = RoundedCornerShape(16.dp),
@@ -532,7 +540,7 @@ fun MoreScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = if (!isUnlocked) "${look.costXp} XP · Tap preview" else if (palette.isDark) "Dark" else "Light",
+                                        text = if (!isUnlocked) "${look.costXp} XP · ${strings.moreTapPreview}" else if (palette.isDark) strings.commonDark else strings.commonLight,
                                         color = if (!isUnlocked) colors.warning else if (palette.isDark) Color(0xFF94A3B8) else Color(0xFF475569),
                                         fontSize = 9.5.sp,
                                         maxLines = 1,
@@ -547,7 +555,7 @@ fun MoreScreen(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 // 11 Surface Palettes
-                SubHeading(label = "Surface Palettes (${PersonalizationCatalog.PALETTES.size})")
+                SubHeading(label = String.format(strings.morePalettesCountFmt, PersonalizationCatalog.PALETTES.size))
                 Spacer(modifier = Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(PersonalizationCatalog.PALETTES, key = { it.id }) { palette ->
@@ -591,14 +599,14 @@ fun MoreScreen(
                                     if (!isUnlocked) {
                                         Icon(
                                             imageVector = Icons.Rounded.Lock,
-                                            contentDescription = "Locked",
+                                            contentDescription = strings.commonLocked,
                                             tint = if (palette.isDark) Color.White else Color(0xFF0F172A),
                                             modifier = Modifier.size(10.dp)
                                         )
                                     } else if (isSelected) {
                                         Icon(
                                             imageVector = Icons.Rounded.Check,
-                                            contentDescription = "Selected",
+                                            contentDescription = strings.commonDone,
                                             tint = colors.accentStart,
                                             modifier = Modifier.size(11.dp)
                                         )
@@ -614,7 +622,7 @@ fun MoreScreen(
                                         softWrap = false
                                     )
                                     Text(
-                                        text = if (!isUnlocked) "${palette.costXp} XP · Lock" else if (palette.isDark) "Dark" else "Light",
+                                        text = if (!isUnlocked) "${palette.costXp} XP · ${strings.commonLocked}" else if (palette.isDark) strings.commonDark else strings.commonLight,
                                         color = if (!isUnlocked) Color(0xFFFBBF24) else if (palette.isDark) Color(0xFF94A3B8) else Color(0xFF475569),
                                         fontSize = 9.5.sp,
                                         maxLines = 1,
@@ -629,7 +637,7 @@ fun MoreScreen(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 // 16 Gradient Accents
-                SubHeading(label = "Gradient Accents (${PersonalizationCatalog.ACCENTS.size})")
+                SubHeading(label = String.format(strings.moreAccentsCountFmt, PersonalizationCatalog.ACCENTS.size))
                 Spacer(modifier = Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(PersonalizationCatalog.ACCENTS, key = { it.id }) { accent ->
@@ -676,7 +684,7 @@ fun MoreScreen(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Rounded.Lock,
-                                                contentDescription = "Locked",
+                                                contentDescription = strings.commonLocked,
                                                 tint = Color.White,
                                                 modifier = Modifier.size(13.dp)
                                             )
@@ -685,7 +693,7 @@ fun MoreScreen(
                                     isSelected -> {
                                         Icon(
                                             imageVector = Icons.Rounded.Check,
-                                            contentDescription = "Selected",
+                                            contentDescription = strings.commonDone,
                                             tint = Color.White,
                                             modifier = Modifier.size(16.dp)
                                         )
@@ -717,7 +725,7 @@ fun MoreScreen(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 // 27 Native Wallpapers
-                SubHeading(label = "Wallpapers (${PersonalizationCatalog.WALLPAPERS.size})")
+                SubHeading(label = String.format(strings.moreWallpapersCountFmt, PersonalizationCatalog.WALLPAPERS.size))
                 Spacer(modifier = Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     items(PersonalizationCatalog.WALLPAPERS, key = { it.id }) { wp ->
@@ -807,8 +815,8 @@ fun MoreScreen(
                 icon = Icons.Rounded.Schedule,
                 gradientStart = Color(0xFF22D3EE),
                 gradientEnd = Color(0xFF3B82F6),
-                title = "Clocks & Typography",
-                subtitle = "9 animated styles · 6 real clock fonts",
+                title = strings.moreDivClocksTitle,
+                subtitle = strings.moreDivClocksSub,
                 statusText = "$unlockedClockCount/9",
                 expanded = clocksExpanded,
                 onToggle = {
@@ -837,7 +845,7 @@ fun MoreScreen(
                     label = "morePreviewPulse"
                 )
 
-                SubHeading(label = "Clock Styles (${ClockStyle.entries.size} · synced with Timer)")
+                SubHeading(label = String.format(strings.moreClockStylesSyncedFmt, ClockStyle.entries.size))
                 Spacer(modifier = Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(ClockStyle.entries, key = { it.key }) { style ->
@@ -859,7 +867,7 @@ fun MoreScreen(
                                         previewTarget = PreviewUnlockTarget.Clock(style)
                                     } else {
                                         onSelectClockStyle(style)
-                                        onShowToast("Clock: ${style.label}")
+                                        onShowToast(strings.clockStyleLabel(style))
                                     }
                                 }
                         ) {
@@ -878,7 +886,7 @@ fun MoreScreen(
                                         pulse = previewPulse.value
                                     )
                                     Text(
-                                        text = style.label,
+                                        text = strings.clockStyleLabel(style),
                                         color = if (selected) colors.textPrimary else colors.textSecondary,
                                         fontSize = 10.5.sp,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
@@ -903,7 +911,7 @@ fun MoreScreen(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Rounded.Lock,
-                                                contentDescription = "Locked",
+                                                contentDescription = strings.commonLocked,
                                                 tint = Color(0xFFFBBF24),
                                                 modifier = Modifier.size(9.dp)
                                             )
@@ -932,7 +940,7 @@ fun MoreScreen(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                SubHeading(label = "Clock Fonts (${ClockFont.entries.size} · real typeface)")
+                SubHeading(label = String.format(strings.moreClockFontsRealFmt, ClockFont.entries.size))
                 Spacer(modifier = Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(ClockFont.entries, key = { it.key }) { font ->
@@ -984,21 +992,21 @@ fun MoreScreen(
                 icon = Icons.Rounded.VolumeUp,
                 gradientStart = Color(0xFFF59E0B),
                 gradientEnd = Color(0xFFEF4444),
-                title = "Sound & Study Reminders",
-                subtitle = "5 chimes · 6 ambient tracks · test alert",
-                statusText = if (state.alertsEnabled) "Alerts On" else "Muted",
+                title = strings.moreDivSoundTitle,
+                subtitle = strings.moreDivSoundSub,
+                statusText = if (state.alertsEnabled) strings.moreAlertsOnStatus else strings.moreAlertsMutedStatus,
                 expanded = soundExpanded,
                 onToggle = {
                     tapHaptic()
                     soundExpanded = !soundExpanded
                 }
             ) {
-                SubHeading(label = "Completion Chime (tap to preview)")
+                SubHeading(label = strings.moreChimesHeading)
                 Spacer(modifier = Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(ChimeTone.entries, key = { it.key }) { tone ->
                         SelectableChip(
-                            label = tone.label,
+                            label = strings.chimeLabel(tone),
                             selected = state.timer.chimeTone == tone,
                             leadingIcon = Icons.Rounded.MusicNote,
                             onClick = {
@@ -1012,18 +1020,18 @@ fun MoreScreen(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                SubHeading(label = "Ambient Soundscape")
+                SubHeading(label = strings.moreAmbientHeading)
                 Spacer(modifier = Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(AmbientSound.entries, key = { it.key }) { sound ->
                         SelectableChip(
-                            label = sound.label,
+                            label = strings.ambientLabel(sound),
                             selected = state.timer.ambientSound == sound,
                             leadingIcon = Icons.Rounded.GraphicEq,
                             onClick = {
                                 tapHaptic()
                                 onSelectAmbientSound(sound)
-                                onShowToast("Ambient: ${sound.label}")
+                                onShowToast(strings.ambientLabel(sound))
                             }
                         )
                     }
@@ -1033,8 +1041,8 @@ fun MoreScreen(
 
                 SettingsToggleRow(
                     icon = Icons.Rounded.NotificationsActive,
-                    title = "Notifications & Alerts",
-                    subtitle = if (state.alertsEnabled) "Study reminders enabled" else "Tap to allow reminders",
+                    title = strings.moreAlertsTitle,
+                    subtitle = if (state.alertsEnabled) strings.moreAlertsOnSub else strings.moreAlertsOffSub,
                     checked = state.alertsEnabled,
                     onCheckedChange = {
                         tapHaptic()
@@ -1049,14 +1057,14 @@ fun MoreScreen(
                         if (NotificationHelper.hasNotificationPermission(context)) {
                             NotificationHelper.showNotification(
                                 context = context,
-                                title = "StudyFlow Test Alert",
-                                body = "Reminders and completion chimes are working cleanly.",
+                                title = strings.moreTestAlertTitle,
+                                body = strings.moreTestAlertBody,
                                 tag = "test_alert"
                             )
-                            onShowToast("Test alert & chime sent!")
+                            onShowToast(strings.moreTestAlertSent)
                         } else {
                             onToggleAlerts()
-                            onShowToast("Played chime — enable notifications to test banner")
+                            onShowToast(strings.moreTestAlertNeedPerm)
                         }
                     },
                     modifier = Modifier.fillMaxWidth()
@@ -1069,7 +1077,7 @@ fun MoreScreen(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Test Alert",
+                        text = strings.moreTestAlertBtn,
                         color = Color.White,
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
@@ -1082,8 +1090,8 @@ fun MoreScreen(
 
                 SettingsToggleRow(
                     icon = Icons.Rounded.Vibration,
-                    title = "Haptic Feedback",
-                    subtitle = "Subtle tactile taps on controls",
+                    title = strings.moreHapticsTitle,
+                    subtitle = strings.moreHapticsSub,
                     checked = p.hapticsEnabled,
                     onCheckedChange = { enabled ->
                         onToggleHaptics(enabled)
@@ -1099,9 +1107,9 @@ fun MoreScreen(
                 icon = Icons.Rounded.EmojiEvents,
                 gradientStart = Color(0xFF10B981),
                 gradientEnd = Color(0xFF0D9488),
-                title = "Quests, Badges & XP Shop",
-                subtitle = "Quests · 18 badges · Streak Freeze · 4 skins",
-                statusText = "$claimedToday / ${quests.size} Claimed",
+                title = strings.moreDivQuestsTitle,
+                subtitle = strings.moreDivQuestsSub,
+                statusText = String.format(strings.moreClaimedFmt, claimedToday, quests.size),
                 expanded = questsShopExpanded,
                 onToggle = {
                     tapHaptic()
@@ -1115,7 +1123,7 @@ fun MoreScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = strings.questsHeading,
+                        text = strings.moreQuestsHeading,
                         color = colors.textPrimary,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
@@ -1130,7 +1138,7 @@ fun MoreScreen(
                         border = BorderStroke(1.dp, colors.success.copy(alpha = 0.4f))
                     ) {
                         Text(
-                            text = "$claimedToday / ${quests.size} Claimed",
+                            text = String.format(strings.moreClaimedFmt, claimedToday, quests.size),
                             color = colors.success,
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.Bold,
@@ -1178,12 +1186,12 @@ fun MoreScreen(
                                             Icon(
                                                 imageVector = questVectorFor(quest.id),
                                                 contentDescription = null,
-                                                tint = if (quest.periodLabel == "DAILY") colors.accentStart else colors.warning,
+                                                tint = if (quest.isDaily) colors.accentStart else colors.warning,
                                                 modifier = Modifier.size(14.dp)
                                             )
                                             Text(
                                                 text = quest.periodLabel,
-                                                color = if (quest.periodLabel == "DAILY") colors.accentStart else colors.warning,
+                                                color = if (quest.isDaily) colors.accentStart else colors.warning,
                                                 fontSize = 9.5.sp,
                                                 fontWeight = FontWeight.ExtraBold,
                                                 maxLines = 1,
@@ -1213,12 +1221,12 @@ fun MoreScreen(
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Rounded.CheckCircle,
-                                                    contentDescription = "Claimed",
+                                                    contentDescription = strings.commonClaimed,
                                                     tint = colors.success,
                                                     modifier = Modifier.size(15.dp)
                                                 )
                                                 Text(
-                                                    text = "Done",
+                                                    text = strings.commonDone,
                                                     color = colors.success,
                                                     fontSize = 11.5.sp,
                                                     fontWeight = FontWeight.Bold,
@@ -1233,12 +1241,12 @@ fun MoreScreen(
                                                     tapHaptic()
                                                     val gained = onClaimQuestXp(quest.id, quest.xpReward)
                                                     if (gained > 0) {
-                                                        onShowToast("Claimed +$gained XP!")
+                                                        onShowToast("${strings.commonClaimed} +$gained XP!")
                                                     }
                                                 }
                                             ) {
                                                 Text(
-                                                    text = "Claim +${quest.xpReward}",
+                                                    text = String.format(strings.moreClaimBtnFmt, quest.xpReward),
                                                     color = Color.White,
                                                     fontSize = 11.sp,
                                                     fontWeight = FontWeight.Bold,
@@ -1306,7 +1314,7 @@ fun MoreScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = strings.badgesHeading,
+                        text = strings.moreBadgesHeading,
                         color = colors.textPrimary,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
@@ -1327,7 +1335,7 @@ fun MoreScreen(
                             }
                     ) {
                         Text(
-                            text = "View All (${unlockedBadgeIds.size} / ${PersonalizationCatalog.BADGES.size})",
+                            text = String.format(strings.moreViewAllFmt, unlockedBadgeIds.size, PersonalizationCatalog.BADGES.size),
                             color = colors.accentStart,
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.Bold,
@@ -1355,7 +1363,7 @@ fun MoreScreen(
                                         onShowToast("${badge.title} +$gained XP!")
                                     }
                                 } else if (unlocked) {
-                                    onShowToast("${badge.title} unlocked")
+                                    onShowToast(String.format(strings.moreBadgeUnlockedToastFmt, badge.title))
                                 } else {
                                     onShowToast(badge.criteria)
                                 }
@@ -1368,8 +1376,8 @@ fun MoreScreen(
 
                 // Streak Freeze Purchase Card
                 SubHeading(
-                    label = strings.shopHeading,
-                    trailing = "${state.spendableXp} XP available",
+                    label = strings.moreShopHeading,
+                    trailing = String.format(strings.moreXpAvailableFmt, state.spendableXp),
                     onTrailingClick = null
                 )
                 Spacer(modifier = Modifier.height(8.dp))
@@ -1402,13 +1410,13 @@ fun MoreScreen(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Streak Freeze",
+                                text = strings.moreStreakFreeze,
                                 color = colors.textPrimary,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Protect streak 1 day · Owned: ${state.insights.streakFreezes}",
+                                text = String.format(strings.moreStreakFreezeSubFmt, state.insights.streakFreezes),
                                 color = colors.textSecondary,
                                 fontSize = 11.5.sp
                             )
@@ -1418,9 +1426,9 @@ fun MoreScreen(
                                 tapHaptic()
                                 val ok = onPurchaseStreakFreeze()
                                 if (ok) {
-                                    onShowToast("Streak Freeze added!")
+                                    onShowToast(strings.xpShopFreezeAdded)
                                 } else {
-                                    onShowToast("Need ${PersonalizationCatalog.STREAK_FREEZE_COST_XP} XP")
+                                    onShowToast(String.format(strings.xpShopNeedXpFmt, PersonalizationCatalog.STREAK_FREEZE_COST_XP))
                                 }
                             }
                         ) {
@@ -1437,7 +1445,7 @@ fun MoreScreen(
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
-                SubHeading(label = "Study Buddy Skins (${PersonalizationCatalog.BUDDY_SKINS.size})")
+                SubHeading(label = String.format(strings.moreBuddySkinsFmt, PersonalizationCatalog.BUDDY_SKINS.size))
                 Spacer(modifier = Modifier.height(8.dp))
 
                 val skinRows = remember { PersonalizationCatalog.BUDDY_SKINS.chunked(2) }
@@ -1462,9 +1470,9 @@ fun MoreScreen(
                                         .clickable {
                                             tapHaptic()
                                             when (onBuyOrEquipSkin(skin.id, skin.costXp)) {
-                                                "purchased" -> onShowToast("${skin.name} unlocked & equipped!")
-                                                "equipped" -> onShowToast("Equipped ${skin.name}")
-                                                else -> onShowToast("Need ${skin.costXp} XP")
+                                                "purchased" -> onShowToast("${skin.name} · ${strings.commonEquipped}")
+                                                "equipped" -> onShowToast(String.format(strings.moreAppliedFmt, skin.name))
+                                                else -> onShowToast(String.format(strings.moreNeedXpFmt, skin.costXp))
                                             }
                                         },
                                     shape = RoundedCornerShape(16.dp),
@@ -1507,8 +1515,8 @@ fun MoreScreen(
                                         ) {
                                             Text(
                                                 text = when {
-                                                    equipped -> "Equipped"
-                                                    unlocked -> "Equip"
+                                                    equipped -> strings.commonEquipped
+                                                    unlocked -> strings.commonEquip
                                                     else -> "${skin.costXp} XP"
                                                 },
                                                 color = when {
@@ -1538,8 +1546,8 @@ fun MoreScreen(
                 icon = Icons.Rounded.Language,
                 gradientStart = Color(0xFF6366F1),
                 gradientEnd = Color(0xFFA855F7),
-                title = "Language & Guide",
-                subtitle = "6 languages · 3-frame quick tour",
+                title = strings.moreDivLangTitle,
+                subtitle = strings.moreDivLangSub,
                 statusText = currentLangLabel,
                 expanded = languageExpanded,
                 onToggle = {
@@ -1547,7 +1555,7 @@ fun MoreScreen(
                     languageExpanded = !languageExpanded
                 }
             ) {
-                SubHeading(label = "Language (${PersonalizationCatalog.LANGUAGES.size})")
+                SubHeading(label = String.format(strings.moreLanguageFmt, PersonalizationCatalog.LANGUAGES.size))
                 Spacer(modifier = Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(PersonalizationCatalog.LANGUAGES, key = { it.code }) { lang ->
@@ -1557,7 +1565,7 @@ fun MoreScreen(
                             onClick = {
                                 tapHaptic()
                                 onSelectLanguage(lang.code)
-                                onShowToast("Language: ${lang.englishLabel}")
+                                onShowToast(lang.nativeLabel)
                             }
                         )
                     }
@@ -1565,8 +1573,8 @@ fun MoreScreen(
                 Spacer(modifier = Modifier.height(14.dp))
                 UtilityRow(
                     icon = Icons.Rounded.Explore,
-                    title = "All-Features Guide",
-                    subtitle = "Replay the animated 3-frame StudyFlow tour",
+                    title = strings.moreGuideTitle,
+                    subtitle = strings.moreGuideSub,
                     onClick = {
                         tapHaptic()
                         onOpenGuide()
@@ -1581,9 +1589,9 @@ fun MoreScreen(
                 icon = Icons.Rounded.CloudQueue,
                 gradientStart = Color(0xFF38BDF8),
                 gradientEnd = Color(0xFF2563EB),
-                title = "Account, Redeem & Info",
-                subtitle = "Cloud sync · code unlock · updates & privacy",
-                statusText = if (state.cloudAccount.isSignedIn) "Synced" else "v${BuildConfig.VERSION_NAME}",
+                title = strings.moreDivAccountTitle,
+                subtitle = strings.moreDivAccountSub,
+                statusText = if (state.cloudAccount.isSignedIn) strings.moreSyncedStatus else "v${BuildConfig.VERSION_NAME}",
                 expanded = accountExpanded,
                 onToggle = {
                     tapHaptic()
@@ -1591,9 +1599,9 @@ fun MoreScreen(
                 }
             ) {
                 val cloud = state.cloudAccount
-                val lastSyncLabel = remember(cloud.lastSyncedAtMs) {
+                val lastSyncLabel = remember(cloud.lastSyncedAtMs, strings.moreNotSyncedYet) {
                     if (cloud.lastSyncedAtMs <= 0L) {
-                        "Not synced yet"
+                        strings.moreNotSyncedYet
                     } else {
                         SimpleDateFormat("MMM d, h:mm a", Locale.US).format(Date(cloud.lastSyncedAtMs))
                     }
@@ -1685,7 +1693,7 @@ fun MoreScreen(
                                         )
                                     }
                                     Text(
-                                        text = "Last synced: $lastSyncLabel",
+                                        text = String.format(strings.moreLastSyncedFmt, lastSyncLabel),
                                         color = colors.success,
                                         fontSize = 10.5.sp,
                                         fontWeight = FontWeight.SemiBold,
@@ -1723,7 +1731,7 @@ fun MoreScreen(
                                         )
                                     }
                                     Text(
-                                        text = if (cloud.isBusy) "Syncing..." else "Sync Now",
+                                        text = if (cloud.isBusy) strings.moreSyncing else strings.moreSyncNow,
                                         color = Color.White,
                                         fontSize = 12.5.sp,
                                         fontWeight = FontWeight.Bold,
@@ -1749,12 +1757,12 @@ fun MoreScreen(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.Logout,
-                                            contentDescription = "Sign Out",
+                                            contentDescription = strings.moreSignOut,
                                             tint = colors.textPrimary,
                                             modifier = Modifier.size(15.dp)
                                         )
                                         Text(
-                                            text = "Sign Out",
+                                            text = strings.moreSignOut,
                                             color = colors.textPrimary,
                                             fontSize = 12.5.sp,
                                             fontWeight = FontWeight.SemiBold,
@@ -1777,7 +1785,7 @@ fun MoreScreen(
                                         flowColor = colors.accentStart
                                     )
                                     Text(
-                                        text = "Account & Cloud Sync",
+                                        text = strings.moreAccountTitle,
                                         color = colors.textSecondary,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold
@@ -1787,9 +1795,9 @@ fun MoreScreen(
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = if (cloud.isConfigured) {
-                                    "Sign in with Google to automatically back up sessions, goals, themes & Pro unlocks across devices."
+                                    strings.moreAccountDesc
                                 } else {
-                                    "Add google-services.json in android/app/ to connect Google Sign-In & Firestore Cloud Sync."
+                                    strings.moreAccountNoConfig
                                 },
                                 color = colors.textSecondary,
                                 fontSize = 12.sp,
@@ -1823,10 +1831,12 @@ fun MoreScreen(
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
-                                            text = "Signing in...",
+                                            text = strings.moreSigningIn,
                                             color = Color(0xFF0F172A),
                                             fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            softWrap = false
                                         )
                                     } else {
                                         Text(
@@ -1837,10 +1847,12 @@ fun MoreScreen(
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
-                                            text = "Continue with Google",
+                                            text = strings.moreContinueGoogle,
                                             color = Color(0xFF0F172A),
                                             fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            softWrap = false
                                         )
                                     }
                                 }
@@ -1862,10 +1874,10 @@ fun MoreScreen(
                             )
                         }
                         val launched = runCatching {
-                            context.startActivity(Intent.createChooser(shareIntent, "Invite a Friend"))
+                            context.startActivity(Intent.createChooser(shareIntent, strings.moreInviteFriend))
                         }.isSuccess
                         if (!launched) {
-                            onShowToast("Share unavailable on this device")
+                            onShowToast(strings.moreShareUnavailable)
                         }
                     },
                     modifier = Modifier.fillMaxWidth()
@@ -1878,7 +1890,7 @@ fun MoreScreen(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Invite a Friend",
+                        text = strings.moreInviteFriend,
                         color = Color.White,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
@@ -1891,11 +1903,11 @@ fun MoreScreen(
 
                 UtilityRow(
                     icon = Icons.Rounded.CardGiftcard,
-                    title = "Redeem Code",
+                    title = strings.moreRedeemCode,
                     subtitle = if (p.proUnlocked) {
-                        "All Looks, Palettes, Accents, Wallpapers & Clocks unlocked"
+                        strings.moreRedeemSubUnlocked
                     } else {
-                        "Unlock all Looks, Palettes, Accents, Wallpapers & Clocks"
+                        strings.moreRedeemSubLocked
                     },
                     onClick = {
                         tapHaptic()
@@ -1906,11 +1918,11 @@ fun MoreScreen(
                 Spacer(modifier = Modifier.height(8.dp))
                 UtilityRow(
                     icon = Icons.Rounded.SystemUpdate,
-                    title = "Check for Updates",
-                    subtitle = "Installed: StudyFlow v${BuildConfig.VERSION_NAME}",
+                    title = strings.moreCheckUpdates,
+                    subtitle = String.format(strings.moreInstalledVersionFmt, BuildConfig.VERSION_NAME),
                     onClick = {
                         tapHaptic()
-                        onShowToast("You're on StudyFlow v${BuildConfig.VERSION_NAME}")
+                        onShowToast(String.format(strings.moreUpToDateFmt, BuildConfig.VERSION_NAME))
                         runCatching {
                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(RELEASES_URL)))
                         }
@@ -1919,15 +1931,15 @@ fun MoreScreen(
                 Spacer(modifier = Modifier.height(8.dp))
                 UtilityRow(
                     icon = Icons.Rounded.PrivacyTip,
-                    title = "Privacy Policy",
-                    subtitle = "Read how StudyFlow handles data",
+                    title = strings.morePrivacyPolicy,
+                    subtitle = "StudyFlow · ${strings.morePrivacyPolicy}",
                     onClick = {
                         tapHaptic()
                         val opened = runCatching {
                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_POLICY_URL)))
                         }.isSuccess
                         if (!opened) {
-                            onShowToast("Unable to open Privacy Policy link")
+                            onShowToast(strings.morePrivacyError)
                         }
                     }
                 )
@@ -1954,7 +1966,7 @@ fun MoreScreen(
                             modifier = Modifier.size(15.dp)
                         )
                         Text(
-                            text = "Reset App Data",
+                            text = strings.moreResetData,
                             color = colors.textSecondary.copy(alpha = 0.78f),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium
@@ -1997,7 +2009,7 @@ fun MoreScreen(
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
-                            text = "All Badges",
+                            text = strings.moreAllBadgesTitle,
                             color = colors.textPrimary,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.ExtraBold
@@ -2046,7 +2058,7 @@ fun MoreScreen(
                                                 onShowToast("${badge.title} +$gained XP!")
                                             }
                                         } else if (unlocked) {
-                                            onShowToast("${badge.title} unlocked")
+                                            onShowToast(String.format(strings.moreBadgeUnlockedToastFmt, badge.title))
                                         } else {
                                             onShowToast(badge.criteria)
                                         }
@@ -2097,7 +2109,7 @@ fun MoreScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = "Preview & Unlock",
+                            text = strings.morePreviewUnlockTitle,
                             color = colors.textPrimary,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.ExtraBold
@@ -2231,7 +2243,7 @@ fun MoreScreen(
                                                 fontWeight = FontWeight.Bold
                                             )
                                             Text(
-                                                text = if (currentPreview.palette.isDark) "Dark frosted glass surfaces" else "Light frosted glass surfaces",
+                                                text = if (currentPreview.palette.isDark) strings.commonDark else strings.commonLight,
                                                 color = if (currentPreview.palette.isDark) Color(0xFF94A3B8) else Color(0xFF475569),
                                                 fontSize = 11.5.sp
                                             )
@@ -2284,10 +2296,12 @@ fun MoreScreen(
                                     .padding(horizontal = 24.dp, vertical = 9.dp)
                             ) {
                                 Text(
-                                    text = "Start Focus · 25:00",
+                                    text = "${strings.timerStartFocus} · 25:00",
                                     color = Color.White,
                                     fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }
@@ -2367,14 +2381,25 @@ fun MoreScreen(
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
+                val previewDisplayTitle = when (currentPreview) {
+                    is PreviewUnlockTarget.Clock -> strings.clockStyleLabel(currentPreview.style)
+                    else -> currentPreview.title
+                }
+                val previewDisplaySubtitle = when (currentPreview) {
+                    is PreviewUnlockTarget.Look -> if (currentPreview.palette.isDark) strings.commonDark else strings.commonLight
+                    is PreviewUnlockTarget.Palette -> if (currentPreview.palette.isDark) strings.commonDark else strings.commonLight
+                    is PreviewUnlockTarget.Accent -> currentPreview.accent.name
+                    is PreviewUnlockTarget.Wallpaper -> if (currentPreview.wallpaper.isAnimated) "LIVE" else currentPreview.wallpaper.name
+                    is PreviewUnlockTarget.Clock -> strings.moreDivClocksTitle
+                }
                 Text(
-                    text = currentPreview.title,
+                    text = previewDisplayTitle,
                     color = colors.textPrimary,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
                 Text(
-                    text = currentPreview.subtitle,
+                    text = previewDisplaySubtitle,
                     color = colors.textSecondary,
                     fontSize = 12.sp,
                     textAlign = TextAlign.Center
@@ -2386,14 +2411,14 @@ fun MoreScreen(
                         tapHaptic()
                         when (onUnlockCustomization(currentPreview.category, currentPreview.itemId, currentPreview.costXp)) {
                             "unlocked" -> {
-                                onShowToast("Unlocked & applied ${currentPreview.title}!")
+                                onShowToast(String.format(strings.moreUnlockedAppliedFmt, previewDisplayTitle))
                                 previewTarget = null
                             }
                             "already_unlocked" -> {
-                                onShowToast("Applied ${currentPreview.title}")
+                                onShowToast(String.format(strings.moreAppliedFmt, previewDisplayTitle))
                                 previewTarget = null
                             }
-                            else -> onShowToast("Need ${currentPreview.costXp} XP (or redeem a code)")
+                            else -> onShowToast(String.format(strings.moreNeedXpOrCodeFmt, currentPreview.costXp))
                         }
                     },
                     modifier = Modifier.fillMaxWidth()
@@ -2406,7 +2431,7 @@ fun MoreScreen(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (canAfford) "Unlock for ${currentPreview.costXp} XP" else "Need ${currentPreview.costXp} XP",
+                        text = if (canAfford) String.format(strings.moreUnlockForXpFmt, currentPreview.costXp) else String.format(strings.moreNeedXpFmt, currentPreview.costXp),
                         color = Color.White,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
@@ -2446,7 +2471,7 @@ fun MoreScreen(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Redeem Code (Unlock All)",
+                            text = strings.moreRedeemUnlockAll,
                             color = colors.textPrimary,
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -2466,7 +2491,7 @@ fun MoreScreen(
             containerColor = colors.cardSurfaceElevated,
             title = {
                 Text(
-                    text = "Redeem Unlock Code",
+                    text = strings.moreRedeemDialogTitle,
                     color = colors.textPrimary,
                     fontWeight = FontWeight.Bold
                 )
@@ -2474,7 +2499,7 @@ fun MoreScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Enter your private StudyFlow code to unlock all 20 Looks, 11 Palettes, 16 Accents, 27 Wallpapers, and 9 Clock Styles.",
+                        text = strings.moreRedeemDialogBody,
                         color = colors.textSecondary,
                         fontSize = 12.5.sp
                     )
@@ -2485,7 +2510,7 @@ fun MoreScreen(
                             redeemError = null
                         },
                         singleLine = true,
-                        placeholder = { Text("Enter code") },
+                        placeholder = { Text(strings.moreRedeemPlaceholder) },
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = colors.accentStart,
                             unfocusedBorderColor = colors.cardBorder,
@@ -2510,18 +2535,18 @@ fun MoreScreen(
                             onUnlockAllLooks()
                             redeemDialogOpen = false
                             redeemInput = ""
-                            onShowToast("All Looks, Palettes, Accents, Wallpapers & Clocks unlocked!")
+                            onShowToast(strings.moreRedeemSuccess)
                         } else {
-                            redeemError = "Invalid code. Please double-check and try again."
+                            redeemError = strings.moreRedeemInvalid
                         }
                     }
                 ) {
-                    Text("Unlock", color = colors.accentStart, fontWeight = FontWeight.Bold)
+                    Text(strings.commonUnlock, color = colors.accentStart, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { redeemDialogOpen = false }) {
-                    Text("Cancel", color = colors.textSecondary)
+                    Text(strings.commonCancel, color = colors.textSecondary)
                 }
             }
         )
@@ -2534,14 +2559,14 @@ fun MoreScreen(
             containerColor = colors.cardSurfaceElevated,
             title = {
                 Text(
-                    text = "Reset App Data?",
+                    text = strings.moreResetDialogTitle,
                     color = colors.textPrimary,
                     fontWeight = FontWeight.Bold
                 )
             },
             text = {
                 Text(
-                    text = "This clears all study logs, tasks, exam targets, reminders, XP, and theme preferences on this device. This cannot be undone.",
+                    text = strings.moreResetDialogBody,
                     color = colors.textSecondary,
                     fontSize = 12.5.sp
                 )
@@ -2551,15 +2576,15 @@ fun MoreScreen(
                     onClick = {
                         resetDialogOpen = false
                         onResetAllData()
-                        onShowToast("App data reset")
+                        onShowToast(strings.moreResetDone)
                     }
                 ) {
-                    Text("Reset", color = Color(0xFFFB7185), fontWeight = FontWeight.Bold)
+                    Text(strings.commonReset, color = Color(0xFFFB7185), fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { resetDialogOpen = false }) {
-                    Text("Cancel", color = colors.textSecondary)
+                    Text(strings.commonCancel, color = colors.textSecondary)
                 }
             }
         )
@@ -2680,6 +2705,7 @@ private fun LockOverlayBadge(
     costXp: Int,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
     Box(
         modifier = modifier.background(Color.Black.copy(alpha = 0.36f))
     ) {
@@ -2698,7 +2724,7 @@ private fun LockOverlayBadge(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Lock,
-                    contentDescription = "Locked",
+                    contentDescription = strings.commonLocked,
                     tint = Color(0xFFFBBF24),
                     modifier = Modifier.size(9.dp)
                 )
@@ -2730,7 +2756,7 @@ private fun SelectedCheckBadge(
     ) {
         Icon(
             imageVector = Icons.Rounded.Check,
-            contentDescription = "Selected",
+            contentDescription = LocalAppStrings.current.commonDone,
             tint = Color.White,
             modifier = Modifier.size(11.dp)
         )
@@ -2828,6 +2854,7 @@ private fun BadgeTile(
     onClick: () -> Unit
 ) {
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
     val badgeAccent = Color(badge.accentHex)
     Surface(
         modifier = modifier
@@ -2872,8 +2899,8 @@ private fun BadgeTile(
             )
             Text(
                 text = when {
-                    claimed -> "Claimed"
-                    unlocked -> "Tap +${badge.xpReward} XP"
+                    claimed -> strings.commonClaimed
+                    unlocked -> String.format(strings.moreBadgeTapXpFmt, badge.xpReward)
                     else -> badge.criteria
                 },
                 color = when {

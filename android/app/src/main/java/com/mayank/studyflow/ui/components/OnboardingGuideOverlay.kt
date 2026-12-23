@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.GradientPillButton
 import com.mayank.studyflow.ui.theme.LiquidModalBackdrop
+import com.mayank.studyflow.ui.theme.LocalAppStrings
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
 import kotlinx.coroutines.launch
 
@@ -58,27 +59,6 @@ private data class GuideSlide(
     val title: String,
     val subtitle: String,
     val accentHex: Long
-)
-
-private val GUIDE_SLIDES = listOf(
-    GuideSlide(
-        icon = Icons.Rounded.Timer,
-        title = "Focus Without Friction",
-        subtitle = "Drag the dial ring smoothly from 1 to 180 minutes, pick 9 clock styles, 6 fonts, and offline ambient sounds.",
-        accentHex = 0xFFF43F5EL
-    ),
-    GuideSlide(
-        icon = Icons.Rounded.Insights,
-        title = "Track Momentum & Plan",
-        subtitle = "See Focus Score, 90-day heatmaps, exam countdowns, adaptive daily blocks, and share 1080×1350 PNG report cards.",
-        accentHex = 0xFF38BDF8L
-    ),
-    GuideSlide(
-        icon = Icons.Rounded.AutoAwesome,
-        title = "Customize & Level Up",
-        subtitle = "Earn XP from focus sessions, tasks & quests. Unlock 18 badges, Study Buddy skins, streak freezes, and 20 looks.",
-        accentHex = 0xFF34D399L
-    )
 )
 
 /**
@@ -107,9 +87,30 @@ fun OnboardingGuideOverlay(
             )
     ) {
         val colors = StudyFlowTheme.colors
-        val pagerState = rememberPagerState(pageCount = { GUIDE_SLIDES.size })
+        val strings = LocalAppStrings.current
+        val slides = listOf(
+            GuideSlide(
+                icon = Icons.Rounded.Timer,
+                title = strings.guideSlide1Title,
+                subtitle = strings.guideSlide1Sub,
+                accentHex = 0xFFF43F5EL
+            ),
+            GuideSlide(
+                icon = Icons.Rounded.Insights,
+                title = strings.guideSlide2Title,
+                subtitle = strings.guideSlide2Sub,
+                accentHex = 0xFF38BDF8L
+            ),
+            GuideSlide(
+                icon = Icons.Rounded.AutoAwesome,
+                title = strings.guideSlide3Title,
+                subtitle = strings.guideSlide3Sub,
+                accentHex = 0xFF34D399L
+            )
+        )
+        val pagerState = rememberPagerState(pageCount = { slides.size })
         val scope = rememberCoroutineScope()
-        val isLast = pagerState.currentPage == GUIDE_SLIDES.lastIndex
+        val isLast = pagerState.currentPage == slides.lastIndex
 
         LiquidModalBackdrop(
             onDismiss = {},
@@ -141,10 +142,12 @@ fun OnboardingGuideOverlay(
                         )
                     }
                     Text(
-                        text = "Skip",
+                        text = strings.commonSkip,
                         color = colors.textSecondary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
                             .clickable { onDismiss() }
@@ -158,7 +161,7 @@ fun OnboardingGuideOverlay(
                     state = pagerState,
                     modifier = Modifier.fillMaxWidth()
                 ) { page ->
-                    val slide = GUIDE_SLIDES[page]
+                    val slide = slides[page]
                     val accent = Color(slide.accentHex)
                     Column(
                         modifier = Modifier
@@ -219,7 +222,7 @@ fun OnboardingGuideOverlay(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    repeat(GUIDE_SLIDES.size) { idx ->
+                    repeat(slides.size) { idx ->
                         val active = idx == pagerState.currentPage
                         Box(
                             modifier = Modifier
@@ -247,10 +250,12 @@ fun OnboardingGuideOverlay(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = if (isLast) "Start Focusing" else "Next",
+                        text = if (isLast) strings.guideStartFocusing else strings.commonNext,
                         color = Color.White,
                         fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }

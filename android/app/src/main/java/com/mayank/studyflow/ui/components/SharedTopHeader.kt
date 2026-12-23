@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mayank.studyflow.data.StudyFlowUiState
+import com.mayank.studyflow.ui.theme.LocalAppStrings
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
 import com.mayank.studyflow.ui.theme.liquidGlassSurface
 import com.mayank.studyflow.ui.theme.liquidPressClickable
@@ -68,6 +69,7 @@ fun SharedTopHeader(
     modifier: Modifier = Modifier
 ) {
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
     val haptic = LocalHapticFeedback.current
     val rank = state.rankInfo
     val animatedXpProgressState = animateFloatAsState(
@@ -113,7 +115,7 @@ fun SharedTopHeader(
                         flowColor = colors.accentStart
                     )
                     Text(
-                        text = "Today: ${state.formattedTodayShort}",
+                        text = "${strings.headerToday}: ${state.formattedTodayShort}",
                         color = colors.textSecondary,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Medium,
@@ -190,7 +192,7 @@ fun SharedTopHeader(
                         } else {
                             Icons.Rounded.NotificationsOff
                         },
-                        contentDescription = if (state.alertsEnabled) "Alerts on" else "Alerts off",
+                        contentDescription = if (state.alertsEnabled) strings.headerAlertsOn else strings.headerAlertsOff,
                         tint = if (state.alertsEnabled) colors.success else colors.textSecondary,
                         modifier = Modifier.size(15.dp)
                     )
@@ -199,7 +201,7 @@ fun SharedTopHeader(
                 // Light/Dark Theme toggle button
                 HeaderIconButton(
                     icon = if (state.isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                    contentDescription = if (state.isDarkTheme) "Switch to Light Mode" else "Switch to Dark Mode",
+                    contentDescription = if (state.isDarkTheme) strings.headerLightMode else strings.headerDarkMode,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onToggleTheme()
@@ -209,7 +211,7 @@ fun SharedTopHeader(
                 // Settings gear button (navigates to More tab)
                 HeaderIconButton(
                     icon = Icons.Rounded.Settings,
-                    contentDescription = "Settings",
+                    contentDescription = strings.headerSettings,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onOpenSettings()
@@ -246,19 +248,21 @@ fun SharedTopHeader(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Lv ${rank.level} · ${rank.rankName}",
+                            text = "${strings.headerLevelShort} ${rank.level} · ${rank.rankName}",
                             color = colors.textPrimary,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                         Text(
-                            text = "${state.lifetimeXp} XP  ·  Daily ${state.dailyXp}/${state.dailyXpCap}",
+                            text = "${state.lifetimeXp} XP · ${strings.headerDaily} ${state.dailyXp}/${state.dailyXpCap}",
                             color = colors.textSecondary,
-                            fontSize = 10.5.sp,
+                            fontSize = 10.sp,
                             fontWeight = FontWeight.Medium,
-                            maxLines = 1
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
 
@@ -306,15 +310,17 @@ fun SharedTopHeader(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Storefront,
-                            contentDescription = "XP Shop",
+                            contentDescription = strings.xpShopTitle,
                             tint = colors.accentStart,
                             modifier = Modifier.size(13.dp)
                         )
                         Text(
-                            text = "Shop",
+                            text = strings.headerShop,
                             color = colors.accentStart,
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
                         )
                         if (state.spendableXp > 0) {
                             Spacer(modifier = Modifier.width(1.dp))

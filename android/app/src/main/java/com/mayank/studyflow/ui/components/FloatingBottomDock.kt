@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mayank.studyflow.data.StudyTab
 import com.mayank.studyflow.ui.theme.LiquidGlassDefaults
+import com.mayank.studyflow.ui.theme.LocalAppStrings
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
 import com.mayank.studyflow.ui.theme.liquidGlassSurface
 import com.mayank.studyflow.ui.theme.staticFrostedBlur
@@ -76,6 +77,7 @@ fun FloatingBottomDock(
     modifier: Modifier = Modifier
 ) {
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
     val haptic = LocalHapticFeedback.current
     val tabs = StudyTab.entries
     val selectedIndex = tabs.indexOf(activeTab).coerceAtLeast(0)
@@ -199,7 +201,7 @@ fun FloatingBottomDock(
                     ) {
                         Icon(
                             imageVector = tab.icon(),
-                            contentDescription = tab.label,
+                            contentDescription = strings.tabLabel(tab),
                             tint = tint,
                             modifier = Modifier
                                 .size(20.dp)
@@ -209,11 +211,12 @@ fun FloatingBottomDock(
                                 }
                         )
                         Text(
-                            text = tab.label,
+                            text = strings.tabLabel(tab),
                             color = if (isSelected) colors.textPrimary else colors.textSecondary,
-                            fontSize = 10.sp,
+                            fontSize = 9.5.sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 1,
+                            softWrap = false,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(top = 2.dp)
                         )
