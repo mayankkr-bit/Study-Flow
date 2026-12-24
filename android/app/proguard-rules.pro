@@ -59,8 +59,14 @@
 -dontwarn androidx.credentials.**
 -dontwarn com.google.android.libraries.identity.googleid.**
 
-# Google Play In-App Updates (Play Core)
+# Focus Blocker & Floating Study Buddy services/overlay
+-keep public class com.mayank.studyflow.StudyFlowBlockerService { *; }
+-keep public class com.mayank.studyflow.FloatingBuddyService { *; }
+-keep public class com.mayank.studyflow.BlockInterventionActivity { *; }
+
+# Google Play In-App Updates & In-App Review (Play Core)
 -keep class com.google.android.play.core.** { *; }
+-keep class com.google.android.play.core.review.** { *; }
 -dontwarn com.google.android.play.core.**
 
 # Media3 / ExoPlayer & optional transitive references

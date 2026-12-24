@@ -656,6 +656,21 @@ class AppStrings(
     val blockerMindfulBodyFmt: String get() = map["blockerMindfulBodyFmt"] ?: "Take 5 seconds before changing blocking for %s."
     val blockerMindfulWaitFmt: String get() = map["blockerMindfulWaitFmt"] ?: "Wait %ds..."
     val blockerMindfulConfirmBtn: String get() = map["blockerMindfulConfirmBtn"] ?: "Confirm Change"
+    val screenTimeTitle: String get() = map["screenTimeTitle"] ?: "Today's Screen Time"
+    val screenTimeSubtitle: String get() = map["screenTimeSubtitle"] ?: "Live device usage & focus balance"
+    val screenTimeTotalLabel: String get() = map["screenTimeTotalLabel"] ?: "Total today"
+    val screenTimeTopAppsTitle: String get() = map["screenTimeTopAppsTitle"] ?: "Top 3 Apps"
+    val screenTimeProductiveLabel: String get() = map["screenTimeProductiveLabel"] ?: "Productive"
+    val screenTimeDistractingLabel: String get() = map["screenTimeDistractingLabel"] ?: "Distracting"
+    val screenTimeOtherLabel: String get() = map["screenTimeOtherLabel"] ?: "Other"
+    val screenTimeEnableTitle: String get() = map["screenTimeEnableTitle"] ?: "Track Today's Screen Time"
+    val screenTimeEnableBody: String get() = map["screenTimeEnableBody"] ?: "Enable Usage Access to track daily app limits & screen time."
+    val screenTimeEnableBtn: String get() = map["screenTimeEnableBtn"] ?: "Enable Usage Access"
+    val screenTimeNoUsageYet: String get() = map["screenTimeNoUsageYet"] ?: "No foreground app usage recorded today yet."
+    val screenTimeTodayShort: String get() = map["screenTimeTodayShort"] ?: "today"
+    val blockStayLockedIn: String get() = map["blockStayLockedIn"] ?: "Stay locked in!"
+    val blockReturnBtn: String get() = map["blockReturnBtn"] ?: "Return to StudyFlow"
+    val blockGoHomeBtn: String get() = map["blockGoHomeBtn"] ?: "Go Home"
 
     override fun equals(other: Any?): Boolean =
         this === other || (other is AppStrings && code == other.code)
@@ -730,7 +745,7 @@ class AppStrings(
 }
 
 private fun englishStrings(): AppStrings = AppStrings(
-    map = buildMap(630) {
+    map = buildMap(645) {
         put("code", "en")
         put("commonDone", "Done")
         put("commonCancel", "Cancel")
@@ -1279,6 +1294,21 @@ private fun englishStrings(): AppStrings = AppStrings(
         put("blockerMindfulBodyFmt", "Take 5 seconds before changing blocking for %s.")
         put("blockerMindfulWaitFmt", "Wait %ds...")
         put("blockerMindfulConfirmBtn", "Confirm Change")
+        put("screenTimeTitle", "Today's Screen Time")
+        put("screenTimeSubtitle", "Live device usage & focus balance")
+        put("screenTimeTotalLabel", "Total today")
+        put("screenTimeTopAppsTitle", "Top 3 Apps")
+        put("screenTimeProductiveLabel", "Productive")
+        put("screenTimeDistractingLabel", "Distracting")
+        put("screenTimeOtherLabel", "Other")
+        put("screenTimeEnableTitle", "Track Today's Screen Time")
+        put("screenTimeEnableBody", "Enable Usage Access to track daily app limits & screen time.")
+        put("screenTimeEnableBtn", "Enable Usage Access")
+        put("screenTimeNoUsageYet", "No foreground app usage recorded today yet.")
+        put("screenTimeTodayShort", "today")
+        put("blockStayLockedIn", "Stay locked in!")
+        put("blockReturnBtn", "Return to StudyFlow")
+        put("blockGoHomeBtn", "Go Home")
         put("wbTitle", "Welcome back")
         put("wbBody", "Your focus sprint kept ticking while you were away. Pick up right where you left off or start fresh.")
         put("wbResumeBtn", "Resume Sprint")
@@ -1368,7 +1398,7 @@ private fun englishStrings(): AppStrings = AppStrings(
 )
 
 private fun hindiStrings(): AppStrings = AppStrings(
-    map = buildMap(630) {
+    map = buildMap(645) {
         put("code", "hi")
         put("commonDone", "हो गया")
         put("commonCancel", "रद्द करें")
@@ -1917,6 +1947,21 @@ private fun hindiStrings(): AppStrings = AppStrings(
         put("blockerMindfulBodyFmt", "%s के लिए ब्लॉकिंग बदलने से पहले 5 सेकंड रुकें।")
         put("blockerMindfulWaitFmt", "%d सेकंड रुकें...")
         put("blockerMindfulConfirmBtn", "बदलाव की पुष्टि करें")
+        put("screenTimeTitle", "आज का स्क्रीन टाइम")
+        put("screenTimeSubtitle", "लाइव फ़ोन उपयोग और फ़ोकस संतुलन")
+        put("screenTimeTotalLabel", "आज कुल")
+        put("screenTimeTopAppsTitle", "शीर्ष 3 ऐप्स")
+        put("screenTimeProductiveLabel", "उत्पादक")
+        put("screenTimeDistractingLabel", "ध्यान भटकाने वाले")
+        put("screenTimeOtherLabel", "अन्य")
+        put("screenTimeEnableTitle", "आज का स्क्रीन टाइम ट्रैक करें")
+        put("screenTimeEnableBody", "दैनिक ऐप सीमाएँ और स्क्रीन टाइम ट्रैक करने के लिए उपयोग एक्सेस चालू करें।")
+        put("screenTimeEnableBtn", "उपयोग एक्सेस चालू करें")
+        put("screenTimeNoUsageYet", "आज अभी तक कोई ऐप उपयोग दर्ज नहीं हुआ है।")
+        put("screenTimeTodayShort", "आज")
+        put("blockStayLockedIn", "फ़ोकस बनाए रखें!")
+        put("blockReturnBtn", "StudyFlow पर लौटें")
+        put("blockGoHomeBtn", "होम पर जाएँ")
         put("wbTitle", "वापसी पर स्वागत है")
         put("wbBody", "आपके बाहर रहने पर भी स्प्रिंट चलता रहा। जहाँ छोड़ा था वहीं से जारी रखें या फिर से शुरू करें।")
         put("wbResumeBtn", "जारी रखें")
@@ -2006,7 +2051,7 @@ private fun hindiStrings(): AppStrings = AppStrings(
 )
 
 private fun spanishStrings(): AppStrings = AppStrings(
-    map = buildMap(630) {
+    map = buildMap(645) {
         put("code", "es")
         put("commonDone", "Listo")
         put("commonCancel", "Cancelar")
@@ -2555,6 +2600,21 @@ private fun spanishStrings(): AppStrings = AppStrings(
         put("blockerMindfulBodyFmt", "Tómate 5 segundos antes de cambiar %s.")
         put("blockerMindfulWaitFmt", "Espera %ds...")
         put("blockerMindfulConfirmBtn", "Confirmar cambio")
+        put("screenTimeTitle", "Tiempo de pantalla hoy")
+        put("screenTimeSubtitle", "Uso en vivo y equilibrio de enfoque")
+        put("screenTimeTotalLabel", "Total hoy")
+        put("screenTimeTopAppsTitle", "Top 3 apps")
+        put("screenTimeProductiveLabel", "Productivo")
+        put("screenTimeDistractingLabel", "Distractor")
+        put("screenTimeOtherLabel", "Otros")
+        put("screenTimeEnableTitle", "Sigue tu tiempo de pantalla")
+        put("screenTimeEnableBody", "Activa Acceso de uso para seguir límites diarios y tiempo de pantalla.")
+        put("screenTimeEnableBtn", "Activar Acceso de uso")
+        put("screenTimeNoUsageYet", "Aún no hay uso de apps registrado hoy.")
+        put("screenTimeTodayShort", "hoy")
+        put("blockStayLockedIn", "¡Mantén el enfoque!")
+        put("blockReturnBtn", "Volver a StudyFlow")
+        put("blockGoHomeBtn", "Ir al inicio")
         put("wbTitle", "Bienvenido de nuevo")
         put("wbBody", "Tu sesión siguió avanzando mientras no estabas. Continúa o reinicia ahora.")
         put("wbResumeBtn", "Reanudar")
@@ -2644,7 +2704,7 @@ private fun spanishStrings(): AppStrings = AppStrings(
 )
 
 private fun frenchStrings(): AppStrings = AppStrings(
-    map = buildMap(630) {
+    map = buildMap(645) {
         put("code", "fr")
         put("commonDone", "Fait")
         put("commonCancel", "Annuler")
@@ -3193,6 +3253,21 @@ private fun frenchStrings(): AppStrings = AppStrings(
         put("blockerMindfulBodyFmt", "Prenez 5 secondes avant de modifier %s.")
         put("blockerMindfulWaitFmt", "Patientez %ds...")
         put("blockerMindfulConfirmBtn", "Confirmer")
+        put("screenTimeTitle", "Temps d'écran du jour")
+        put("screenTimeSubtitle", "Utilisation en direct et équilibre focus")
+        put("screenTimeTotalLabel", "Total aujourd'hui")
+        put("screenTimeTopAppsTitle", "Top 3 apps")
+        put("screenTimeProductiveLabel", "Productif")
+        put("screenTimeDistractingLabel", "Distractif")
+        put("screenTimeOtherLabel", "Autre")
+        put("screenTimeEnableTitle", "Suivre votre temps d'écran")
+        put("screenTimeEnableBody", "Activez l'accès à l'utilisation pour suivre vos limites et votre temps d'écran.")
+        put("screenTimeEnableBtn", "Activer l'accès")
+        put("screenTimeNoUsageYet", "Aucune utilisation enregistrée aujourd'hui.")
+        put("screenTimeTodayShort", "auj.")
+        put("blockStayLockedIn", "Restez concentré !")
+        put("blockReturnBtn", "Retour à StudyFlow")
+        put("blockGoHomeBtn", "Accueil")
         put("wbTitle", "Bon retour")
         put("wbBody", "Ta session a continué pendant ton absence. Reprends ou recommence.")
         put("wbResumeBtn", "Reprendre")
@@ -3282,7 +3357,7 @@ private fun frenchStrings(): AppStrings = AppStrings(
 )
 
 private fun germanStrings(): AppStrings = AppStrings(
-    map = buildMap(630) {
+    map = buildMap(645) {
         put("code", "de")
         put("commonDone", "Fertig")
         put("commonCancel", "Abbrechen")
@@ -3831,6 +3906,21 @@ private fun germanStrings(): AppStrings = AppStrings(
         put("blockerMindfulBodyFmt", "Nimm dir 5 Sekunden vor dem Ändern von %s.")
         put("blockerMindfulWaitFmt", "Warte %ds...")
         put("blockerMindfulConfirmBtn", "Änderung bestätigen")
+        put("screenTimeTitle", "Heutige Bildschirmzeit")
+        put("screenTimeSubtitle", "Live-Nutzung & Fokus-Balance")
+        put("screenTimeTotalLabel", "Heute gesamt")
+        put("screenTimeTopAppsTitle", "Top 3 Apps")
+        put("screenTimeProductiveLabel", "Produktiv")
+        put("screenTimeDistractingLabel", "Ablenkend")
+        put("screenTimeOtherLabel", "Sonstige")
+        put("screenTimeEnableTitle", "Bildschirmzeit verfolgen")
+        put("screenTimeEnableBody", "Aktiviere Nutzungszugriff für tägliche App-Limits und Bildschirmzeit.")
+        put("screenTimeEnableBtn", "Nutzungszugriff aktivieren")
+        put("screenTimeNoUsageYet", "Heute wurde noch keine App-Nutzung erfasst.")
+        put("screenTimeTodayShort", "heute")
+        put("blockStayLockedIn", "Bleib fokussiert!")
+        put("blockReturnBtn", "Zurück zu StudyFlow")
+        put("blockGoHomeBtn", "Startbildschirm")
         put("wbTitle", "Willkommen zurück")
         put("wbBody", "Dein Sprint lief weiter. Mach genau hier weiter oder starte neu.")
         put("wbResumeBtn", "Fortsetzen")
@@ -3920,7 +4010,7 @@ private fun germanStrings(): AppStrings = AppStrings(
 )
 
 private fun portugueseStrings(): AppStrings = AppStrings(
-    map = buildMap(630) {
+    map = buildMap(645) {
         put("code", "pt")
         put("commonDone", "Feito")
         put("commonCancel", "Cancelar")
@@ -4469,6 +4559,21 @@ private fun portugueseStrings(): AppStrings = AppStrings(
         put("blockerMindfulBodyFmt", "Tire 5 segundos antes de alterar %s.")
         put("blockerMindfulWaitFmt", "Aguarde %ds...")
         put("blockerMindfulConfirmBtn", "Confirmar alteração")
+        put("screenTimeTitle", "Tempo de tela hoje")
+        put("screenTimeSubtitle", "Uso ao vivo e equilíbrio de foco")
+        put("screenTimeTotalLabel", "Total hoje")
+        put("screenTimeTopAppsTitle", "Top 3 apps")
+        put("screenTimeProductiveLabel", "Produtivo")
+        put("screenTimeDistractingLabel", "Distração")
+        put("screenTimeOtherLabel", "Outros")
+        put("screenTimeEnableTitle", "Acompanhe seu tempo de tela")
+        put("screenTimeEnableBody", "Ative o Acesso de uso para acompanhar limites diários e tempo de tela.")
+        put("screenTimeEnableBtn", "Ativar Acesso de uso")
+        put("screenTimeNoUsageYet", "Nenhum uso de app registrado hoje ainda.")
+        put("screenTimeTodayShort", "hoje")
+        put("blockStayLockedIn", "Mantenha o foco!")
+        put("blockReturnBtn", "Voltar ao StudyFlow")
+        put("blockGoHomeBtn", "Início")
         put("wbTitle", "Bem-vindo de volta")
         put("wbBody", "Sua sessão continuou enquanto você esteve fora. Continue ou reinicie.")
         put("wbResumeBtn", "Retomar")

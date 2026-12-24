@@ -44,6 +44,22 @@ data class InstalledAppItem(
     val usedMinutesToday: Int = 0
 )
 
+data class AppUsageRow(
+    val packageName: String,
+    val label: String,
+    val minutesToday: Int,
+    val icon: Drawable? = null,
+    val isProductive: Boolean = false,
+    val isDistracting: Boolean = false
+)
+
+data class ScreenTimeSummary(
+    val totalMinutes: Int = 0,
+    val productiveMinutes: Int = 0,
+    val distractingMinutes: Int = 0,
+    val topApps: List<AppUsageRow> = emptyList()
+)
+
 /**
  * SharedPreferences-backed store for Focus Blocker settings, daily app limits,
  * Play-Store-safe launcher app queries (NO QUERY_ALL_PACKAGES), and UsageStatsManager queries.
@@ -258,6 +274,88 @@ object BlockerStore {
 
     fun getTodayUsageMinutesFor(context: Context, packageName: String): Int {
         return getTodayUsageMinutesMap(context)[packageName] ?: 0
+    }
+
+    private val KNOWN_DISTRACTING_PACKAGES = setOf(
+        "com.instagram.android",
+        "com.google.android.youtube",
+        "com.facebook.katana",
+        "com.facebook.lite",
+        "com.snapchat.android",
+        "com.reddit.frontpage",
+        "com.twitter.android",
+        "com.zhiliaoapp.musically",
+        "com.ss.android.ugc.trill",
+        "com.netflix.mediaclient",
+        "tv.twitch.android.app",
+        "com.pinterest"
+    )
+
+    private fun isIgnoredSystemUsagePackage(pkg: String, selfPkg: String): Boolean {
+        if (pkg == selfPkg) return false
+        return pkg == "android" ||
+            pkg == "com.android.systemui" ||
+            pkg == "com.android.settings" ||
+            pkg == "com.google.android.packageinstaller" ||
+            pkg == "com.android.packageinstaller" ||
+            pkg == "com.google.android.permissioncontroller" ||
+            pkg == "com.android.permissioncontroller" ||
+            pkg.contains("launcher", ignoreCase = true) ||
+            pkg.contains("inputmethod", ignoreCase = true)
+    }
+
+    /**
+     * Builds a clean Screen Time summary for Today using UsageStatsManager.
+     * Filters out system launchers/systemui so totals reflect real user-facing apps.
+     */
+    fun getTodayScreenTimeSummary(context: Context): ScreenTimeSummary {
+        return try {
+            val usageMap = getTodayUsageMinutesMap(context)
+            if (usageMap.isEmpty()) return ScreenTimeSummary()
+
+            val selfPkg = context.packageName
+            val settings = load(context)
+            val distractingSet = settings.blockedPackages + settings.dailyLimitsMinutes.keys + KNOWN_DISTRACTING_PACKAGES
+
+            val filtered = usageMap.entries
+                .filter { (pkg, mins) -> mins > 0 && !isIgnoredSystemUsagePackage(pkg, selfPkg) }
+
+            if (filtered.isEmpty()) return ScreenTimeSummary()
+
+            val totalMinutes = filtered.sumOf { it.value }
+            val productiveMinutes = filtered
+                .filter { (pkg, _) -> pkg == selfPkg }
+                .sumOf { it.value }
+            val distractingMinutes = filtered
+                .filter { (pkg, _) -> pkg != selfPkg && distractingSet.contains(pkg) }
+                .sumOf { it.value }
+
+            val pm = context.packageManager
+            val topApps = filtered
+                .sortedByDescending { it.value }
+                .take(3)
+                .map { (pkg, mins) ->
+                    val label = if (pkg == selfPkg) "StudyFlow" else getAppLabel(context, pkg)
+                    val icon = runCatching { pm.getApplicationIcon(pkg) }.getOrNull()
+                    AppUsageRow(
+                        packageName = pkg,
+                        label = label,
+                        minutesToday = mins,
+                        icon = icon,
+                        isProductive = pkg == selfPkg,
+                        isDistracting = pkg != selfPkg && distractingSet.contains(pkg)
+                    )
+                }
+
+            ScreenTimeSummary(
+                totalMinutes = totalMinutes,
+                productiveMinutes = productiveMinutes,
+                distractingMinutes = distractingMinutes,
+                topApps = topApps
+            )
+        } catch (_: Throwable) {
+            ScreenTimeSummary()
+        }
     }
 
     fun getAppLabel(context: Context, packageName: String): String {

@@ -1,5 +1,6 @@
 package com.mayank.studyflow
 
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -28,11 +29,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mayank.studyflow.data.StudyFlowStateStore
 import com.mayank.studyflow.ui.components.BuddyMood
 import com.mayank.studyflow.ui.components.BuddyRobotAvatar
 import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.GradientPillButton
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
+import com.mayank.studyflow.ui.theme.appStringsFor
+import org.json.JSONObject
 
 /**
  * Clean full-screen Study Buddy intervention screen launched whenever a user opens a
@@ -49,21 +53,43 @@ class BlockInterventionActivity : ComponentActivity() {
         val dailyLimitMinutes = intent?.getIntExtra(EXTRA_DAILY_LIMIT_MINUTES, 0) ?: 0
         val isDailyLimit = reason == REASON_DAILY_LIMIT
 
+        var isDark = false
+        var paletteId = "pearl_white_crimson"
+        var accentId = "crimson_rose_coral"
+        var langCode = "en"
+        try {
+            val sp = getSharedPreferences(StudyFlowStateStore.PREFS_NAME, Context.MODE_PRIVATE)
+            val raw = sp.getString("state_json", null)
+            if (!raw.isNullOrBlank()) {
+                val root = JSONObject(raw)
+                isDark = root.optBoolean("isDarkTheme", false)
+                val pObj = root.optJSONObject("personalization")
+                if (pObj != null) {
+                    paletteId = pObj.optString("paletteId", paletteId).ifBlank { paletteId }
+                    accentId = pObj.optString("accentId", accentId).ifBlank { accentId }
+                    langCode = pObj.optString("languageCode", langCode).ifBlank { langCode }
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        val strings = appStringsFor(langCode)
+
         setContent {
             StudyFlowTheme(
-                isDarkTheme = false,
-                paletteId = "pearl_white_crimson",
-                accentId = "crimson_rose_coral"
+                isDarkTheme = isDark,
+                paletteId = paletteId,
+                accentId = accentId
             ) {
                 val colors = StudyFlowTheme.colors
+                val bgBrush = if (colors.isDark) {
+                    Brush.verticalGradient(listOf(colors.bgPrimary, colors.bgSecondary, colors.bgPrimary))
+                } else {
+                    Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFFFF5F7), Color(0xFFF8FAFC)))
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color(0xFFFFFFFF), Color(0xFFFFF5F7), Color(0xFFF8FAFC))
-                            )
-                        )
+                        .background(bgBrush)
                         .padding(WindowInsets.safeDrawing.asPaddingValues())
                         .padding(24.dp),
                     contentAlignment = Alignment.Center
@@ -88,7 +114,7 @@ class BlockInterventionActivity : ComponentActivity() {
                             Spacer(modifier = Modifier.height(4.dp))
 
                             Text(
-                                text = if (isDailyLimit) "Daily Limit Reached" else "Stay locked in!",
+                                text = if (isDailyLimit) strings.blockerDivLimitsTitle else strings.blockStayLockedIn,
                                 color = colors.textPrimary,
                                 fontSize = 24.sp,
                                 fontWeight = FontWeight.ExtraBold,
@@ -97,11 +123,11 @@ class BlockInterventionActivity : ComponentActivity() {
 
                             Text(
                                 text = if (isDailyLimit) {
-                                    "$appLabel has reached your ${dailyLimitMinutes}m daily budget for today."
+                                    "$appLabel — ${dailyLimitMinutes}m ${strings.blockerUsedTodaySuffix}"
                                 } else if (remainingMinutes > 0) {
-                                    "$appLabel is blocked · ${remainingMinutes}m remaining in your focus sprint."
+                                    "$appLabel · ${remainingMinutes}m"
                                 } else {
-                                    "$appLabel is blocked while your focus sprint is active."
+                                    appLabel
                                 },
                                 color = colors.textSecondary,
                                 fontSize = 14.sp,
@@ -124,7 +150,7 @@ class BlockInterventionActivity : ComponentActivity() {
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    text = "Return to StudyFlow",
+                                    text = strings.blockReturnBtn,
                                     color = Color.White,
                                     fontSize = 14.5.sp,
                                     fontWeight = FontWeight.Bold
@@ -142,7 +168,7 @@ class BlockInterventionActivity : ComponentActivity() {
                                 }
                             ) {
                                 Text(
-                                    text = "Go Home",
+                                    text = strings.blockGoHomeBtn,
                                     color = colors.textSecondary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold

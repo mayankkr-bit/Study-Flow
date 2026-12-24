@@ -7,11 +7,11 @@ on:
   workflow_dispatch:
     inputs:
       version_code:
-        description: "Optional versionCode override (default: 18)"
+        description: "Optional versionCode override (default: 19)"
         required: false
         type: string
       version_name:
-        description: "Optional versionName override (default: 2.0.3)"
+        description: "Optional versionName override (default: 2.1.0)"
         required: false
         type: string
 

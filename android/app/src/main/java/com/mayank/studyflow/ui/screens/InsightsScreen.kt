@@ -1,11 +1,15 @@
 package com.mayank.studyflow.ui.screens
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.Drawable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -41,6 +45,7 @@ import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.TrendingUp
@@ -48,6 +53,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -63,10 +69,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -74,10 +83,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.mayank.studyflow.PermissionsHelper
+import com.mayank.studyflow.data.BlockerStore
 import com.mayank.studyflow.data.DailyTaskCount
 import com.mayank.studyflow.data.HeatmapDayCell
 import com.mayank.studyflow.data.InsightsUiState
 import com.mayank.studyflow.data.PeakHourBucket
+import com.mayank.studyflow.data.ScreenTimeSummary
 import com.mayank.studyflow.data.StudyFlowUiState
 import com.mayank.studyflow.data.StudySessionLog
 import com.mayank.studyflow.data.SubjectTimeSlice
@@ -148,6 +163,11 @@ fun InsightsScreen(
         // 1. Focus Score Card
         item(key = "focus_score") {
             FocusScoreCard(insights = insights)
+        }
+
+        // 1a. Today's Screen Time Summary Card (UsageStatsManager)
+        item(key = "screen_time_summary") {
+            TodayScreenTimeCard()
         }
 
         // 1b. Compete / Global Leaderboard & Study Circles card
@@ -2055,5 +2075,382 @@ private fun SessionHistoryRow(session: StudySessionLog) {
                 }
             }
         }
+    }
+}
+
+private fun formatScreenTimeDuration(minutes: Int): String {
+    val safe = minutes.coerceAtLeast(0)
+    val hrs = safe / 60
+    val mins = safe % 60
+    return if (hrs > 0) "${hrs}h ${mins}m" else "${mins}m"
+}
+
+private fun usageDrawableToBitmap(drawable: Drawable?): ImageBitmap? {
+    drawable ?: return null
+    return try {
+        val w = drawable.intrinsicWidth.coerceIn(48, 96)
+        val h = drawable.intrinsicHeight.coerceIn(48, 96)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        drawable.setBounds(0, 0, canvas.width, canvas.height)
+        drawable.draw(canvas)
+        bmp.asImageBitmap()
+    } catch (_: Throwable) {
+        null
+    }
+}
+
+@Composable
+private fun TodayScreenTimeCard() {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
+    val isLight = !colors.isDark
+
+    var hasUsageAccess by remember { mutableStateOf(PermissionsHelper.hasUsageAccess(context)) }
+    var refreshTick by remember { mutableIntStateOf(0) }
+    var summary by remember { mutableStateOf(ScreenTimeSummary()) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasUsageAccess = PermissionsHelper.hasUsageAccess(context)
+                refreshTick++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(hasUsageAccess, refreshTick) {
+        if (hasUsageAccess) {
+            val loaded = withContext(Dispatchers.IO) {
+                BlockerStore.getTodayScreenTimeSummary(context)
+            }
+            summary = loaded
+        } else {
+            summary = ScreenTimeSummary()
+        }
+    }
+
+    val productiveColor = if (isLight) Color(0xFF059669) else Color(0xFF34D399)
+    val distractingColor = if (isLight) Color(0xFFE11D48) else Color(0xFFFB7185)
+    val otherColor = if (isLight) Color(0xFF94A3B8) else Color(0xFF64748B)
+
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
+    ) {
+        if (!hasUsageAccess) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.accentStart.copy(alpha = if (isLight) 0.12f else 0.18f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.BarChart,
+                        contentDescription = null,
+                        tint = colors.accentStart,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = strings.screenTimeEnableTitle,
+                        color = colors.textPrimary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = strings.screenTimeEnableBody,
+                        color = colors.textSecondary,
+                        fontSize = 11.5.sp,
+                        lineHeight = 15.5.sp
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            GradientPillButton(
+                onClick = { PermissionsHelper.openUsageAccessSettings(context) },
+                modifier = Modifier.fillMaxWidth(),
+                verticalPadding = 10.dp
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Smartphone,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = strings.screenTimeEnableBtn,
+                    color = Color.White,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        } else {
+            SectionHeaderRow(
+                icon = Icons.Rounded.Smartphone,
+                title = strings.screenTimeTitle,
+                badgeText = formatScreenTimeDuration(summary.totalMinutes)
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = strings.screenTimeSubtitle,
+                color = colors.textSecondary,
+                fontSize = 11.5.sp
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            if (summary.totalMinutes <= 0) {
+                Text(
+                    text = strings.screenTimeNoUsageYet,
+                    color = colors.textSecondary,
+                    fontSize = 12.sp
+                )
+            } else {
+                val total = summary.totalMinutes.coerceAtLeast(1)
+                val otherMinutes = (summary.totalMinutes - summary.productiveMinutes - summary.distractingMinutes)
+                    .coerceAtLeast(0)
+                val prodFrac = summary.productiveMinutes.toFloat() / total.toFloat()
+                val distFrac = summary.distractingMinutes.toFloat() / total.toFloat()
+                val otherFrac = otherMinutes.toFloat() / total.toFloat()
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    Column {
+                        Text(
+                            text = strings.screenTimeTotalLabel,
+                            color = colors.textSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = formatScreenTimeDuration(summary.totalMinutes),
+                            color = colors.textPrimary,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = (-0.5).sp
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = strings.screenTimeProductiveLabel,
+                                color = colors.textSecondary,
+                                fontSize = 10.sp
+                            )
+                            Text(
+                                text = formatScreenTimeDuration(summary.productiveMinutes),
+                                color = productiveColor,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = strings.screenTimeDistractingLabel,
+                                color = colors.textSecondary,
+                                fontSize = 10.sp
+                            )
+                            Text(
+                                text = formatScreenTimeDuration(summary.distractingMinutes),
+                                color = distractingColor,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(9.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (isLight) Color(0xFFE2E8F0) else Color.White.copy(alpha = 0.08f))
+                ) {
+                    if (prodFrac > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .weight(prodFrac.coerceAtLeast(0.02f))
+                                .fillMaxHeight()
+                                .background(productiveColor)
+                        )
+                    }
+                    if (distFrac > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .weight(distFrac.coerceAtLeast(0.02f))
+                                .fillMaxHeight()
+                                .background(distractingColor)
+                        )
+                    }
+                    if (otherFrac > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .weight(otherFrac.coerceAtLeast(0.02f))
+                                .fillMaxHeight()
+                                .background(otherColor.copy(alpha = if (isLight) 0.55f else 0.45f))
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    ScreenTimeLegendDot(
+                        color = productiveColor,
+                        label = "${strings.screenTimeProductiveLabel} ${formatScreenTimeDuration(summary.productiveMinutes)}"
+                    )
+                    ScreenTimeLegendDot(
+                        color = distractingColor,
+                        label = "${strings.screenTimeDistractingLabel} ${formatScreenTimeDuration(summary.distractingMinutes)}"
+                    )
+                    if (otherMinutes > 0) {
+                        ScreenTimeLegendDot(
+                            color = otherColor,
+                            label = "${strings.screenTimeOtherLabel} ${formatScreenTimeDuration(otherMinutes)}"
+                        )
+                    }
+                }
+
+                if (summary.topApps.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Text(
+                        text = strings.screenTimeTopAppsTitle,
+                        color = colors.textPrimary,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        summary.topApps.forEach { app ->
+                            val iconBitmap = remember(app.packageName) { usageDrawableToBitmap(app.icon) }
+                            val barColor = when {
+                                app.isProductive -> productiveColor
+                                app.isDistracting -> distractingColor
+                                else -> colors.accentStart
+                            }
+                            val frac = (app.minutesToday.toFloat() / total.toFloat()).coerceIn(0.04f, 1f)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                if (iconBitmap != null) {
+                                    Image(
+                                        bitmap = iconBitmap,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(barColor.copy(alpha = 0.14f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Smartphone,
+                                            contentDescription = null,
+                                            tint = barColor,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = app.label,
+                                            color = colors.textPrimary,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = formatScreenTimeDuration(app.minutesToday),
+                                            color = colors.textSecondary,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(5.dp)
+                                            .clip(RoundedCornerShape(50))
+                                            .background(if (isLight) Color(0xFFE2E8F0) else Color.White.copy(alpha = 0.08f))
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(frac)
+                                                .fillMaxHeight()
+                                                .clip(RoundedCornerShape(50))
+                                                .background(barColor)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScreenTimeLegendDot(color: Color, label: String) {
+    val colors = StudyFlowTheme.colors
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(7.dp)
+                .clip(CircleShape)
+                .background(color)
+        )
+        Text(
+            text = label,
+            color = colors.textSecondary,
+            fontSize = 10.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

@@ -1096,7 +1096,7 @@ private fun AppToggleRow(
             )
             if (app.usedMinutesToday > 0) {
                 Text(
-                    text = "${app.usedMinutesToday}m today",
+                    text = "${app.usedMinutesToday}m ${strings.screenTimeTodayShort}",
                     color = colors.textSecondary,
                     fontSize = 11.sp
                 )

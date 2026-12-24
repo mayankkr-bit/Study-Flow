@@ -41,8 +41,8 @@ if (!hasReleaseSigning) {
     )
 }
 
-val appVersionCode: Int = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 18
-val appVersionName: String = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "2.0.3"
+val appVersionCode: Int = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 19
+val appVersionName: String = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "2.1.0"
 
 android {
     namespace = "com.mayank.studyflow"
