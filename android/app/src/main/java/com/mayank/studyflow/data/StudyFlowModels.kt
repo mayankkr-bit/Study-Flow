@@ -234,7 +234,10 @@ data class PersonalizationState(
     val strictSessionsCompleted: Int = 0,
     val hasJoinedCircle: Boolean = false,
     val bestGlobalRank: Int = 0,
-    val unlockedPromoBadges: Set<String> = emptySet()
+    val unlockedPromoBadges: Set<String> = emptySet(),
+    val permissionsSetupSeen: Boolean = false,
+    val floatingBuddyEnabled: Boolean = false,
+    val focusBlockerEnabled: Boolean = false
 ) {
     val proUnlocked: Boolean
         get() = allLooksUnlocked

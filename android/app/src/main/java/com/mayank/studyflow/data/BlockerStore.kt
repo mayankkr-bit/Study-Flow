@@ -1,0 +1,277 @@
+package com.mayank.studyflow.data
+
+import android.app.usage.UsageStatsManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.drawable.Drawable
+import android.os.Build
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Calendar
+
+enum class ShortsBlockMode(val key: String) {
+    ALWAYS("always"),
+    FOCUS_ONLY("focus_only");
+
+    companion object {
+        fun fromKey(raw: String?): ShortsBlockMode =
+            entries.firstOrNull { it.key == raw } ?: FOCUS_ONLY
+    }
+}
+
+data class BlockerSettings(
+    val blockedPackages: Set<String> = emptySet(),
+    val blockYouTubeShorts: Boolean = false,
+    val blockInstagramReels: Boolean = false,
+    val blockFacebookReels: Boolean = false,
+    val blockSnapchatSpotlight: Boolean = false,
+    val shortsBlockMode: ShortsBlockMode = ShortsBlockMode.FOCUS_ONLY,
+    val dailyLimitsMinutes: Map<String, Int> = emptyMap(),
+    val strictLockLimits: Boolean = false
+) {
+    val anyShortsEnabled: Boolean
+        get() = blockYouTubeShorts || blockInstagramReels || blockFacebookReels || blockSnapchatSpotlight
+
+    val activeRuleCount: Int
+        get() = blockedPackages.size + dailyLimitsMinutes.size + (if (anyShortsEnabled) 1 else 0)
+}
+
+data class InstalledAppItem(
+    val packageName: String,
+    val label: String,
+    val icon: Drawable? = null,
+    val usedMinutesToday: Int = 0
+)
+
+/**
+ * SharedPreferences-backed store for Focus Blocker settings, daily app limits,
+ * Play-Store-safe launcher app queries (NO QUERY_ALL_PACKAGES), and UsageStatsManager queries.
+ * Committed synchronously so StudyFlowBlockerService sees every change immediately.
+ */
+object BlockerStore {
+    private const val PREFS_NAME = "studyflow_blocker_prefs"
+    private const val KEY_BLOCKED_PACKAGES = "blocked_packages"
+    private const val KEY_YT_SHORTS = "block_yt_shorts"
+    private const val KEY_IG_REELS = "block_ig_reels"
+    private const val KEY_FB_REELS = "block_fb_reels"
+    private const val KEY_SNAP_SPOTLIGHT = "block_snap_spotlight"
+    private const val KEY_SHORTS_MODE = "shorts_block_mode"
+    private const val KEY_DAILY_LIMITS_JSON = "daily_limits_json"
+    private const val KEY_STRICT_LOCK_LIMITS = "strict_lock_limits"
+    private const val KEY_STRICT_FOCUS_ACTIVE = "strict_focus_active"
+
+    val POPULAR_APP_CHIPS: List<Pair<String, List<String>>> = listOf(
+        "Instagram" to listOf("com.instagram.android"),
+        "YouTube" to listOf("com.google.android.youtube"),
+        "Facebook" to listOf("com.facebook.katana", "com.facebook.lite"),
+        "Snapchat" to listOf("com.snapchat.android"),
+        "Reddit" to listOf("com.reddit.frontpage"),
+        "X" to listOf("com.twitter.android"),
+        "Games" to listOf("game", "supercell", "mojang", "garena", "pubg", "roblox")
+    )
+
+    private fun prefs(context: Context) =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun load(context: Context): BlockerSettings {
+        val p = prefs(context)
+        val blockedSet = try {
+            val raw = p.getString(KEY_BLOCKED_PACKAGES, "[]").orEmpty()
+            val arr = JSONArray(raw)
+            buildSet {
+                for (i in 0 until arr.length()) {
+                    val pkg = arr.optString(i, "").trim()
+                    if (pkg.isNotEmpty()) add(pkg)
+                }
+            }
+        } catch (_: Throwable) {
+            emptySet()
+        }
+
+        val limitsMap = try {
+            val raw = p.getString(KEY_DAILY_LIMITS_JSON, "{}").orEmpty()
+            val obj = JSONObject(raw)
+            buildMap {
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val v = obj.optInt(k, 0)
+                    if (k.isNotBlank() && v > 0) put(k, v.coerceIn(1, 720))
+                }
+            }
+        } catch (_: Throwable) {
+            emptyMap()
+        }
+
+        return BlockerSettings(
+            blockedPackages = blockedSet,
+            blockYouTubeShorts = p.getBoolean(KEY_YT_SHORTS, false),
+            blockInstagramReels = p.getBoolean(KEY_IG_REELS, false),
+            blockFacebookReels = p.getBoolean(KEY_FB_REELS, false),
+            blockSnapchatSpotlight = p.getBoolean(KEY_SNAP_SPOTLIGHT, false),
+            shortsBlockMode = ShortsBlockMode.fromKey(p.getString(KEY_SHORTS_MODE, ShortsBlockMode.FOCUS_ONLY.key)),
+            dailyLimitsMinutes = limitsMap,
+            strictLockLimits = p.getBoolean(KEY_STRICT_LOCK_LIMITS, false)
+        )
+    }
+
+    fun save(context: Context, settings: BlockerSettings) {
+        val blockedArr = JSONArray()
+        settings.blockedPackages.sorted().forEach { blockedArr.put(it) }
+        val limitsObj = JSONObject()
+        settings.dailyLimitsMinutes.forEach { (pkg, mins) ->
+            if (pkg.isNotBlank() && mins > 0) limitsObj.put(pkg, mins.coerceIn(1, 720))
+        }
+        try {
+            prefs(context).edit()
+                .putString(KEY_BLOCKED_PACKAGES, blockedArr.toString())
+                .putBoolean(KEY_YT_SHORTS, settings.blockYouTubeShorts)
+                .putBoolean(KEY_IG_REELS, settings.blockInstagramReels)
+                .putBoolean(KEY_FB_REELS, settings.blockFacebookReels)
+                .putBoolean(KEY_SNAP_SPOTLIGHT, settings.blockSnapchatSpotlight)
+                .putString(KEY_SHORTS_MODE, settings.shortsBlockMode.key)
+                .putString(KEY_DAILY_LIMITS_JSON, limitsObj.toString())
+                .putBoolean(KEY_STRICT_LOCK_LIMITS, settings.strictLockLimits)
+                .commit()
+        } catch (_: Throwable) {
+        }
+    }
+
+    fun setStrictFocusActive(context: Context, active: Boolean) {
+        try {
+            prefs(context).edit().putBoolean(KEY_STRICT_FOCUS_ACTIVE, active).commit()
+        } catch (_: Throwable) {
+        }
+    }
+
+    fun isStrictFocusActive(context: Context): Boolean {
+        return try {
+            val (running, _) = getFocusTimerStatus(context)
+            running && prefs(context).getBoolean(KEY_STRICT_FOCUS_ACTIVE, false)
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /**
+     * Reads active Focus/Count-Up timer state directly from StudyFlow's persisted timer prefs.
+     * Returns Pair(isActiveFocusSession, remainingMinutes).
+     */
+    fun getFocusTimerStatus(context: Context): Pair<Boolean, Int> {
+        return try {
+            val sp = context.applicationContext.getSharedPreferences(
+                StudyFlowStateStore.PREFS_NAME,
+                Context.MODE_PRIVATE
+            )
+            val isRunning = sp.getBoolean("timer_running", false)
+            val mode = sp.getString("timer_mode", "focus").orEmpty()
+            if (!isRunning || mode.equals("break", ignoreCase = true)) {
+                return false to 0
+            }
+            val endEpochMs = sp.getLong("timer_end_epoch_ms", 0L)
+            if (mode.equals("count_up", ignoreCase = true)) {
+                return true to 0
+            }
+            val now = System.currentTimeMillis()
+            if (endEpochMs > now) {
+                val remMin = ((endEpochMs - now + 59_999L) / 60_000L).toInt().coerceAtLeast(1)
+                true to remMin
+            } else {
+                false to 0
+            }
+        } catch (_: Throwable) {
+            false to 0
+        }
+    }
+
+    /**
+     * Queries only launcher-visible installed apps via Intent.ACTION_MAIN + CATEGORY_LAUNCHER.
+     * Zero QUERY_ALL_PACKAGES permission required!
+     */
+    fun loadLaunchableApps(context: Context): List<InstalledAppItem> {
+        return try {
+            val pm = context.packageManager
+            val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.queryIntentActivities(intent, 0)
+            }
+            val usageMap = getTodayUsageMinutesMap(context)
+            val selfPkg = context.packageName
+            val seen = mutableSetOf<String>()
+            val items = mutableListOf<InstalledAppItem>()
+            for (ri in resolved) {
+                val pkg = ri.activityInfo?.packageName ?: continue
+                if (pkg == selfPkg || !seen.add(pkg)) continue
+                val label = runCatching { ri.loadLabel(pm)?.toString().orEmpty() }.getOrDefault("")
+                    .ifBlank { pkg.substringAfterLast('.') }
+                val icon = runCatching { ri.loadIcon(pm) }.getOrNull()
+                items.add(
+                    InstalledAppItem(
+                        packageName = pkg,
+                        label = label,
+                        icon = icon,
+                        usedMinutesToday = usageMap[pkg] ?: 0
+                    )
+                )
+            }
+            items.sortedBy { it.label.lowercase() }
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
+    /**
+     * Queries today's foreground usage duration (minutes) per package using UsageStatsManager.
+     * Returns empty map safely when Usage Access permission is not granted.
+     */
+    fun getTodayUsageMinutesMap(context: Context): Map<String, Int> {
+        return try {
+            val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
+                ?: return emptyMap()
+            val cal = Calendar.getInstance().apply {
+                set(Calendar.HOUR_OF_DAY, 0)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+            val startMs = cal.timeInMillis
+            val nowMs = System.currentTimeMillis()
+            val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, startMs, nowMs)
+                ?: return emptyMap()
+            val totals = mutableMapOf<String, Long>()
+            for (entry in stats) {
+                val pkg = entry.packageName ?: continue
+                val fgMs = entry.totalTimeInForeground
+                if (fgMs > 0L) {
+                    totals[pkg] = (totals[pkg] ?: 0L) + fgMs
+                }
+            }
+            totals.mapValues { (_, ms) -> (ms / 60_000L).toInt().coerceAtLeast(0) }
+        } catch (_: Throwable) {
+            emptyMap()
+        }
+    }
+
+    fun getTodayUsageMinutesFor(context: Context, packageName: String): Int {
+        return getTodayUsageMinutesMap(context)[packageName] ?: 0
+    }
+
+    fun getAppLabel(context: Context, packageName: String): String {
+        return try {
+            val pm = context.packageManager
+            val appInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getApplicationInfo(packageName, PackageManager.ApplicationInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getApplicationInfo(packageName, 0)
+            }
+            pm.getApplicationLabel(appInfo)?.toString().orEmpty().ifBlank { packageName }
+        } catch (_: Throwable) {
+            packageName.substringAfterLast('.')
+        }
+    }
+}

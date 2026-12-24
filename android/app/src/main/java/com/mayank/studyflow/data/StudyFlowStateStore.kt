@@ -240,6 +240,9 @@ class StudyFlowStateStore(context: Context) {
         val hasJoinedCircle = pObj.optBoolean("hasJoinedCircle", false)
         val bestGlobalRank = pObj.optInt("bestGlobalRank", 0).coerceAtLeast(0)
         val unlockedPromoBadges = readStringSet(pObj, "unlockedPromoBadges")
+        val permissionsSetupSeen = pObj.optBoolean("permissionsSetupSeen", false)
+        val floatingBuddyEnabled = pObj.optBoolean("floatingBuddyEnabled", false)
+        val focusBlockerEnabled = pObj.optBoolean("focusBlockerEnabled", false)
         val unlockedSkins = readStringSet(pObj, "unlockedSkins").toMutableSet().apply { add("classic") }
         val unlockedLooks = readStringSet(pObj, "unlockedLooks")
         val unlockedPalettes = readStringSet(pObj, "unlockedPalettes")
@@ -279,7 +282,10 @@ class StudyFlowStateStore(context: Context) {
             strictSessionsCompleted = strictSessionsCompleted,
             hasJoinedCircle = hasJoinedCircle,
             bestGlobalRank = bestGlobalRank,
-            unlockedPromoBadges = unlockedPromoBadges
+            unlockedPromoBadges = unlockedPromoBadges,
+            permissionsSetupSeen = permissionsSetupSeen,
+            floatingBuddyEnabled = floatingBuddyEnabled,
+            focusBlockerEnabled = focusBlockerEnabled
         )
     }
 
@@ -2894,6 +2900,34 @@ class StudyFlowStateStore(context: Context) {
         )
     }
 
+    fun markPermissionsSetupSeen() {
+        if (_uiState.value.personalization.permissionsSetupSeen) return
+        updateStateAndPersist(
+            transform = { st ->
+                st.copy(personalization = st.personalization.copy(permissionsSetupSeen = true))
+            },
+            persist = { json, st -> writePersonalization(json, st.personalization) }
+        )
+    }
+
+    fun setFloatingBuddyEnabled(enabled: Boolean) {
+        updateStateAndPersist(
+            transform = { st ->
+                st.copy(personalization = st.personalization.copy(floatingBuddyEnabled = enabled))
+            },
+            persist = { json, st -> writePersonalization(json, st.personalization) }
+        )
+    }
+
+    fun setFocusBlockerEnabled(enabled: Boolean) {
+        updateStateAndPersist(
+            transform = { st ->
+                st.copy(personalization = st.personalization.copy(focusBlockerEnabled = enabled))
+            },
+            persist = { json, st -> writePersonalization(json, st.personalization) }
+        )
+    }
+
     fun completeOnboardingSetup(dailyHours: Int, focusTags: List<String>) {
         val safeHours = dailyHours.coerceIn(1, 12).toFloat()
         setPlannerDailyHours(safeHours, persistNow = true)
@@ -2914,7 +2948,11 @@ class StudyFlowStateStore(context: Context) {
         reminderPrefs.edit().clear().apply()
         runCatching { NotificationHelper.syncReminders(appContext, "[]") }
         _uiState.value = loadInitialState().copy(
-            personalization = PersonalizationState(hasSeenOnboarding = true, tourCompleted = true)
+            personalization = PersonalizationState(
+                hasSeenOnboarding = true,
+                tourCompleted = true,
+                permissionsSetupSeen = true
+            )
         )
         mergeJson { json ->
             writePersonalization(json, _uiState.value.personalization)
@@ -2968,6 +3006,9 @@ class StudyFlowStateStore(context: Context) {
             put("hasJoinedCircle", p.hasJoinedCircle)
             put("bestGlobalRank", p.bestGlobalRank)
             put("unlockedPromoBadges", setToJsonArray(p.unlockedPromoBadges))
+            put("permissionsSetupSeen", p.permissionsSetupSeen)
+            put("floatingBuddyEnabled", p.floatingBuddyEnabled)
+            put("focusBlockerEnabled", p.focusBlockerEnabled)
         }
         json.put("personalization", pObj)
     }

@@ -1,0 +1,261 @@
+package com.mayank.studyflow
+
+import android.accessibilityservice.AccessibilityService
+import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.Toast
+import com.mayank.studyflow.data.BlockerStore
+import com.mayank.studyflow.data.ShortsBlockMode
+
+/**
+ * Lightweight, battery-efficient Accessibility Blocker Service for StudyFlow.
+ * - Strictly detects user-selected distracting apps (during Focus or after Daily Limit)
+ *   and short-video feeds (YouTube Shorts, Instagram Reels, Facebook Reels, Snapchat Spotlight).
+ * - NEVER reads, collects, logs, or transmits personal text, passwords, or screen content.
+ */
+class StudyFlowBlockerService : AccessibilityService() {
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var lastContentCheckMs = 0L
+    private var lastBlockTriggerMs = 0L
+    private var lastShortsBackMs = 0L
+    private var lastUsageRefreshMs = 0L
+    private var cachedUsageMinutes: Map<String, Int> = emptyMap()
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        event ?: return
+        val pkg = event.packageName?.toString() ?: return
+        if (pkg.isBlank() || shouldIgnorePackage(pkg)) return
+
+        val now = System.currentTimeMillis()
+        val settings = BlockerStore.load(this)
+        val (focusRunning, remainingMin) = BlockerStore.getFocusTimerStatus(this)
+
+        // 1. Check full-app Focus Block List (only while Focus/Count-Up timer is running)
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            if (focusRunning && settings.blockedPackages.contains(pkg)) {
+                triggerAppBlock(
+                    pkg = pkg,
+                    reason = BlockInterventionActivity.REASON_FOCUS_SESSION,
+                    remainingMinutes = remainingMin,
+                    dailyLimitMinutes = 0,
+                    nowMs = now
+                )
+                return
+            }
+
+            // 2. Check Daily App Timer Limits (cached every 30s for zero battery drain)
+            val limitMins = settings.dailyLimitsMinutes[pkg]
+            if (limitMins != null && limitMins > 0) {
+                if (now - lastUsageRefreshMs > 30_000L) {
+                    lastUsageRefreshMs = now
+                    cachedUsageMinutes = BlockerStore.getTodayUsageMinutesMap(this)
+                }
+                val usedMins = cachedUsageMinutes[pkg] ?: 0
+                if (usedMins >= limitMins) {
+                    triggerAppBlock(
+                        pkg = pkg,
+                        reason = BlockInterventionActivity.REASON_DAILY_LIMIT,
+                        remainingMinutes = remainingMin,
+                        dailyLimitMinutes = limitMins,
+                        nowMs = now
+                    )
+                    return
+                }
+            }
+        }
+
+        // 3. Check Reels / Shorts / Spotlight blocker (respects ALWAYS vs FOCUS_ONLY)
+        val shortsAllowedNow = settings.shortsBlockMode == ShortsBlockMode.ALWAYS || focusRunning
+        if (!shortsAllowedNow || !settings.anyShortsEnabled) return
+        if (!isShortVideoHostPackage(pkg, settings)) return
+
+        if (now - lastContentCheckMs < CONTENT_CHECK_THROTTLE_MS) return
+        lastContentCheckMs = now
+        if (now - lastShortsBackMs < SHORTS_BACK_COOLDOWN_MS) return
+
+        val root = try {
+            rootInActiveWindow
+        } catch (_: Throwable) {
+            null
+        } ?: return
+
+        try {
+            val matchedFeedLabel = detectShortVideoFeed(pkg, root, settings)
+            if (matchedFeedLabel != null) {
+                lastShortsBackMs = now
+                performGlobalAction(GLOBAL_ACTION_BACK)
+                mainHandler.post {
+                    runCatching {
+                        Toast.makeText(
+                            applicationContext,
+                            "$matchedFeedLabel blocked by StudyFlow",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            }
+        } catch (_: Throwable) {
+        } finally {
+            runCatching { root.recycle() }
+        }
+    }
+
+    override fun onInterrupt() {
+        // Nothing stateful to hold
+    }
+
+    private fun shouldIgnorePackage(pkg: String): Boolean {
+        return pkg == packageName ||
+            pkg == "com.android.systemui" ||
+            pkg == "com.android.settings" ||
+            pkg == "com.google.android.packageinstaller" ||
+            pkg == "com.android.packageinstaller" ||
+            pkg.contains("launcher", ignoreCase = true)
+    }
+
+    private fun isShortVideoHostPackage(
+        pkg: String,
+        settings: com.mayank.studyflow.data.BlockerSettings
+    ): Boolean {
+        return (settings.blockYouTubeShorts && pkg == PKG_YOUTUBE) ||
+            (settings.blockInstagramReels && pkg == PKG_INSTAGRAM) ||
+            (settings.blockFacebookReels && (pkg == PKG_FACEBOOK || pkg == PKG_FACEBOOK_LITE)) ||
+            (settings.blockSnapchatSpotlight && pkg == PKG_SNAPCHAT)
+    }
+
+    /**
+     * Shallow, capped DFS checking only known Shorts/Reels/Spotlight view IDs and selected labels.
+     * Hard-capped at 80 nodes & depth 14 for ultra-low CPU and battery footprint.
+     */
+    private fun detectShortVideoFeed(
+        pkg: String,
+        root: AccessibilityNodeInfo,
+        settings: com.mayank.studyflow.data.BlockerSettings
+    ): String? {
+        val targetViewIds: List<String>
+        val feedLabel: String
+        when {
+            pkg == PKG_YOUTUBE && settings.blockYouTubeShorts -> {
+                targetViewIds = YOUTUBE_SHORTS_IDS
+                feedLabel = "Shorts"
+            }
+            pkg == PKG_INSTAGRAM && settings.blockInstagramReels -> {
+                targetViewIds = INSTAGRAM_REELS_IDS
+                feedLabel = "Reels"
+            }
+            (pkg == PKG_FACEBOOK || pkg == PKG_FACEBOOK_LITE) && settings.blockFacebookReels -> {
+                targetViewIds = FACEBOOK_REELS_IDS
+                feedLabel = "Reels"
+            }
+            pkg == PKG_SNAPCHAT && settings.blockSnapchatSpotlight -> {
+                targetViewIds = SNAPCHAT_SPOTLIGHT_IDS
+                feedLabel = "Spotlight"
+            }
+            else -> return null
+        }
+
+        // Fast path: Android native findAccessibilityNodeInfosByViewId
+        for (id in targetViewIds) {
+            val hits = try {
+                root.findAccessibilityNodeInfosByViewId(id)
+            } catch (_: Throwable) {
+                null
+            }
+            if (!hits.isNullOrEmpty()) {
+                hits.forEach { runCatching { it.recycle() } }
+                return feedLabel
+            }
+        }
+
+        // Lightweight fallback: capped shallow scan for known feed container ID substrings
+        var visited = 0
+        val stack = ArrayDeque<Pair<AccessibilityNodeInfo, Int>>()
+        val ownedToRecycle = mutableListOf<AccessibilityNodeInfo>()
+        stack.add(root to 0)
+        try {
+            while (stack.isNotEmpty() && visited < MAX_SCAN_NODES) {
+                val (node, depth) = stack.removeLast()
+                visited++
+                val viewId = node.viewIdResourceName?.lowercase().orEmpty()
+                if (viewId.isNotEmpty() && targetViewIds.any { viewId.contains(it.substringAfter(":id/")) }) {
+                    return feedLabel
+                }
+                if (depth < MAX_SCAN_DEPTH) {
+                    val count = node.childCount
+                    for (i in 0 until count) {
+                        val child = try { node.getChild(i) } catch (_: Throwable) { null }
+                        if (child != null) {
+                            ownedToRecycle.add(child)
+                            stack.add(child to (depth + 1))
+                        }
+                    }
+                }
+            }
+        } finally {
+            ownedToRecycle.forEach { runCatching { it.recycle() } }
+        }
+        return null
+    }
+
+    private fun triggerAppBlock(
+        pkg: String,
+        reason: String,
+        remainingMinutes: Int,
+        dailyLimitMinutes: Int,
+        nowMs: Long
+    ) {
+        if (nowMs - lastBlockTriggerMs < BLOCK_TRIGGER_COOLDOWN_MS) return
+        lastBlockTriggerMs = nowMs
+        performGlobalAction(GLOBAL_ACTION_HOME)
+        val appLabel = BlockerStore.getAppLabel(this, pkg)
+        val blockIntent = Intent(this, BlockInterventionActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(BlockInterventionActivity.EXTRA_APP_LABEL, appLabel)
+            putExtra(BlockInterventionActivity.EXTRA_BLOCK_REASON, reason)
+            putExtra(BlockInterventionActivity.EXTRA_REMAINING_MINUTES, remainingMinutes)
+            putExtra(BlockInterventionActivity.EXTRA_DAILY_LIMIT_MINUTES, dailyLimitMinutes)
+        }
+        mainHandler.postDelayed({
+            runCatching { startActivity(blockIntent) }
+        }, 140L)
+    }
+
+    companion object {
+        private const val CONTENT_CHECK_THROTTLE_MS = 450L
+        private const val SHORTS_BACK_COOLDOWN_MS = 1_600L
+        private const val BLOCK_TRIGGER_COOLDOWN_MS = 1_200L
+        private const val MAX_SCAN_NODES = 80
+        private const val MAX_SCAN_DEPTH = 14
+
+        private const val PKG_YOUTUBE = "com.google.android.youtube"
+        private const val PKG_INSTAGRAM = "com.instagram.android"
+        private const val PKG_FACEBOOK = "com.facebook.katana"
+        private const val PKG_FACEBOOK_LITE = "com.facebook.lite"
+        private const val PKG_SNAPCHAT = "com.snapchat.android"
+
+        private val YOUTUBE_SHORTS_IDS = listOf(
+            "com.google.android.youtube:id/reel_watch_fragment_root",
+            "com.google.android.youtube:id/shorts_player",
+            "com.google.android.youtube:id/reel_player_page_container"
+        )
+        private val INSTAGRAM_REELS_IDS = listOf(
+            "com.instagram.android:id/clips_viewer_view_pager",
+            "com.instagram.android:id/clips_viewer",
+            "com.instagram.android:id/clips_video_container"
+        )
+        private val FACEBOOK_REELS_IDS = listOf(
+            "com.facebook.katana:id/fb_reels_container",
+            "com.facebook.katana:id/reels_viewer"
+        )
+        private val SNAPCHAT_SPOTLIGHT_IDS = listOf(
+            "com.snapchat.android:id/spotlight_player",
+            "com.snapchat.android:id/spotlight_root"
+        )
+    }
+}

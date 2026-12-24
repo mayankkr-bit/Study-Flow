@@ -1,7 +1,10 @@
 package com.mayank.studyflow
 
 import android.Manifest
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -18,12 +21,14 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.mayank.studyflow.audio.StudyFlowAudioEngine
 import com.mayank.studyflow.data.AmbientSound
+import com.mayank.studyflow.data.BlockerStore
 import com.mayank.studyflow.data.FirebaseSyncManager
 import com.mayank.studyflow.data.StudyFlowStateStore
 import com.mayank.studyflow.data.StudyTab
@@ -57,6 +62,41 @@ class MainActivity : ComponentActivity() {
     private var leftAppAtMs: Long = 0L
     private var quickAddFocusTrigger by mutableIntStateOf(0)
     private var pendingShortcutAction: String? = null
+    private var floatingBuddyReceiverRegistered = false
+
+    private val floatingBuddyPauseReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != FloatingBuddyService.ACTION_TOGGLE_PAUSE) return
+            if (!::stateStore.isInitialized) return
+            val st = stateStore.uiState.value
+            val t = st.timer
+            if (t.strictModeEnabled && t.mode != TimerMode.BREAK) return
+            if (t.isRunning) {
+                stateStore.pauseTimer()
+            } else {
+                stateStore.startOrResumeTimer()
+            }
+            stateStore.flushSave()
+            syncTimerForegroundService()
+            val updated = stateStore.uiState.value
+            val ut = updated.timer
+            if (updated.personalization.floatingBuddyEnabled && PermissionsHelper.hasOverlay(this@MainActivity)) {
+                FloatingBuddyService.startOrUpdate(
+                    context = this@MainActivity,
+                    isRunning = ut.isRunning,
+                    isCountUp = ut.mode == TimerMode.COUNT_UP,
+                    strictModeEnabled = ut.strictModeEnabled && ut.mode != TimerMode.BREAK,
+                    totalSeconds = ut.activeTargetMinutes * 60,
+                    remainingSeconds = ut.remainingSeconds,
+                    elapsedSeconds = ut.elapsedSeconds,
+                    endEpochMs = stateStore.getPersistedTimerEndEpochMs(),
+                    startEpochMs = stateStore.getPersistedTimerStartEpochMs(),
+                    skinId = updated.personalization.equippedSkinId,
+                    isDark = updated.isDarkTheme
+                )
+            }
+        }
+    }
 
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -97,6 +137,16 @@ class MainActivity : ComponentActivity() {
             audioEngine = StudyFlowAudioEngine()
             updateChecker = AppUpdateChecker(this)
             reviewManager = InAppReviewManager(this)
+            try {
+                ContextCompat.registerReceiver(
+                    this,
+                    floatingBuddyPauseReceiver,
+                    IntentFilter(FloatingBuddyService.ACTION_TOGGLE_PAUSE),
+                    ContextCompat.RECEIVER_NOT_EXPORTED
+                )
+                floatingBuddyReceiverRegistered = true
+            } catch (_: Throwable) {
+            }
 
         // Mirror cloud account updates cleanly into UI state
         lifecycleScope.launch {
@@ -175,19 +225,14 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            // Auto-request Android 13+ POST_NOTIFICATIONS once after onboarding completes
-            LaunchedEffect(showSplash, uiState.personalization.hasSeenOnboarding) {
-                if (!showSplash && uiState.personalization.hasSeenOnboarding && !requestedNotifAfterOnboarding) {
-                    requestedNotifAfterOnboarding = true
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                        !NotificationHelper.hasNotificationPermission(this@MainActivity)
-                    ) {
-                        try {
-                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        } catch (_: Throwable) {
-                        }
-                    }
-                }
+            // Notifications are now introduced cleanly in PermissionsSetupScreen (never forced on cold launch)
+
+            // Keep Focus Blocker's strict-lock state synced with live timer state
+            LaunchedEffect(uiState.timer.isRunning, uiState.timer.mode, uiState.timer.strictModeEnabled) {
+                val strictActive = uiState.timer.isRunning &&
+                    uiState.timer.mode != TimerMode.BREAK &&
+                    uiState.timer.strictModeEnabled
+                BlockerStore.setStrictFocusActive(this@MainActivity, strictActive)
             }
 
             // Keep system status/navigation bar icons legible across Dark & Light mode (and dark fullscreen)
@@ -509,6 +554,9 @@ class MainActivity : ComponentActivity() {
                     handleUpdateProfileDetails(displayName, gender, studyTrack)
                 },
                 onClearCloudStatusMessage = { syncManager.clearStatusMessage() },
+                onMarkPermissionsSetupSeen = { stateStore.markPermissionsSetupSeen() },
+                onToggleFloatingBuddy = { enabled -> stateStore.setFloatingBuddyEnabled(enabled) },
+                onToggleFocusBlocker = { enabled -> stateStore.setFocusBlockerEnabled(enabled) },
                 quickAddFocusTrigger = quickAddFocusTrigger,
                 bannerContent = {
                     AdMobAdaptiveBanner(adsInitialized = adsReady)
@@ -973,6 +1021,10 @@ class MainActivity : ComponentActivity() {
         if (!::stateStore.isInitialized) return
         val st = stateStore.uiState.value
         val t = st.timer
+        BlockerStore.setStrictFocusActive(
+            this,
+            t.isRunning && t.mode != TimerMode.BREAK && t.strictModeEnabled
+        )
         if (!t.isRunning) {
             FocusTimerService.stop(this)
             return
@@ -1000,6 +1052,8 @@ class MainActivity : ComponentActivity() {
 
     private fun handleCompletedSessionSideEffects(fireNotification: Boolean) {
         FocusTimerService.stop(this)
+        FloatingBuddyService.stop(this)
+        BlockerStore.setStrictFocusActive(this, false)
         val st = stateStore.uiState.value
         val t = st.timer
         val summary = st.lastCompletedSession
@@ -1077,11 +1131,28 @@ class MainActivity : ComponentActivity() {
             if (t.isRunning) {
                 syncTimerForegroundService()
             }
+            val p = stateStore.uiState.value.personalization
+            if (t.isRunning && t.mode != TimerMode.BREAK && p.floatingBuddyEnabled && PermissionsHelper.hasOverlay(this)) {
+                FloatingBuddyService.startOrUpdate(
+                    context = this,
+                    isRunning = true,
+                    isCountUp = t.mode == TimerMode.COUNT_UP,
+                    strictModeEnabled = t.strictModeEnabled,
+                    totalSeconds = t.activeTargetMinutes * 60,
+                    remainingSeconds = t.remainingSeconds,
+                    elapsedSeconds = t.elapsedSeconds,
+                    endEpochMs = stateStore.getPersistedTimerEndEpochMs(),
+                    startEpochMs = stateStore.getPersistedTimerStartEpochMs(),
+                    skinId = p.equippedSkinId,
+                    isDark = stateStore.uiState.value.isDarkTheme
+                )
+            }
         }
     }
 
     override fun onStart() {
         super.onStart()
+        FloatingBuddyService.stop(this)
         NotificationHelper.cancelAwayNudge(this)
         if (::stateStore.isInitialized && leftAppAtMs > 0L) {
             val awayMs = System.currentTimeMillis() - leftAppAtMs
@@ -1096,6 +1167,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        FloatingBuddyService.stop(this)
         if (::stateStore.isInitialized) {
             stateStore.refreshReminderCount()
             stateStore.syncNotificationPermission(NotificationHelper.hasNotificationPermission(this))
@@ -1132,6 +1204,11 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        FloatingBuddyService.stop(this)
+        if (floatingBuddyReceiverRegistered) {
+            runCatching { unregisterReceiver(floatingBuddyPauseReceiver) }
+            floatingBuddyReceiverRegistered = false
+        }
         if (::updateChecker.isInitialized) {
             updateChecker.release()
         }

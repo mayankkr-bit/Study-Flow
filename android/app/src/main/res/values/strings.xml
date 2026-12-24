@@ -11,4 +11,5 @@
     <string name="shortcut_focus_long">Start a 25-minute Fullscreen Focus sprint</string>
     <string name="shortcut_task_short">Quick Add Task</string>
     <string name="shortcut_task_long">Open Tasks Quick-Add bar</string>
+    <string name="blocker_accessibility_description">StudyFlow uses this service strictly to block user-selected distracting apps and short-video feeds (YouTube Shorts, Instagram Reels, Facebook Reels, Snapchat Spotlight) during focus sessions. Zero personal text, passwords, or screen content are ever collected or sent off your device.</string>
 </resources>

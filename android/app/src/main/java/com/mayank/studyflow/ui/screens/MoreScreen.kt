@@ -61,6 +61,7 @@ import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.MusicNote
@@ -70,6 +71,7 @@ import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -89,6 +91,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -116,10 +119,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.mayank.studyflow.AdManager
 import com.mayank.studyflow.BuildConfig
 import com.mayank.studyflow.InAppReviewManager
 import com.mayank.studyflow.NotificationHelper
+import com.mayank.studyflow.PermissionsHelper
 import com.mayank.studyflow.data.AmbientSound
 import com.mayank.studyflow.data.ChimeTone
 import com.mayank.studyflow.data.ClockFont
@@ -252,6 +259,10 @@ fun MoreScreen(
     onUpdateProfileDetails: (String, String, String) -> Unit = { _, _, _ -> },
     onUnlockPromoBadge: (String) -> Unit = {},
     onOpenGuide: () -> Unit,
+    onOpenBlocker: () -> Unit = {},
+    onOpenPermissionsHub: () -> Unit = {},
+    onToggleFloatingBuddy: (Boolean) -> Unit = {},
+    onToggleFocusBlocker: (Boolean) -> Unit = {},
     onCheckForUpdates: () -> Unit,
     onResetAllData: () -> Unit,
     onShowToast: (String) -> Unit
@@ -275,6 +286,19 @@ fun MoreScreen(
     var editNameInput by remember { mutableStateOf("") }
     var editGenderInput by remember { mutableStateOf("prefer_not_to_say") }
     var editTrackInput by remember { mutableStateOf("JEE") }
+    var permStatus by remember { mutableStateOf(PermissionsHelper.snapshot(context)) }
+    var overlayPromptOpen by remember { mutableStateOf(false) }
+    var a11yDisclosureOpen by remember { mutableStateOf(false) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                permStatus = PermissionsHelper.snapshot(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     // Lightweight on-demand sheets & dialogs
     var allBadgesSheetOpen by remember { mutableStateOf(false) }
@@ -445,6 +469,85 @@ fun MoreScreen(
                             color = colors.warning,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
+        }
+
+        // Dedicated Focus Blocker shortcut card (top of More)
+        item(key = "blocker_shortcut_card") {
+            GlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        tapHaptic()
+                        onOpenBlocker()
+                    },
+                contentPadding = PaddingValues(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(Color(0xFFE11D48), Color(0xFFF43F5E))
+                                    )
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Shield,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = strings.blockerTitle,
+                                color = colors.textPrimary,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = strings.blockerCardSubtitle,
+                                color = colors.textSecondary,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = if (permStatus.accessibility) {
+                            Color(0xFF10B981).copy(alpha = 0.14f)
+                        } else {
+                            colors.cardSurfaceElevated
+                        }
+                    ) {
+                        Text(
+                            text = if (permStatus.accessibility) strings.permEnabledPill else strings.permOptionalPill,
+                            color = if (permStatus.accessibility) Color(0xFF10B981) else colors.textSecondary,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                             maxLines = 1,
                             softWrap = false
                         )
@@ -1161,6 +1264,52 @@ fun MoreScreen(
                     onCheckedChange = { enabled ->
                         onToggleHaptics(enabled)
                         if (enabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                SettingsToggleRow(
+                    icon = Icons.Rounded.Layers,
+                    title = strings.moreFloatingBuddyTitle,
+                    subtitle = strings.moreFloatingBuddySub,
+                    checked = p.floatingBuddyEnabled && permStatus.overlay,
+                    onCheckedChange = { enabled ->
+                        tapHaptic()
+                        if (enabled && !PermissionsHelper.hasOverlay(context)) {
+                            overlayPromptOpen = true
+                        } else {
+                            onToggleFloatingBuddy(enabled)
+                        }
+                    }
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                SettingsToggleRow(
+                    icon = Icons.Rounded.Shield,
+                    title = strings.moreBlockerTitle,
+                    subtitle = strings.moreBlockerSub,
+                    checked = p.focusBlockerEnabled && permStatus.accessibility,
+                    onCheckedChange = { enabled ->
+                        tapHaptic()
+                        if (enabled && !PermissionsHelper.hasAccessibility(context)) {
+                            a11yDisclosureOpen = true
+                        } else {
+                            onToggleFocusBlocker(enabled)
+                        }
+                    }
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                UtilityRow(
+                    icon = Icons.Rounded.NotificationsActive,
+                    title = strings.permHubTitle,
+                    subtitle = "${permStatus.enabledCount}/4 ${strings.permEnabledPill}",
+                    onClick = {
+                        tapHaptic()
+                        onOpenPermissionsHub()
                     }
                 )
             }
@@ -2873,6 +3022,25 @@ fun MoreScreen(
                     Text(strings.commonCancel, color = colors.textSecondary)
                 }
             }
+        )
+    }
+
+    if (overlayPromptOpen) {
+        OverlayPermissionPromptDialog(
+            onOpenSettings = {
+                overlayPromptOpen = false
+                PermissionsHelper.openOverlaySettings(context)
+            },
+            onDismiss = { overlayPromptOpen = false }
+        )
+    }
+    if (a11yDisclosureOpen) {
+        AccessibilityDisclosureDialog(
+            onAgreeAndOpen = {
+                a11yDisclosureOpen = false
+                PermissionsHelper.openAccessibilitySettings(context)
+            },
+            onDismiss = { a11yDisclosureOpen = false }
         )
     }
 

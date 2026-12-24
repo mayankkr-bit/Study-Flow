@@ -81,9 +81,11 @@ import com.mayank.studyflow.ui.components.StudyBuddyCoachSheet
 import com.mayank.studyflow.ui.components.StudyBuddyOverlay
 import com.mayank.studyflow.ui.components.StudyBuddyTourOverlay
 import com.mayank.studyflow.ui.components.WelcomeBackOverlay
+import com.mayank.studyflow.ui.screens.BlockerScreen
 import com.mayank.studyflow.ui.screens.CalendarScreen
 import com.mayank.studyflow.ui.screens.InsightsScreen
 import com.mayank.studyflow.ui.screens.MoreScreen
+import com.mayank.studyflow.ui.screens.PermissionsSetupScreen
 import com.mayank.studyflow.ui.screens.PlanScreen
 import com.mayank.studyflow.ui.screens.ProfileSetupScreen
 import com.mayank.studyflow.ui.screens.TasksScreen
@@ -221,6 +223,9 @@ fun StudyFlowAppRoot(
     onCompleteUserProfile: (String, String, String, String, Int, (String?) -> Unit) -> Unit = { _, _, _, _, _, cb -> cb(null) },
     onUpdateProfileDetails: (String, String, String) -> Unit = { _, _, _ -> },
     onClearCloudStatusMessage: () -> Unit = {},
+    onMarkPermissionsSetupSeen: () -> Unit = {},
+    onToggleFloatingBuddy: (Boolean) -> Unit = {},
+    onToggleFocusBlocker: (Boolean) -> Unit = {},
     quickAddFocusTrigger: Int = 0,
     bannerContent: @Composable () -> Unit
 ) {
@@ -258,6 +263,8 @@ fun StudyFlowAppRoot(
         var pendingAuthTags by remember { mutableStateOf<List<String>>(emptyList()) }
         var competeSheetOpen by remember { mutableStateOf(false) }
         var competeInitialTab by remember { mutableStateOf(0) }
+        var permissionsHubOpen by remember { mutableStateOf(false) }
+        var blockerOpen by remember { mutableStateOf(false) }
 
         val activeSubject = remember(state.subjects, state.timer.selectedSubjectId) {
             state.subjects.firstOrNull { it.id == state.timer.selectedSubjectId }
@@ -280,6 +287,17 @@ fun StudyFlowAppRoot(
                     !showGuide &&
                     state.personalization.hasSeenOnboarding &&
                     !state.personalization.tourCompleted
+                ))
+        val showPermissionsSetup = !state.timer.isRunning &&
+            !state.timer.isFullscreen &&
+            !showSplash &&
+            !showProfileSetup &&
+            !showGuide &&
+            !showTour &&
+            (permissionsHubOpen || (
+                state.personalization.hasSeenOnboarding &&
+                    state.personalization.tourCompleted &&
+                    !state.personalization.permissionsSetupSeen
                 ))
 
         var lastSeenLevel by remember { mutableStateOf(state.rankInfo.level) }
@@ -335,6 +353,8 @@ fun StudyFlowAppRoot(
             enabled = showSplash ||
                 showGuide ||
                 showTour ||
+                showPermissionsSetup ||
+                blockerOpen ||
                 availableUpdate != null ||
                 (state.timer.isFullscreen && !state.timer.isRunning) ||
                 state.lastCompletedSession != null ||
@@ -352,6 +372,11 @@ fun StudyFlowAppRoot(
                     replayTourOpen = false
                     onMarkTourCompleted()
                 }
+                showPermissionsSetup -> {
+                    permissionsHubOpen = false
+                    onMarkPermissionsSetupSeen()
+                }
+                blockerOpen -> blockerOpen = false
                 availableUpdate != null -> onDismissUpdate()
                 competeSheetOpen -> competeSheetOpen = false
                 state.timer.isFullscreen -> onSetFullscreen(false)
@@ -389,7 +414,8 @@ fun StudyFlowAppRoot(
                             onOpenCompete = {
                                 competeInitialTab = 0
                                 competeSheetOpen = true
-                            }
+                            },
+                            onOpenBlocker = { blockerOpen = true }
                         )
 
                         // Friendly incoming friend Nudge banner from Study Circle
@@ -568,6 +594,10 @@ fun StudyFlowAppRoot(
                                     onUpdateProfileDetails = onUpdateProfileDetails,
                                     onUnlockPromoBadge = onUnlockPromoBadge,
                                     onOpenGuide = { replayTourOpen = true },
+                                    onOpenBlocker = { blockerOpen = true },
+                                    onOpenPermissionsHub = { permissionsHubOpen = true },
+                                    onToggleFloatingBuddy = onToggleFloatingBuddy,
+                                    onToggleFocusBlocker = onToggleFocusBlocker,
                                     onCheckForUpdates = onCheckForUpdates,
                                     onResetAllData = onResetAllData,
                                     onWatchXpAd = onWatchXpAd,
@@ -1140,6 +1170,29 @@ fun StudyFlowAppRoot(
                 wallpaperId = state.personalization.wallpaperId,
                 onCheckUsernameAvailability = onCheckUsernameAvailability,
                 onCompleteSetup = onCompleteUserProfile
+            )
+
+            // Dedicated Regain-style Focus Blocker (Apps, Reels/Shorts, Daily Limits, Strict Mode)
+            BlockerScreen(
+                visible = blockerOpen && !showPermissionsSetup,
+                wallpaperId = state.personalization.wallpaperId,
+                isStrictFocusRunning = state.timer.isRunning &&
+                    state.timer.mode != TimerMode.BREAK &&
+                    state.timer.strictModeEnabled,
+                onOpenPermissionsHub = { permissionsHubOpen = true },
+                onClose = { blockerOpen = false }
+            )
+
+            // Optional Permissions Hub shown once after onboarding/profile/tour (always skippable)
+            // and accessible anytime from More -> Settings / Blocker
+            PermissionsSetupScreen(
+                visible = showPermissionsSetup,
+                wallpaperId = state.personalization.wallpaperId,
+                isFromSettings = permissionsHubOpen && state.personalization.permissionsSetupSeen,
+                onDoneOrSkip = {
+                    permissionsHubOpen = false
+                    onMarkPermissionsSetupSeen()
+                }
             )
         }
     }
