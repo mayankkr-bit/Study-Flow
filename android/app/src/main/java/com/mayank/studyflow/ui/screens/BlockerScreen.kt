@@ -1057,6 +1057,7 @@ private fun AppToggleRow(
     onToggle: (Boolean) -> Unit
 ) {
     val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
     val iconBitmap = remember(app.packageName) { drawableToImageBitmap(app.icon) }
 
     Row(

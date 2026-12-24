@@ -1145,13 +1145,6 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
 
-    override fun onStart() {
-        super.onStart()
-        if (::syncManager.isInitialized && syncManager.accountState.value.isSignedIn) {
-            startForegroundPeriodicSync()
-        }
-    }
-
     override fun onStop() {
         super.onStop()
         periodicSyncJob?.cancel()
@@ -1196,6 +1189,9 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         FloatingBuddyService.stop(this)
         NotificationHelper.cancelAwayNudge(this)
+        if (::syncManager.isInitialized && syncManager.accountState.value.isSignedIn) {
+            startForegroundPeriodicSync()
+        }
         if (::stateStore.isInitialized && leftAppAtMs > 0L) {
             val awayMs = System.currentTimeMillis() - leftAppAtMs
             leftAppAtMs = 0L

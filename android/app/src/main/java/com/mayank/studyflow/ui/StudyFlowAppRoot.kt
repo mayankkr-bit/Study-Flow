@@ -416,7 +416,7 @@ fun StudyFlowAppRoot(
                             state.insights.totalMinutesAllTime,
                             state.tasks,
                             state.personalization.claimedBadgeIds,
-                            state.personalization.promoBadgesUnlocked,
+                            state.personalization.unlockedPromoBadges,
                             state.personalization.username
                         ) {
                             PersonalizationCatalog.BADGES.count {

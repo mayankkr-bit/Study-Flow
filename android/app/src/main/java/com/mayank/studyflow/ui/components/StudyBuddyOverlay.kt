@@ -56,6 +56,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -615,7 +616,7 @@ fun StudyBuddyChatBubble(
     val offsetPx = with(density) { verticalOffsetDp.dp.toPx() }.roundToInt()
 
     var tipIndex by remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    val nextTask = remember(tasks) { tasks.firstOrNull { !it.isDone } }
+    val nextTask = remember(tasks) { tasks.firstOrNull { !it.completed } }
     val remainingMins = (dailyGoalMinutes - todayMinutes).coerceAtLeast(0)
 
     val tips = remember(streakDays, remainingMins, nextTask?.title, strings.code) {

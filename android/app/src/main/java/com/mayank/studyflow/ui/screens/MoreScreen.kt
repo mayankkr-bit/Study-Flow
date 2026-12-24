@@ -3619,7 +3619,7 @@ fun BadgesShowcaseModalSheet(
         state.insights.totalMinutesAllTime,
         state.tasks,
         p.claimedBadgeIds,
-        p.promoBadgesUnlocked,
+        p.unlockedPromoBadges,
         p.username
     ) {
         PersonalizationCatalog.BADGES
