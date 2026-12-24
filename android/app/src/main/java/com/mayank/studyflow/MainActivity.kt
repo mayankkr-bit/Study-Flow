@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -26,10 +27,13 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.common.api.ApiException
 import com.mayank.studyflow.audio.StudyFlowAudioEngine
 import com.mayank.studyflow.data.AmbientSound
 import com.mayank.studyflow.data.BlockerStore
 import com.mayank.studyflow.data.FirebaseSyncManager
+import com.mayank.studyflow.data.LegacyGoogleSignInRequiredException
 import com.mayank.studyflow.data.StudyFlowStateStore
 import com.mayank.studyflow.data.StudyTab
 import com.mayank.studyflow.data.TimerMode
@@ -98,6 +102,45 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    private val legacyGoogleSignInLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            lifecycleScope.launch {
+                @Suppress("DEPRECATION")
+                val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
+                try {
+                    val account = task.getResult(ApiException::class.java)
+                    val idToken = account?.idToken.orEmpty()
+                    if (idToken.isBlank()) {
+                        val msg = "Google Sign-In failed: Missing ID token from Google account."
+                        syncManager.reportAuthError(msg)
+                        showAuthFeedback(msg)
+                    } else {
+                        val authRes = syncManager.signInWithGoogleIdToken(idToken)
+                        if (authRes.isSuccess) {
+                            recoverCloudAccountAfterSignIn()
+                            startForegroundPeriodicSync()
+                        } else {
+                            val msg = authRes.exceptionOrNull()?.localizedMessage
+                                ?: "Google Sign-In failed. Please try again."
+                            showAuthFeedback(msg)
+                        }
+                    }
+                } catch (e: ApiException) {
+                    if (e.statusCode == 12501 || result.resultCode == RESULT_CANCELED) {
+                        syncManager.clearAuthBusy("Google Sign-In was cancelled.")
+                    } else {
+                        val msg = syncManager.formatGoogleSignInError(e)
+                        syncManager.reportAuthError(msg)
+                        showAuthFeedback(msg)
+                    }
+                } catch (e: Throwable) {
+                    val msg = syncManager.formatGoogleSignInError(e)
+                    syncManager.reportAuthError(msg)
+                    showAuthFeedback(msg)
+                }
+            }
+        }
 
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -667,12 +710,38 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun showAuthFeedback(message: String) {
+        adNotice = message
+        Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+    }
+
     private fun handleGoogleSignIn() {
         lifecycleScope.launch {
             val result = syncManager.signInWithGoogle(this@MainActivity)
             if (result.isSuccess) {
                 recoverCloudAccountAfterSignIn()
                 startForegroundPeriodicSync()
+            } else {
+                val err = result.exceptionOrNull()
+                when (err) {
+                    is CancellationException -> Unit
+                    is LegacyGoogleSignInRequiredException -> {
+                        try {
+                            val intent = syncManager.getLegacyGoogleSignInIntent(this@MainActivity)
+                            legacyGoogleSignInLauncher.launch(intent)
+                        } catch (launchErr: Throwable) {
+                            val msg = syncManager.formatGoogleSignInError(launchErr)
+                            syncManager.reportAuthError(msg)
+                            showAuthFeedback(msg)
+                        }
+                    }
+                    else -> {
+                        val msg = err?.localizedMessage?.takeIf { it.isNotBlank() }
+                            ?: "Google Sign-In failed. Please try again."
+                        syncManager.reportAuthError(msg)
+                        showAuthFeedback(msg)
+                    }
+                }
             }
         }
     }
@@ -741,11 +810,24 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             val result = syncManager.createAccountWithEmail(name, email, password)
             if (result.isSuccess) {
+                if (stateStore.uiState.value.personalization.displayName.isBlank() && name.isNotBlank()) {
+                    stateStore.updateProfileDetails(
+                        displayName = name.trim(),
+                        gender = stateStore.uiState.value.personalization.gender,
+                        studyTrack = stateStore.uiState.value.personalization.studyTrack
+                    )
+                }
+                stateStore.flushSave()
                 syncManager.pushState(
                     rawStateJson = stateStore.exportRawStateJson(),
                     proUnlocked = stateStore.uiState.value.personalization.proUnlocked,
                     silent = true
                 )
+                startForegroundPeriodicSync()
+            } else {
+                val msg = result.exceptionOrNull()?.localizedMessage
+                    ?: "Could not create account. Please try again."
+                showAuthFeedback(msg)
             }
         }
     }

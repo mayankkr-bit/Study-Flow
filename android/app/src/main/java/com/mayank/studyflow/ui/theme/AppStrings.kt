@@ -689,6 +689,8 @@ class AppStrings(
     val chartRangeYear: String get() = map["chartRangeYear"] ?: "Year"
     val chartSessionsFmt: String get() = map["chartSessionsFmt"] ?: "%d sessions"
     val chartTapHint: String get() = map["chartTapHint"] ?: "Tap any bar to inspect details"
+    val tabBlock: String get() = map["tabBlock"] ?: "Block"
+    val moreContinueEmail: String get() = map["moreContinueEmail"] ?: "Sign In / Create Account with Email"
 
     override fun equals(other: Any?): Boolean =
         this === other || (other is AppStrings && code == other.code)
@@ -763,7 +765,7 @@ class AppStrings(
 }
 
 private fun englishStrings(): AppStrings = AppStrings(
-    map = buildMap(663) {
+    map = buildMap(665) {
         put("code", "en")
         put("commonDone", "Done")
         put("commonCancel", "Cancel")
@@ -1427,6 +1429,8 @@ private fun englishStrings(): AppStrings = AppStrings(
         put("chartRangeYear", "Year")
         put("chartSessionsFmt", "%d sessions")
         put("chartTapHint", "Tap any bar to inspect details")
+        put("tabBlock", "Block")
+        put("moreContinueEmail", "Sign In / Create Account with Email")
     },
     calMonths = listOf("January","February","March","April","May","June","July","August","September","October","November","December"),
     calWeekdaysShort = listOf("Sun","Mon","Tue","Wed","Thu","Fri","Sat"),
@@ -1434,7 +1438,7 @@ private fun englishStrings(): AppStrings = AppStrings(
 )
 
 private fun hindiStrings(): AppStrings = AppStrings(
-    map = buildMap(663) {
+    map = buildMap(665) {
         put("code", "hi")
         put("commonDone", "हो गया")
         put("commonCancel", "रद्द करें")
@@ -2098,6 +2102,8 @@ private fun hindiStrings(): AppStrings = AppStrings(
         put("chartRangeYear", "साल")
         put("chartSessionsFmt", "%d सत्र")
         put("chartTapHint", "विवरण देखने के लिए किसी बार पर टैप करें")
+        put("tabBlock", "ब्लॉक")
+        put("moreContinueEmail", "ईमेल से साइन इन / खाता बनाएं")
     },
     calMonths = listOf("जनवरी","फ़रवरी","मार्च","अप्रैल","मई","जून","जुलाई","अगस्त","सितंबर","अक्टूबर","नवंबर","दिसंबर"),
     calWeekdaysShort = listOf("रवि","सोम","मंगल","बुध","गुरु","शुक्र","शनि"),
@@ -2105,7 +2111,7 @@ private fun hindiStrings(): AppStrings = AppStrings(
 )
 
 private fun spanishStrings(): AppStrings = AppStrings(
-    map = buildMap(663) {
+    map = buildMap(665) {
         put("code", "es")
         put("commonDone", "Listo")
         put("commonCancel", "Cancelar")
@@ -2769,6 +2775,8 @@ private fun spanishStrings(): AppStrings = AppStrings(
         put("chartRangeYear", "Año")
         put("chartSessionsFmt", "%d sesiones")
         put("chartTapHint", "Toca cualquier barra para ver detalles")
+        put("tabBlock", "Bloq.")
+        put("moreContinueEmail", "Iniciar / Crear cuenta con email")
     },
     calMonths = listOf("Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"),
     calWeekdaysShort = listOf("Dom","Lun","Mar","Mié","Jue","Vie","Sáb"),
@@ -2776,7 +2784,7 @@ private fun spanishStrings(): AppStrings = AppStrings(
 )
 
 private fun frenchStrings(): AppStrings = AppStrings(
-    map = buildMap(663) {
+    map = buildMap(665) {
         put("code", "fr")
         put("commonDone", "Fait")
         put("commonCancel", "Annuler")
@@ -3440,6 +3448,8 @@ private fun frenchStrings(): AppStrings = AppStrings(
         put("chartRangeYear", "Année")
         put("chartSessionsFmt", "%d sessions")
         put("chartTapHint", "Touchez une barre pour voir les détails")
+        put("tabBlock", "Bloq.")
+        put("moreContinueEmail", "Connexion / Inscription par e-mail")
     },
     calMonths = listOf("Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"),
     calWeekdaysShort = listOf("Dim","Lun","Mar","Mer","Jeu","Ven","Sam"),
@@ -3447,7 +3457,7 @@ private fun frenchStrings(): AppStrings = AppStrings(
 )
 
 private fun germanStrings(): AppStrings = AppStrings(
-    map = buildMap(663) {
+    map = buildMap(665) {
         put("code", "de")
         put("commonDone", "Fertig")
         put("commonCancel", "Abbrechen")
@@ -4111,6 +4121,8 @@ private fun germanStrings(): AppStrings = AppStrings(
         put("chartRangeYear", "Jahr")
         put("chartSessionsFmt", "%d Sitzungen")
         put("chartTapHint", "Tippe auf einen Balken für Details")
+        put("tabBlock", "Block")
+        put("moreContinueEmail", "Mit E-Mail anmelden / registrieren")
     },
     calMonths = listOf("Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"),
     calWeekdaysShort = listOf("So","Mo","Di","Mi","Do","Fr","Sa"),
@@ -4118,7 +4130,7 @@ private fun germanStrings(): AppStrings = AppStrings(
 )
 
 private fun portugueseStrings(): AppStrings = AppStrings(
-    map = buildMap(663) {
+    map = buildMap(665) {
         put("code", "pt")
         put("commonDone", "Feito")
         put("commonCancel", "Cancelar")
@@ -4782,6 +4794,8 @@ private fun portugueseStrings(): AppStrings = AppStrings(
         put("chartRangeYear", "Ano")
         put("chartSessionsFmt", "%d sessões")
         put("chartTapHint", "Toque em qualquer barra para ver detalhes")
+        put("tabBlock", "Bloq.")
+        put("moreContinueEmail", "Entrar / Criar conta com e-mail")
     },
     calMonths = listOf("Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"),
     calWeekdaysShort = listOf("Dom","Seg","Ter","Qua","Qui","Sex","Sáb"),

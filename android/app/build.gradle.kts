@@ -41,8 +41,8 @@ if (!hasReleaseSigning) {
     )
 }
 
-val appVersionCode: Int = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 19
-val appVersionName: String = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "2.1.0"
+val appVersionCode: Int = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 20
+val appVersionName: String = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "2.1.1"
 
 android {
     namespace = "com.mayank.studyflow"
@@ -182,6 +182,7 @@ dependencies {
     implementation("androidx.credentials:credentials:1.5.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+    implementation("com.google.android.gms:play-services-auth:21.3.0")
 
     // Google Play In-App Updates (flexible update check, safely guarded on sideloaded APKs)
     implementation("com.google.android.play:app-update:2.1.0")

@@ -432,7 +432,6 @@ fun StudyFlowAppRoot(
                                 competeInitialTab = 0
                                 competeSheetOpen = true
                             },
-                            onOpenBlocker = { blockerOpen = true },
                             onOpenBadges = { badgesSheetOpen = true },
                             unlockedBadgesCount = headerUnlockedBadgesCount
                         )
@@ -602,6 +601,9 @@ fun StudyFlowAppRoot(
                                     onUnlockCustomization = onUnlockCustomization,
                                     onUnlockAllLooks = onUnlockAllLooks,
                                     onGoogleSignIn = onGoogleSignIn,
+                                    onEmailSignIn = onEmailSignIn,
+                                    onEmailSignUp = onEmailSignUp,
+                                    onEmailForgotPassword = onEmailForgotPassword,
                                     onSyncNow = onSyncNow,
                                     onSignOut = onSignOut,
                                     onDeleteAccount = onDeleteAccount,
@@ -657,10 +659,15 @@ fun StudyFlowAppRoot(
                             justCompletedSession = state.lastCompletedSession != null
                         )
 
-                        // Floating 6-tab pill dock inside the weighted area (never under AdMob banner)
+                        // Floating 7-slot pill dock inside the weighted area (never under AdMob banner)
                         FloatingBottomDock(
                             activeTab = state.activeTab,
-                            onSelectTab = onSelectTab,
+                            onSelectTab = { tab ->
+                                blockerOpen = false
+                                onSelectTab(tab)
+                            },
+                            isBlockerActive = blockerOpen,
+                            onOpenBlocker = { blockerOpen = true },
                             modifier = Modifier.align(Alignment.BottomCenter)
                         )
                     }

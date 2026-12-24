@@ -31,7 +31,6 @@ import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.MilitaryTech
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -209,16 +208,6 @@ fun SharedTopHeader(
                         )
                     }
                 }
-
-                // Focus Blocker shield icon button
-                HeaderIconButton(
-                    icon = Icons.Rounded.Shield,
-                    contentDescription = strings.blockerTitle,
-                    onClick = {
-                        haptics.tick()
-                        onOpenBlocker()
-                    }
-                )
 
                 // Compete / Leaderboard & Study Circles icon button
                 if (!state.personalization.examWeekMinimalMode) {

@@ -39,8 +39,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,6 +58,59 @@ import com.mayank.studyflow.ui.theme.StudyFlowTheme
 import com.mayank.studyflow.ui.theme.liquidGlassSurface
 import com.mayank.studyflow.ui.theme.staticFrostedBlur
 
+/**
+ * Custom rounded shield with a clean diagonal slash accent for Focus Blocking.
+ */
+val FocusBlockShieldIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "FocusBlockShield",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        // Rounded shield outline
+        path(
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.9f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        ) {
+            moveTo(12f, 2.8f)
+            curveTo(14.8f, 4.5f, 17.5f, 5.2f, 19.6f, 5.6f)
+            curveTo(19.9f, 5.7f, 20.1f, 5.9f, 20.1f, 6.2f)
+            lineTo(20.1f, 11.4f)
+            curveTo(20.1f, 16.0f, 16.9f, 19.5f, 12.4f, 21.1f)
+            curveTo(12.1f, 21.2f, 11.9f, 21.2f, 11.6f, 21.1f)
+            curveTo(7.1f, 19.5f, 3.9f, 16.0f, 3.9f, 11.4f)
+            lineTo(3.9f, 6.2f)
+            curveTo(3.9f, 5.9f, 4.1f, 5.7f, 4.4f, 5.6f)
+            curveTo(6.5f, 5.2f, 9.2f, 4.5f, 12f, 2.8f)
+            close()
+        }
+        // Subtle inner blocking circle
+        path(
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.7f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        ) {
+            moveTo(12f, 8.2f)
+            arcTo(3.8f, 3.8f, 0f, isMoreThanHalf = true, isPositiveArc = true, 12f, 15.8f)
+            arcTo(3.8f, 3.8f, 0f, isMoreThanHalf = true, isPositiveArc = true, 12f, 8.2f)
+        }
+        // Diagonal slash accent
+        path(
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.9f,
+            strokeLineCap = StrokeCap.Round
+        ) {
+            moveTo(9.4f, 14.6f)
+            lineTo(14.6f, 9.4f)
+        }
+    }.build()
+}
+
 private fun StudyTab.icon(): ImageVector = when (this) {
     StudyTab.TIMER -> Icons.Rounded.Schedule
     StudyTab.INSIGHTS -> Icons.Rounded.Insights
@@ -63,29 +120,53 @@ private fun StudyTab.icon(): ImageVector = when (this) {
     StudyTab.MORE -> Icons.Rounded.GridView
 }
 
+private sealed class DockSlot(val key: String) {
+    data class Tab(val tab: StudyTab) : DockSlot(tab.key)
+    data object Block : DockSlot("block")
+}
+
 /**
- * Floating 32dp Liquid Glass 6-tab pill dock:
+ * Floating 32dp Liquid Glass 7-slot pill dock (Timer, Insights, Tasks, Plan, Calendar, Block, More):
  * - Static API 31+ RenderEffect frosted blur backing halo (never used on scrolling lists).
  * - Diagonal translucent glass sheen + top-edge gloss + specular rim border.
  * - Spring-animated sliding Liquid Glass active-pill indicator & icon bounce.
+ * - Balanced compact spacing so every label stays on a single line even on narrow phones.
  */
 @Composable
 fun FloatingBottomDock(
     activeTab: StudyTab,
     onSelectTab: (StudyTab) -> Unit,
+    isBlockerActive: Boolean = false,
+    onOpenBlocker: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = StudyFlowTheme.colors
     val strings = LocalAppStrings.current
     val haptics = LocalHapticsHelper.current
-    val tabs = StudyTab.entries
-    val selectedIndex = tabs.indexOf(activeTab).coerceAtLeast(0)
+    val slots = remember {
+        listOf(
+            DockSlot.Tab(StudyTab.TIMER),
+            DockSlot.Tab(StudyTab.INSIGHTS),
+            DockSlot.Tab(StudyTab.TASKS),
+            DockSlot.Tab(StudyTab.PLAN),
+            DockSlot.Tab(StudyTab.CALENDAR),
+            DockSlot.Block,
+            DockSlot.Tab(StudyTab.MORE)
+        )
+    }
+    val selectedIndex = remember(activeTab, isBlockerActive) {
+        if (isBlockerActive) {
+            slots.indexOf(DockSlot.Block)
+        } else {
+            slots.indexOfFirst { it is DockSlot.Tab && it.tab == activeTab }.coerceAtLeast(0)
+        }
+    }
     val dockShape = remember { RoundedCornerShape(LiquidGlassDefaults.DockCornerRadius) }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .padding(horizontal = 8.dp, vertical = 10.dp)
             .height(64.dp)
     ) {
         // Static frosted ambient halo strictly behind the floating dock (API 31+ RenderEffect blur)
@@ -115,9 +196,9 @@ fun FloatingBottomDock(
                     elevated = true,
                     accentTint = colors.accentStart
                 )
-                .padding(horizontal = 6.dp, vertical = 6.dp)
+                .padding(horizontal = 4.dp, vertical = 6.dp)
         ) {
-            val slotWidth = maxWidth / tabs.size
+            val slotWidth = maxWidth / slots.size
             val slotWidthPx = with(LocalDensity.current) { slotWidth.toPx() }
             val indicatorXState = animateFloatAsState(
                 targetValue = slotWidthPx * selectedIndex,
@@ -134,7 +215,7 @@ fun FloatingBottomDock(
                     .graphicsLayer { translationX = indicatorXState.value }
                     .width(slotWidth)
                     .fillMaxHeight()
-                    .padding(horizontal = 2.dp)
+                    .padding(horizontal = 1.dp)
                     .clip(RoundedCornerShape(24.dp))
                     .background(
                         Brush.verticalGradient(
@@ -163,12 +244,23 @@ fun FloatingBottomDock(
                     .fillMaxHeight(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                tabs.forEach { tab ->
-                    val isSelected = tab == activeTab
+                slots.forEach { slot ->
+                    val isSelected = when (slot) {
+                        is DockSlot.Tab -> !isBlockerActive && slot.tab == activeTab
+                        DockSlot.Block -> isBlockerActive
+                    }
+                    val iconVector = when (slot) {
+                        is DockSlot.Tab -> slot.tab.icon()
+                        DockSlot.Block -> FocusBlockShieldIcon
+                    }
+                    val label = when (slot) {
+                        is DockSlot.Tab -> strings.tabLabel(slot.tab)
+                        DockSlot.Block -> strings.tabBlock
+                    }
                     val tint by animateColorAsState(
                         targetValue = if (isSelected) colors.accentStart else colors.textSecondary,
                         animationSpec = tween(durationMillis = 190),
-                        label = "dockTint_${tab.key}"
+                        label = "dockTint_${slot.key}"
                     )
                     val iconScale by animateFloatAsState(
                         targetValue = if (isSelected) 1.08f else 0.96f,
@@ -176,7 +268,7 @@ fun FloatingBottomDock(
                             dampingRatio = Spring.DampingRatioMediumBouncy,
                             stiffness = Spring.StiffnessMedium
                         ),
-                        label = "dockIconScale_${tab.key}"
+                        label = "dockIconScale_${slot.key}"
                     )
 
                     Column(
@@ -191,17 +283,25 @@ fun FloatingBottomDock(
                                     color = colors.accentStart.copy(alpha = 0.22f)
                                 )
                             ) {
-                                if (!isSelected) {
-                                    haptics.tick()
-                                    onSelectTab(tab)
+                                when (slot) {
+                                    is DockSlot.Tab -> {
+                                        if (!isSelected) {
+                                            haptics.tick()
+                                            onSelectTab(slot.tab)
+                                        }
+                                    }
+                                    DockSlot.Block -> {
+                                        haptics.tick()
+                                        onOpenBlocker()
+                                    }
                                 }
                             },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
                         Icon(
-                            imageVector = tab.icon(),
-                            contentDescription = strings.tabLabel(tab),
+                            imageVector = iconVector,
+                            contentDescription = label,
                             tint = tint,
                             modifier = Modifier
                                 .size(20.dp)
@@ -211,14 +311,15 @@ fun FloatingBottomDock(
                                 }
                         )
                         Text(
-                            text = strings.tabLabel(tab),
+                            text = label,
                             color = if (isSelected) colors.textPrimary else colors.textSecondary,
-                            fontSize = 9.5.sp,
+                            fontSize = 8.5.sp,
+                            letterSpacing = (-0.2).sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 1,
                             softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 2.dp)
+                            overflow = TextOverflow.Clip,
+                            modifier = Modifier.padding(top = 2.dp, start = 1.dp, end = 1.dp)
                         )
                     }
                 }

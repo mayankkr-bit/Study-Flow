@@ -45,6 +45,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AcUnit
@@ -56,6 +57,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -68,6 +70,7 @@ import androidx.compose.material.icons.rounded.MilitaryTech
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Schedule
@@ -78,6 +81,8 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -117,6 +122,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -253,6 +261,9 @@ fun MoreScreen(
     onUnlockCustomization: (String, String, Int) -> String,
     onUnlockAllLooks: () -> Unit,
     onGoogleSignIn: () -> Unit,
+    onEmailSignIn: (String, String) -> Unit = { _, _ -> },
+    onEmailSignUp: (String, String, String) -> Unit = { _, _, _ -> },
+    onEmailForgotPassword: (String) -> Unit = {},
     onSyncNow: () -> Unit,
     onSignOut: () -> Unit,
     onDeleteAccount: () -> Unit = {},
@@ -2247,6 +2258,62 @@ fun MoreScreen(
                                     }
                                 }
                             }
+                            Spacer(modifier = Modifier.height(9.dp))
+                            var emailAuthOpen by remember { mutableStateOf(false) }
+                            LaunchedEffect(cloud.isSignedIn) {
+                                if (cloud.isSignedIn) emailAuthOpen = false
+                            }
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable(enabled = !cloud.isBusy) {
+                                        tapHaptic()
+                                        emailAuthOpen = true
+                                    },
+                                shape = RoundedCornerShape(50),
+                                color = colors.accentStart.copy(alpha = if (colors.isDark) 0.16f else 0.08f),
+                                border = BorderStroke(1.dp, colors.accentStart.copy(alpha = 0.42f))
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 11.dp, horizontal = 12.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Email,
+                                        contentDescription = strings.moreContinueEmail,
+                                        tint = colors.accentStart,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = strings.moreContinueEmail,
+                                        color = colors.textPrimary,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            if (emailAuthOpen) {
+                                EmailAuthModalSheet(
+                                    isBusy = cloud.isBusy,
+                                    authStatusMessage = cloud.statusMessage,
+                                    onSignIn = onEmailSignIn,
+                                    onSignUp = onEmailSignUp,
+                                    onForgotPassword = { emailAddr ->
+                                        onEmailForgotPassword(emailAddr)
+                                        if (emailAddr.contains("@")) {
+                                            onShowToast("Password reset link sent to $emailAddr")
+                                        }
+                                    },
+                                    onDismiss = { emailAuthOpen = false }
+                                )
+                            }
                         }
                     }
                 }
@@ -3985,6 +4052,256 @@ private fun MiniWallpaperPreview(
                     ),
                     radius = w * 0.5f,
                     center = Offset(w * 0.8f, h * 0.75f)
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EmailAuthModalSheet(
+    isBusy: Boolean,
+    authStatusMessage: String?,
+    onSignIn: (String, String) -> Unit,
+    onSignUp: (String, String, String) -> Unit,
+    onForgotPassword: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
+    val haptics = LocalHapticsHelper.current
+
+    var isCreateAccount by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
+    var localError by remember { mutableStateOf<String?>(null) }
+
+    val displayedError = localError ?: authStatusMessage?.takeIf {
+        it.contains("fail", ignoreCase = true) ||
+            it.contains("invalid", ignoreCase = true) ||
+            it.contains("incorrect", ignoreCase = true) ||
+            it.contains("already", ignoreCase = true) ||
+            it.contains("password", ignoreCase = true) ||
+            it.contains("account", ignoreCase = true) ||
+            it.contains("valid", ignoreCase = true) ||
+            it.contains("error", ignoreCase = true)
+    }
+
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = colors.accentStart,
+        unfocusedBorderColor = colors.cardBorder,
+        focusedTextColor = colors.textPrimary,
+        unfocusedTextColor = colors.textPrimary,
+        focusedLabelColor = colors.accentStart,
+        unfocusedLabelColor = colors.textSecondary,
+        cursorColor = colors.accentStart
+    )
+
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = colors.cardSurfaceElevated,
+        contentColor = colors.textPrimary
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Email,
+                    contentDescription = null,
+                    tint = colors.accentStart,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = strings.moreContinueEmail,
+                    color = colors.textPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+
+            // Mode toggle: Sign In / Create Account
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.pillBg)
+                    .border(1.dp, colors.cardBorder, RoundedCornerShape(14.dp))
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                listOf(false to strings.authSignInTab, true to strings.authCreateTab).forEach { (createMode, label) ->
+                    val active = isCreateAccount == createMode
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(
+                                if (active) {
+                                    Brush.horizontalGradient(listOf(colors.accentStart, colors.accentEnd))
+                                } else {
+                                    Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
+                                }
+                            )
+                            .clickable {
+                                haptics.tick()
+                                isCreateAccount = createMode
+                                localError = null
+                            }
+                            .padding(vertical = 9.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (active) Color.White else colors.textSecondary,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            if (isCreateAccount) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = {
+                        name = it
+                        localError = null
+                    },
+                    label = { Text(strings.authNameLabel) },
+                    leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null, tint = colors.accentStart) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = fieldColors,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            OutlinedTextField(
+                value = email,
+                onValueChange = {
+                    email = it
+                    localError = null
+                },
+                label = { Text(strings.authEmailLabel) },
+                leadingIcon = { Icon(Icons.Rounded.Email, contentDescription = null, tint = colors.accentStart) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                shape = RoundedCornerShape(14.dp),
+                colors = fieldColors,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = password,
+                onValueChange = {
+                    password = it
+                    localError = null
+                },
+                label = { Text(strings.authPasswordLabel) },
+                leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null, tint = colors.accentStart) },
+                trailingIcon = {
+                    Icon(
+                        imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                        contentDescription = null,
+                        tint = colors.textSecondary,
+                        modifier = Modifier.clickable {
+                            haptics.tick()
+                            showPassword = !showPassword
+                        }
+                    )
+                },
+                visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                shape = RoundedCornerShape(14.dp),
+                colors = fieldColors,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            if (!displayedError.isNullOrBlank()) {
+                Text(
+                    text = displayedError,
+                    color = colors.danger,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+
+            if (!isCreateAccount) {
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                    Text(
+                        text = strings.authForgotPassword,
+                        color = colors.accentStart,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                haptics.tick()
+                                val cleanEmail = email.trim()
+                                if (cleanEmail.isEmpty() || !cleanEmail.contains("@")) {
+                                    localError = "Enter your email address first to reset your password."
+                                } else {
+                                    localError = null
+                                    onForgotPassword(cleanEmail)
+                                }
+                            }
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            GradientPillButton(
+                onClick = {
+                    haptics.confirm()
+                    val cleanEmail = email.trim()
+                    when {
+                        isCreateAccount && name.trim().isEmpty() ->
+                            localError = "Please enter your name."
+                        cleanEmail.isEmpty() || !cleanEmail.contains("@") ->
+                            localError = "Please enter a valid email address."
+                        password.length < 6 ->
+                            localError = "Password must be at least 6 characters."
+                        isCreateAccount -> {
+                            localError = null
+                            onSignUp(name.trim(), cleanEmail, password)
+                        }
+                        else -> {
+                            localError = null
+                            onSignIn(cleanEmail, password)
+                        }
+                    }
+                },
+                enabled = !isBusy,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (isBusy) {
+                    CircularProgressIndicator(
+                        color = Color.White,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
+                Text(
+                    text = if (isCreateAccount) strings.authCreateTab else strings.authSignInTab,
+                    color = Color.White,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold
                 )
             }
         }

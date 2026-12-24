@@ -1,6 +1,7 @@
 package com.mayank.studyflow.data
 
 import android.content.Context
+import android.content.Intent
 import androidx.compose.runtime.Immutable
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
@@ -8,7 +9,11 @@ import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.GetCredentialUnsupportedException
 import androidx.credentials.exceptions.NoCredentialException
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.tasks.Task
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
@@ -71,6 +76,11 @@ data class RemoteProfilePayload(
     val profileCompleted: Boolean,
     val updatedAtMs: Long
 )
+
+class LegacyGoogleSignInRequiredException(
+    message: String,
+    cause: Throwable? = null
+) : IllegalStateException(message, cause)
 
 /**
  * Pure Kotlin Firebase Auth (Credential Manager Google Sign-In) + offline-first Firestore sync manager.
@@ -175,25 +185,39 @@ class FirebaseSyncManager(context: Context) {
         statusMessage = statusMessage
     )
 
-    private fun isFirebaseConfigured(): Boolean = hasFirebaseApp() && getWebClientId() != null
+    private fun isFirebaseConfigured(): Boolean = hasFirebaseApp()
 
-    private fun getWebClientId(): String? {
+    private fun getWebClientId(): String {
         return try {
             val resId = appContext.resources.getIdentifier(
                 "default_web_client_id",
                 "string",
                 appContext.packageName
             )
-            if (resId != 0) {
-                appContext.getString(resId)
-                    .trim()
-                    .takeIf { it.isNotBlank() && !it.startsWith("YOUR_") }
+            val fromRes = if (resId != 0) appContext.getString(resId).trim() else ""
+            if (fromRes.isNotBlank() && !fromRes.startsWith("YOUR_")) {
+                fromRes
             } else {
-                null
+                DEFAULT_WEB_CLIENT_ID
             }
         } catch (_: Throwable) {
-            null
+            DEFAULT_WEB_CLIENT_ID
         }
+    }
+
+    /**
+     * Builds the legacy GoogleSignInClient intent used as automatic fallback when Credential Manager
+     * throws NoCredentialException, GetCredentialUnsupportedException, or fails on OEM ROMs (e.g., Vivo/Funtouch).
+     */
+    @Suppress("DEPRECATION")
+    fun getLegacyGoogleSignInIntent(activityContext: Context): Intent {
+        val webClientId = getWebClientId()
+        val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+            .requestIdToken(webClientId)
+            .requestEmail()
+            .build()
+        val client = GoogleSignIn.getClient(activityContext, gso)
+        return client.signInIntent
     }
 
     fun refreshSessionState() {
@@ -215,82 +239,61 @@ class FirebaseSyncManager(context: Context) {
         }
     }
 
-    private fun friendlyGoogleError(error: Throwable): String {
+    fun formatGoogleSignInError(error: Throwable): String {
+        if (error is ApiException) {
+            val code = error.statusCode
+            val detail = when (code) {
+                10 -> "Developer configuration mismatch (SHA-1/OAuth client)."
+                7 -> "Network error. Check your internet connection."
+                12500 -> "Google Play Services sign-in error. Update Play Services or use Email."
+                12501 -> "Google Sign-In was cancelled."
+                12502 -> "Sign-in already in progress. Please wait."
+                else -> error.localizedMessage?.takeIf { it.isNotBlank() } ?: "Unexpected Google error."
+            }
+            return "Google Sign-In failed (code $code): $detail"
+        }
         val raw = error.localizedMessage.orEmpty()
         val lower = raw.lowercase(Locale.ROOT)
         return when {
             error is GetCredentialCancellationException -> "Google Sign-In was cancelled."
             error is NoCredentialException -> "No Google account found on this device. Add one in Android Settings and try again."
+            error is GetCredentialUnsupportedException -> "Credential Manager is unavailable on this device. Switching to legacy Google Sign-In."
             error is GoogleIdTokenParsingException -> "Could not read Google account token. Please try again."
             lower.contains("developer_error") || lower.contains("10:") || lower.contains("sha-1") || lower.contains("sha1") || lower.contains("reauth") ->
-                "Google Sign-In configuration mismatch (SHA-1). Please update the app or try Email Sign-In."
+                "Google Sign-In failed (code 10): Configuration mismatch (SHA-1). Please update the app or try Email Sign-In."
             lower.contains("network") || lower.contains("unreachable") || lower.contains("timeout") || lower.contains("unable to resolve") ->
-                "No internet connection. Check your network and try again."
+                "Google Sign-In failed: No internet connection. Check your network and try again."
             error is FirebaseAuthException ->
-                error.localizedMessage?.takeIf { it.isNotBlank() } ?: "Authentication failed. Please try again."
-            raw.isNotBlank() -> raw
+                "Google Sign-In failed (${error.errorCode}): ${error.localizedMessage?.takeIf { it.isNotBlank() } ?: "Authentication failed."}"
+            raw.isNotBlank() -> "Google Sign-In failed: $raw"
             else -> "Google Sign-In failed. Please try again."
         }
     }
 
-    /**
-     * Launches Android Credential Manager Google Sign-In using GetSignInWithGoogleOption first
-     * (reliable across Pixel, Samsung, Vivo, Xiaomi, OnePlus), falling back to GetGoogleIdOption.
-     * Exchanges the Google ID token with Firebase Auth and immediately updates [accountState].
-     * Note: Must receive an Activity Context (not Application Context).
-     */
-    suspend fun signInWithGoogle(activityContext: Context): Result<FirebaseUser> {
-        val hasApp = hasFirebaseApp()
-        val webClientId = getWebClientId()
-        if (!hasApp || webClientId == null) {
+    /** Reports a Google Sign-In error message cleanly to CloudAccountState. */
+    fun reportAuthError(message: String) {
+        _accountState.update { it.copy(isBusy = false, statusMessage = message) }
+    }
+
+    /** Clears transient busy flag when legacy Google Sign-In is cancelled. */
+    fun clearAuthBusy(message: String? = null) {
+        _accountState.update { it.copy(isBusy = false, statusMessage = message) }
+    }
+
+    /** Exchanges a Google ID token (from either Credential Manager or legacy GoogleSignInClient) with Firebase Auth. */
+    suspend fun signInWithGoogleIdToken(googleIdToken: String): Result<FirebaseUser> {
+        if (!hasFirebaseApp()) {
             val msg = UNAVAILABLE_MESSAGE
             _accountState.update { it.copy(isConfigured = false, isBusy = false, statusMessage = msg) }
             return Result.failure(IllegalStateException(msg))
         }
-
+        if (googleIdToken.isBlank()) {
+            val msg = "Google Sign-In failed: Received an empty Google ID token."
+            _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
+            return Result.failure(IllegalStateException(msg))
+        }
         _accountState.update { it.copy(isBusy = true, statusMessage = null) }
-
         return try {
-            val credentialManager = CredentialManager.create(activityContext)
-            val signInWithGoogleOption = GetSignInWithGoogleOption.Builder(webClientId)
-                .build()
-            val primaryRequest = GetCredentialRequest.Builder()
-                .addCredentialOption(signInWithGoogleOption)
-                .build()
-
-            val response = try {
-                credentialManager.getCredential(
-                    request = primaryRequest,
-                    context = activityContext
-                )
-            } catch (cancel: GetCredentialCancellationException) {
-                throw cancel
-            } catch (_: GetCredentialException) {
-                val googleIdOption = GetGoogleIdOption.Builder()
-                    .setServerClientId(webClientId)
-                    .setFilterByAuthorizedAccounts(false)
-                    .setAutoSelectEnabled(false)
-                    .build()
-                val fallbackRequest = GetCredentialRequest.Builder()
-                    .addCredentialOption(googleIdOption)
-                    .build()
-                credentialManager.getCredential(
-                    request = fallbackRequest,
-                    context = activityContext
-                )
-            }
-
-            val credential = response.credential
-            if (credential !is CustomCredential ||
-                credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
-            ) {
-                throw IllegalStateException("Unexpected Google credential type received.")
-            }
-
-            val googleIdToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
-            if (googleIdToken.isBlank()) {
-                throw IllegalStateException("Received an empty Google ID token.")
-            }
             val firebaseCredential = GoogleAuthProvider.getCredential(googleIdToken, null)
             val authResult = withContext(Dispatchers.IO) {
                 FirebaseAuth.getInstance().signInWithCredential(firebaseCredential).awaitTask()
@@ -305,14 +308,82 @@ class FirebaseSyncManager(context: Context) {
                 statusMessage = "Signed in as ${user.displayName ?: user.email ?: "StudyFlow user"}"
             )
             Result.success(user)
-        } catch (cancel: GetCredentialCancellationException) {
-            val msg = friendlyGoogleError(cancel)
-            _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
-            Result.failure(CancellationException(msg))
         } catch (e: Throwable) {
-            val msg = friendlyGoogleError(e)
+            val msg = formatGoogleSignInError(e)
             _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
             Result.failure(IllegalStateException(msg, e))
+        }
+    }
+
+    /**
+     * Launches Android Credential Manager Google Sign-In using GetGoogleIdOption (non-filtered, non-autoselect)
+     * and GetSignInWithGoogleOption. If Credential Manager throws NoCredentialException,
+     * GetCredentialUnsupportedException, or fails unexpectedly, returns LegacyGoogleSignInRequiredException
+     * so MainActivity immediately launches the legacy GoogleSignInClient fallback.
+     * Note: Must receive an Activity Context (not Application Context).
+     */
+    suspend fun signInWithGoogle(activityContext: Context): Result<FirebaseUser> {
+        if (!hasFirebaseApp()) {
+            val msg = UNAVAILABLE_MESSAGE
+            _accountState.update { it.copy(isConfigured = false, isBusy = false, statusMessage = msg) }
+            return Result.failure(IllegalStateException(msg))
+        }
+        val webClientId = getWebClientId()
+        _accountState.update { it.copy(isBusy = true, statusMessage = null) }
+
+        return try {
+            val credentialManager = CredentialManager.create(activityContext)
+            val googleIdOption = GetGoogleIdOption.Builder()
+                .setServerClientId(webClientId)
+                .setFilterByAuthorizedAccounts(false)
+                .setAutoSelectEnabled(false)
+                .build()
+            val signInWithGoogleOption = GetSignInWithGoogleOption.Builder(webClientId)
+                .build()
+
+            val response = try {
+                val primaryRequest = GetCredentialRequest.Builder()
+                    .addCredentialOption(signInWithGoogleOption)
+                    .build()
+                credentialManager.getCredential(
+                    request = primaryRequest,
+                    context = activityContext
+                )
+            } catch (cancel: GetCredentialCancellationException) {
+                throw cancel
+            } catch (_: GetCredentialException) {
+                val fallbackRequest = GetCredentialRequest.Builder()
+                    .addCredentialOption(googleIdOption)
+                    .build()
+                credentialManager.getCredential(
+                    request = fallbackRequest,
+                    context = activityContext
+                )
+            }
+
+            val credential = response.credential
+            if (credential !is CustomCredential ||
+                credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+            ) {
+                throw LegacyGoogleSignInRequiredException("Unexpected Google credential type received.")
+            }
+
+            val googleIdToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
+            signInWithGoogleIdToken(googleIdToken)
+        } catch (cancel: GetCredentialCancellationException) {
+            val msg = formatGoogleSignInError(cancel)
+            _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
+            Result.failure(CancellationException(msg))
+        } catch (e: NoCredentialException) {
+            Result.failure(LegacyGoogleSignInRequiredException(formatGoogleSignInError(e), e))
+        } catch (e: GetCredentialUnsupportedException) {
+            Result.failure(LegacyGoogleSignInRequiredException(formatGoogleSignInError(e), e))
+        } catch (e: LegacyGoogleSignInRequiredException) {
+            Result.failure(e)
+        } catch (e: GetCredentialException) {
+            Result.failure(LegacyGoogleSignInRequiredException(formatGoogleSignInError(e), e))
+        } catch (e: Throwable) {
+            Result.failure(LegacyGoogleSignInRequiredException(formatGoogleSignInError(e), e))
         }
     }
 
@@ -1329,6 +1400,8 @@ class FirebaseSyncManager(context: Context) {
     companion object {
         private const val SYNC_PREFS_NAME = "studyflow_cloud_sync_prefs"
         private const val KEY_LAST_SYNCED_MS = "last_synced_at_ms"
+        private const val DEFAULT_WEB_CLIENT_ID =
+            "606676904203-luibfh1cvtutci5flc3bpar3sf8d8pp6.apps.googleusercontent.com"
         const val UNAVAILABLE_MESSAGE =
             "Sign-in is temporarily unavailable. You can continue as Guest and sync later."
     }
