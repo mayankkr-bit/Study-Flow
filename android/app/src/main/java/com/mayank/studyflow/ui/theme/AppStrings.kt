@@ -322,8 +322,6 @@ class AppStrings(
     val moreCheckUpdates: String get() = map["moreCheckUpdates"] ?: "Check for Updates"
     val rateAppTitle: String get() = map["rateAppTitle"] ?: "Rate StudyFlow"
     val rateAppSubtitle: String get() = map["rateAppSubtitle"] ?: "Leave a review on Google Play"
-    val rateAppTitle: String get() = map["rateAppTitle"] ?: "Rate StudyFlow"
-    val rateAppSubtitle: String get() = map["rateAppSubtitle"] ?: "Leave a review on Google Play"
     val moreInstalledVersionFmt: String get() = map["moreInstalledVersionFmt"] ?: "Installed: StudyFlow v%s"
     val moreUpToDateFmt: String get() = map["moreUpToDateFmt"] ?: "You're on StudyFlow v%s"
     val updateAvailableTitle: String get() = map["updateAvailableTitle"] ?: "Update Available"
@@ -956,8 +954,6 @@ private fun englishStrings(): AppStrings = AppStrings(
         put("moreCheckUpdates", "Check for Updates")
         put("rateAppTitle", "Rate StudyFlow")
         put("rateAppSubtitle", "Leave a review on Google Play")
-        put("rateAppTitle", "Rate StudyFlow")
-        put("rateAppSubtitle", "Leave a review on Google Play")
         put("moreInstalledVersionFmt", "Installed: StudyFlow v%s")
         put("moreUpToDateFmt", "You're on StudyFlow v%s")
         put("updateAvailableTitle", "Update Available")
@@ -1519,8 +1515,6 @@ private fun hindiStrings(): AppStrings = AppStrings(
         put("moreRedeemSubUnlocked", "सभी लुक, पैलेट, रंग, वॉलपेपर और घड़ियां अनलॉक हैं")
         put("moreRedeemSubLocked", "सभी लुक, पैलेट, रंग, वॉलपेपर और घड़ियां अनलॉक करें")
         put("moreCheckUpdates", "अपडेट जांचें")
-        put("rateAppTitle", "StudyFlow को रेट करें")
-        put("rateAppSubtitle", "Google Play पर समीक्षा दें")
         put("rateAppTitle", "StudyFlow को रेट करें")
         put("rateAppSubtitle", "Google Play पर समीक्षा दें")
         put("moreInstalledVersionFmt", "इंस्टॉल्ड: StudyFlow v%s")
@@ -2086,8 +2080,6 @@ private fun spanishStrings(): AppStrings = AppStrings(
         put("moreCheckUpdates", "Buscar actualizaciones")
         put("rateAppTitle", "Calificar StudyFlow")
         put("rateAppSubtitle", "Deja tu reseña en Google Play")
-        put("rateAppTitle", "Calificar StudyFlow")
-        put("rateAppSubtitle", "Deja tu reseña en Google Play")
         put("moreInstalledVersionFmt", "Instalado: StudyFlow v%s")
         put("moreUpToDateFmt", "Tienes StudyFlow v%s")
         put("updateAvailableTitle", "Actualización disponible")
@@ -2649,8 +2641,6 @@ private fun frenchStrings(): AppStrings = AppStrings(
         put("moreRedeemSubUnlocked", "Tous les thèmes et horloges débloqués")
         put("moreRedeemSubLocked", "Débloquez tous les thèmes et horloges")
         put("moreCheckUpdates", "Mises à jour")
-        put("rateAppTitle", "Noter StudyFlow")
-        put("rateAppSubtitle", "Laissez un avis sur Google Play")
         put("rateAppTitle", "Noter StudyFlow")
         put("rateAppSubtitle", "Laissez un avis sur Google Play")
         put("moreInstalledVersionFmt", "Installé : StudyFlow v%s")
@@ -3216,8 +3206,6 @@ private fun germanStrings(): AppStrings = AppStrings(
         put("moreCheckUpdates", "Nach Updates suchen")
         put("rateAppTitle", "StudyFlow bewerten")
         put("rateAppSubtitle", "Bewertung bei Google Play abgeben")
-        put("rateAppTitle", "StudyFlow bewerten")
-        put("rateAppSubtitle", "Bewertung bei Google Play abgeben")
         put("moreInstalledVersionFmt", "Installiert: StudyFlow v%s")
         put("moreUpToDateFmt", "Du nutzt StudyFlow v%s")
         put("updateAvailableTitle", "Update verfügbar")
@@ -3779,8 +3767,6 @@ private fun portugueseStrings(): AppStrings = AppStrings(
         put("moreRedeemSubUnlocked", "Todos os temas e relógios liberados")
         put("moreRedeemSubLocked", "Libere todos os temas e relógios")
         put("moreCheckUpdates", "Verificar atualizações")
-        put("rateAppTitle", "Avaliar o StudyFlow")
-        put("rateAppSubtitle", "Deixe uma avaliação no Google Play")
         put("rateAppTitle", "Avaliar o StudyFlow")
         put("rateAppSubtitle", "Deixe uma avaliação no Google Play")
         put("moreInstalledVersionFmt", "Instalado: StudyFlow v%s")

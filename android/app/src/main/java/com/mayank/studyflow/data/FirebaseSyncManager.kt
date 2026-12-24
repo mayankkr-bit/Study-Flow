@@ -25,7 +25,6 @@ import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.UserProfileChangeRequest
-import com.mayank.studyflow.R
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreSettings
 import com.google.firebase.firestore.PersistentCacheSettings
@@ -170,9 +169,18 @@ class FirebaseSyncManager(context: Context) {
 
     private fun getWebClientId(): String? {
         return try {
-            appContext.getString(R.string.default_web_client_id)
-                .trim()
-                .takeIf { it.isNotBlank() && !it.startsWith("YOUR_") }
+            val resId = appContext.resources.getIdentifier(
+                "default_web_client_id",
+                "string",
+                appContext.packageName
+            )
+            if (resId != 0) {
+                appContext.getString(resId)
+                    .trim()
+                    .takeIf { it.isNotBlank() && !it.startsWith("YOUR_") }
+            } else {
+                null
+            }
         } catch (_: Throwable) {
             null
         }
