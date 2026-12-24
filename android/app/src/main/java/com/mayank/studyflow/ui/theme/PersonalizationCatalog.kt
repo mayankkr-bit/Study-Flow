@@ -114,65 +114,65 @@ data class LocalizedStrings(
 object PersonalizationCatalog {
 
     // Curated Luxury Surface Palettes: Editorial Light (Default: Crimson Pearl) + Velvet Dark
-    // Balanced medium-to-hard XP economy: Starter 0 XP | Nice 350–600 | Premium 950–1,400
+    // Realistic XP economy (120 XP per 2 hrs focus): Starter 0 XP | Standard 600–1,200 | Luxury 1,500–2,400
     val PALETTES: List<SurfacePaletteSpec> = listOf(
         // Crisp Editorial Light (default first)
         SurfacePaletteSpec("pearl_white_crimson", "Crimson Pearl", false, 0xFFFFFFFFL, 0xFFFFF5F7L, 0xE8FFFFFFL, 0xF5FFFFFFL, 0xFFF8FAFCL, 0),
-        SurfacePaletteSpec("arctic_glass", "Arctic Glass", false, 0xFFF8FBFFL, 0xFFEAF2FDL, 0xEAFFFFFFL, 0xF5FFFFFFL, 0xFFF1F5F9L, 350),
-        SurfacePaletteSpec("morning_sage", "Morning Sage", false, 0xFFF6FBF9L, 0xFFE4F4EDL, 0xEAFFFFFFL, 0xF5FFFFFFL, 0xFFECF7F2L, 550),
+        SurfacePaletteSpec("arctic_glass", "Arctic Glass", false, 0xFFF8FBFFL, 0xFFEAF2FDL, 0xEAFFFFFFL, 0xF5FFFFFFL, 0xFFF1F5F9L, 600),
+        SurfacePaletteSpec("morning_sage", "Morning Sage", false, 0xFFF6FBF9L, 0xFFE4F4EDL, 0xEAFFFFFFL, 0xF5FFFFFFL, 0xFFECF7F2L, 850),
         // Deep Velvet Dark Luxury
         SurfacePaletteSpec("midnight_aurora", "Midnight Aurora", true, 0xFF060B16L, 0xFF0B162BL, 0xD1111C32L, 0xEA182642L, 0xFF070E1BL, 0),
-        SurfacePaletteSpec("deep_ocean", "Deep Ocean", true, 0xFF04111EL, 0xFF082236L, 0xD10B253BL, 0xEA10324FL, 0xFF051523L, 450),
-        SurfacePaletteSpec("cosmic_nebula", "Cosmic Nebula", true, 0xFF0A0618L, 0xFF160D30L, 0xD11C123AL, 0xEA271A4DL, 0xFF0C081BL, 600),
-        SurfacePaletteSpec("kyoto_twilight", "Kyoto Twilight", true, 0xFF130B18L, 0xFF24132AL, 0xD12B1930L, 0xEA37213CL, 0xFF150D1AL, 950),
-        SurfacePaletteSpec("emerald_sanctuary", "Emerald Sanctuary", true, 0xFF04130FL, 0xFF0A241CL, 0xD10F2F25L, 0xEA153E31L, 0xFF051611L, 1100),
-        SurfacePaletteSpec("royal_amethyst", "Royal Amethyst", true, 0xFF0F071AL, 0xFF1F0E34L, 0xD126143EL, 0xEA331C52L, 0xFF11081DL, 1250),
-        SurfacePaletteSpec("obsidian_gold", "Obsidian Gold", true, 0xFF040406L, 0xFF0E0C09L, 0xD4161411L, 0xEC211D17L, 0xFF050507L, 1400)
+        SurfacePaletteSpec("deep_ocean", "Deep Ocean", true, 0xFF04111EL, 0xFF082236L, 0xD10B253BL, 0xEA10324FL, 0xFF051523L, 750),
+        SurfacePaletteSpec("cosmic_nebula", "Cosmic Nebula", true, 0xFF0A0618L, 0xFF160D30L, 0xD11C123AL, 0xEA271A4DL, 0xFF0C081BL, 950),
+        SurfacePaletteSpec("kyoto_twilight", "Kyoto Twilight", true, 0xFF130B18L, 0xFF24132AL, 0xD12B1930L, 0xEA37213CL, 0xFF150D1AL, 1100),
+        SurfacePaletteSpec("emerald_sanctuary", "Emerald Sanctuary", true, 0xFF04130FL, 0xFF0A241CL, 0xD10F2F25L, 0xEA153E31L, 0xFF051611L, 1200),
+        SurfacePaletteSpec("royal_amethyst", "Royal Amethyst", true, 0xFF0F071AL, 0xFF1F0E34L, 0xD126143EL, 0xEA331C52L, 0xFF11081DL, 1600),
+        SurfacePaletteSpec("obsidian_gold", "Obsidian Gold", true, 0xFF040406L, 0xFF0E0C09L, 0xD4161411L, 0xEC211D17L, 0xFF050507L, 2100)
     )
 
     // Curated Multi-Stop Gradient Accents (Default: Crimson -> Rose -> Coral)
     val ACCENTS: List<AccentSwatchSpec> = listOf(
         AccentSwatchSpec("crimson_rose_coral", "Crimson Rose", 0xFFE11D48L, 0xFFF43F5EL, 0xFFFB7185L, 0),
         AccentSwatchSpec("electric_cyan", "Electric Cyan", 0xFF0284C7L, 0xFF0EA5E9L, 0xFF38BDF8L, 0),
-        AccentSwatchSpec("emerald_jade", "Emerald Jade", 0xFF059669L, 0xFF10B981L, 0xFF34D399L, 300),
-        AccentSwatchSpec("royal_violet", "Royal Violet", 0xFF6D28D9L, 0xFF8B5CF6L, 0xFFC084FCL, 350),
-        AccentSwatchSpec("arctic_cobalt", "Arctic Cobalt", 0xFF1D4ED8L, 0xFF3B82F6L, 0xFF60A5FAL, 400),
-        AccentSwatchSpec("crimson_coral_amber", "Crimson Sunset", 0xFFE11D48L, 0xFFFB7185L, 0xFFF59E0BL, 500),
-        AccentSwatchSpec("biolum_teal", "Sapphire Teal", 0xFF0D9488L, 0xFF06B6D4L, 0xFF2563EBL, 550),
-        AccentSwatchSpec("solar_amber", "Solar Amber", 0xFFEA580CL, 0xFFF97316L, 0xFFE11D48L, 600),
-        AccentSwatchSpec("rose_gold", "Rose Gold", 0xFFDB2777L, 0xFFF472B6L, 0xFFF59E0BL, 650),
-        AccentSwatchSpec("champagne_gold", "Champagne Gold", 0xFFB45309L, 0xFFD97706L, 0xFFFBBF24L, 950)
+        AccentSwatchSpec("emerald_jade", "Emerald Jade", 0xFF059669L, 0xFF10B981L, 0xFF34D399L, 600),
+        AccentSwatchSpec("royal_violet", "Royal Violet", 0xFF6D28D9L, 0xFF8B5CF6L, 0xFFC084FCL, 650),
+        AccentSwatchSpec("arctic_cobalt", "Arctic Cobalt", 0xFF1D4ED8L, 0xFF3B82F6L, 0xFF60A5FAL, 700),
+        AccentSwatchSpec("crimson_coral_amber", "Crimson Sunset", 0xFFE11D48L, 0xFFFB7185L, 0xFFF59E0BL, 800),
+        AccentSwatchSpec("biolum_teal", "Sapphire Teal", 0xFF0D9488L, 0xFF06B6D4L, 0xFF2563EBL, 850),
+        AccentSwatchSpec("solar_amber", "Solar Amber", 0xFFEA580CL, 0xFFF97316L, 0xFFE11D48L, 950),
+        AccentSwatchSpec("rose_gold", "Rose Gold", 0xFFDB2777L, 0xFFF472B6L, 0xFFF59E0BL, 1050),
+        AccentSwatchSpec("champagne_gold", "Champagne Gold", 0xFFB45309L, 0xFFD97706L, 0xFFFBBF24L, 1200)
     )
 
     // Curated Luxury Wallpapers (Soft editorial lights + deep velvet darks; zero flat/muddy skies)
     val WALLPAPERS: List<WallpaperSpec> = listOf(
         // Crisp Editorial Light (default first)
         WallpaperSpec("pearl_blush", "Crimson Pearl", WallpaperMotif.FROST_LIGHT, 0xFFFFFFFFL, 0xFFFFF5F7L, 0xFFF8FAFCL, 0xFFF43F5EL, 0xFFFB7185L, true, true, 0),
-        WallpaperSpec("arctic_glass", "Arctic Glass", WallpaperMotif.FROST_LIGHT, 0xFFFFFFFFL, 0xFFF0F7FFL, 0xFFF8FAFCL, 0xFF38BDF8L, 0xFF818CF8L, true, true, 400),
-        WallpaperSpec("morning_sage", "Morning Sage", WallpaperMotif.FROST_LIGHT, 0xFFFFFFFFL, 0xFFEEFBF5L, 0xFFF4FAF7L, 0xFF10B981L, 0xFF2DD4BFL, true, true, 600),
+        WallpaperSpec("arctic_glass", "Arctic Glass", WallpaperMotif.FROST_LIGHT, 0xFFFFFFFFL, 0xFFF0F7FFL, 0xFFF8FAFCL, 0xFF38BDF8L, 0xFF818CF8L, true, true, 850),
+        WallpaperSpec("morning_sage", "Morning Sage", WallpaperMotif.FROST_LIGHT, 0xFFFFFFFFL, 0xFFEEFBF5L, 0xFFF4FAF7L, 0xFF10B981L, 0xFF2DD4BFL, true, true, 1100),
         // Deep Velvet Dark Luxury
         WallpaperSpec("aurora_peaks", "Midnight Aurora", WallpaperMotif.AURORA_PEAKS, 0xFF050A14L, 0xFF091B2BL, 0xFF060B18L, 0xFF10B981L, 0xFF8B5CF6L, true, false, 0),
-        WallpaperSpec("deep_ocean", "Deep Ocean", WallpaperMotif.OCEAN_DRIFT, 0xFF030F1CL, 0xFF082E49L, 0xFF041322L, 0xFF06B6D4L, 0xFF2563EBL, true, false, 550),
-        WallpaperSpec("cosmic_nebula", "Cosmic Nebula", WallpaperMotif.NEBULA_ORBS, 0xFF090517L, 0xFF1B0E3AL, 0xFF0A0618L, 0xFF6366F1L, 0xFFEC4899L, true, false, 950),
-        WallpaperSpec("kyoto_twilight", "Kyoto Twilight", WallpaperMotif.SUNSET_HORIZON, 0xFF110B19L, 0xFF2E1729L, 0xFF0E0913L, 0xFFF472B6L, 0xFFF59E0BL, true, false, 1100),
-        WallpaperSpec("emerald_sanctuary", "Emerald Sanctuary", WallpaperMotif.AURORA_PEAKS, 0xFF03120DL, 0xFF0B3025L, 0xFF04110CL, 0xFF10B981L, 0xFF2DD4BFL, true, false, 1250),
-        WallpaperSpec("royal_amethyst", "Royal Amethyst", WallpaperMotif.STARFIELD, 0xFF0C0518L, 0xFF230F42L, 0xFF090412L, 0xFFA855F7L, 0xFF6366F1L, true, false, 1450),
-        WallpaperSpec("obsidian_gold", "Obsidian Gold", WallpaperMotif.MINIMAL_GLOW, 0xFF030305L, 0xFF0D0A07L, 0xFF020203L, 0xFFFBBF24L, 0xFFD97706L, true, false, 1600)
+        WallpaperSpec("deep_ocean", "Deep Ocean", WallpaperMotif.OCEAN_DRIFT, 0xFF030F1CL, 0xFF082E49L, 0xFF041322L, 0xFF06B6D4L, 0xFF2563EBL, true, false, 1200),
+        WallpaperSpec("cosmic_nebula", "Cosmic Nebula", WallpaperMotif.NEBULA_ORBS, 0xFF090517L, 0xFF1B0E3AL, 0xFF0A0618L, 0xFF6366F1L, 0xFFEC4899L, true, false, 1500),
+        WallpaperSpec("kyoto_twilight", "Kyoto Twilight", WallpaperMotif.SUNSET_HORIZON, 0xFF110B19L, 0xFF2E1729L, 0xFF0E0913L, 0xFFF472B6L, 0xFFF59E0BL, true, false, 1850),
+        WallpaperSpec("emerald_sanctuary", "Emerald Sanctuary", WallpaperMotif.AURORA_PEAKS, 0xFF03120DL, 0xFF0B3025L, 0xFF04110CL, 0xFF10B981L, 0xFF2DD4BFL, true, false, 2200),
+        WallpaperSpec("royal_amethyst", "Royal Amethyst", WallpaperMotif.STARFIELD, 0xFF0C0518L, 0xFF230F42L, 0xFF090412L, 0xFFA855F7L, 0xFF6366F1L, true, false, 2500),
+        WallpaperSpec("obsidian_gold", "Obsidian Gold", WallpaperMotif.MINIMAL_GLOW, 0xFF030305L, 0xFF0D0A07L, 0xFF020203L, 0xFFFBBF24L, 0xFFD97706L, true, false, 2800)
     )
 
     // 10 Curated Complete Looks (Default fresh-install = Crimson Pearl LIGHT mode!)
-    // Starter: 0 XP | Nice: 500–650 XP | Premium: 1,200–1,600 XP | Signature Legendary: 2,200–3,500 XP
+    // Starter: 0 XP | Standard: 1,200 | Premium: 1,600–2,800 | Legendary Signature: 3,500–5,000 XP
     val COMPLETE_LOOKS: List<CompleteLookPreset> = listOf(
         CompleteLookPreset("look_crimson_pearl", "Crimson Pearl", "pearl_white_crimson", "crimson_rose_coral", "pearl_blush", false, 0),
         CompleteLookPreset("look_midnight", "Midnight Aurora", "midnight_aurora", "crimson_rose_coral", "aurora_peaks", false, 0),
-        CompleteLookPreset("look_arctic", "Arctic Glass", "arctic_glass", "arctic_cobalt", "arctic_glass", true, 500),
-        CompleteLookPreset("look_ocean", "Deep Ocean", "deep_ocean", "electric_cyan", "deep_ocean", true, 650),
-        CompleteLookPreset("look_sage", "Morning Sage", "morning_sage", "emerald_jade", "morning_sage", true, 1200),
-        CompleteLookPreset("look_cosmic", "Cosmic Nebula", "cosmic_nebula", "royal_violet", "cosmic_nebula", true, 1450),
-        CompleteLookPreset("look_kyoto", "Kyoto Twilight", "kyoto_twilight", "rose_gold", "kyoto_twilight", true, 1600),
-        CompleteLookPreset("look_emerald", "Emerald Sanctuary", "emerald_sanctuary", "emerald_jade", "emerald_sanctuary", true, 2200),
-        CompleteLookPreset("look_amethyst", "Royal Amethyst", "royal_amethyst", "royal_violet", "royal_amethyst", true, 2800),
-        CompleteLookPreset("look_obsidian_gold", "Obsidian Gold", "obsidian_gold", "champagne_gold", "obsidian_gold", true, 3500)
+        CompleteLookPreset("look_arctic", "Arctic Glass", "arctic_glass", "arctic_cobalt", "arctic_glass", true, 1200),
+        CompleteLookPreset("look_ocean", "Deep Ocean", "deep_ocean", "electric_cyan", "deep_ocean", true, 1600),
+        CompleteLookPreset("look_sage", "Morning Sage", "morning_sage", "emerald_jade", "morning_sage", true, 2000),
+        CompleteLookPreset("look_cosmic", "Cosmic Nebula", "cosmic_nebula", "royal_violet", "cosmic_nebula", true, 2400),
+        CompleteLookPreset("look_kyoto", "Kyoto Twilight", "kyoto_twilight", "rose_gold", "kyoto_twilight", true, 2800),
+        CompleteLookPreset("look_emerald", "Emerald Sanctuary", "emerald_sanctuary", "emerald_jade", "emerald_sanctuary", true, 3500),
+        CompleteLookPreset("look_amethyst", "Royal Amethyst", "royal_amethyst", "royal_violet", "royal_amethyst", true, 4200),
+        CompleteLookPreset("look_obsidian_gold", "Obsidian Gold", "obsidian_gold", "champagne_gold", "obsidian_gold", true, 5000)
     )
 
     // 4 Crisp Cohesive Study Buddy Palettes matching the original StudyFlow HTML mascot
@@ -194,7 +194,7 @@ object PersonalizationCatalog {
             id = "aurora_cyan",
             name = "Aurora Cyan",
             tagline = "Glacier shell with electric eyes",
-            costXp = 450,
+            costXp = 1200,
             chassisTopHex = 0xFFE0F2FEL,
             chassisBottomHex = 0xFFBAE6FDL,
             visorHex = 0xFF082F49L,
@@ -207,7 +207,7 @@ object PersonalizationCatalog {
             id = "solar_gold",
             name = "Solar Gold",
             tagline = "Champagne prestige finish",
-            costXp = 1100,
+            costXp = 3500,
             chassisTopHex = 0xFFFEF3C7L,
             chassisBottomHex = 0xFFFDE68AL,
             visorHex = 0xFF292524L,
@@ -220,7 +220,7 @@ object PersonalizationCatalog {
             id = "obsidian_neon",
             name = "Obsidian Neon",
             tagline = "OLED carbon with cyber violet",
-            costXp = 2400,
+            costXp = 4800,
             chassisTopHex = 0xFF1E293BL,
             chassisBottomHex = 0xFF090D16L,
             visorHex = 0xFF020617L,
@@ -231,7 +231,7 @@ object PersonalizationCatalog {
         )
     )
 
-    const val STREAK_FREEZE_COST_XP = 200
+    const val STREAK_FREEZE_COST_XP = 150
 
     // 18 Badges Gallery
     val BADGES: List<BadgeSpec> = listOf(

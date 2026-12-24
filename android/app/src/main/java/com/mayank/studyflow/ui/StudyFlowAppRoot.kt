@@ -85,6 +85,7 @@ import com.mayank.studyflow.ui.screens.CalendarScreen
 import com.mayank.studyflow.ui.screens.InsightsScreen
 import com.mayank.studyflow.ui.screens.MoreScreen
 import com.mayank.studyflow.ui.screens.PlanScreen
+import com.mayank.studyflow.ui.screens.ProfileSetupScreen
 import com.mayank.studyflow.ui.screens.TasksScreen
 import com.mayank.studyflow.ui.screens.TimerScreen
 import com.mayank.studyflow.ui.theme.AuroraBackdrop
@@ -216,6 +217,10 @@ fun StudyFlowAppRoot(
     onLeaveRoom: () -> Unit = {},
     onNudgeMember: (String, (String?) -> Unit) -> Unit = { _, cb -> cb(null) },
     onUnlockPromoBadge: (String) -> Unit = {},
+    onCheckUsernameAvailability: suspend (String) -> Result<Boolean> = { Result.success(true) },
+    onCompleteUserProfile: (String, String, String, String, Int, (String?) -> Unit) -> Unit = { _, _, _, _, _, cb -> cb(null) },
+    onUpdateProfileDetails: (String, String, String) -> Unit = { _, _, _ -> },
+    onClearCloudStatusMessage: () -> Unit = {},
     quickAddFocusTrigger: Int = 0,
     bannerContent: @Composable () -> Unit
 ) {
@@ -258,14 +263,24 @@ fun StudyFlowAppRoot(
             state.subjects.firstOrNull { it.id == state.timer.selectedSubjectId }
         }
         val activeSubjectColor = activeSubject?.let { Color(it.colorHex) }
-        val showGuide = guideOpen || (!showSplash && !state.personalization.hasSeenOnboarding)
-        val showTour = replayTourOpen || (
-            !showSplash &&
-                !showGuide &&
-                state.personalization.hasSeenOnboarding &&
-                !state.personalization.tourCompleted &&
-                !state.timer.isFullscreen
-            )
+        val showProfileSetup = !showSplash &&
+            state.cloudAccount.isSignedIn &&
+            !state.personalization.profileCompleted &&
+            !state.timer.isRunning &&
+            !state.timer.isFullscreen
+        val showGuide = !state.timer.isRunning &&
+            !state.timer.isFullscreen &&
+            !showProfileSetup &&
+            (guideOpen || (!showSplash && !state.personalization.hasSeenOnboarding))
+        val showTour = !state.timer.isRunning &&
+            !state.timer.isFullscreen &&
+            !showProfileSetup &&
+            (replayTourOpen || (
+                !showSplash &&
+                    !showGuide &&
+                    state.personalization.hasSeenOnboarding &&
+                    !state.personalization.tourCompleted
+                ))
 
         var lastSeenLevel by remember { mutableStateOf(state.rankInfo.level) }
         LaunchedEffect(state.rankInfo.level) {
@@ -288,6 +303,7 @@ fun StudyFlowAppRoot(
             val msg = state.cloudAccount.statusMessage
             if (!msg.isNullOrBlank()) {
                 toastMessage = msg
+                onClearCloudStatusMessage()
             }
         }
 
@@ -296,10 +312,7 @@ fun StudyFlowAppRoot(
                 pendingAuthOnboarding = false
                 guideOpen = false
                 onCompleteOnboardingSetup(pendingAuthHours, pendingAuthTags)
-                if (state.personalization.username.isBlank()) {
-                    competeInitialTab = 2
-                    competeSheetOpen = true
-                }
+                // Full-page ProfileSetupScreen automatically appears if !state.personalization.profileCompleted
             }
         }
 
@@ -552,6 +565,7 @@ fun StudyFlowAppRoot(
                                         competeInitialTab = 2
                                         competeSheetOpen = true
                                     },
+                                    onUpdateProfileDetails = onUpdateProfileDetails,
                                     onUnlockPromoBadge = onUnlockPromoBadge,
                                     onOpenGuide = { replayTourOpen = true },
                                     onCheckForUpdates = onCheckForUpdates,
@@ -1111,6 +1125,21 @@ fun StudyFlowAppRoot(
                     guideOpen = false
                     onMarkOnboardingSeen()
                 }
+            )
+
+            // Dedicated full-page Profile & live @username setup shown automatically after sign-in
+            ProfileSetupScreen(
+                visible = showProfileSetup,
+                initialDisplayName = state.personalization.displayName
+                    .ifBlank { state.cloudAccount.displayName.orEmpty() },
+                initialUsername = state.personalization.username,
+                initialGender = state.personalization.gender,
+                initialStudyTrack = state.personalization.studyTrack
+                    .ifBlank { state.personalization.examTag },
+                initialDailyGoalHours = (state.dailyGoalMinutes / 60).coerceIn(1, 4),
+                wallpaperId = state.personalization.wallpaperId,
+                onCheckUsernameAvailability = onCheckUsernameAvailability,
+                onCompleteSetup = onCompleteUserProfile
             )
         }
     }

@@ -320,6 +320,10 @@ class AppStrings(
     val moreRedeemSubUnlocked: String get() = map["moreRedeemSubUnlocked"] ?: "All Looks, Palettes, Accents, Wallpapers & Clocks unlocked"
     val moreRedeemSubLocked: String get() = map["moreRedeemSubLocked"] ?: "Unlock all Looks, Palettes, Accents, Wallpapers & Clocks"
     val moreCheckUpdates: String get() = map["moreCheckUpdates"] ?: "Check for Updates"
+    val rateAppTitle: String get() = map["rateAppTitle"] ?: "Rate StudyFlow"
+    val rateAppSubtitle: String get() = map["rateAppSubtitle"] ?: "Leave a review on Google Play"
+    val rateAppTitle: String get() = map["rateAppTitle"] ?: "Rate StudyFlow"
+    val rateAppSubtitle: String get() = map["rateAppSubtitle"] ?: "Leave a review on Google Play"
     val moreInstalledVersionFmt: String get() = map["moreInstalledVersionFmt"] ?: "Installed: StudyFlow v%s"
     val moreUpToDateFmt: String get() = map["moreUpToDateFmt"] ?: "You're on StudyFlow v%s"
     val updateAvailableTitle: String get() = map["updateAvailableTitle"] ?: "Update Available"
@@ -328,7 +332,7 @@ class AppStrings(
     val updateLaterBtn: String get() = map["updateLaterBtn"] ?: "Later"
     val updateChecking: String get() = map["updateChecking"] ?: "Checking for updates..."
     val updateOfflineToast: String get() = map["updateOfflineToast"] ?: "Couldn't check for updates right now"
-    val adWatchXpBtn: String get() = map["adWatchXpBtn"] ?: "Watch Short Ad · +50 XP"
+    val adWatchXpBtn: String get() = map["adWatchXpBtn"] ?: "Watch Short Ad · +25 XP"
     val adLeftTodayFmt: String get() = map["adLeftTodayFmt"] ?: "%d/%d left today"
     val adDailyCapReached: String get() = map["adDailyCapReached"] ?: "Daily limit reached"
     val adXpEarnedFmt: String get() = map["adXpEarnedFmt"] ?: "+%d XP earned!"
@@ -523,6 +527,32 @@ class AppStrings(
     val socialUsernameSaved: String get() = map["socialUsernameSaved"] ?: "Profile updated!"
     val socialClaimUsernameBtn: String get() = map["socialClaimUsernameBtn"] ?: "Set @username"
     val socialEditUsernameBtn: String get() = map["socialEditUsernameBtn"] ?: "Edit @username"
+    val fsCancelGraceFmt: String get() = map["fsCancelGraceFmt"] ?: "Cancel (%ds)"
+    val fsUnder10Title: String get() = map["fsUnder10Title"] ?: "End session early?"
+    val fsUnder10Body: String get() = map["fsUnder10Body"] ?: "Sessions under 10 minutes won't be saved to Insights or earn XP. Are you sure you want to end?"
+    val fsEndWithoutSaving: String get() = map["fsEndWithoutSaving"] ?: "End Without Saving"
+    val profileSetupTitle: String get() = map["profileSetupTitle"] ?: "Set up your profile"
+    val profileSetupSubtitle: String get() = map["profileSetupSubtitle"] ?: "Pick your name, claim a unique @username, and tailor your focus goal."
+    val profileDisplayNameLabel: String get() = map["profileDisplayNameLabel"] ?: "Display Name"
+    val profileDisplayNameHint: String get() = map["profileDisplayNameHint"] ?: "How we greet you in StudyFlow"
+    val profileUsernameLabel: String get() = map["profileUsernameLabel"] ?: "Unique @username"
+    val profileUsernameHint: String get() = map["profileUsernameHint"] ?: "Lowercase letters, numbers, or underscore"
+    val profileUsernameInvalid: String get() = map["profileUsernameInvalid"] ?: "Use 3–18 lowercase letters, numbers, or underscore"
+    val profileUsernameChecking: String get() = map["profileUsernameChecking"] ?: "Checking availability..."
+    val profileUsernameAvailable: String get() = map["profileUsernameAvailable"] ?: "Available"
+    val profileUsernameTaken: String get() = map["profileUsernameTaken"] ?: "Already taken"
+    val profileUsernameCheckError: String get() = map["profileUsernameCheckError"] ?: "Unable to check right now. Retry soon."
+    val profileGenderLabel: String get() = map["profileGenderLabel"] ?: "Gender"
+    val profileGenderMale: String get() = map["profileGenderMale"] ?: "Male"
+    val profileGenderFemale: String get() = map["profileGenderFemale"] ?: "Female"
+    val profileGenderPreferNot: String get() = map["profileGenderPreferNot"] ?: "Prefer not to say"
+    val profileTrackLabel: String get() = map["profileTrackLabel"] ?: "Target Exam / Focus Track"
+    val profileDailyGoalLabel: String get() = map["profileDailyGoalLabel"] ?: "Daily Study Goal"
+    val profileCompleteBtn: String get() = map["profileCompleteBtn"] ?: "Complete Setup"
+    val profileSavingBtn: String get() = map["profileSavingBtn"] ?: "Saving..."
+    val profileEditLink: String get() = map["profileEditLink"] ?: "Edit Profile"
+    val profileEditTitle: String get() = map["profileEditTitle"] ?: "Edit Profile"
+    val profileSavedToast: String get() = map["profileSavedToast"] ?: "Profile updated!"
     val socialSpecialBadgesTitle: String get() = map["socialSpecialBadgesTitle"] ?: "Special & Promo Badges"
     val fsEndSave: String get() = map["fsEndSave"] ?: "End & Save Progress"
     val fsEndDiscard: String get() = map["fsEndDiscard"] ?: "Discard Session"
@@ -545,12 +575,12 @@ class AppStrings(
     val dailyCardFailed: String get() = map["dailyCardFailed"] ?: ""
     val timerNotifFocus: String get() = map["timerNotifFocus"] ?: ""
     val timerNotifBreak: String get() = map["timerNotifBreak"] ?: ""
-    val timerNotifCountUp: String get() = map["timerNotifCountUp"] ?: ""
-    val timerNotifOpen: String get() = map["timerNotifOpen"] ?: ""
-    val timerNotifCompleteTitle: String get() = map["timerNotifCompleteTitle"] ?: ""
-    val timerNotifCompleteBodyFmt: String get() = map["timerNotifCompleteBodyFmt"] ?: ""
-    val streakShieldTitle: String get() = map["streakShieldTitle"] ?: ""
-    val streakShieldBodyFmt: String get() = map["streakShieldBodyFmt"] ?: ""
+    val timerNotifCountUp: String get() = map["timerNotifCountUp"] ?: "Count Up"
+    val timerNotifOpen: String get() = map["timerNotifOpen"] ?: "Open StudyFlow"
+    val timerNotifCompleteTitle: String get() = map["timerNotifCompleteTitle"] ?: "Focus session complete!"
+    val timerNotifCompleteBodyFmt: String get() = map["timerNotifCompleteBodyFmt"] ?: "Logged %d min and saved your progress automatically."
+    val streakShieldTitle: String get() = map["streakShieldTitle"] ?: "Protect your streak"
+    val streakShieldBodyFmt: String get() = map["streakShieldBodyFmt"] ?: "Keep your %d-day streak alive — even a quick 10m sprint counts!"
 
     override fun equals(other: Any?): Boolean =
         this === other || (other is AppStrings && code == other.code)
@@ -625,7 +655,7 @@ class AppStrings(
 }
 
 private fun englishStrings(): AppStrings = AppStrings(
-    map = buildMap(527) {
+    map = buildMap(555) {
         put("code", "en")
         put("commonDone", "Done")
         put("commonCancel", "Cancel")
@@ -924,6 +954,10 @@ private fun englishStrings(): AppStrings = AppStrings(
         put("moreRedeemSubUnlocked", "All Looks, Palettes, Accents, Wallpapers & Clocks unlocked")
         put("moreRedeemSubLocked", "Unlock all Looks, Palettes, Accents, Wallpapers & Clocks")
         put("moreCheckUpdates", "Check for Updates")
+        put("rateAppTitle", "Rate StudyFlow")
+        put("rateAppSubtitle", "Leave a review on Google Play")
+        put("rateAppTitle", "Rate StudyFlow")
+        put("rateAppSubtitle", "Leave a review on Google Play")
         put("moreInstalledVersionFmt", "Installed: StudyFlow v%s")
         put("moreUpToDateFmt", "You're on StudyFlow v%s")
         put("updateAvailableTitle", "Update Available")
@@ -932,7 +966,7 @@ private fun englishStrings(): AppStrings = AppStrings(
         put("updateLaterBtn", "Later")
         put("updateChecking", "Checking for updates...")
         put("updateOfflineToast", "Couldn't check for updates right now")
-        put("adWatchXpBtn", "Watch Short Ad · +50 XP")
+        put("adWatchXpBtn", "Watch Short Ad · +25 XP")
         put("adLeftTodayFmt", "%d/%d left today")
         put("adDailyCapReached", "Daily limit reached")
         put("adXpEarnedFmt", "+%d XP earned!")
@@ -1152,6 +1186,32 @@ private fun englishStrings(): AppStrings = AppStrings(
         put("socialUsernameSaved", "Profile updated!")
         put("socialClaimUsernameBtn", "Set @username")
         put("socialEditUsernameBtn", "Edit @username")
+        put("fsCancelGraceFmt", "Cancel (%ds)")
+        put("fsUnder10Title", "End session early?")
+        put("fsUnder10Body", "Sessions under 10 minutes won't be saved to Insights or earn XP. Are you sure you want to end?")
+        put("fsEndWithoutSaving", "End Without Saving")
+        put("profileSetupTitle", "Set up your profile")
+        put("profileSetupSubtitle", "Pick your name, claim a unique @username, and tailor your focus goal.")
+        put("profileDisplayNameLabel", "Display Name")
+        put("profileDisplayNameHint", "How we greet you in StudyFlow")
+        put("profileUsernameLabel", "Unique @username")
+        put("profileUsernameHint", "Lowercase letters, numbers, or underscore")
+        put("profileUsernameInvalid", "Use 3–18 lowercase letters, numbers, or underscore")
+        put("profileUsernameChecking", "Checking availability...")
+        put("profileUsernameAvailable", "Available")
+        put("profileUsernameTaken", "Already taken")
+        put("profileUsernameCheckError", "Unable to check right now. Retry soon.")
+        put("profileGenderLabel", "Gender")
+        put("profileGenderMale", "Male")
+        put("profileGenderFemale", "Female")
+        put("profileGenderPreferNot", "Prefer not to say")
+        put("profileTrackLabel", "Target Exam / Focus Track")
+        put("profileDailyGoalLabel", "Daily Study Goal")
+        put("profileCompleteBtn", "Complete Setup")
+        put("profileSavingBtn", "Saving...")
+        put("profileEditLink", "Edit Profile")
+        put("profileEditTitle", "Edit Profile")
+        put("profileSavedToast", "Profile updated!")
         put("socialSpecialBadgesTitle", "Special & Promo Badges")
     },
     calMonths = listOf("January","February","March","April","May","June","July","August","September","October","November","December"),
@@ -1160,7 +1220,7 @@ private fun englishStrings(): AppStrings = AppStrings(
 )
 
 private fun hindiStrings(): AppStrings = AppStrings(
-    map = buildMap(527) {
+    map = buildMap(555) {
         put("code", "hi")
         put("commonDone", "हो गया")
         put("commonCancel", "रद्द करें")
@@ -1459,6 +1519,10 @@ private fun hindiStrings(): AppStrings = AppStrings(
         put("moreRedeemSubUnlocked", "सभी लुक, पैलेट, रंग, वॉलपेपर और घड़ियां अनलॉक हैं")
         put("moreRedeemSubLocked", "सभी लुक, पैलेट, रंग, वॉलपेपर और घड़ियां अनलॉक करें")
         put("moreCheckUpdates", "अपडेट जांचें")
+        put("rateAppTitle", "StudyFlow को रेट करें")
+        put("rateAppSubtitle", "Google Play पर समीक्षा दें")
+        put("rateAppTitle", "StudyFlow को रेट करें")
+        put("rateAppSubtitle", "Google Play पर समीक्षा दें")
         put("moreInstalledVersionFmt", "इंस्टॉल्ड: StudyFlow v%s")
         put("moreUpToDateFmt", "आप StudyFlow v%s पर हैं")
         put("updateAvailableTitle", "नया अपडेट उपलब्ध है")
@@ -1467,7 +1531,7 @@ private fun hindiStrings(): AppStrings = AppStrings(
         put("updateLaterBtn", "बाद में")
         put("updateChecking", "अपडेट जांच रहे हैं...")
         put("updateOfflineToast", "अभी अपडेट की जांच नहीं हो सकी")
-        put("adWatchXpBtn", "छोटा विज्ञापन देखें · +50 XP")
+        put("adWatchXpBtn", "छोटा विज्ञापन देखें · +25 XP")
         put("adLeftTodayFmt", "आज %d/%d शेष")
         put("adDailyCapReached", "आज की सीमा पूरी हुई")
         put("adXpEarnedFmt", "+%d XP मिले!")
@@ -1687,6 +1751,32 @@ private fun hindiStrings(): AppStrings = AppStrings(
         put("socialUsernameSaved", "प्रोफ़ाइल अपडेट हो गया!")
         put("socialClaimUsernameBtn", "@यूज़रनेम सेट करें")
         put("socialEditUsernameBtn", "बदलें")
+        put("fsCancelGraceFmt", "रद्द करें (%dसे)")
+        put("fsUnder10Title", "सत्र जल्दी समाप्त करें?")
+        put("fsUnder10Body", "10 मिनट से कम के सत्र इनसाइट्स में सहेजे नहीं जाएंगे और XP नहीं मिलेगा। क्या आप समाप्त करना चाहते हैं?")
+        put("fsEndWithoutSaving", "बिना सहेजे समाप्त करें")
+        put("profileSetupTitle", "अपनी प्रोफ़ाइल सेट करें")
+        put("profileSetupSubtitle", "अपना नाम चुनें, एक यूनिक @username लें, और अपना दैनिक लक्ष्य सेट करें।")
+        put("profileDisplayNameLabel", "नाम")
+        put("profileDisplayNameHint", "StudyFlow में आपका नाम")
+        put("profileUsernameLabel", "यूनिक @username")
+        put("profileUsernameHint", "छोटे अक्षर, अंक या अंडरस्कोर")
+        put("profileUsernameInvalid", "3–18 छोटे अक्षर, अंक या अंडरस्कोर उपयोग करें")
+        put("profileUsernameChecking", "उपलब्धता जांच रहे हैं...")
+        put("profileUsernameAvailable", "उपलब्ध")
+        put("profileUsernameTaken", "पहले से लिया गया")
+        put("profileUsernameCheckError", "अभी जांच नहीं हो सकी। पुनः प्रयास करें।")
+        put("profileGenderLabel", "लिंग")
+        put("profileGenderMale", "पुरुष")
+        put("profileGenderFemale", "महिला")
+        put("profileGenderPreferNot", "बताना नहीं चाहते")
+        put("profileTrackLabel", "लक्ष्य परीक्षा / ट्रैक")
+        put("profileDailyGoalLabel", "दैनिक अध्ययन लक्ष्य")
+        put("profileCompleteBtn", "सेटअप पूरा करें")
+        put("profileSavingBtn", "सहेज रहे हैं...")
+        put("profileEditLink", "प्रोफ़ाइल बदलें")
+        put("profileEditTitle", "प्रोफ़ाइल संपादित करें")
+        put("profileSavedToast", "प्रोफ़ाइल अपडेट हुई!")
         put("socialSpecialBadgesTitle", "विशेष और प्रोमो बैज")
     },
     calMonths = listOf("जनवरी","फ़रवरी","मार्च","अप्रैल","मई","जून","जुलाई","अगस्त","सितंबर","अक्टूबर","नवंबर","दिसंबर"),
@@ -1695,7 +1785,7 @@ private fun hindiStrings(): AppStrings = AppStrings(
 )
 
 private fun spanishStrings(): AppStrings = AppStrings(
-    map = buildMap(527) {
+    map = buildMap(555) {
         put("code", "es")
         put("commonDone", "Listo")
         put("commonCancel", "Cancelar")
@@ -1994,6 +2084,10 @@ private fun spanishStrings(): AppStrings = AppStrings(
         put("moreRedeemSubUnlocked", "Todos los temas y relojes desbloqueados")
         put("moreRedeemSubLocked", "Desbloquea todos los temas y relojes")
         put("moreCheckUpdates", "Buscar actualizaciones")
+        put("rateAppTitle", "Calificar StudyFlow")
+        put("rateAppSubtitle", "Deja tu reseña en Google Play")
+        put("rateAppTitle", "Calificar StudyFlow")
+        put("rateAppSubtitle", "Deja tu reseña en Google Play")
         put("moreInstalledVersionFmt", "Instalado: StudyFlow v%s")
         put("moreUpToDateFmt", "Tienes StudyFlow v%s")
         put("updateAvailableTitle", "Actualización disponible")
@@ -2002,7 +2096,7 @@ private fun spanishStrings(): AppStrings = AppStrings(
         put("updateLaterBtn", "Más tarde")
         put("updateChecking", "Buscando actualizaciones...")
         put("updateOfflineToast", "No se pudo comprobar ahora")
-        put("adWatchXpBtn", "Ver anuncio corto · +50 XP")
+        put("adWatchXpBtn", "Ver anuncio corto · +25 XP")
         put("adLeftTodayFmt", "%d/%d hoy")
         put("adDailyCapReached", "Límite diario alcanzado")
         put("adXpEarnedFmt", "¡+%d XP ganados!")
@@ -2222,6 +2316,32 @@ private fun spanishStrings(): AppStrings = AppStrings(
         put("socialUsernameSaved", "¡Perfil actualizado!")
         put("socialClaimUsernameBtn", "Elegir @usuario")
         put("socialEditUsernameBtn", "Editar")
+        put("fsCancelGraceFmt", "Cancelar (%ds)")
+        put("fsUnder10Title", "¿Terminar la sesión antes?")
+        put("fsUnder10Body", "Las sesiones de menos de 10 minutos no se guardarán en Estadísticas ni darán XP. ¿Seguro que quieres terminar?")
+        put("fsEndWithoutSaving", "Terminar sin guardar")
+        put("profileSetupTitle", "Configura tu perfil")
+        put("profileSetupSubtitle", "Elige tu nombre, reclama un @usuario único y ajusta tu meta diaria.")
+        put("profileDisplayNameLabel", "Nombre para mostrar")
+        put("profileDisplayNameHint", "Cómo te saludamos en StudyFlow")
+        put("profileUsernameLabel", "@usuario único")
+        put("profileUsernameHint", "Letras minúsculas, números o guion bajo")
+        put("profileUsernameInvalid", "Usa de 3 a 18 letras minúsculas, números o guion bajo")
+        put("profileUsernameChecking", "Comprobando disponibilidad...")
+        put("profileUsernameAvailable", "Disponible")
+        put("profileUsernameTaken", "Ya está en uso")
+        put("profileUsernameCheckError", "No se pudo comprobar ahora. Reintenta.")
+        put("profileGenderLabel", "Género")
+        put("profileGenderMale", "Hombre")
+        put("profileGenderFemale", "Mujer")
+        put("profileGenderPreferNot", "Prefiero no decirlo")
+        put("profileTrackLabel", "Examen objetivo / Enfoque")
+        put("profileDailyGoalLabel", "Meta diaria de estudio")
+        put("profileCompleteBtn", "Completar configuración")
+        put("profileSavingBtn", "Guardando...")
+        put("profileEditLink", "Editar perfil")
+        put("profileEditTitle", "Editar perfil")
+        put("profileSavedToast", "¡Perfil actualizado!")
         put("socialSpecialBadgesTitle", "Insignias especiales y promo")
     },
     calMonths = listOf("Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"),
@@ -2230,7 +2350,7 @@ private fun spanishStrings(): AppStrings = AppStrings(
 )
 
 private fun frenchStrings(): AppStrings = AppStrings(
-    map = buildMap(527) {
+    map = buildMap(555) {
         put("code", "fr")
         put("commonDone", "Fait")
         put("commonCancel", "Annuler")
@@ -2529,6 +2649,10 @@ private fun frenchStrings(): AppStrings = AppStrings(
         put("moreRedeemSubUnlocked", "Tous les thèmes et horloges débloqués")
         put("moreRedeemSubLocked", "Débloquez tous les thèmes et horloges")
         put("moreCheckUpdates", "Mises à jour")
+        put("rateAppTitle", "Noter StudyFlow")
+        put("rateAppSubtitle", "Laissez un avis sur Google Play")
+        put("rateAppTitle", "Noter StudyFlow")
+        put("rateAppSubtitle", "Laissez un avis sur Google Play")
         put("moreInstalledVersionFmt", "Installé : StudyFlow v%s")
         put("moreUpToDateFmt", "Vous avez StudyFlow v%s")
         put("updateAvailableTitle", "Mise à jour disponible")
@@ -2537,7 +2661,7 @@ private fun frenchStrings(): AppStrings = AppStrings(
         put("updateLaterBtn", "Plus tard")
         put("updateChecking", "Recherche de mises à jour...")
         put("updateOfflineToast", "Vérification impossible pour l'instant")
-        put("adWatchXpBtn", "Courte pub · +50 XP")
+        put("adWatchXpBtn", "Courte pub · +25 XP")
         put("adLeftTodayFmt", "%d/%d restants aujourd'hui")
         put("adDailyCapReached", "Limite quotidienne atteinte")
         put("adXpEarnedFmt", "+%d XP gagnés !")
@@ -2757,6 +2881,32 @@ private fun frenchStrings(): AppStrings = AppStrings(
         put("socialUsernameSaved", "Profil mis à jour !")
         put("socialClaimUsernameBtn", "Choisir @pseudo")
         put("socialEditUsernameBtn", "Modifier")
+        put("fsCancelGraceFmt", "Annuler (%ds)")
+        put("fsUnder10Title", "Terminer la session tôt ?")
+        put("fsUnder10Body", "Les sessions de moins de 10 minutes ne seront pas enregistrées ni ne rapporteront de XP. Voulez-vous terminer ?")
+        put("fsEndWithoutSaving", "Terminer sans enregistrer")
+        put("profileSetupTitle", "Configurez votre profil")
+        put("profileSetupSubtitle", "Choisissez votre nom, un @pseudo unique et votre objectif quotidien.")
+        put("profileDisplayNameLabel", "Nom affiché")
+        put("profileDisplayNameHint", "Comment vous appeler dans StudyFlow")
+        put("profileUsernameLabel", "@pseudo unique")
+        put("profileUsernameHint", "Lettres minuscules, chiffres ou tiret bas")
+        put("profileUsernameInvalid", "Utilisez 3 à 18 lettres minuscules, chiffres ou _")
+        put("profileUsernameChecking", "Vérification de disponibilité...")
+        put("profileUsernameAvailable", "Disponible")
+        put("profileUsernameTaken", "Déjà pris")
+        put("profileUsernameCheckError", "Vérification impossible. Réessayez.")
+        put("profileGenderLabel", "Genre")
+        put("profileGenderMale", "Homme")
+        put("profileGenderFemale", "Femme")
+        put("profileGenderPreferNot", "Ne préfère pas dire")
+        put("profileTrackLabel", "Examen visé / Parcours")
+        put("profileDailyGoalLabel", "Objectif quotidien")
+        put("profileCompleteBtn", "Terminer la configuration")
+        put("profileSavingBtn", "Enregistrement...")
+        put("profileEditLink", "Modifier le profil")
+        put("profileEditTitle", "Modifier le profil")
+        put("profileSavedToast", "Profil mis à jour !")
         put("socialSpecialBadgesTitle", "Badges spéciaux et promo")
     },
     calMonths = listOf("Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"),
@@ -2765,7 +2915,7 @@ private fun frenchStrings(): AppStrings = AppStrings(
 )
 
 private fun germanStrings(): AppStrings = AppStrings(
-    map = buildMap(527) {
+    map = buildMap(555) {
         put("code", "de")
         put("commonDone", "Fertig")
         put("commonCancel", "Abbrechen")
@@ -3064,6 +3214,10 @@ private fun germanStrings(): AppStrings = AppStrings(
         put("moreRedeemSubUnlocked", "Alle Themes & Uhren freigeschaltet")
         put("moreRedeemSubLocked", "Alle Themes & Uhren freischalten")
         put("moreCheckUpdates", "Nach Updates suchen")
+        put("rateAppTitle", "StudyFlow bewerten")
+        put("rateAppSubtitle", "Bewertung bei Google Play abgeben")
+        put("rateAppTitle", "StudyFlow bewerten")
+        put("rateAppSubtitle", "Bewertung bei Google Play abgeben")
         put("moreInstalledVersionFmt", "Installiert: StudyFlow v%s")
         put("moreUpToDateFmt", "Du nutzt StudyFlow v%s")
         put("updateAvailableTitle", "Update verfügbar")
@@ -3072,7 +3226,7 @@ private fun germanStrings(): AppStrings = AppStrings(
         put("updateLaterBtn", "Später")
         put("updateChecking", "Suche nach Updates...")
         put("updateOfflineToast", "Update-Prüfung derzeit nicht möglich")
-        put("adWatchXpBtn", "Kurze Werbung · +50 XP")
+        put("adWatchXpBtn", "Kurze Werbung · +25 XP")
         put("adLeftTodayFmt", "Heute %d/%d übrig")
         put("adDailyCapReached", "Tageslimit erreicht")
         put("adXpEarnedFmt", "+%d XP erhalten!")
@@ -3292,6 +3446,32 @@ private fun germanStrings(): AppStrings = AppStrings(
         put("socialUsernameSaved", "Profil aktualisiert!")
         put("socialClaimUsernameBtn", "@Name wählen")
         put("socialEditUsernameBtn", "Bearbeiten")
+        put("fsCancelGraceFmt", "Abbrechen (%ds)")
+        put("fsUnder10Title", "Sitzung früh beenden?")
+        put("fsUnder10Body", "Sitzungen unter 10 Minuten werden nicht gespeichert und geben keine XP. Wirklich beenden?")
+        put("fsEndWithoutSaving", "Ohne Speichern beenden")
+        put("profileSetupTitle", "Profil einrichten")
+        put("profileSetupSubtitle", "Wähle deinen Namen, einen einzigartigen @Benutzernamen und dein Tagesziel.")
+        put("profileDisplayNameLabel", "Anzeigename")
+        put("profileDisplayNameHint", "Wie dich StudyFlow begrüßt")
+        put("profileUsernameLabel", "Einzigartiger @Benutzername")
+        put("profileUsernameHint", "Kleinbuchstaben, Zahlen oder Unterstrich")
+        put("profileUsernameInvalid", "3–18 Kleinbuchstaben, Zahlen oder Unterstrich")
+        put("profileUsernameChecking", "Verfügbarkeit wird geprüft...")
+        put("profileUsernameAvailable", "Verfügbar")
+        put("profileUsernameTaken", "Bereits vergeben")
+        put("profileUsernameCheckError", "Prüfung gerade nicht möglich.")
+        put("profileGenderLabel", "Geschlecht")
+        put("profileGenderMale", "Männlich")
+        put("profileGenderFemale", "Weiblich")
+        put("profileGenderPreferNot", "Keine Angabe")
+        put("profileTrackLabel", "Zielprüfung / Fokus")
+        put("profileDailyGoalLabel", "Tägliches Lernziel")
+        put("profileCompleteBtn", "Einrichtung abschließen")
+        put("profileSavingBtn", "Speichern...")
+        put("profileEditLink", "Profil bearbeiten")
+        put("profileEditTitle", "Profil bearbeiten")
+        put("profileSavedToast", "Profil aktualisiert!")
         put("socialSpecialBadgesTitle", "Spezial- & Promo-Abzeichen")
     },
     calMonths = listOf("Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"),
@@ -3300,7 +3480,7 @@ private fun germanStrings(): AppStrings = AppStrings(
 )
 
 private fun portugueseStrings(): AppStrings = AppStrings(
-    map = buildMap(527) {
+    map = buildMap(555) {
         put("code", "pt")
         put("commonDone", "Feito")
         put("commonCancel", "Cancelar")
@@ -3599,6 +3779,10 @@ private fun portugueseStrings(): AppStrings = AppStrings(
         put("moreRedeemSubUnlocked", "Todos os temas e relógios liberados")
         put("moreRedeemSubLocked", "Libere todos os temas e relógios")
         put("moreCheckUpdates", "Verificar atualizações")
+        put("rateAppTitle", "Avaliar o StudyFlow")
+        put("rateAppSubtitle", "Deixe uma avaliação no Google Play")
+        put("rateAppTitle", "Avaliar o StudyFlow")
+        put("rateAppSubtitle", "Deixe uma avaliação no Google Play")
         put("moreInstalledVersionFmt", "Instalado: StudyFlow v%s")
         put("moreUpToDateFmt", "Você está no StudyFlow v%s")
         put("updateAvailableTitle", "Atualização disponível")
@@ -3607,7 +3791,7 @@ private fun portugueseStrings(): AppStrings = AppStrings(
         put("updateLaterBtn", "Depois")
         put("updateChecking", "Verificando atualizações...")
         put("updateOfflineToast", "Não foi possível verificar agora")
-        put("adWatchXpBtn", "Ver anúncio curto · +50 XP")
+        put("adWatchXpBtn", "Ver anúncio curto · +25 XP")
         put("adLeftTodayFmt", "%d/%d restantes hoje")
         put("adDailyCapReached", "Limite diário atingido")
         put("adXpEarnedFmt", "+%d XP ganhos!")
@@ -3827,6 +4011,32 @@ private fun portugueseStrings(): AppStrings = AppStrings(
         put("socialUsernameSaved", "Perfil atualizado!")
         put("socialClaimUsernameBtn", "Definir @usuário")
         put("socialEditUsernameBtn", "Editar")
+        put("fsCancelGraceFmt", "Cancelar (%ds)")
+        put("fsUnder10Title", "Encerrar sessão cedo?")
+        put("fsUnder10Body", "Sessões com menos de 10 minutos não serão salvas nem darão XP. Tem certeza que deseja encerrar?")
+        put("fsEndWithoutSaving", "Encerrar sem salvar")
+        put("profileSetupTitle", "Configure seu perfil")
+        put("profileSetupSubtitle", "Escolha seu nome, um @usuário único e sua meta diária.")
+        put("profileDisplayNameLabel", "Nome de exibição")
+        put("profileDisplayNameHint", "Como chamaremos você no StudyFlow")
+        put("profileUsernameLabel", "@usuário único")
+        put("profileUsernameHint", "Letras minúsculas, números ou sublinhado")
+        put("profileUsernameInvalid", "Use 3–18 letras minúsculas, números ou _")
+        put("profileUsernameChecking", "Verificando disponibilidade...")
+        put("profileUsernameAvailable", "Disponível")
+        put("profileUsernameTaken", "Já está em uso")
+        put("profileUsernameCheckError", "Não foi possível verificar agora.")
+        put("profileGenderLabel", "Gênero")
+        put("profileGenderMale", "Masculino")
+        put("profileGenderFemale", "Feminino")
+        put("profileGenderPreferNot", "Prefiro não dizer")
+        put("profileTrackLabel", "Exame alvo / Foco")
+        put("profileDailyGoalLabel", "Meta diária de estudo")
+        put("profileCompleteBtn", "Concluir configuração")
+        put("profileSavingBtn", "Salvando...")
+        put("profileEditLink", "Editar perfil")
+        put("profileEditTitle", "Editar perfil")
+        put("profileSavedToast", "Perfil atualizado!")
         put("socialSpecialBadgesTitle", "Emblemas especiais e promo")
     },
     calMonths = listOf("Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"),

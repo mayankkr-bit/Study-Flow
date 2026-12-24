@@ -151,11 +151,17 @@ class StudyFlowStateStore(context: Context) {
 
         val adRewardsDate = root.optString("adRewardsDate", "")
         val xpAdsWatchedToday = if (adRewardsDate == todayKey) {
-            root.optInt("xpAdsWatchedToday", 0).coerceIn(0, 5)
+            root.optInt("xpAdsWatchedToday", 0).coerceIn(0, 3)
         } else {
             0
         }
         val freezeAdWatchedToday = adRewardsDate == todayKey && root.optBoolean("freezeAdWatchedToday", false)
+        val dailyBonusXpDate = root.optString("dailyBonusXpDate", "")
+        val dailyBonusXp = if (dailyBonusXpDate == todayKey) {
+            root.optInt("dailyBonusXp", 0).coerceAtLeast(0)
+        } else {
+            0
+        }
 
         return StudyFlowUiState(
             activeTab = activeTab,
@@ -166,7 +172,9 @@ class StudyFlowStateStore(context: Context) {
             streakDays = streakDays,
             lifetimeXp = lifetimeXp,
             dailyXp = dailyXp,
-            dailyXpCap = 400,
+            dailyXpCap = 360,
+            dailyBonusXp = dailyBonusXp,
+            dailyBonusXpCap = 100,
             spendableXp = spendableXp,
             alertsEnabled = alertsEnabled,
             buddyCollapsed = buddyCollapsed,
@@ -223,6 +231,10 @@ class StudyFlowStateStore(context: Context) {
         val tourCompleted = pObj.optBoolean("tourCompleted", false)
         val examWeekMinimalMode = pObj.optBoolean("examWeekMinimalMode", false)
         val username = pObj.optString("username", "").trim()
+        val displayName = pObj.optString("displayName", "").trim()
+        val gender = pObj.optString("gender", "").trim()
+        val studyTrack = pObj.optString("studyTrack", "").trim()
+        val profileCompleted = pObj.optBoolean("profileCompleted", username.isNotBlank())
         val examTag = pObj.optString("examTag", "").trim()
         val strictSessionsCompleted = pObj.optInt("strictSessionsCompleted", 0).coerceAtLeast(0)
         val hasJoinedCircle = pObj.optBoolean("hasJoinedCircle", false)
@@ -259,6 +271,10 @@ class StudyFlowStateStore(context: Context) {
             tourCompleted = tourCompleted,
             examWeekMinimalMode = examWeekMinimalMode,
             username = username,
+            displayName = displayName,
+            gender = gender,
+            studyTrack = studyTrack,
+            profileCompleted = profileCompleted,
             examTag = examTag,
             strictSessionsCompleted = strictSessionsCompleted,
             hasJoinedCircle = hasJoinedCircle,
@@ -664,7 +680,7 @@ class StudyFlowStateStore(context: Context) {
             val nextTimer = t.copy(
                 isRunning = true,
                 isPaused = false,
-                isFullscreen = if (t.autoFullscreenOnStart) true else t.isFullscreen
+                isFullscreen = true
             )
             startedState = nextTimer
             current.copy(timer = nextTimer)
@@ -677,6 +693,7 @@ class StudyFlowStateStore(context: Context) {
         _uiState.update { current ->
             val t = current.timer
             if (!t.isRunning) return@update current
+            if (t.strictModeEnabled && t.mode != TimerMode.BREAK) return@update current
             val nextTimer = t.copy(
                 isRunning = false,
                 isPaused = true
@@ -809,17 +826,22 @@ class StudyFlowStateStore(context: Context) {
         val isStudyMode = t.mode == TimerMode.FOCUS || t.mode == TimerMode.COUNT_UP
         val subjectName = prevState.subjects.firstOrNull { it.id == t.selectedSubjectId }?.name
         val strictCompleted = isStudyMode && t.strictModeEnabled && completedNormally
-        val strictBonus = if (strictCompleted) 25 else 0
+        val strictBonus = 0
 
-        val xpRaw = if (isStudyMode) minutesCompleted.coerceAtLeast(1) else 0
+        // Realistic XP economy: strictly 1 XP per completed focused minute (2h = 120 XP; < 10m = 0 XP)
+        val xpRaw = if (isStudyMode && minutesCompleted >= TimerUiState.MIN_COUNT_UP_SAVE_MINUTES) {
+            minutesCompleted
+        } else {
+            0
+        }
         val remainingDailyXp = (prevState.dailyXpCap - prevState.dailyXp).coerceAtLeast(0)
-        val xpEarned = (xpRaw.coerceAtMost(remainingDailyXp)) + strictBonus
+        val xpEarned = xpRaw.coerceAtMost(remainingDailyXp)
 
         val newTodayMinutes = if (isStudyMode) prevState.todayMinutes + minutesCompleted else prevState.todayMinutes
         val newSessionsToday = if (isStudyMode) prevState.sessionsToday + 1 else prevState.sessionsToday
         val newLifetimeXp = prevState.lifetimeXp + xpEarned
         val newSpendableXp = prevState.spendableXp + xpEarned
-        val newDailyXp = (prevState.dailyXp + xpRaw.coerceAtMost(remainingDailyXp)).coerceAtMost(prevState.dailyXpCap)
+        val newDailyXp = (prevState.dailyXp + xpEarned).coerceAtMost(prevState.dailyXpCap)
         val newStrictCount = if (strictCompleted) {
             prevState.personalization.strictSessionsCompleted + 1
         } else {
@@ -1043,6 +1065,64 @@ class StudyFlowStateStore(context: Context) {
         updateStateAndPersist(
             transform = { st ->
                 st.copy(personalization = st.personalization.copy(examTag = clean))
+            },
+            persist = { json, st -> writePersonalization(json, st.personalization) }
+        )
+    }
+
+    fun saveCompletedProfile(
+        displayName: String,
+        username: String,
+        gender: String,
+        studyTrack: String,
+        dailyGoalHours: Int
+    ) {
+        val cleanName = displayName.trim().take(48)
+        val cleanUser = username.trim().removePrefix("@").lowercase(Locale.ROOT)
+        val cleanTrack = studyTrack.trim().take(24)
+        val safeHours = dailyGoalHours.coerceIn(1, 12)
+        val safeGoalMinutes = (safeHours * 60).coerceIn(60, 720)
+        updateStateAndPersist(
+            transform = { st ->
+                st.copy(
+                    dailyGoalMinutes = safeGoalMinutes,
+                    planner = st.planner.copy(dailyHoursLimit = safeHours.toFloat()),
+                    personalization = st.personalization.copy(
+                        displayName = cleanName,
+                        username = cleanUser,
+                        gender = gender.trim(),
+                        studyTrack = cleanTrack,
+                        examTag = cleanTrack.uppercase(Locale.ROOT),
+                        profileCompleted = true,
+                        hasSeenOnboarding = true
+                    )
+                )
+            },
+            persist = { json, st ->
+                json.put("dailyGoalMinutes", safeGoalMinutes)
+                json.put("plannerDailyHours", safeHours.toDouble())
+                writePersonalization(json, st.personalization)
+            }
+        )
+    }
+
+    fun updateProfileDetails(
+        displayName: String,
+        gender: String,
+        studyTrack: String
+    ) {
+        val cleanName = displayName.trim().take(48)
+        val cleanTrack = studyTrack.trim().take(24)
+        updateStateAndPersist(
+            transform = { st ->
+                st.copy(
+                    personalization = st.personalization.copy(
+                        displayName = cleanName,
+                        gender = gender.trim(),
+                        studyTrack = cleanTrack,
+                        examTag = cleanTrack.uppercase(Locale.ROOT)
+                    )
+                )
             },
             persist = { json, st -> writePersonalization(json, st.personalization) }
         )
@@ -1293,7 +1373,7 @@ class StudyFlowStateStore(context: Context) {
         val safeMin = minutes.coerceIn(1, 180)
         val todayKey = currentDayKey()
         val prevState = _uiState.value
-        val xpRaw = safeMin.coerceAtLeast(1)
+        val xpRaw = if (safeMin >= TimerUiState.MIN_COUNT_UP_SAVE_MINUTES) safeMin else 0
         val remainingDailyXp = (prevState.dailyXpCap - prevState.dailyXp).coerceAtLeast(0)
         val xpEarned = xpRaw.coerceAtMost(remainingDailyXp)
 
@@ -1433,7 +1513,7 @@ class StudyFlowStateStore(context: Context) {
 
     /**
      * Toggles a task completed/active, updates today's completedTasksByDate for Insights,
-     * and awards XP once per task (+15 XP capped by dailyXpCap). Returns XP earned.
+     * and awards XP once per task (+5 XP capped by dailyBonusXpCap and dailyXpCap). Returns XP earned.
      */
     fun toggleTaskCompleted(taskId: String): Int {
         val todayKey = currentDayKey()
@@ -1443,8 +1523,9 @@ class StudyFlowStateStore(context: Context) {
         var xpEarned = 0
 
         if (nextCompleted && !target.xpAwarded) {
+            val remainingBonus = (prevState.dailyBonusXpCap - prevState.dailyBonusXp).coerceAtLeast(0)
             val remainingDailyXp = (prevState.dailyXpCap - prevState.dailyXp).coerceAtLeast(0)
-            xpEarned = 10.coerceAtMost(remainingDailyXp)
+            xpEarned = 5.coerceAtMost(remainingBonus).coerceAtMost(remainingDailyXp)
         }
 
         val nextTasks = prevState.tasks.map { t ->
@@ -1461,13 +1542,15 @@ class StudyFlowStateStore(context: Context) {
         val newLifetimeXp = prevState.lifetimeXp + xpEarned
         val newSpendableXp = prevState.spendableXp + xpEarned
         val newDailyXp = prevState.dailyXp + xpEarned
+        val newDailyBonusXp = prevState.dailyBonusXp + xpEarned
 
         _uiState.update { st ->
             st.copy(
                 tasks = nextTasks,
                 lifetimeXp = newLifetimeXp,
                 spendableXp = newSpendableXp,
-                dailyXp = newDailyXp
+                dailyXp = newDailyXp,
+                dailyBonusXp = newDailyBonusXp
             )
         }
 
@@ -1478,6 +1561,8 @@ class StudyFlowStateStore(context: Context) {
                 json.put("xpBalance", newSpendableXp)
                 json.put("dailyXp", newDailyXp)
                 json.put("dailyXpDate", todayKey)
+                json.put("dailyBonusXp", newDailyBonusXp)
+                json.put("dailyBonusXpDate", todayKey)
                 val dailyXpMap = json.optJSONObject("dailyXpByDate") ?: JSONObject()
                 dailyXpMap.put(todayKey, newDailyXp)
                 json.put("dailyXpByDate", dailyXpMap)
@@ -2501,24 +2586,38 @@ class StudyFlowStateStore(context: Context) {
     fun claimQuestXp(questId: String, xpReward: Int): Int {
         val current = _uiState.value
         if (xpReward <= 0 || current.personalization.claimedQuestIds.contains(questId)) return 0
-        val newLifetime = current.lifetimeXp + xpReward
-        val newSpendable = current.spendableXp + xpReward
+        val todayKey = currentDayKey()
+        val storedBonusDate = try {
+            val raw = safeGetString(prefs, KEY_STATE_JSON)
+            if (!raw.isNullOrBlank()) JSONObject(raw).optString("dailyBonusXpDate", "") else ""
+        } catch (_: Throwable) { "" }
+        val effectiveBonusToday = if (storedBonusDate == todayKey) current.dailyBonusXp else 0
+        val remainingBonus = (current.dailyBonusXpCap - effectiveBonusToday).coerceAtLeast(0)
+        val granted = xpReward.coerceAtMost(remainingBonus)
+        if (granted <= 0) return 0
+
+        val newLifetime = current.lifetimeXp + granted
+        val newSpendable = current.spendableXp + granted
+        val newBonus = effectiveBonusToday + granted
         val nextClaimed = current.personalization.claimedQuestIds + questId
         updateStateAndPersist(
             transform = { st ->
                 st.copy(
                     lifetimeXp = newLifetime,
                     spendableXp = newSpendable,
+                    dailyBonusXp = newBonus,
                     personalization = st.personalization.copy(claimedQuestIds = nextClaimed)
                 )
             },
             persist = { json, st ->
                 json.put("xp", newLifetime)
                 json.put("xpBalance", newSpendable)
+                json.put("dailyBonusXp", newBonus)
+                json.put("dailyBonusXpDate", todayKey)
                 writePersonalization(json, st.personalization)
             }
         )
-        return xpReward
+        return granted
     }
 
     fun claimBadgeXp(badgeId: String, xpReward: Int): Int {
@@ -2604,30 +2703,39 @@ class StudyFlowStateStore(context: Context) {
     }
 
     /**
-     * Grants +XP from a completed opt-in rewarded ad (max 5/day).
+     * Grants +XP from a completed opt-in rewarded ad (max 3/day, capped by dailyBonusXpCap).
      * Returns actual XP granted (0 if daily cap already reached).
      */
-    fun grantRewardedAdXp(amount: Int = 50): Int {
+    fun grantRewardedAdXp(amount: Int = 25): Int {
         if (amount <= 0) return 0
         val current = _uiState.value
         val todayKey = currentDayKey()
-        val storedDate = try {
+        val rawObj = try {
             val raw = safeGetString(prefs, KEY_STATE_JSON)
-            if (!raw.isNullOrBlank()) JSONObject(raw).optString("adRewardsDate", "") else ""
-        } catch (_: Throwable) { "" }
+            if (!raw.isNullOrBlank()) JSONObject(raw) else JSONObject()
+        } catch (_: Throwable) { JSONObject() }
+        val storedDate = rawObj.optString("adRewardsDate", "")
         val sameDay = storedDate == todayKey
         val effectiveXpAdsToday = if (sameDay) current.xpAdsWatchedToday else 0
         val effectiveFreezeToday = if (sameDay) current.freezeAdWatchedToday else false
-        if (effectiveXpAdsToday >= 5) return 0
+        if (effectiveXpAdsToday >= 3) return 0
 
-        val nextCount = (effectiveXpAdsToday + 1).coerceAtMost(5)
-        val nextLifetime = current.lifetimeXp + amount
-        val nextBalance = current.spendableXp + amount
+        val storedBonusDate = rawObj.optString("dailyBonusXpDate", "")
+        val effectiveBonusToday = if (storedBonusDate == todayKey) current.dailyBonusXp else 0
+        val remainingBonus = (current.dailyBonusXpCap - effectiveBonusToday).coerceAtLeast(0)
+        val granted = amount.coerceAtMost(remainingBonus)
+        if (granted <= 0) return 0
+
+        val nextCount = (effectiveXpAdsToday + 1).coerceAtMost(3)
+        val nextLifetime = current.lifetimeXp + granted
+        val nextBalance = current.spendableXp + granted
+        val nextBonus = effectiveBonusToday + granted
         updateStateAndPersist(
             transform = { st ->
                 st.copy(
                     lifetimeXp = nextLifetime,
                     spendableXp = nextBalance,
+                    dailyBonusXp = nextBonus,
                     xpAdsWatchedToday = nextCount,
                     freezeAdWatchedToday = effectiveFreezeToday
                 )
@@ -2635,13 +2743,15 @@ class StudyFlowStateStore(context: Context) {
             persist = { json, _ ->
                 json.put("xp", nextLifetime)
                 json.put("xpBalance", nextBalance)
+                json.put("dailyBonusXp", nextBonus)
+                json.put("dailyBonusXpDate", todayKey)
                 json.put("adRewardsDate", todayKey)
                 json.put("xpAdsWatchedToday", nextCount)
                 json.put("freezeAdWatchedToday", effectiveFreezeToday)
             }
         )
         refreshInsights()
-        return amount
+        return granted
     }
 
     /**
@@ -2849,6 +2959,10 @@ class StudyFlowStateStore(context: Context) {
             put("tourCompleted", p.tourCompleted)
             put("examWeekMinimalMode", p.examWeekMinimalMode)
             put("username", p.username)
+            put("displayName", p.displayName)
+            put("gender", p.gender)
+            put("studyTrack", p.studyTrack)
+            put("profileCompleted", p.profileCompleted)
             put("examTag", p.examTag)
             put("strictSessionsCompleted", p.strictSessionsCompleted)
             put("hasJoinedCircle", p.hasJoinedCircle)
@@ -3073,6 +3187,7 @@ class StudyFlowStateStore(context: Context) {
                         elapsedSeconds = elapsedSec,
                         isRunning = true,
                         isPaused = false,
+                        isFullscreen = true,
                         selectedTaskId = savedTaskId ?: st.timer.selectedTaskId,
                         selectedTaskTitle = savedTaskTitle ?: st.timer.selectedTaskTitle
                     )
@@ -3113,6 +3228,7 @@ class StudyFlowStateStore(context: Context) {
                         remainingSeconds = remainingSec,
                         isRunning = true,
                         isPaused = false,
+                        isFullscreen = true,
                         selectedTaskId = savedTaskId ?: st.timer.selectedTaskId,
                         selectedTaskTitle = savedTaskTitle ?: st.timer.selectedTaskTitle
                     )

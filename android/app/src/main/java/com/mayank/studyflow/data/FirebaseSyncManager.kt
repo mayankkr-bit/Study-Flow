@@ -16,6 +16,7 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
@@ -24,6 +25,7 @@ import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.UserProfileChangeRequest
+import com.mayank.studyflow.R
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreSettings
 import com.google.firebase.firestore.PersistentCacheSettings
@@ -168,13 +170,9 @@ class FirebaseSyncManager(context: Context) {
 
     private fun getWebClientId(): String? {
         return try {
-            val resId = appContext.resources.getIdentifier(
-                "default_web_client_id",
-                "string",
-                appContext.packageName
-            )
-            if (resId == 0) return null
-            appContext.getString(resId).trim().takeIf { it.isNotBlank() }
+            appContext.getString(R.string.default_web_client_id)
+                .trim()
+                .takeIf { it.isNotBlank() && !it.startsWith("YOUR_") }
         } catch (_: Throwable) {
             null
         }
@@ -199,8 +197,28 @@ class FirebaseSyncManager(context: Context) {
         }
     }
 
+    private fun friendlyGoogleError(error: Throwable): String {
+        val raw = error.localizedMessage.orEmpty()
+        val lower = raw.lowercase(Locale.ROOT)
+        return when {
+            error is GetCredentialCancellationException -> "Google Sign-In was cancelled."
+            error is NoCredentialException -> "No Google account found on this device. Add one in Android Settings and try again."
+            error is GoogleIdTokenParsingException -> "Could not read Google account token. Please try again."
+            lower.contains("developer_error") || lower.contains("10:") || lower.contains("sha-1") || lower.contains("sha1") || lower.contains("reauth") ->
+                "Google Sign-In configuration mismatch (SHA-1). Please update the app or try Email Sign-In."
+            lower.contains("network") || lower.contains("unreachable") || lower.contains("timeout") || lower.contains("unable to resolve") ->
+                "No internet connection. Check your network and try again."
+            error is FirebaseAuthException ->
+                error.localizedMessage?.takeIf { it.isNotBlank() } ?: "Authentication failed. Please try again."
+            raw.isNotBlank() -> raw
+            else -> "Google Sign-In failed. Please try again."
+        }
+    }
+
     /**
-     * Launches Android Credential Manager Google Sign-In and exchanges the ID token with Firebase Auth.
+     * Launches Android Credential Manager Google Sign-In using GetSignInWithGoogleOption first
+     * (reliable across Pixel, Samsung, Vivo, Xiaomi, OnePlus), falling back to GetGoogleIdOption.
+     * Exchanges the Google ID token with Firebase Auth and immediately updates [accountState].
      * Note: Must receive an Activity Context (not Application Context).
      */
     suspend fun signInWithGoogle(activityContext: Context): Result<FirebaseUser> {
@@ -216,14 +234,10 @@ class FirebaseSyncManager(context: Context) {
 
         return try {
             val credentialManager = CredentialManager.create(activityContext)
-            val googleIdOption = GetGoogleIdOption.Builder()
-                .setServerClientId(webClientId)
-                .setFilterByAuthorizedAccounts(false)
-                .setAutoSelectEnabled(false)
+            val signInWithGoogleOption = GetSignInWithGoogleOption.Builder(webClientId)
                 .build()
-
             val primaryRequest = GetCredentialRequest.Builder()
-                .addCredentialOption(googleIdOption)
+                .addCredentialOption(signInWithGoogleOption)
                 .build()
 
             val response = try {
@@ -231,12 +245,16 @@ class FirebaseSyncManager(context: Context) {
                     request = primaryRequest,
                     context = activityContext
                 )
-            } catch (_: NoCredentialException) {
-                // Automatic fallback for Vivo / OEM devices where first-time account picker requires GetSignInWithGoogleOption
-                val signInWithGoogleOption = GetSignInWithGoogleOption.Builder(webClientId)
+            } catch (cancel: GetCredentialCancellationException) {
+                throw cancel
+            } catch (_: GetCredentialException) {
+                val googleIdOption = GetGoogleIdOption.Builder()
+                    .setServerClientId(webClientId)
+                    .setFilterByAuthorizedAccounts(false)
+                    .setAutoSelectEnabled(false)
                     .build()
                 val fallbackRequest = GetCredentialRequest.Builder()
-                    .addCredentialOption(signInWithGoogleOption)
+                    .addCredentialOption(googleIdOption)
                     .build()
                 credentialManager.getCredential(
                     request = fallbackRequest,
@@ -248,15 +266,18 @@ class FirebaseSyncManager(context: Context) {
             if (credential !is CustomCredential ||
                 credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
             ) {
-                throw IllegalStateException("Unexpected credential type received")
+                throw IllegalStateException("Unexpected Google credential type received.")
             }
 
             val googleIdToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
+            if (googleIdToken.isBlank()) {
+                throw IllegalStateException("Received an empty Google ID token.")
+            }
             val firebaseCredential = GoogleAuthProvider.getCredential(googleIdToken, null)
             val authResult = withContext(Dispatchers.IO) {
                 FirebaseAuth.getInstance().signInWithCredential(firebaseCredential).awaitTask()
             }
-            val user = authResult.user ?: throw IllegalStateException("Google Sign-In returned no user")
+            val user = authResult.user ?: throw IllegalStateException("Google Sign-In returned no user.")
             val lastSynced = getLastSyncedAtMs()
             _accountState.value = userToAccountState(
                 user = user,
@@ -266,25 +287,14 @@ class FirebaseSyncManager(context: Context) {
                 statusMessage = "Signed in as ${user.displayName ?: user.email ?: "StudyFlow user"}"
             )
             Result.success(user)
-        } catch (_: GetCredentialCancellationException) {
-            _accountState.update { it.copy(isBusy = false, statusMessage = "Sign-in cancelled") }
-            Result.failure(CancellationException("Sign-in cancelled"))
-        } catch (_: NoCredentialException) {
-            val msg = "No Google account found on this device"
+        } catch (cancel: GetCredentialCancellationException) {
+            val msg = friendlyGoogleError(cancel)
             _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
-            Result.failure(IllegalStateException(msg))
-        } catch (e: GoogleIdTokenParsingException) {
-            val msg = "Invalid Google ID token: ${e.localizedMessage ?: "parsing error"}"
-            _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
-            Result.failure(e)
-        } catch (e: GetCredentialException) {
-            val msg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Google Sign-In failed"
-            _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
-            Result.failure(e)
+            Result.failure(CancellationException(msg))
         } catch (e: Throwable) {
-            val msg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Network error during sign-in"
+            val msg = friendlyGoogleError(e)
             _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
-            Result.failure(e)
+            Result.failure(IllegalStateException(msg, e))
         }
     }
 
@@ -687,6 +697,144 @@ class FirebaseSyncManager(context: Context) {
             val msg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Could not claim @username right now."
             Result.failure(IllegalStateException(msg))
         }
+    }
+
+    /**
+     * Checks whether a normalized @username is free in Firestore `usernames/{username}`.
+     * Returns `true` if unclaimed or already owned by the current signed-in user.
+     */
+    suspend fun checkUsernameAvailability(rawUsername: String): Result<Boolean> {
+        val clean = normalizeUsername(rawUsername)
+        if (!usernameRegex.matches(clean)) {
+            return Result.success(false)
+        }
+        val db = firestoreDb() ?: return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
+        val myUid = currentFirebaseUser()?.uid
+        return try {
+            val snap = withContext(Dispatchers.IO) {
+                db.collection("usernames").document(clean).get().awaitTask()
+            }
+            val owner = snap.getString("uid")
+            val available = !snap.exists() || owner.isNullOrBlank() || (myUid != null && owner == myUid)
+            Result.success(available)
+        } catch (e: Throwable) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Updates the Firebase Auth display name and refreshes [accountState].
+     */
+    suspend fun updateDisplayName(rawName: String): Result<Unit> {
+        val cleanName = rawName.trim().take(48)
+        if (cleanName.isEmpty()) return Result.failure(IllegalArgumentException("Name cannot be empty."))
+        val user = currentFirebaseUser() ?: return Result.failure(IllegalStateException("Not signed in"))
+        return try {
+            val req = UserProfileChangeRequest.Builder()
+                .setDisplayName(cleanName)
+                .build()
+            withContext(Dispatchers.IO) {
+                user.updateProfile(req).awaitTask()
+            }
+            _accountState.update { it.copy(displayName = cleanName) }
+            Result.success(Unit)
+        } catch (e: Throwable) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Atomically reserves `usernames/{username}`, writes profile details to `users/{uid}/studyflow/profile`,
+     * and updates FirebaseAuth displayName.
+     */
+    suspend fun completeUserProfile(
+        displayName: String,
+        rawUsername: String,
+        previousUsername: String,
+        gender: String,
+        studyTrack: String,
+        dailyGoalHours: Int
+    ): Result<String> {
+        val cleanName = displayName.trim().take(48)
+        if (cleanName.length < 2) {
+            return Result.failure(IllegalArgumentException("Please enter your display name."))
+        }
+        val cleanUser = normalizeUsername(rawUsername)
+        if (!usernameRegex.matches(cleanUser)) {
+            return Result.failure(IllegalArgumentException("Use 3–18 lowercase letters, numbers, or underscore."))
+        }
+        val user = currentFirebaseUser()
+            ?: return Result.failure(IllegalStateException("Sign in first to save your profile."))
+        val db = firestoreDb()
+            ?: return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
+
+        return try {
+            val prevClean = normalizeUsername(previousUsername)
+            val nowMs = System.currentTimeMillis()
+            withContext(Dispatchers.IO) {
+                db.runTransaction { tx ->
+                    val targetRef = db.collection("usernames").document(cleanUser)
+                    val targetSnap = tx.get(targetRef)
+                    val existingUid = targetSnap.getString("uid")
+                    if (targetSnap.exists() && !existingUid.isNullOrBlank() && existingUid != user.uid) {
+                        throw IllegalStateException("That @username is already taken.")
+                    }
+                    tx.set(
+                        targetRef,
+                        hashMapOf(
+                            "uid" to user.uid,
+                            "username" to cleanUser,
+                            "updatedAtMs" to nowMs
+                        )
+                    )
+                    if (prevClean.isNotEmpty() && prevClean != cleanUser) {
+                        val oldRef = db.collection("usernames").document(prevClean)
+                        val oldSnap = tx.get(oldRef)
+                        if (oldSnap.exists() && oldSnap.getString("uid") == user.uid) {
+                            tx.delete(oldRef)
+                        }
+                    }
+                    val profileRef = db.collection("users")
+                        .document(user.uid)
+                        .collection("studyflow")
+                        .document("profile")
+                    tx.set(
+                        profileRef,
+                        hashMapOf(
+                            "uid" to user.uid,
+                            "displayName" to cleanName,
+                            "username" to cleanUser,
+                            "gender" to gender,
+                            "studyTrack" to studyTrack,
+                            "dailyGoalHours" to dailyGoalHours.coerceIn(1, 12),
+                            "profileCompleted" to true,
+                            "updatedAtMs" to nowMs
+                        ),
+                        SetOptions.merge()
+                    )
+                    cleanUser
+                }.awaitTask()
+            }
+            runCatching {
+                val req = UserProfileChangeRequest.Builder().setDisplayName(cleanName).build()
+                withContext(Dispatchers.IO) { user.updateProfile(req).awaitTask() }
+            }
+            _accountState.update {
+                it.copy(
+                    displayName = cleanName,
+                    statusMessage = "Profile ready, @$cleanUser!"
+                )
+            }
+            Result.success(cleanUser)
+        } catch (e: Throwable) {
+            val msg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Could not save profile right now."
+            Result.failure(IllegalStateException(msg))
+        }
+    }
+
+    /** Clears transient status message after displaying in a toast/snackbar. */
+    fun clearStatusMessage() {
+        _accountState.update { it.copy(statusMessage = null) }
     }
 
     /**

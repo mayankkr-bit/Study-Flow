@@ -41,8 +41,8 @@ if (!hasReleaseSigning) {
     )
 }
 
-val appVersionCode: Int = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 17
-val appVersionName: String = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "2.0.2"
+val appVersionCode: Int = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 18
+val appVersionName: String = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "2.0.3"
 
 android {
     namespace = "com.mayank.studyflow"
@@ -186,4 +186,8 @@ dependencies {
     // Google Play In-App Updates (flexible update check, safely guarded on sideloaded APKs)
     implementation("com.google.android.play:app-update:2.1.0")
     implementation("com.google.android.play:app-update-ktx:2.1.0")
+
+    // Google Play In-App Review (safe on sideloaded APKs / offline devices)
+    implementation("com.google.android.play:review:2.0.2")
+    implementation("com.google.android.play:review-ktx:2.0.2")
 }

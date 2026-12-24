@@ -47,6 +47,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var adManager: AdManager
     private lateinit var audioEngine: StudyFlowAudioEngine
     private lateinit var updateChecker: AppUpdateChecker
+    private lateinit var reviewManager: InAppReviewManager
     private var autoSyncJob: Job? = null
     private var adsReady by mutableStateOf(false)
     private var availableUpdate by mutableStateOf<AvailableUpdate?>(null)
@@ -95,6 +96,7 @@ class MainActivity : ComponentActivity() {
             adManager = AdManager(this)
             audioEngine = StudyFlowAudioEngine()
             updateChecker = AppUpdateChecker(this)
+            reviewManager = InAppReviewManager(this)
 
         // Mirror cloud account updates cleanly into UI state
         lifecycleScope.launch {
@@ -153,7 +155,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val uiState by stateStore.uiState.collectAsStateWithLifecycle()
-            var showSplash by rememberSaveable { mutableStateOf(true) }
+            var showSplash by rememberSaveable { mutableStateOf(!stateStore.uiState.value.timer.isRunning) }
 
             // Keep screen awake ONLY while the timer is actively running in Fullscreen Focus
             DisposableEffect(uiState.timer.isFullscreen, uiState.timer.isRunning) {
@@ -249,13 +251,15 @@ class MainActivity : ComponentActivity() {
                     val changed = tab != stateStore.uiState.value.activeTab
                     stateStore.selectTab(tab)
                     if (changed) {
-                        val t = stateStore.uiState.value.timer
+                        val snap = stateStore.uiState.value
+                        val t = snap.timer
                         if (!t.soundMuted && ::audioEngine.isInitialized) {
                             audioEngine.playUiClick()
                         }
                         adManager.onTabSwitched(
                             isTimerRunning = t.isRunning,
-                            isFullscreen = t.isFullscreen
+                            isFullscreen = t.isFullscreen,
+                            completedSessionsCount = snap.sessionHistory.size
                         )
                     }
                 },
@@ -323,11 +327,26 @@ class MainActivity : ComponentActivity() {
                 },
                 onDismissSessionComplete = {
                     stateStore.dismissSessionComplete()
-                    val t = stateStore.uiState.value.timer
-                    adManager.maybeShowBreakInterstitial(
-                        isTimerRunning = t.isRunning,
-                        isFullscreen = t.isFullscreen
-                    )
+                    val snap = stateStore.uiState.value
+                    val t = snap.timer
+                    val completedCount = snap.sessionHistory.size
+                    val requestedReview = if (::reviewManager.isInitialized) {
+                        reviewManager.maybeRequestReview(
+                            activity = this@MainActivity,
+                            completedSessionsCount = completedCount,
+                            currentStreakDays = snap.streakDays,
+                            isTimerRunning = t.isRunning
+                        )
+                    } else {
+                        false
+                    }
+                    if (!requestedReview) {
+                        adManager.maybeShowBreakInterstitial(
+                            isTimerRunning = t.isRunning,
+                            isFullscreen = t.isFullscreen,
+                            completedSessionsCount = completedCount
+                        )
+                    }
                 },
                 onApplyStreakFreeze = { stateStore.applyStreakFreeze() },
                 onUpdateGoalTitle = { title -> stateStore.updateDailyGoalTitle(title) },
@@ -446,10 +465,12 @@ class MainActivity : ComponentActivity() {
                 onWatchFreezeAd = { handleWatchFreezeAd() },
                 onWatchDoubleXpAd = { handleWatchDoubleXpAd() },
                 onReportSaved = {
-                    val t = stateStore.uiState.value.timer
+                    val snap = stateStore.uiState.value
+                    val t = snap.timer
                     adManager.maybeShowBreakInterstitial(
                         isTimerRunning = t.isRunning,
-                        isFullscreen = t.isFullscreen
+                        isFullscreen = t.isFullscreen,
+                        completedSessionsCount = snap.sessionHistory.size
                     )
                 },
                 onSelectEnergyLevel = { lvl -> stateStore.setEnergyLevel(lvl) },
@@ -480,6 +501,14 @@ class MainActivity : ComponentActivity() {
                 onLeaveRoom = { stateStore.updateStudyRoom(null) },
                 onNudgeMember = { targetUid, cb -> handleNudgeMember(targetUid, cb) },
                 onUnlockPromoBadge = { badgeId -> stateStore.unlockPromoBadge(badgeId) },
+                onCheckUsernameAvailability = { raw -> syncManager.checkUsernameAvailability(raw) },
+                onCompleteUserProfile = { displayName, username, gender, studyTrack, dailyGoalHours, onDone ->
+                    handleCompleteUserProfile(displayName, username, gender, studyTrack, dailyGoalHours, onDone)
+                },
+                onUpdateProfileDetails = { displayName, gender, studyTrack ->
+                    handleUpdateProfileDetails(displayName, gender, studyTrack)
+                },
+                onClearCloudStatusMessage = { syncManager.clearStatusMessage() },
                 quickAddFocusTrigger = quickAddFocusTrigger,
                 bannerContent = {
                     AdMobAdaptiveBanner(adsInitialized = adsReady)
@@ -553,9 +582,59 @@ class MainActivity : ComponentActivity() {
                 syncManager.pushState(
                     rawStateJson = stateStore.exportRawStateJson(),
                     proUnlocked = stateStore.uiState.value.personalization.proUnlocked,
-                    silent = false
+                    silent = true
                 )
             }
+        }
+    }
+
+    private fun handleCompleteUserProfile(
+        displayName: String,
+        username: String,
+        gender: String,
+        studyTrack: String,
+        dailyGoalHours: Int,
+        onDone: (String?) -> Unit
+    ) {
+        lifecycleScope.launch {
+            val prevUser = stateStore.uiState.value.personalization.username
+            val res = syncManager.completeUserProfile(
+                displayName = displayName,
+                rawUsername = username,
+                previousUsername = prevUser,
+                gender = gender,
+                studyTrack = studyTrack,
+                dailyGoalHours = dailyGoalHours
+            )
+            res.onSuccess { claimed ->
+                stateStore.saveCompletedProfile(
+                    displayName = displayName,
+                    username = claimed,
+                    gender = gender,
+                    studyTrack = studyTrack,
+                    dailyGoalHours = dailyGoalHours
+                )
+                stateStore.flushSave()
+                flushCloudSyncNow()
+                publishLiveSocialStatus()
+                onDone(null)
+            }.onFailure { err ->
+                onDone(err.localizedMessage ?: "Could not save profile right now.")
+            }
+        }
+    }
+
+    private fun handleUpdateProfileDetails(
+        displayName: String,
+        gender: String,
+        studyTrack: String
+    ) {
+        stateStore.updateProfileDetails(displayName, gender, studyTrack)
+        stateStore.flushSave()
+        lifecycleScope.launch {
+            runCatching { syncManager.updateDisplayName(displayName) }
+            flushCloudSyncNow()
+            publishLiveSocialStatus()
         }
     }
 
@@ -570,7 +649,7 @@ class MainActivity : ComponentActivity() {
                 syncManager.pushState(
                     rawStateJson = stateStore.exportRawStateJson(),
                     proUnlocked = stateStore.uiState.value.personalization.proUnlocked,
-                    silent = false
+                    silent = true
                 )
             }
         }
@@ -583,7 +662,7 @@ class MainActivity : ComponentActivity() {
                 syncManager.pushState(
                     rawStateJson = stateStore.exportRawStateJson(),
                     proUnlocked = stateStore.uiState.value.personalization.proUnlocked,
-                    silent = false
+                    silent = true
                 )
             }
         }
@@ -1024,6 +1103,7 @@ class MainActivity : ComponentActivity() {
             if (completedWhileClosed) {
                 handleCompletedSessionSideEffects(fireNotification = true)
             } else if (stateStore.uiState.value.timer.isRunning) {
+                stateStore.setFullscreen(true)
                 syncTimerForegroundService()
                 val completed = stateStore.tickTimer()
                 if (completed) {

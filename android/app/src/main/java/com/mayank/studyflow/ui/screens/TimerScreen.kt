@@ -856,27 +856,6 @@ fun TimerScreen(
                         )
                     }
                 }
-
-                // Fullscreen Focus icon button
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(colors.cardSurface)
-                        .border(1.dp, colors.cardBorder, CircleShape)
-                        .clickable {
-                            haptics.tick()
-                            onEnterFullscreen()
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.OpenInFull,
-                        contentDescription = strings.timerFullscreen,
-                        tint = colors.textPrimary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
             }
 
             // 8. Quick Duration Presets (Focus mode)

@@ -154,10 +154,18 @@ fun Modifier.liquidGlassSurface(
         }
 
         onDrawBehind {
+            if (elevated) {
+                drawRoundRect(
+                    color = accentTint.copy(alpha = if (isDark) 0.14f else 0.08f),
+                    topLeft = Offset(-2.dp.toPx(), 2.dp.toPx()),
+                    size = Size(size.width + 4.dp.toPx(), size.height + 5.dp.toPx()),
+                    cornerRadius = CornerRadius(rPx + 2.dp.toPx(), rPx + 2.dp.toPx())
+                )
+            }
             if (!isDark) {
                 drawRoundRect(
-                    color = Color(0x0E0F172A),
-                    topLeft = Offset(0f, 3.dp.toPx()),
+                    color = Color(0x100F172A),
+                    topLeft = Offset(0f, 3.5.dp.toPx()),
                     size = size,
                     cornerRadius = cr
                 )

@@ -1,6 +1,7 @@
 package com.mayank.studyflow
 
 import android.app.Activity
+import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -34,6 +35,11 @@ class AdManager(private val activity: Activity) {
 
     private val handler = Handler(Looper.getMainLooper())
     private val launchElapsedMs = SystemClock.elapsedRealtime()
+    private val adPrefs = activity.applicationContext.getSharedPreferences(
+        AD_PREFS_NAME,
+        Context.MODE_PRIVATE
+    )
+    private val firstInstallEpochMs: Long = resolveOrPersistFirstInstallEpochMs()
 
     private var initialized = false
     private var isDestroyed = false
@@ -62,6 +68,27 @@ class AdManager(private val activity: Activity) {
     private var tabSwitchCounter = 0
     private var isShowingFullScreenAd = false
     private var showingAdStartedElapsedMs = 0L
+
+    private fun resolveOrPersistFirstInstallEpochMs(): Long {
+        return try {
+            val saved = adPrefs.getLong(KEY_FIRST_INSTALL_EPOCH_MS, 0L)
+            if (saved > 0L) {
+                saved
+            } else {
+                val now = System.currentTimeMillis()
+                adPrefs.edit().putLong(KEY_FIRST_INSTALL_EPOCH_MS, now).apply()
+                now
+            }
+        } catch (_: Throwable) {
+            System.currentTimeMillis()
+        }
+    }
+
+    private fun isWithinDayOneGrace(completedSessionsCount: Int): Boolean {
+        if (completedSessionsCount < MIN_COMPLETED_SESSIONS_FOR_INTERSTITIAL) return true
+        val elapsedSinceInstallMs = (System.currentTimeMillis() - firstInstallEpochMs).coerceAtLeast(0L)
+        return elapsedSinceInstallMs < DAY_ONE_GRACE_MS
+    }
 
     private fun isAdFresh(loadedAtMs: Long): Boolean {
         if (loadedAtMs <= 0L) return false
@@ -236,21 +263,35 @@ class AdManager(private val activity: Activity) {
      * Tracks intentional bottom-dock tab switches; shows an interstitial only on every 4th switch
      * if all anti-irritation caps and preloaded state pass.
      */
-    fun onTabSwitched(isTimerRunning: Boolean, isFullscreen: Boolean): Boolean {
+    fun onTabSwitched(
+        isTimerRunning: Boolean,
+        isFullscreen: Boolean,
+        completedSessionsCount: Int = 0
+    ): Boolean {
         if (isTimerRunning || isFullscreen) return false
+        if (isWithinDayOneGrace(completedSessionsCount)) return false
         tabSwitchCounter++
         if (tabSwitchCounter % TAB_SWITCH_INTERVAL != 0) return false
-        return maybeShowBreakInterstitial(isTimerRunning = false, isFullscreen = false)
+        return maybeShowBreakInterstitial(
+            isTimerRunning = false,
+            isFullscreen = false,
+            completedSessionsCount = completedSessionsCount
+        )
     }
 
     /**
      * Shows a preloaded interstitial at natural break points (session complete dismissal,
      * after saving a Report Card PNG, or every 4th tab switch).
-     * Never blocks waiting for a load.
+     * Never blocks waiting for a load and skips automatically during Day-1 retention grace.
      */
-    fun maybeShowBreakInterstitial(isTimerRunning: Boolean, isFullscreen: Boolean): Boolean {
+    fun maybeShowBreakInterstitial(
+        isTimerRunning: Boolean,
+        isFullscreen: Boolean,
+        completedSessionsCount: Int = 0
+    ): Boolean {
         checkStuckFullScreenFlag()
         if (isDestroyed || isShowingFullScreenAd || isTimerRunning || isFullscreen) return false
+        if (isWithinDayOneGrace(completedSessionsCount)) return false
         if (interstitialAd != null && !isAdFresh(interstitialLoadedAtMs)) {
             interstitialAd = null
             interstitialLoadedAtMs = 0L
@@ -542,8 +583,13 @@ class AdManager(private val activity: Activity) {
         const val MAX_INTERSTITIALS_PER_SESSION = 6
         const val TAB_SWITCH_INTERVAL = 4
 
-        const val REWARD_XP_AMOUNT = 50
-        const val MAX_XP_ADS_PER_DAY = 5
+        const val REWARD_XP_AMOUNT = 25
+        const val MAX_XP_ADS_PER_DAY = 3
+
+        private const val AD_PREFS_NAME = "studyflow_ad_prefs"
+        private const val KEY_FIRST_INSTALL_EPOCH_MS = "firstInstallEpochMs"
+        const val DAY_ONE_GRACE_MS = 24L * 60L * 60L * 1_000L
+        const val MIN_COMPLETED_SESSIONS_FOR_INTERSTITIAL = 2
 
         private const val REWARD_DISMISS_GRACE_MS = 450L
         private const val AD_EXPIRY_MS = 50L * 60L * 1_000L

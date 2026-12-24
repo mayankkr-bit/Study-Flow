@@ -57,11 +57,11 @@ enum class ClockStyle(val key: String, val label: String, val shortHint: String,
     MINIMAL_DIAL("minimal", "Minimal Dial", "Clean airy focus", 0),
     FLIP_CLOCK("flip", "Flip Clock", "Split retro digits", 0),
     BREATHING_PULSE("pulse", "Breathing Pulse", "Calm expanding halo", 0),
-    SUNRISE_ARC("sunrise", "Sunrise Arc", "Golden horizon sweep", 350),
-    NEON_GLOW("neon", "Neon Glow", "Cyber luminescent arc", 550),
-    HOURGLASS("hourglass", "Hourglass", "Flowing sand chamber", 950),
-    LIQUID_WAVE("wave", "Liquid Wave", "Rising tidal fill", 1350),
-    PLANET_ORBIT("orbit", "Planet Orbit", "Orbital path motion", 1600)
+    SUNRISE_ARC("sunrise", "Sunrise Arc", "Golden horizon sweep", 650),
+    NEON_GLOW("neon", "Neon Glow", "Cyber luminescent arc", 950),
+    HOURGLASS("hourglass", "Hourglass", "Flowing sand chamber", 1500),
+    LIQUID_WAVE("wave", "Liquid Wave", "Rising tidal fill", 2100),
+    PLANET_ORBIT("orbit", "Planet Orbit", "Orbital path motion", 2800)
 }
 
 enum class ClockFont(val key: String, val label: String) {
@@ -226,6 +226,10 @@ data class PersonalizationState(
     val tourCompleted: Boolean = false,
     val examWeekMinimalMode: Boolean = false,
     val username: String = "",
+    val displayName: String = "",
+    val gender: String = "",
+    val studyTrack: String = "",
+    val profileCompleted: Boolean = false,
     val examTag: String = "",
     val strictSessionsCompleted: Int = 0,
     val hasJoinedCircle: Boolean = false,
@@ -494,7 +498,9 @@ data class StudyFlowUiState(
     val streakDays: Int = 0,
     val lifetimeXp: Int = 0,
     val dailyXp: Int = 0,
-    val dailyXpCap: Int = 400,
+    val dailyXpCap: Int = 360,
+    val dailyBonusXp: Int = 0,
+    val dailyBonusXpCap: Int = 100,
     val spendableXp: Int = 0,
     val alertsEnabled: Boolean = false,
     val buddyCollapsed: Boolean = false,

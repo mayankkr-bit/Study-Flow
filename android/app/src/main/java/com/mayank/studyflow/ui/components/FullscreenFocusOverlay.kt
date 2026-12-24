@@ -148,6 +148,16 @@ fun FullscreenFocusOverlay(
                 TimerMode.COUNT_UP -> strings.fsTitleCountUp
                 TimerMode.FOCUS -> strings.fsTitleFocus
             }
+        val elapsedSeconds = when (timer.mode) {
+            TimerMode.COUNT_UP -> timer.elapsedSeconds.coerceAtLeast(0)
+            TimerMode.FOCUS -> ((timer.focusDurationMinutes * 60) - timer.remainingSeconds).coerceAtLeast(0)
+            TimerMode.BREAK -> ((timer.breakDurationMinutes * 60) - timer.remainingSeconds).coerceAtLeast(0)
+        }
+        val inGraceCancel = timer.mode != TimerMode.BREAK &&
+            (timer.isRunning || timer.isPaused) &&
+            elapsedSeconds in 0..9
+        val graceSecondsLeft = (10 - elapsedSeconds).coerceIn(1, 10)
+        val isUnderTenMinutes = timer.mode != TimerMode.BREAK && elapsedSeconds < (TimerUiState.MIN_COUNT_UP_SAVE_MINUTES * 60)
 
         Box(
             modifier = Modifier
@@ -187,37 +197,43 @@ fun FullscreenFocusOverlay(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Phase badge pill
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = accent.copy(alpha = 0.18f),
-                            border = BorderStroke(1.dp, accent.copy(alpha = 0.45f))
+                        // StudyFlow logo + phase badge pill (no Minimize button anywhere)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            StudyFlowLogo(size = 28.dp)
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = accent.copy(alpha = 0.18f),
+                                border = BorderStroke(1.dp, accent.copy(alpha = 0.45f))
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(accent)
-                                )
-                                Text(
-                                    text = phaseLabel,
-                                    color = Color.White,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    letterSpacing = 1.1.sp
-                                )
-                                if (strictLocked) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Lock,
-                                        contentDescription = strings.strictModeLabel,
-                                        tint = Color(0xFFFDA4AF),
-                                        modifier = Modifier.size(12.dp)
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(accent)
                                     )
+                                    Text(
+                                        text = phaseLabel,
+                                        color = Color.White,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        letterSpacing = 1.1.sp
+                                    )
+                                    if (strictLocked) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Lock,
+                                            contentDescription = strings.strictModeLabel,
+                                            tint = Color(0xFFFDA4AF),
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -348,26 +364,51 @@ fun FullscreenFocusOverlay(
                                 )
                             }
 
-                            // Deliberate anti-impulse Emergency Exit button
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = Color(0xFFE11D48).copy(alpha = 0.16f),
-                                border = BorderStroke(1.dp, Color(0xFFFB7185).copy(alpha = 0.48f)),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .clickable {
-                                        haptics.confirm()
-                                        strictExitOpen = true
-                                    }
-                            ) {
-                                Text(
-                                    text = strings.strictEmergencyExitBtn,
-                                    color = Color(0xFFFDA4AF),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 13.dp)
-                                )
+                            // During first 10s allow instant mistake-cancel; after 10s enforce deliberate Emergency Exit
+                            if (inGraceCancel) {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = Color.White.copy(alpha = 0.12f),
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.32f)),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable {
+                                            haptics.tick()
+                                            onReset()
+                                            onExitFullscreen()
+                                        }
+                                ) {
+                                    Text(
+                                        text = String.format(strings.fsCancelGraceFmt, graceSecondsLeft),
+                                        color = Color.White,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 13.dp)
+                                    )
+                                }
+                            } else {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = Color(0xFFE11D48).copy(alpha = 0.16f),
+                                    border = BorderStroke(1.dp, Color(0xFFFB7185).copy(alpha = 0.48f)),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable {
+                                            haptics.confirm()
+                                            strictExitOpen = true
+                                        }
+                                ) {
+                                    Text(
+                                        text = strings.strictEmergencyExitBtn,
+                                        color = Color(0xFFFDA4AF),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 13.dp)
+                                    )
+                                }
                             }
                         }
                     } else {
@@ -437,37 +478,73 @@ fun FullscreenFocusOverlay(
                                 )
                             }
 
-                            // 3) Crisp crimson-tinted glass End Session button
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = Color(0xFFE11D48).copy(alpha = 0.20f),
-                                border = BorderStroke(1.dp, Color(0xFFFB7185).copy(alpha = 0.55f)),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .clickable {
-                                        haptics.confirm()
-                                        endConfirmOpen = true
-                                    }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            // 3) First 10s: zero-penalty Cancel (Xs) pill; afterwards: End Session dialog
+                            if (inGraceCancel) {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = Color.White.copy(alpha = 0.12f),
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.34f)),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable {
+                                            haptics.tick()
+                                            onReset()
+                                            onExitFullscreen()
+                                        }
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Stop,
-                                        contentDescription = strings.fsEndSession,
-                                        tint = Color(0xFFFDA4AF),
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Text(
-                                        text = strings.fsEndSession,
-                                        color = Color(0xFFFFE4E6),
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 15.dp, vertical = 13.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = strings.commonCancel,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = String.format(strings.fsCancelGraceFmt, graceSecondsLeft),
+                                            color = Color.White,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+                            } else {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = Color(0xFFE11D48).copy(alpha = 0.20f),
+                                    border = BorderStroke(1.dp, Color(0xFFFB7185).copy(alpha = 0.55f)),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable {
+                                            haptics.confirm()
+                                            endConfirmOpen = true
+                                        }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Stop,
+                                            contentDescription = strings.fsEndSession,
+                                            tint = Color(0xFFFDA4AF),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Text(
+                                            text = strings.fsEndSession,
+                                            color = Color(0xFFFFE4E6),
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -504,90 +581,111 @@ fun FullscreenFocusOverlay(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                text = strings.fsExitConfirmTitle,
+                                text = if (isUnderTenMinutes) strings.fsUnder10Title else strings.fsExitConfirmTitle,
                                 color = StudyFlowTheme.colors.textPrimary,
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 textAlign = TextAlign.Center
                             )
                             Text(
-                                text = strings.fsExitConfirmBody,
+                                text = if (isUnderTenMinutes) strings.fsUnder10Body else strings.fsExitConfirmBody,
                                 color = StudyFlowTheme.colors.textSecondary,
                                 fontSize = 12.5.sp,
                                 lineHeight = 18.sp,
                                 textAlign = TextAlign.Center
                             )
                             Spacer(modifier = Modifier.height(2.dp))
-                            GradientPillButton(
-                                onClick = {
-                                    haptics.confirm()
-                                    endConfirmOpen = false
-                                    onFinishCountUp()
-                                    onExitFullscreen()
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    text = strings.fsEndSave,
-                                    color = Color.White,
-                                    fontSize = 13.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = Color(0xFFE11D48).copy(alpha = 0.16f),
-                                border = BorderStroke(1.dp, Color(0xFFFB7185).copy(alpha = 0.48f)),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(50))
-                                    .clickable {
-                                        haptics.confirm()
+                            if (isUnderTenMinutes) {
+                                // Under 10 minutes: [Keep Focusing] primary + [End Without Saving] crimson
+                                GradientPillButton(
+                                    onClick = {
+                                        haptics.tick()
                                         endConfirmOpen = false
-                                        onReset()
-                                        onExitFullscreen()
-                                    }
-                            ) {
-                                Box(
-                                    modifier = Modifier.padding(vertical = 11.dp),
-                                    contentAlignment = Alignment.Center
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(
-                                        text = strings.fsEndDiscard,
-                                        color = Color(0xFFFB7185),
-                                        fontSize = 13.sp,
+                                        text = strings.fsKeepFocusing,
+                                        color = Color.White,
+                                        fontSize = 13.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
                                         softWrap = false
                                     )
                                 }
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = StudyFlowTheme.colors.pillBg,
-                                border = BorderStroke(1.dp, StudyFlowTheme.colors.cardBorder),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(50))
-                                    .clickable {
-                                        haptics.tick()
-                                        endConfirmOpen = false
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = Color(0xFFE11D48).copy(alpha = 0.16f),
+                                    border = BorderStroke(1.dp, Color(0xFFFB7185).copy(alpha = 0.48f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable {
+                                            haptics.confirm()
+                                            endConfirmOpen = false
+                                            onReset()
+                                            onExitFullscreen()
+                                        }
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(vertical = 11.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = strings.fsEndWithoutSaving,
+                                            color = Color(0xFFFB7185),
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
                                     }
-                            ) {
-                                Box(
-                                    modifier = Modifier.padding(vertical = 11.dp),
-                                    contentAlignment = Alignment.Center
+                                }
+                            } else {
+                                // 10 minutes or more: [End & Save Progress] primary + [Keep Focusing]
+                                GradientPillButton(
+                                    onClick = {
+                                        haptics.confirm()
+                                        endConfirmOpen = false
+                                        onFinishCountUp()
+                                        onExitFullscreen()
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(
-                                        text = strings.fsKeepFocusing,
-                                        color = StudyFlowTheme.colors.textPrimary,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
+                                        text = strings.fsEndSave,
+                                        color = Color.White,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Bold,
                                         maxLines = 1,
                                         softWrap = false
                                     )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = StudyFlowTheme.colors.pillBg,
+                                    border = BorderStroke(1.dp, StudyFlowTheme.colors.cardBorder),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable {
+                                            haptics.tick()
+                                            endConfirmOpen = false
+                                        }
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(vertical = 11.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = strings.fsKeepFocusing,
+                                            color = StudyFlowTheme.colors.textPrimary,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
                                 }
                             }
                         }

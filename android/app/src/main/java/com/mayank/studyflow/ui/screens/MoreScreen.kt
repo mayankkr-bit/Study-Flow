@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -114,7 +116,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mayank.studyflow.AdManager
 import com.mayank.studyflow.BuildConfig
+import com.mayank.studyflow.InAppReviewManager
 import com.mayank.studyflow.NotificationHelper
 import com.mayank.studyflow.data.AmbientSound
 import com.mayank.studyflow.data.ChimeTone
@@ -216,7 +220,7 @@ private sealed interface PreviewUnlockTarget {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun MoreScreen(
     state: StudyFlowUiState,
@@ -245,6 +249,7 @@ fun MoreScreen(
     onDeleteAccount: () -> Unit = {},
     onToggleExamWeekMode: (Boolean) -> Unit = {},
     onOpenUsernameEditor: () -> Unit = {},
+    onUpdateProfileDetails: (String, String, String) -> Unit = { _, _, _ -> },
     onUnlockPromoBadge: (String) -> Unit = {},
     onOpenGuide: () -> Unit,
     onCheckForUpdates: () -> Unit,
@@ -266,6 +271,10 @@ fun MoreScreen(
     var languageExpanded by remember { mutableStateOf(false) }
     var accountExpanded by remember { mutableStateOf(false) }
     var deleteAccountDialogOpen by remember { mutableStateOf(false) }
+    var editProfileDialogOpen by remember { mutableStateOf(false) }
+    var editNameInput by remember { mutableStateOf("") }
+    var editGenderInput by remember { mutableStateOf("prefer_not_to_say") }
+    var editTrackInput by remember { mutableStateOf("JEE") }
 
     // Lightweight on-demand sheets & dialogs
     var allBadgesSheetOpen by remember { mutableStateOf(false) }
@@ -304,7 +313,7 @@ fun MoreScreen(
                 isDaily = true,
                 current = state.todayMinutes.coerceAtMost(25),
                 target = 25,
-                xpReward = 50
+                xpReward = 20
             ),
             QuestItem(
                 id = "q_daily_tasks_$dayStamp",
@@ -314,7 +323,7 @@ fun MoreScreen(
                 isDaily = true,
                 current = completedTasks.coerceAtMost(3),
                 target = 3,
-                xpReward = 60
+                xpReward = 25
             ),
             QuestItem(
                 id = "q_daily_streak_$dayStamp",
@@ -324,7 +333,7 @@ fun MoreScreen(
                 isDaily = true,
                 current = state.streakDays.coerceAtMost(3),
                 target = 3,
-                xpReward = 75
+                xpReward = 30
             ),
             QuestItem(
                 id = "q_weekly_marathon_$weekStamp",
@@ -334,7 +343,7 @@ fun MoreScreen(
                 isDaily = false,
                 current = weekTotalMin.coerceAtMost(300),
                 target = 300,
-                xpReward = 120
+                xpReward = 60
             ),
             QuestItem(
                 id = "q_weekly_tasks_$weekStamp",
@@ -344,7 +353,7 @@ fun MoreScreen(
                 isDaily = false,
                 current = completedTasks.coerceAtMost(10),
                 target = 10,
-                xpReward = 150
+                xpReward = 75
             )
         )
     }
@@ -1502,8 +1511,8 @@ fun MoreScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Opt-in Rewarded Ad XP card (daily cap: 5/day)
-                val xpAdsLeft = (5 - state.xpAdsWatchedToday).coerceIn(0, 5)
+                // Opt-in Rewarded Ad XP card (daily cap: 3/day)
+                val xpAdsLeft = (AdManager.MAX_XP_ADS_PER_DAY - state.xpAdsWatchedToday).coerceIn(0, AdManager.MAX_XP_ADS_PER_DAY)
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1551,7 +1560,7 @@ fun MoreScreen(
                             )
                             Text(
                                 text = if (xpAdsLeft > 0) {
-                                    String.format(strings.adLeftTodayFmt, xpAdsLeft, 5)
+                                    String.format(strings.adLeftTodayFmt, xpAdsLeft, AdManager.MAX_XP_ADS_PER_DAY)
                                 } else {
                                     strings.adDailyCapReached
                                 },
@@ -1566,7 +1575,7 @@ fun MoreScreen(
                             color = if (xpAdsLeft > 0) colors.warning else colors.cardSurfaceElevated
                         ) {
                             Text(
-                                text = "+50 XP",
+                                text = "+${AdManager.REWARD_XP_AMOUNT} XP",
                                 color = if (xpAdsLeft > 0) Color(0xFF0F172A) else colors.textSecondary,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.ExtraBold,
@@ -1811,7 +1820,7 @@ fun MoreScreen(
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = cloud.displayName ?: "StudyFlow Member",
+                                        text = p.displayName.ifBlank { cloud.displayName ?: "StudyFlow Member" },
                                         color = colors.textPrimary,
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.Bold,
@@ -1820,7 +1829,7 @@ fun MoreScreen(
                                     )
                                     if (p.username.isNotBlank()) {
                                         Text(
-                                            text = "@${p.username}",
+                                            text = "@${p.username}" + if (p.studyTrack.isNotBlank()) " · ${p.studyTrack}" else "",
                                             color = colors.accentStart,
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
@@ -1846,6 +1855,24 @@ fun MoreScreen(
                                             color = colors.accentEnd,
                                             fontSize = 10.5.sp,
                                             fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = "·",
+                                            color = colors.textSecondary,
+                                            fontSize = 10.5.sp
+                                        )
+                                        Text(
+                                            text = strings.profileEditLink,
+                                            color = colors.accentStart,
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.clickable {
+                                                tapHaptic()
+                                                editNameInput = p.displayName.ifBlank { cloud.displayName.orEmpty() }
+                                                editGenderInput = p.gender.ifBlank { "prefer_not_to_say" }
+                                                editTrackInput = p.studyTrack.ifBlank { p.examTag.ifBlank { "JEE" } }
+                                                editProfileDialogOpen = true
+                                            }
                                         )
                                         Text(
                                             text = "·",
@@ -2131,6 +2158,16 @@ fun MoreScreen(
                     onClick = {
                         tapHaptic()
                         onCheckForUpdates()
+                    }
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                UtilityRow(
+                    icon = Icons.Rounded.Star,
+                    title = strings.rateAppTitle,
+                    subtitle = strings.rateAppSubtitle,
+                    onClick = {
+                        tapHaptic()
+                        InAppReviewManager.openPlayStoreListing(context)
                     }
                 )
                 Spacer(modifier = Modifier.height(8.dp))
@@ -2876,6 +2913,136 @@ fun MoreScreen(
             },
             dismissButton = {
                 TextButton(onClick = { deleteAccountDialogOpen = false }) {
+                    Text(
+                        text = strings.commonCancel,
+                        color = colors.textSecondary
+                    )
+                }
+            }
+        )
+    }
+
+    if (editProfileDialogOpen) {
+        val genderOpts = listOf(
+            "male" to strings.profileGenderMale,
+            "female" to strings.profileGenderFemale,
+            "prefer_not_to_say" to strings.profileGenderPreferNot
+        )
+        val trackOpts = listOf("JEE", "NEET", "Boards", "College", "Self Study")
+        AlertDialog(
+            onDismissRequest = { editProfileDialogOpen = false },
+            containerColor = colors.cardSurfaceElevated,
+            title = {
+                Text(
+                    text = strings.profileEditTitle,
+                    color = colors.textPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(
+                        value = editNameInput,
+                        onValueChange = { editNameInput = it.take(40) },
+                        label = { Text(strings.profileDisplayNameLabel, fontSize = 12.sp) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = colors.accentStart,
+                            unfocusedBorderColor = colors.cardBorder,
+                            focusedTextColor = colors.textPrimary,
+                            unfocusedTextColor = colors.textPrimary
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        text = strings.profileGenderLabel,
+                        color = colors.textPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        genderOpts.forEach { (key, label) ->
+                            val selected = editGenderInput == key
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = if (selected) colors.accentStart.copy(alpha = 0.18f) else colors.pillBg,
+                                border = BorderStroke(1.dp, if (selected) colors.accentStart else colors.cardBorder),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable {
+                                        haptics.tick()
+                                        editGenderInput = key
+                                    }
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (selected) colors.accentStart else colors.textPrimary,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = strings.profileTrackLabel,
+                        color = colors.textPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        trackOpts.forEach { track ->
+                            val selected = editTrackInput.equals(track, ignoreCase = true)
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (selected) colors.accentStart else colors.pillBg,
+                                border = BorderStroke(1.dp, if (selected) colors.accentStart else colors.cardBorder),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        haptics.tick()
+                                        editTrackInput = track
+                                    }
+                            ) {
+                                Text(
+                                    text = track,
+                                    color = if (selected) Color.White else colors.textPrimary,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = editNameInput.trim().length >= 2,
+                    onClick = {
+                        haptics.confirm()
+                        onUpdateProfileDetails(editNameInput.trim(), editGenderInput, editTrackInput)
+                        editProfileDialogOpen = false
+                        onShowToast(strings.profileSavedToast)
+                    }
+                ) {
+                    Text(
+                        text = strings.commonSave,
+                        color = colors.accentStart,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editProfileDialogOpen = false }) {
                     Text(
                         text = strings.commonCancel,
                         color = colors.textSecondary
