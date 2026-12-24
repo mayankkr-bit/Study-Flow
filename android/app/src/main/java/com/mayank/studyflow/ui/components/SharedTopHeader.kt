@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.MilitaryTech
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Storefront
@@ -67,6 +68,8 @@ fun SharedTopHeader(
     onOpenShop: () -> Unit,
     onOpenCompete: () -> Unit = {},
     onOpenBlocker: () -> Unit = {},
+    onOpenBadges: () -> Unit = {},
+    unlockedBadgesCount: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val colors = StudyFlowTheme.colors
@@ -176,6 +179,33 @@ fun SharedTopHeader(
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             softWrap = false
+                        )
+                    }
+                }
+
+                // Badges Showcase Trophy button with subtle unlocked count dot
+                Box {
+                    HeaderIconButton(
+                        icon = Icons.Rounded.MilitaryTech,
+                        contentDescription = strings.moreAllBadgesTitle,
+                        onClick = {
+                            haptics.tick()
+                            onOpenBadges()
+                        }
+                    )
+                    if (unlockedBadgesCount > 0) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(colors.accentStart)
+                                .drawBehind {
+                                    drawCircle(
+                                        color = if (colors.isDark) Color(0xFF0B1220) else Color.White,
+                                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.4.dp.toPx())
+                                    )
+                                }
                         )
                     }
                 }

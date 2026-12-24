@@ -1,6 +1,7 @@
 package com.mayank.studyflow.ui.components
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -8,6 +9,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -59,6 +61,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -274,15 +277,71 @@ fun FullscreenFocusOverlay(
                     )
                 }
 
-                // Center enlarged bold glowing 60-120fps clock
-                InteractiveTimerDial(
-                    timer = timer,
-                    subjectName = if (!timer.selectedTaskTitle.isNullOrBlank()) subjectName else null,
-                    subjectColor = accent,
-                    onDragDurationChange = { _, _ -> },
-                    dialSize = 324.dp,
-                    isFullscreen = true
-                )
+                // Center enlarged bold glowing 60-120fps clock + calm focused Study Buddy & rotating quote
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    InteractiveTimerDial(
+                        timer = timer,
+                        subjectName = if (!timer.selectedTaskTitle.isNullOrBlank()) subjectName else null,
+                        subjectColor = accent,
+                        onDragDurationChange = { _, _ -> },
+                        dialSize = 312.dp,
+                        isFullscreen = true
+                    )
+
+                    // Calm Study Buddy + rotating motivational study quote
+                    val focusQuotes = remember(strings.code) {
+                        listOf(
+                            strings.buddyQuote1,
+                            strings.buddyQuote2,
+                            strings.buddyQuote3,
+                            strings.buddyQuote4
+                        )
+                    }
+                    var quoteIdx by remember { mutableIntStateOf(0) }
+                    LaunchedEffect(timer.isRunning) {
+                        while (true) {
+                            delay(18_000L)
+                            quoteIdx = (quoteIdx + 1) % focusQuotes.size
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = Color.White.copy(alpha = 0.06f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+                        modifier = Modifier.padding(horizontal = 6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            BuddyRobotAvatar(
+                                skinId = "classic",
+                                level = 3,
+                                mood = if (timer.isPaused) BuddyMood.SLEEPY else BuddyMood.FOCUSED,
+                                modifier = Modifier.size(34.dp)
+                            )
+                            AnimatedContent(
+                                targetState = focusQuotes[quoteIdx % focusQuotes.size],
+                                transitionSpec = { fadeIn(tween(420)) togetherWith fadeOut(tween(300)) },
+                                label = "fsBuddyQuote"
+                            ) { quote ->
+                                Text(
+                                    text = quote,
+                                    color = Color(0xFFE2E8F0),
+                                    fontSize = 11.5.sp,
+                                    lineHeight = 15.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
 
                 // Clean distraction-free bottom controls: 1) Pause/Resume 2) Sound On/Off 3) End Session
                 Column(

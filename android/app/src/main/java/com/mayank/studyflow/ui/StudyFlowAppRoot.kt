@@ -77,10 +77,11 @@ import com.mayank.studyflow.ui.components.OnboardingGuideOverlay
 import com.mayank.studyflow.ui.components.SessionCompleteOverlay
 import com.mayank.studyflow.ui.components.SharedTopHeader
 import com.mayank.studyflow.ui.components.SplashScreen
-import com.mayank.studyflow.ui.components.StudyBuddyCoachSheet
+import com.mayank.studyflow.ui.components.StudyBuddyChatBubble
 import com.mayank.studyflow.ui.components.StudyBuddyOverlay
 import com.mayank.studyflow.ui.components.StudyBuddyTourOverlay
 import com.mayank.studyflow.ui.components.WelcomeBackOverlay
+import com.mayank.studyflow.ui.screens.BadgesShowcaseModalSheet
 import com.mayank.studyflow.ui.screens.BlockerScreen
 import com.mayank.studyflow.ui.screens.CalendarScreen
 import com.mayank.studyflow.ui.screens.InsightsScreen
@@ -265,6 +266,7 @@ fun StudyFlowAppRoot(
         var competeInitialTab by remember { mutableStateOf(0) }
         var permissionsHubOpen by remember { mutableStateOf(false) }
         var blockerOpen by remember { mutableStateOf(false) }
+        var badgesSheetOpen by remember { mutableStateOf(false) }
 
         val activeSubject = remember(state.subjects, state.timer.selectedSubjectId) {
             state.subjects.firstOrNull { it.id == state.timer.selectedSubjectId }
@@ -355,6 +357,7 @@ fun StudyFlowAppRoot(
                 showTour ||
                 showPermissionsSetup ||
                 blockerOpen ||
+                badgesSheetOpen ||
                 availableUpdate != null ||
                 (state.timer.isFullscreen && !state.timer.isRunning) ||
                 state.lastCompletedSession != null ||
@@ -377,6 +380,7 @@ fun StudyFlowAppRoot(
                     onMarkPermissionsSetupSeen()
                 }
                 blockerOpen -> blockerOpen = false
+                badgesSheetOpen -> badgesSheetOpen = false
                 availableUpdate != null -> onDismissUpdate()
                 competeSheetOpen -> competeSheetOpen = false
                 state.timer.isFullscreen -> onSetFullscreen(false)
@@ -406,6 +410,19 @@ fun StudyFlowAppRoot(
                     )
 
                     Column(modifier = Modifier.fillMaxSize()) {
+                        val headerUnlockedBadgesCount = remember(
+                            state.sessionsToday,
+                            state.streakDays,
+                            state.insights.totalMinutesAllTime,
+                            state.tasks,
+                            state.personalization.claimedBadgeIds,
+                            state.personalization.promoBadgesUnlocked,
+                            state.personalization.username
+                        ) {
+                            PersonalizationCatalog.BADGES.count {
+                                PersonalizationCatalog.isBadgeUnlocked(it.id, state)
+                            }
+                        }
                         SharedTopHeader(
                             state = state,
                             onToggleTheme = onToggleTheme,
@@ -415,7 +432,9 @@ fun StudyFlowAppRoot(
                                 competeInitialTab = 0
                                 competeSheetOpen = true
                             },
-                            onOpenBlocker = { blockerOpen = true }
+                            onOpenBlocker = { blockerOpen = true },
+                            onOpenBadges = { badgesSheetOpen = true },
+                            unlockedBadgesCount = headerUnlockedBadgesCount
                         )
 
                         // Friendly incoming friend Nudge banner from Study Circle
@@ -609,6 +628,18 @@ fun StudyFlowAppRoot(
 
                     // Collapsible Study Buddy anchored cleanly above the floating dock (hidden in fullscreen or tour)
                     if (!state.timer.isFullscreen && !showTour) {
+                        StudyBuddyChatBubble(
+                            visible = state.buddyBubbleOpen && !state.buddyCollapsed,
+                            verticalOffsetDp = state.buddyVerticalOffsetDp,
+                            todayMinutes = state.todayMinutes,
+                            dailyGoalMinutes = state.dailyGoalMinutes,
+                            streakDays = state.streakDays,
+                            tasks = state.tasks,
+                            onStartNextTask = onStart25mSprint,
+                            onDismiss = { onSetBuddyBubbleOpen(false) },
+                            modifier = Modifier.align(Alignment.BottomEnd)
+                        )
+
                         StudyBuddyOverlay(
                             activeTab = state.activeTab,
                             isCollapsed = state.buddyCollapsed,
@@ -766,8 +797,7 @@ fun StudyFlowAppRoot(
                                         softWrap = false
                                     )
                                 }
-                                val xpAdsLeft = (AdManager.MAX_XP_ADS_PER_DAY - state.xpAdsWatchedToday)
-                                    .coerceAtLeast(0)
+                                val xpAdsLeft = state.xpAdsLeftInWindow
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Surface(
                                     modifier = Modifier
@@ -816,13 +846,25 @@ fun StudyFlowAppRoot(
                                             )
                                             Text(
                                                 text = if (xpAdsLeft > 0) {
-                                                    String.format(
-                                                        strings.adLeftTodayFmt,
-                                                        xpAdsLeft,
-                                                        AdManager.MAX_XP_ADS_PER_DAY
-                                                    )
+                                                    if (state.xpAdsResetInHours > 0) {
+                                                        String.format(
+                                                            strings.adWindowLeftFmt,
+                                                            xpAdsLeft,
+                                                            AdManager.MAX_XP_ADS_PER_WINDOW,
+                                                            state.xpAdsResetInHours
+                                                        )
+                                                    } else {
+                                                        String.format(
+                                                            strings.adLeftTodayFmt,
+                                                            xpAdsLeft,
+                                                            AdManager.MAX_XP_ADS_PER_WINDOW
+                                                        )
+                                                    }
                                                 } else {
-                                                    strings.adDailyCapReached
+                                                    String.format(
+                                                        strings.adWindowCapReachedFmt,
+                                                        state.xpAdsResetInHours.coerceAtLeast(1)
+                                                    )
                                                 },
                                                 color = colors.textSecondary,
                                                 fontSize = 10.5.sp,
@@ -1082,26 +1124,15 @@ fun StudyFlowAppRoot(
                 onDismiss = { competeSheetOpen = false }
             )
 
-            // Smart Coach Hub Bottom Sheet opened when tapping Study Buddy
-            StudyBuddyCoachSheet(
-                visible = state.buddyBubbleOpen && !state.timer.isFullscreen && !showTour,
-                skinId = state.personalization.equippedSkinId,
-                userLevel = state.rankInfo.level,
-                rankName = state.rankInfo.rankName,
-                todayMinutes = state.todayMinutes,
-                dailyGoalMinutes = state.dailyGoalMinutes,
-                streakDays = state.streakDays,
-                isTimerRunning = state.timer.isRunning,
-                tasks = state.tasks,
-                targets = state.planner.targets,
-                onStart25mSprint = onStart25mSprint,
-                onReplayTour = { replayTourOpen = true },
-                onOpenCompete = {
-                    competeInitialTab = 0
-                    competeSheetOpen = true
-                },
-                onDismiss = { onSetBuddyBubbleOpen(false) }
-            )
+            // Shimmering Badges Showcase Sheet launched from Header Trophy button
+            if (badgesSheetOpen) {
+                BadgesShowcaseModalSheet(
+                    state = state,
+                    onClaimBadgeXp = onClaimBadgeXp,
+                    onShowToast = { toastMessage = it },
+                    onDismiss = { badgesSheetOpen = false }
+                )
+            }
 
             // Full-screen 3s video/logo splash (no skip button)
             SplashScreen(

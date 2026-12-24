@@ -522,12 +522,30 @@ data class StudyFlowUiState(
     val personalization: PersonalizationState = PersonalizationState(),
     val cloudAccount: CloudAccountState = CloudAccountState(),
     val xpAdsWatchedToday: Int = 0,
+    val xpAdTimestamps: List<Long> = emptyList(),
     val freezeAdWatchedToday: Boolean = false,
     val welcomeBackPrompt: Boolean = false,
     val incomingNudge: IncomingNudge? = null,
     val leaderboardEntries: List<LeaderboardEntry> = emptyList(),
     val studyRoom: StudyRoom? = null
 ) {
+    val activeXpAdTimestamps: List<Long>
+        get() {
+            val cutoff = System.currentTimeMillis() - XP_AD_ROLLING_WINDOW_MS
+            return xpAdTimestamps.filter { it > cutoff }.sorted()
+        }
+
+    val xpAdsLeftInWindow: Int
+        get() = (XP_AD_MAX_PER_WINDOW - activeXpAdTimestamps.size).coerceIn(0, XP_AD_MAX_PER_WINDOW)
+
+    val xpAdsResetInHours: Int
+        get() {
+            val recent = activeXpAdTimestamps
+            if (recent.isEmpty()) return 0
+            val oldest = recent.first()
+            val remainingMs = ((oldest + XP_AD_ROLLING_WINDOW_MS) - System.currentTimeMillis()).coerceAtLeast(0L)
+            return ((remainingMs + 3_599_999L) / 3_600_000L).toInt().coerceIn(1, 12)
+        }
     val rankInfo: RankInfo
         get() = computeRank(lifetimeXp)
 
@@ -587,6 +605,9 @@ data class StudyFlowUiState(
                 nextLevelXp = nextThreshold
             )
         }
+
+        const val XP_AD_MAX_PER_WINDOW = 5
+        const val XP_AD_ROLLING_WINDOW_MS = 12L * 60L * 60L * 1_000L
 
         fun formatMinutesCompact(minutes: Int): String {
             val safe = minutes.coerceAtLeast(0)

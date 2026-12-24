@@ -64,6 +64,7 @@ import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Logout
+import androidx.compose.material.icons.rounded.MilitaryTech
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
@@ -73,6 +74,7 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Vibration
@@ -1660,8 +1662,8 @@ fun MoreScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Opt-in Rewarded Ad XP card (daily cap: 3/day)
-                val xpAdsLeft = (AdManager.MAX_XP_ADS_PER_DAY - state.xpAdsWatchedToday).coerceIn(0, AdManager.MAX_XP_ADS_PER_DAY)
+                // Opt-in Rewarded Ad XP card (rolling cap: 5 per 12h)
+                val xpAdsLeft = state.xpAdsLeftInWindow
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1708,12 +1710,16 @@ fun MoreScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = if (xpAdsLeft > 0) {
-                                    String.format(strings.adLeftTodayFmt, xpAdsLeft, AdManager.MAX_XP_ADS_PER_DAY)
+                                text = if (state.xpAdsLeftInWindow > 0) {
+                                    if (state.xpAdsResetInHours > 0) {
+                                        String.format(strings.adWindowLeftFmt, state.xpAdsLeftInWindow, AdManager.MAX_XP_ADS_PER_WINDOW, state.xpAdsResetInHours)
+                                    } else {
+                                        String.format(strings.adLeftTodayFmt, state.xpAdsLeftInWindow, AdManager.MAX_XP_ADS_PER_WINDOW)
+                                    }
                                 } else {
-                                    strings.adDailyCapReached
+                                    String.format(strings.adWindowCapReachedFmt, state.xpAdsResetInHours.coerceAtLeast(1))
                                 },
-                                color = if (xpAdsLeft > 0) colors.warning else colors.textSecondary,
+                                color = if (state.xpAdsLeftInWindow > 0) colors.warning else colors.textSecondary,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1
@@ -3476,7 +3482,7 @@ private fun SelectableChip(
 }
 
 @Composable
-private fun BadgeTile(
+fun BadgeTile(
     badge: BadgeSpec,
     unlocked: Boolean,
     claimed: Boolean,
@@ -3486,64 +3492,274 @@ private fun BadgeTile(
     val colors = StudyFlowTheme.colors
     val strings = LocalAppStrings.current
     val badgeAccent = Color(badge.accentHex)
+
+    // Smooth FocusLab-style diagonal metallic shimmer sweep on unlocked badges
+    val shimmerSweep = if (unlocked) {
+        val shimmerTransition = rememberInfiniteTransition(label = "badgeShimmer_${badge.id}")
+        shimmerTransition.animateFloat(
+            initialValue = -0.6f,
+            targetValue = 1.6f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2_800, delayMillis = 900, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "badgeShimmerPos"
+        ).value
+    } else {
+        -2f
+    }
+
     Surface(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
             .clickable { onClick() },
         shape = RoundedCornerShape(16.dp),
-        color = if (unlocked) badgeAccent.copy(alpha = 0.14f) else colors.pillBg,
+        color = if (unlocked) badgeAccent.copy(alpha = if (colors.isDark) 0.16f else 0.12f) else colors.pillBg,
         border = BorderStroke(
             width = if (unlocked) 1.5.dp else 1.dp,
-            color = if (unlocked) badgeAccent.copy(alpha = 0.72f) else colors.cardBorder
-        )
+            color = if (unlocked) badgeAccent.copy(alpha = 0.78f) else colors.cardBorder
+        ),
+        shadowElevation = if (unlocked && !colors.isDark) 4.dp else 0.dp
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .drawWithContent {
+                    drawContent()
+                    if (unlocked && shimmerSweep in -0.5f..1.5f) {
+                        val w = size.width
+                        val h = size.height
+                        val bandX = shimmerSweep * (w + h) - h * 0.5f
+                        drawRect(
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Color.White.copy(alpha = if (colors.isDark) 0.20f else 0.42f),
+                                    Color.Transparent
+                                ),
+                                start = androidx.compose.ui.geometry.Offset(bandX - w * 0.22f, 0f),
+                                end = androidx.compose.ui.geometry.Offset(bandX + w * 0.22f, h)
+                            )
+                        )
+                    }
+                }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(if (unlocked) badgeAccent.copy(alpha = 0.26f) else colors.cardSurface),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (unlocked) badgeVectorFor(badge.id) else Icons.Rounded.Lock,
+                        contentDescription = badge.title,
+                        tint = if (unlocked) badgeAccent else colors.textSecondary.copy(alpha = 0.75f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = badge.title,
+                    color = if (unlocked) colors.textPrimary else colors.textSecondary,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = when {
+                        claimed -> strings.commonClaimed
+                        unlocked -> String.format(strings.moreBadgeTapXpFmt, badge.xpReward)
+                        else -> badge.criteria
+                    },
+                    color = when {
+                        claimed -> colors.success
+                        unlocked -> badgeAccent
+                        else -> colors.textSecondary.copy(alpha = 0.8f)
+                    },
+                    fontSize = 8.5.sp,
+                    fontWeight = if (unlocked) FontWeight.Bold else FontWeight.Normal,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    lineHeight = 10.5.sp
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Reusable Badges Showcase ModalBottomSheet launched straight from the Top Header Trophy button.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BadgesShowcaseModalSheet(
+    state: StudyFlowUiState,
+    onClaimBadgeXp: (String, Int) -> Int,
+    onShowToast: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
+    val haptics = LocalHapticsHelper.current
+    val p = state.personalization
+    val unlockedBadgeIds = remember(
+        state.sessionsToday,
+        state.insights.recentSessions,
+        state.streakDays,
+        state.insights.longestStreakDays,
+        state.insights.totalMinutesAllTime,
+        state.tasks,
+        p.claimedBadgeIds,
+        p.promoBadgesUnlocked,
+        p.username
+    ) {
+        PersonalizationCatalog.BADGES
+            .filter { PersonalizationCatalog.isBadgeUnlocked(it.id, state) }
+            .map { it.id }
+            .toSet()
+    }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = colors.cardSurfaceElevated,
+        contentColor = colors.textPrimary
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .heightIn(max = 580.dp)
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 26.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(if (unlocked) badgeAccent.copy(alpha = 0.25f) else colors.cardSurface),
-                contentAlignment = Alignment.Center
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = if (unlocked) badgeVectorFor(badge.id) else Icons.Rounded.Lock,
-                    contentDescription = badge.title,
-                    tint = if (unlocked) badgeAccent else colors.textSecondary.copy(alpha = 0.75f),
-                    modifier = Modifier.size(16.dp)
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MilitaryTech,
+                        contentDescription = null,
+                        tint = colors.warning,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Text(
+                        text = strings.moreAllBadgesTitle,
+                        color = colors.textPrimary,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = colors.pillActiveBg,
+                    border = BorderStroke(1.dp, colors.accentStart.copy(alpha = 0.35f))
+                ) {
+                    Text(
+                        text = "${unlockedBadgeIds.size} / ${PersonalizationCatalog.BADGES.size}",
+                        color = colors.accentStart,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
             }
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = badge.title,
-                color = if (unlocked) colors.textPrimary else colors.textSecondary,
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = when {
-                    claimed -> strings.commonClaimed
-                    unlocked -> String.format(strings.moreBadgeTapXpFmt, badge.xpReward)
-                    else -> badge.criteria
-                },
-                color = when {
-                    claimed -> colors.success
-                    unlocked -> badgeAccent
-                    else -> colors.textSecondary.copy(alpha = 0.8f)
-                },
-                fontSize = 8.5.sp,
-                fontWeight = if (unlocked) FontWeight.Bold else FontWeight.Normal,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                lineHeight = 10.5.sp
-            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val rows = remember { PersonalizationCatalog.BADGES.chunked(3) }
+                rows.forEach { rowBadges ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        rowBadges.forEach { badge ->
+                            val unlocked = unlockedBadgeIds.contains(badge.id)
+                            val claimed = p.claimedBadgeIds.contains(badge.id)
+                            BadgeTile(
+                                badge = badge,
+                                unlocked = unlocked,
+                                claimed = claimed,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    haptics.tap()
+                                    if (unlocked && !claimed) {
+                                        val gained = onClaimBadgeXp(badge.id, badge.xpReward)
+                                        if (gained > 0) {
+                                            onShowToast("${badge.title} +$gained XP!")
+                                        }
+                                    } else if (unlocked) {
+                                        onShowToast(String.format(strings.moreBadgeUnlockedToastFmt, badge.title))
+                                    } else {
+                                        onShowToast(badge.criteria)
+                                    }
+                                }
+                            )
+                        }
+                        repeat(3 - rowBadges.size) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = strings.socialSpecialBadgesTitle,
+                    color = colors.accentStart,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                val specialRows = remember { PersonalizationCatalog.SPECIAL_BADGES.chunked(3) }
+                specialRows.forEach { rowBadges ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        rowBadges.forEach { badge ->
+                            val unlocked = PersonalizationCatalog.isBadgeUnlocked(badge.id, state)
+                            val claimed = p.claimedBadgeIds.contains(badge.id)
+                            BadgeTile(
+                                badge = badge,
+                                unlocked = unlocked,
+                                claimed = claimed,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    haptics.tap()
+                                    if (unlocked && !claimed) {
+                                        val gained = onClaimBadgeXp(badge.id, badge.xpReward)
+                                        if (gained > 0) {
+                                            onShowToast("${badge.title} +$gained XP!")
+                                        }
+                                    } else if (unlocked) {
+                                        onShowToast(String.format(strings.moreBadgeUnlockedToastFmt, badge.title))
+                                    } else {
+                                        onShowToast(badge.criteria)
+                                    }
+                                }
+                            )
+                        }
+                        repeat(3 - rowBadges.size) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
         }
     }
 }

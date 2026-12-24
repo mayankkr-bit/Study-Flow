@@ -1007,67 +1007,6 @@ fun TimerScreen(
                         }
                     }
 
-                    // Divider + Auto Fullscreen on Start toggle (defaults ON)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(1.dp)
-                            .background(colors.cardBorder.copy(alpha = 0.6f))
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(colors.accentStart.copy(alpha = 0.14f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.OpenInFull,
-                                    contentDescription = null,
-                                    tint = colors.accentStart,
-                                    modifier = Modifier.size(17.dp)
-                                )
-                            }
-                            Column {
-                                Text(
-                                    text = strings.timerAutoFullscreen,
-                                    color = colors.textPrimary,
-                                    fontSize = 13.5.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = strings.timerAutoFullscreenSub,
-                                    color = colors.textSecondary,
-                                    fontSize = 11.sp
-                                )
-                            }
-                        }
-
-                        Switch(
-                            checked = timer.autoFullscreenOnStart,
-                            onCheckedChange = {
-                                haptics.tick()
-                                onToggleAutoFullscreen(it)
-                            },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = colors.accentStart,
-                                uncheckedThumbColor = colors.textSecondary,
-                                uncheckedTrackColor = colors.pillBg,
-                                uncheckedBorderColor = colors.cardBorder
-                            )
-                        )
-                    }
                 }
             }
             }

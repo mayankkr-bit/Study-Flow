@@ -26,6 +26,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -202,8 +203,22 @@ fun LiquidGlassCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
+    val isDark = StudyFlowTheme.colors.isDark
     Column(
         modifier = modifier
+            .then(
+                if (!isDark) {
+                    Modifier.shadow(
+                        elevation = if (elevated) 10.dp else 6.dp,
+                        shape = shape,
+                        clip = false,
+                        ambientColor = accentTint.copy(alpha = 0.14f),
+                        spotColor = Color(0xFF0F172A).copy(alpha = 0.10f)
+                    )
+                } else {
+                    Modifier
+                }
+            )
             .clip(shape)
             .liquidGlassSurface(
                 cornerRadius = cornerRadius,

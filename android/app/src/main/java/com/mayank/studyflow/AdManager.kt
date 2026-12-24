@@ -432,10 +432,13 @@ class AdManager(private val activity: Activity) {
             if (!earned.compareAndSet(false, true)) return
             pendingNotCompleted?.let { handler.removeCallbacks(it) }
             pendingNotCompleted = null
-            if (Looper.myLooper() == Looper.getMainLooper()) {
-                onEarned()
-            } else {
-                handler.post { onEarned() }
+            if (!isDestroyed) {
+                if (Looper.myLooper() == Looper.getMainLooper()) {
+                    onEarned()
+                } else {
+                    runCatching { activity.runOnUiThread { if (!isDestroyed) onEarned() } }
+                        .onFailure { handler.post { if (!isDestroyed) onEarned() } }
+                }
             }
         }
 
@@ -505,10 +508,13 @@ class AdManager(private val activity: Activity) {
             if (!earned.compareAndSet(false, true)) return
             pendingNotCompleted?.let { handler.removeCallbacks(it) }
             pendingNotCompleted = null
-            if (Looper.myLooper() == Looper.getMainLooper()) {
-                onEarned()
-            } else {
-                handler.post { onEarned() }
+            if (!isDestroyed) {
+                if (Looper.myLooper() == Looper.getMainLooper()) {
+                    onEarned()
+                } else {
+                    runCatching { activity.runOnUiThread { if (!isDestroyed) onEarned() } }
+                        .onFailure { handler.post { if (!isDestroyed) onEarned() } }
+                }
             }
         }
 
@@ -584,7 +590,10 @@ class AdManager(private val activity: Activity) {
         const val TAB_SWITCH_INTERVAL = 4
 
         const val REWARD_XP_AMOUNT = 25
-        const val MAX_XP_ADS_PER_DAY = 3
+        const val MAX_XP_ADS_PER_WINDOW = 5
+        const val XP_AD_WINDOW_MS = 12L * 60L * 60L * 1_000L
+        // Alias retained for callers
+        const val MAX_XP_ADS_PER_DAY = MAX_XP_ADS_PER_WINDOW
 
         private const val AD_PREFS_NAME = "studyflow_ad_prefs"
         private const val KEY_FIRST_INSTALL_EPOCH_MS = "firstInstallEpochMs"

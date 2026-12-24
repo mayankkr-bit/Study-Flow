@@ -174,7 +174,6 @@ fun InteractiveTimerDial(
                     val mins = angleDegToMinutes(accumulatedDeg, minMinutes, latestMaxMinutes)
                     lastHapticMin = mins
                     latestOnChange(mins, false)
-                    haptics.tick()
                 },
                 onDragEnd = {
                     if (!latestCanDrag) return@detectDragGestures
@@ -197,19 +196,11 @@ fun InteractiveTimerDial(
                     prevAngleDeg = currAngleDeg
 
                     val nextAccum = (accumulatedDeg + delta).coerceIn(0f, 360f)
-                    val hitStop = (nextAccum <= 0f && accumulatedDeg > 0f) || (nextAccum >= 360f && accumulatedDeg < 360f)
                     accumulatedDeg = nextAccum
 
                     val mins = angleDegToMinutes(accumulatedDeg, minMinutes, latestMaxMinutes)
-                    if (hitStop && !wasAtStop) {
-                        wasAtStop = true
-                        haptics.confirm()
-                    } else if (nextAccum in 1f..359f) {
-                        wasAtStop = false
-                    }
                     if (mins != lastHapticMin) {
                         lastHapticMin = mins
-                        if (!hitStop) haptics.tick()
                         latestOnChange(mins, false)
                     }
                 }

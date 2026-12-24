@@ -26,8 +26,18 @@ class HapticsHelper(
     val enabled: Boolean,
     private val onClickSound: (() -> Unit)? = null
 ) {
-    /** Subtle 10ms tick for tabs, chips, toggles, and dial minute steps. */
+    private var lastFeedbackMs: Long = 0L
+
+    private fun passThrottle(): Boolean {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastFeedbackMs < 40L) return false
+        lastFeedbackMs = now
+        return true
+    }
+
+    /** Subtle 10ms tick for discrete taps on tabs, chips, and toggles (40ms throttle). */
     fun tick() {
+        if (!passThrottle()) return
         onClickSound?.invoke()
         if (!enabled) return
         val performed = try {
@@ -45,8 +55,9 @@ class HapticsHelper(
         if (!performed) vibrateOneShot(10L, 90)
     }
 
-    /** Crisp 12ms button press feedback for CTAs, checkboxes, and slider steps. */
+    /** Crisp 12ms button press feedback for CTAs, checkboxes, and slider steps (40ms throttle). */
     fun tap() {
+        if (!passThrottle()) return
         onClickSound?.invoke()
         if (!enabled) return
         val performed = try {

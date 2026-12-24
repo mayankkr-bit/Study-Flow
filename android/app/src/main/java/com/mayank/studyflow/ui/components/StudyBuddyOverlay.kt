@@ -259,42 +259,32 @@ fun StudyBuddyOverlay(
                             .graphicsLayer {
                                 scaleX = happyBounce
                                 scaleY = happyBounce
+                            }
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = androidx.compose.material3.ripple(bounded = false, radius = 30.dp)
+                            ) {
+                                haptics.tap()
+                                onToggleBubble(!isBubbleOpen)
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        // Subtle pulsing aura ring behind mascot
+                        // Subtle radial soft glow behind mascot (no bulky outer circle border)
                         Canvas(modifier = Modifier.fillMaxSize()) {
                             val auraColor = Color(skin.auraHex)
                             drawCircle(
                                 brush = Brush.radialGradient(
-                                    colors = listOf(auraColor.copy(alpha = 0.28f * auraPulse.value), Color.Transparent)
+                                    colors = listOf(auraColor.copy(alpha = 0.24f * auraPulse.value), Color.Transparent)
                                 ),
-                                radius = size.minDimension * 0.52f
+                                radius = size.minDimension * 0.50f
                             )
                         }
-                        Surface(
-                            modifier = Modifier
-                                .size(54.dp)
-                                .clip(CircleShape)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = androidx.compose.material3.ripple(bounded = true, radius = 27.dp)
-                                ) {
-                                    haptics.tap()
-                                    onToggleBubble(true)
-                                },
-                            shape = CircleShape,
-                            color = if (colors.isDark) Color(0xEE141E33) else Color(0xFAFFFFFF),
-                            border = BorderStroke(1.5.dp, Color(skin.accentHex).copy(alpha = 0.52f)),
-                            shadowElevation = 10.dp
-                        ) {
-                            BuddyRobotAvatar(
-                                skinId = skin.id,
-                                level = userLevel,
-                                mood = mood,
-                                modifier = Modifier.padding(4.dp)
-                            )
-                        }
+                        BuddyRobotAvatar(
+                            skinId = skin.id,
+                            level = userLevel,
+                            mood = mood,
+                            modifier = Modifier.size(54.dp)
+                        )
                     }
                 }
             }
@@ -598,6 +588,228 @@ fun BuddyRobotAvatar(
                 strokeWidth = (w * 0.032f).coerceAtLeast(1.2f),
                 cap = StrokeCap.Round
             )
+        }
+    }
+}
+
+/**
+ * Compact floating chat-style speech bubble anchored right above Study Buddy.
+ * Replaces the heavy bottom-sheet drawer with a crisp, friendly original StudyFlow bubble.
+ */
+@Composable
+fun StudyBuddyChatBubble(
+    visible: Boolean,
+    verticalOffsetDp: Float,
+    todayMinutes: Int,
+    dailyGoalMinutes: Int,
+    streakDays: Int,
+    tasks: List<FocusTaskOption>,
+    onStartNextTask: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
+    val haptics = LocalHapticsHelper.current
+    val density = LocalDensity.current
+    val offsetPx = with(density) { verticalOffsetDp.dp.toPx() }.roundToInt()
+
+    var tipIndex by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val nextTask = remember(tasks) { tasks.firstOrNull { !it.isDone } }
+    val remainingMins = (dailyGoalMinutes - todayMinutes).coerceAtLeast(0)
+
+    val tips = remember(streakDays, remainingMins, nextTask?.title, strings.code) {
+        buildList {
+            if (nextTask != null) {
+                add(String.format(strings.buddyBubbleNextTaskFmt, nextTask.title))
+            }
+            if (streakDays > 0) {
+                add(String.format(strings.buddyBubbleStreakFmt, streakDays))
+            }
+            if (remainingMins > 0) {
+                add(String.format(strings.buddyBubbleGoalLeftFmt, remainingMins))
+            } else {
+                add(strings.buddyBubbleGoalDone)
+            }
+            add(strings.buddyQuote1)
+            add(strings.buddyQuote2)
+            add(strings.buddyQuote3)
+        }
+    }
+    val currentTip = tips[tipIndex % tips.size.coerceAtLeast(1)]
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(170)) +
+            scaleIn(
+                initialScale = 0.84f,
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.9f, 1f),
+                animationSpec = spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMedium)
+            ) +
+            slideInVertically(initialOffsetY = { it / 4 }),
+        exit = fadeOut(tween(120)) +
+            scaleOut(
+                targetScale = 0.88f,
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.9f, 1f)
+            ),
+        modifier = modifier
+            .padding(end = 16.dp, bottom = 160.dp)
+            .offset { IntOffset(x = 0, y = offsetPx) }
+    ) {
+        Column(horizontalAlignment = Alignment.End) {
+            Surface(
+                shape = RoundedCornerShape(
+                    topStart = 18.dp,
+                    topEnd = 18.dp,
+                    bottomStart = 18.dp,
+                    bottomEnd = 6.dp
+                ),
+                color = if (colors.isDark) Color(0xF2151F33) else Color(0xFAFFFFFF),
+                border = BorderStroke(
+                    1.2.dp,
+                    if (colors.isDark) colors.accentStart.copy(alpha = 0.45f) else colors.accentStart.copy(alpha = 0.30f)
+                ),
+                shadowElevation = if (colors.isDark) 10.dp else 14.dp,
+                modifier = Modifier.widthIn(min = 210.dp, max = 264.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                tint = colors.accentStart,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = strings.buddyTitle,
+                                color = colors.accentStart,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(colors.pillBg)
+                                .clickable {
+                                    haptics.tick()
+                                    onDismiss()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = strings.commonCancel,
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                    }
+
+                    AnimatedContent(
+                        targetState = currentTip,
+                        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                        label = "buddyTipText"
+                    ) { tip ->
+                        Text(
+                            text = tip,
+                            color = colors.textPrimary,
+                            fontSize = 12.sp,
+                            lineHeight = 16.5.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = colors.accentStart,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable {
+                                    haptics.tap()
+                                    onDismiss()
+                                    onStartNextTask()
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PlayArrow,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = strings.buddyStudyNextChip,
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = colors.pillBg,
+                            border = BorderStroke(1.dp, colors.cardBorder),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable {
+                                    haptics.tick()
+                                    tipIndex = (tipIndex + 1) % tips.size.coerceAtLeast(1)
+                                }
+                        ) {
+                            Text(
+                                text = strings.buddyNextTipChip,
+                                color = colors.textPrimary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                }
+            }
+            // Small speech-bubble tail pointing down-right toward Study Buddy
+            Canvas(
+                modifier = Modifier
+                    .padding(end = 22.dp)
+                    .size(width = 14.dp, height = 7.dp)
+            ) {
+                val p = Path().apply {
+                    moveTo(0f, 0f)
+                    lineTo(size.width, 0f)
+                    lineTo(size.width * 0.72f, size.height)
+                    close()
+                }
+                drawPath(
+                    path = p,
+                    color = if (colors.isDark) Color(0xF2151F33) else Color(0xFAFFFFFF)
+                )
+            }
         }
     }
 }

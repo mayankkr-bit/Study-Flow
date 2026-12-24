@@ -3,18 +3,27 @@ package com.mayank.studyflow.ui.screens
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -24,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,6 +45,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.EmojiEvents
@@ -75,6 +87,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -322,9 +335,12 @@ fun InsightsScreen(
             }
         }
 
-        // 2. This Week vs. Last Week Comparative Bar Chart
+        // 2. Interactive Day · Week · Month · Year Focus Bar Chart
         item(key = "weekly_comparison") {
-            WeeklyComparisonChartCard(weeklyComparison = insights.weeklyComparison)
+            WeeklyComparisonChartCard(
+                sessions = state.sessionHistory,
+                weeklyComparison = insights.weeklyComparison
+            )
         }
 
         // 3. 90-Day Activity Heatmap
@@ -647,87 +663,448 @@ private fun MiniStatPill(
 }
 
 // ---------------------------------------------------------------------------
-// 2. This Week vs. Last Week Comparative Bar Chart (Canvas)
+// 2. Interactive Day · Week · Month · Year Focus Bar Chart (Canvas)
 // ---------------------------------------------------------------------------
 
+private enum class ChartRangeMode { DAY, WEEK, MONTH, YEAR }
+
+private data class FocusChartBucket(
+    val shortLabel: String,
+    val detailLabel: String,
+    val minutes: Int,
+    val compareMinutes: Int = 0,
+    val sessionsCount: Int = 0,
+    val showAxisLabel: Boolean = true
+)
+
+private fun formatChartMinutes(totalMin: Int, minShort: String): String {
+    if (totalMin <= 0) return "0$minShort"
+    val h = totalMin / 60
+    val m = totalMin % 60
+    return when {
+        h > 0 && m > 0 -> "${h}h ${m}$minShort"
+        h > 0 -> "${h}h"
+        else -> "$m$minShort"
+    }
+}
+
+private fun dayKeyFromCal(cal: Calendar): String {
+    val y = cal.get(Calendar.YEAR)
+    val m = cal.get(Calendar.MONTH) + 1
+    val d = cal.get(Calendar.DAY_OF_MONTH)
+    return String.format(Locale.US, "%04d-%02d-%02d", y, m, d)
+}
+
 @Composable
-private fun WeeklyComparisonChartCard(weeklyComparison: List<WeeklyDayComparison>) {
+private fun WeeklyComparisonChartCard(
+    sessions: List<StudySessionLog>,
+    weeklyComparison: List<WeeklyDayComparison>
+) {
     val colors = StudyFlowTheme.colors
     val strings = LocalAppStrings.current
     val haptic = LocalHapticFeedback.current
 
-    val todayWeekdayIndex = remember {
-        val dow = Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
-        if (dow == Calendar.SUNDAY) 6 else (dow - Calendar.MONDAY).coerceIn(0, 6)
-    }
-    var selectedDayIndex by remember { mutableIntStateOf(todayWeekdayIndex) }
+    var rangeMode by remember { mutableStateOf(ChartRangeMode.WEEK) }
+    var periodOffset by remember { mutableIntStateOf(0) } // 0 = current period, negative = past
 
-    val safeDays = remember(weeklyComparison, strings) {
-        if (weeklyComparison.size == 7) {
-            weeklyComparison
-        } else {
-            listOf(1, 2, 3, 4, 5, 6, 0).map { dowIdx ->
-                WeeklyDayComparison(strings.weekdayShort(dowIdx), 0, 0, "", "")
+    val locale = remember { Locale.getDefault() }
+    val dayFullFmt = remember(locale) { SimpleDateFormat("EEE, MMM d", locale) }
+    val dateHeaderFmt = remember(locale) { SimpleDateFormat("MMM d, yyyy", locale) }
+    val shortRangeFmt = remember(locale) { SimpleDateFormat("MMM d", locale) }
+    val monthHeaderFmt = remember(locale) { SimpleDateFormat("MMMM yyyy", locale) }
+    val monthShortFmt = remember(locale) { SimpleDateFormat("MMM", locale) }
+
+    // Group sessions once for fast switching across periods
+    val sessionsByDayKey = remember(sessions) { sessions.groupBy { it.dayKey } }
+
+    val chartData = remember(rangeMode, periodOffset, sessionsByDayKey, weeklyComparison, strings) {
+        val now = Calendar.getInstance()
+        when (rangeMode) {
+            ChartRangeMode.DAY -> {
+                val target = (now.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, periodOffset) }
+                val targetKey = dayKeyFromCal(target)
+                val dayLogs = sessionsByDayKey[targetKey].orEmpty()
+                val dateLabel = if (periodOffset == 0) {
+                    "${strings.headerToday} · ${shortRangeFmt.format(target.time)}"
+                } else {
+                    dateHeaderFmt.format(target.time)
+                }
+                val blocks = (0 until 6).map { idx ->
+                    val startH = idx * 4
+                    val endH = startH + 4
+                    val logs = dayLogs.filter { it.hourOfDay in startH until endH }
+                    val min = logs.sumOf { it.durationMinutes }
+                    FocusChartBucket(
+                        shortLabel = String.format(Locale.US, "%02dh", startH),
+                        detailLabel = String.format(Locale.US, "%02d:00–%02d:00 · %s", startH, endH, shortRangeFmt.format(target.time)),
+                        minutes = min,
+                        sessionsCount = logs.size,
+                        showAxisLabel = true
+                    )
+                }
+                val defaultIdx = if (periodOffset == 0) (now.get(Calendar.HOUR_OF_DAY) / 4).coerceIn(0, 5) else blocks.indices.maxByOrNull { blocks[it].minutes } ?: 0
+                Triple(dateLabel, blocks, defaultIdx)
+            }
+
+            ChartRangeMode.WEEK -> {
+                val start = (now.clone() as Calendar).apply {
+                    firstDayOfWeek = Calendar.MONDAY
+                    val dow = get(Calendar.DAY_OF_WEEK)
+                    val diff = if (dow == Calendar.SUNDAY) -6 else Calendar.MONDAY - dow
+                    add(Calendar.DAY_OF_YEAR, diff + periodOffset * 7)
+                }
+                val end = (start.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 6) }
+                val header = "${shortRangeFmt.format(start.time)} – ${shortRangeFmt.format(end.time)}"
+                val dayOrder = listOf(1, 2, 3, 4, 5, 6, 0)
+                val blocks = (0 until 7).map { idx ->
+                    val dayCal = (start.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, idx) }
+                    val key = dayKeyFromCal(dayCal)
+                    val logs = sessionsByDayKey[key].orEmpty()
+                    val histMin = logs.sumOf { it.durationMinutes }
+                    val comp = if (periodOffset == 0) weeklyComparison.getOrNull(idx) else null
+                    val min = maxOf(histMin, comp?.thisWeekMinutes ?: 0)
+                    val prevMin = comp?.lastWeekMinutes ?: run {
+                        val prevCal = (dayCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -7) }
+                        sessionsByDayKey[dayKeyFromCal(prevCal)].orEmpty().sumOf { it.durationMinutes }
+                    }
+                    FocusChartBucket(
+                        shortLabel = comp?.dayLabel ?: strings.weekdayShort(dayOrder[idx]),
+                        detailLabel = dayFullFmt.format(dayCal.time),
+                        minutes = min,
+                        compareMinutes = prevMin,
+                        sessionsCount = logs.size,
+                        showAxisLabel = true
+                    )
+                }
+                val defaultIdx = if (periodOffset == 0) {
+                    val dow = now.get(Calendar.DAY_OF_WEEK)
+                    if (dow == Calendar.SUNDAY) 6 else (dow - Calendar.MONDAY).coerceIn(0, 6)
+                } else {
+                    blocks.indices.maxByOrNull { blocks[it].minutes } ?: 0
+                }
+                Triple(header, blocks, defaultIdx)
+            }
+
+            ChartRangeMode.MONTH -> {
+                val monthCal = (now.clone() as Calendar).apply {
+                    set(Calendar.DAY_OF_MONTH, 1)
+                    add(Calendar.MONTH, periodOffset)
+                }
+                val daysInMonth = monthCal.getActualMaximum(Calendar.DAY_OF_MONTH)
+                val header = monthHeaderFmt.format(monthCal.time)
+                val blocks = (1..daysInMonth).map { dayNum ->
+                    val dayCal = (monthCal.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, dayNum) }
+                    val key = dayKeyFromCal(dayCal)
+                    val logs = sessionsByDayKey[key].orEmpty()
+                    val showLabel = dayNum == 1 || dayNum == 8 || dayNum == 15 || dayNum == 22 || dayNum == daysInMonth
+                    FocusChartBucket(
+                        shortLabel = dayNum.toString(),
+                        detailLabel = dateHeaderFmt.format(dayCal.time),
+                        minutes = logs.sumOf { it.durationMinutes },
+                        sessionsCount = logs.size,
+                        showAxisLabel = showLabel
+                    )
+                }
+                val defaultIdx = if (periodOffset == 0) {
+                    (now.get(Calendar.DAY_OF_MONTH) - 1).coerceIn(0, blocks.lastIndex)
+                } else {
+                    blocks.indices.maxByOrNull { blocks[it].minutes } ?: 0
+                }
+                Triple(header, blocks, defaultIdx)
+            }
+
+            ChartRangeMode.YEAR -> {
+                val yearVal = now.get(Calendar.YEAR) + periodOffset
+                val yearPrefix = String.format(Locale.US, "%04d-", yearVal)
+                val yearLogs = sessions.filter { it.dayKey.startsWith(yearPrefix) }
+                val blocks = (0 until 12).map { monthIdx ->
+                    val mPrefix = String.format(Locale.US, "%04d-%02d-", yearVal, monthIdx + 1)
+                    val logs = yearLogs.filter { it.dayKey.startsWith(mPrefix) }
+                    val mCal = Calendar.getInstance().apply {
+                        set(Calendar.YEAR, yearVal)
+                        set(Calendar.MONTH, monthIdx)
+                        set(Calendar.DAY_OF_MONTH, 1)
+                    }
+                    FocusChartBucket(
+                        shortLabel = monthShortFmt.format(mCal.time).take(1),
+                        detailLabel = monthHeaderFmt.format(mCal.time),
+                        minutes = logs.sumOf { it.durationMinutes },
+                        sessionsCount = logs.size,
+                        showAxisLabel = true
+                    )
+                }
+                val defaultIdx = if (periodOffset == 0) now.get(Calendar.MONTH).coerceIn(0, 11) else blocks.indices.maxByOrNull { blocks[it].minutes } ?: 0
+                Triple(yearVal.toString(), blocks, defaultIdx)
             }
         }
     }
-    val hasAnyData = remember(safeDays) {
-        safeDays.any { it.thisWeekMinutes > 0 || it.lastWeekMinutes > 0 }
-    }
-    val maxMinutes = remember(safeDays) {
-        safeDays.maxOf { maxOf(it.thisWeekMinutes, it.lastWeekMinutes) }.coerceAtLeast(30)
-    }
-    val selectedDay = safeDays.getOrElse(selectedDayIndex) { safeDays.first() }
-    val deltaMin = selectedDay.thisWeekMinutes - selectedDay.lastWeekMinutes
-    val deltaColor = when {
-        deltaMin > 0 -> colors.success
-        deltaMin < 0 -> colors.danger
-        else -> colors.textSecondary
-    }
-    val deltaLabel = when {
-        deltaMin > 0 -> "+$deltaMin${strings.commonMinShort}"
-        deltaMin < 0 -> "$deltaMin${strings.commonMinShort}"
-        else -> "0${strings.commonMinShort}"
+
+    val (periodLabel, buckets, defaultSelectedIndex) = chartData
+    var selectedBarIndex by remember(rangeMode, periodOffset) { mutableIntStateOf(defaultSelectedIndex) }
+    val safeSelectedIdx = selectedBarIndex.coerceIn(0, (buckets.size - 1).coerceAtLeast(0))
+    val selectedBucket = buckets.getOrElse(safeSelectedIdx) {
+        FocusChartBucket("", periodLabel, 0, 0, 0)
     }
 
-    val lastWeekBarColor = Color(0xFF38BDF8).copy(alpha = if (colors.isDark) 0.52f else 0.62f)
-    val barAnim = remember { Animatable(0f) }
-    LaunchedEffect(safeDays) {
-        barAnim.snapTo(0f)
-        barAnim.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
+    val periodTotalMin = remember(buckets) { buckets.sumOf { it.minutes } }
+    val hasAnyData = remember(buckets) { buckets.any { it.minutes > 0 || it.compareMinutes > 0 } }
+    val maxMinutes = remember(buckets) {
+        buckets.maxOfOrNull { maxOf(it.minutes, it.compareMinutes) }?.coerceAtLeast(30) ?: 30
     }
+    val compareBarColor = Color(0xFF38BDF8).copy(alpha = if (colors.isDark) 0.44f else 0.50f)
+
+    val barAnim = remember { Animatable(0f) }
+    LaunchedEffect(rangeMode, periodOffset, buckets) {
+        barAnim.snapTo(0f)
+        barAnim.animateTo(1f, tween(460, easing = FastOutSlowInEasing))
+    }
+
+    val ranges = remember(strings) {
+        listOf(
+            ChartRangeMode.DAY to strings.chartRangeDay,
+            ChartRangeMode.WEEK to strings.chartRangeWeek,
+            ChartRangeMode.MONTH to strings.chartRangeMonth,
+            ChartRangeMode.YEAR to strings.chartRangeYear
+        )
+    }
+    val activeTabIdx = ranges.indexOfFirst { it.first == rangeMode }.coerceAtLeast(0)
 
     GlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
         SectionHeaderRow(
             icon = Icons.Rounded.BarChart,
             title = strings.insightsWeeklyCompare,
-            badgeText = selectedDay.dayLabel,
+            badgeText = formatChartMinutes(periodTotalMin, strings.commonMinShort),
             badgeColor = colors.accentStart
         )
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // Legend row
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            LegendDotItem(color = colors.accentStart, label = strings.insightsThisWeek)
-            LegendDotItem(color = lastWeekBarColor, label = strings.insightsLastWeek)
-        }
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Native Canvas grouped bars
+        // Smooth sliding segmented switcher: Day · Week · Month · Year
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(38.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(colors.pillBg)
+                .border(1.dp, colors.cardBorder, RoundedCornerShape(14.dp))
+                .padding(3.dp)
+        ) {
+            val tabWidth = maxWidth / ranges.size
+            val indicatorOffset by animateDpAsState(
+                targetValue = tabWidth * activeTabIdx,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioLowBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                ),
+                label = "chartRangeIndicator"
+            )
+            Box(
+                modifier = Modifier
+                    .offset(x = indicatorOffset)
+                    .width(tabWidth)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(colors.accentStart, colors.accentEnd)
+                        )
+                    )
+            )
+            Row(modifier = Modifier.fillMaxSize()) {
+                ranges.forEach { (mode, label) ->
+                    val isSelected = mode == rangeMode
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(11.dp))
+                            .clickable {
+                                if (rangeMode != mode) {
+                                    rangeMode = mode
+                                    periodOffset = 0
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (isSelected) Color.White else colors.textSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Prev / Period Label / Next controls
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Surface(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .clickable {
+                        periodOffset -= 1
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    },
+                shape = CircleShape,
+                color = colors.pillBg,
+                border = BorderStroke(1.dp, colors.cardBorder)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronLeft,
+                        contentDescription = null,
+                        tint = colors.textPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = periodLabel,
+                    color = colors.textPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+                if (rangeMode == ChartRangeMode.WEEK) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        LegendDotItem(color = colors.accentStart, label = strings.insightsThisWeek)
+                        LegendDotItem(color = compareBarColor, label = strings.insightsLastWeek)
+                    }
+                }
+            }
+
+            val canGoNext = periodOffset < 0
+            Surface(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .clickable(enabled = canGoNext) {
+                        periodOffset += 1
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    },
+                shape = CircleShape,
+                color = if (canGoNext) colors.pillBg else colors.pillBg.copy(alpha = 0.4f),
+                border = BorderStroke(1.dp, colors.cardBorder.copy(alpha = if (canGoNext) 1f else 0.4f))
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = if (canGoNext) colors.textPrimary else colors.textSecondary.copy(alpha = 0.35f),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Floating tooltip pill displaying exact selected date/period, time & session count
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            color = colors.accentStart.copy(alpha = if (colors.isDark) 0.14f else 0.08f),
+            border = BorderStroke(1.dp, colors.accentStart.copy(alpha = if (colors.isDark) 0.32f else 0.22f))
+        ) {
+            AnimatedContent(
+                targetState = selectedBucket,
+                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                label = "chartTooltip"
+            ) { bucket ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = bucket.detailLabel,
+                            color = colors.textPrimary,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val sub = buildString {
+                            append(String.format(locale, strings.chartSessionsFmt, bucket.sessionsCount))
+                            if (rangeMode == ChartRangeMode.WEEK && bucket.compareMinutes > 0) {
+                                val delta = bucket.minutes - bucket.compareMinutes
+                                val sign = if (delta >= 0) "+" else ""
+                                append(" · $sign$delta${strings.commonMinShort}")
+                            } else if (!hasAnyData) {
+                                append(" · ${strings.chartTapHint}")
+                            }
+                        }
+                        Text(
+                            text = sub,
+                            color = colors.textSecondary,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = colors.accentStart
+                    ) {
+                        Text(
+                            text = formatChartMinutes(bucket.minutes, strings.commonMinShort),
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Interactive tappable Canvas bars
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(132.dp)
+                .height(142.dp)
+                .pointerInput(buckets) {
+                    detectTapGestures { tapOffset ->
+                        if (buckets.isNotEmpty() && size.width > 0) {
+                            val idx = ((tapOffset.x / size.width.toFloat()) * buckets.size)
+                                .toInt()
+                                .coerceIn(0, buckets.lastIndex)
+                            if (idx != selectedBarIndex) {
+                                selectedBarIndex = idx
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                        }
+                    }
+                }
         ) {
             val w = size.width
             val h = size.height
-            val colW = w / 7f
+            val count = buckets.size.coerceAtLeast(1)
+            val colW = w / count.toFloat()
             val baseY = h - 4f
             val usableH = h - 14f
             val progress = barAnim.value
+            val isGroupedWeek = rangeMode == ChartRangeMode.WEEK
 
             // Subtle guide lines
             drawLine(
@@ -743,140 +1120,138 @@ private fun WeeklyComparisonChartCard(weeklyComparison: List<WeeklyDayComparison
                 strokeWidth = 1.dp.toPx()
             )
 
-            safeDays.forEachIndexed { idx, day ->
+            buckets.forEachIndexed { idx, bucket ->
                 val cx = colW * (idx + 0.5f)
-                val barW = (colW * 0.28f).coerceIn(6.dp.toPx(), 14.dp.toPx())
-                val gap = 3.dp.toPx()
-                val isSelected = idx == selectedDayIndex
+                val isSelected = idx == safeSelectedIdx
 
                 if (isSelected) {
                     drawRoundRect(
-                        color = colors.accentStart.copy(alpha = 0.09f),
-                        topLeft = Offset(colW * idx + 2.dp.toPx(), 0f),
-                        size = Size(colW - 4.dp.toPx(), baseY),
-                        cornerRadius = CornerRadius(10.dp.toPx(), 10.dp.toPx())
+                        color = colors.accentStart.copy(alpha = if (colors.isDark) 0.14f else 0.10f),
+                        topLeft = Offset(colW * idx + 1.dp.toPx(), 0f),
+                        size = Size((colW - 2.dp.toPx()).coerceAtLeast(4.dp.toPx()), baseY),
+                        cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx())
                     )
                 }
 
-                // Last Week bar (left)
-                val lwFrac = if (day.lastWeekMinutes > 0) {
-                    (day.lastWeekMinutes.toFloat() / maxMinutes.toFloat()).coerceIn(0.05f, 1f)
-                } else {
-                    0f
-                }
-                val lwH = usableH * lwFrac * progress
-                val lwLeft = cx - gap / 2f - barW
-                if (lwH > 0f) {
-                    drawRoundRect(
-                        color = if (isSelected) Color(0xFF38BDF8) else lastWeekBarColor,
-                        topLeft = Offset(lwLeft, baseY - lwH),
-                        size = Size(barW, lwH),
-                        cornerRadius = CornerRadius(barW / 2f, barW / 2f)
-                    )
-                } else {
-                    drawRoundRect(
-                        color = colors.pillBg,
-                        topLeft = Offset(lwLeft, baseY - 3.dp.toPx()),
-                        size = Size(barW, 3.dp.toPx()),
-                        cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
-                    )
-                }
+                if (isGroupedWeek) {
+                    val barW = (colW * 0.28f).coerceIn(6.dp.toPx(), 14.dp.toPx())
+                    val gap = 3.dp.toPx()
+                    val lwFrac = if (bucket.compareMinutes > 0) {
+                        (bucket.compareMinutes.toFloat() / maxMinutes.toFloat()).coerceIn(0.05f, 1f)
+                    } else 0f
+                    val lwH = usableH * lwFrac * progress
+                    val lwLeft = cx - gap / 2f - barW
+                    if (lwH > 0f) {
+                        drawRoundRect(
+                            color = if (isSelected) Color(0xFF38BDF8) else compareBarColor,
+                            topLeft = Offset(lwLeft, baseY - lwH),
+                            size = Size(barW, lwH),
+                            cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+                        )
+                    } else {
+                        drawRoundRect(
+                            color = colors.pillBg,
+                            topLeft = Offset(lwLeft, baseY - 3.dp.toPx()),
+                            size = Size(barW, 3.dp.toPx()),
+                            cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+                        )
+                    }
 
-                // This Week bar (right)
-                val twFrac = if (day.thisWeekMinutes > 0) {
-                    (day.thisWeekMinutes.toFloat() / maxMinutes.toFloat()).coerceIn(0.05f, 1f)
+                    val twFrac = if (bucket.minutes > 0) {
+                        (bucket.minutes.toFloat() / maxMinutes.toFloat()).coerceIn(0.05f, 1f)
+                    } else 0f
+                    val twH = usableH * twFrac * progress
+                    val twLeft = cx + gap / 2f
+                    if (twH > 0f) {
+                        drawRoundRect(
+                            brush = Brush.verticalGradient(
+                                colors = if (isSelected) {
+                                    listOf(colors.accentStart, colors.accentEnd)
+                                } else {
+                                    listOf(colors.accentStart.copy(alpha = 0.62f), colors.accentEnd.copy(alpha = 0.48f))
+                                },
+                                startY = baseY - twH,
+                                endY = baseY
+                            ),
+                            topLeft = Offset(twLeft, baseY - twH),
+                            size = Size(barW, twH),
+                            cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+                        )
+                    } else {
+                        drawRoundRect(
+                            color = colors.pillBg,
+                            topLeft = Offset(twLeft, baseY - 3.dp.toPx()),
+                            size = Size(barW, 3.dp.toPx()),
+                            cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+                        )
+                    }
                 } else {
-                    0f
-                }
-                val twH = usableH * twFrac * progress
-                val twLeft = cx + gap / 2f
-                if (twH > 0f) {
-                    drawRoundRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(colors.accentStart, colors.accentEnd),
-                            startY = baseY - twH,
-                            endY = baseY
-                        ),
-                        topLeft = Offset(twLeft, baseY - twH),
-                        size = Size(barW, twH),
-                        cornerRadius = CornerRadius(barW / 2f, barW / 2f)
-                    )
-                } else {
-                    drawRoundRect(
-                        color = colors.pillBg,
-                        topLeft = Offset(twLeft, baseY - 3.dp.toPx()),
-                        size = Size(barW, 3.dp.toPx()),
-                        cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
-                    )
-                }
-            }
-        }
-
-        // Clickable Mon–Sun day labels for effortless exact-day inspection
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 4.dp)
-        ) {
-            safeDays.forEachIndexed { idx, day ->
-                val isSelected = idx == selectedDayIndex
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (isSelected) colors.pillActiveBg else Color.Transparent)
-                        .clickable {
-                            selectedDayIndex = idx
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        }
-                        .padding(vertical = 6.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = day.dayLabel,
-                        color = if (isSelected) colors.accentStart else colors.textSecondary,
-                        fontSize = 11.5.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            color = colors.pillBg,
-            border = BorderStroke(1.dp, colors.cardBorder)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 9.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = "${selectedDay.dayLabel}: ${selectedDay.thisWeekMinutes}m vs ${selectedDay.lastWeekMinutes}m",
-                        color = colors.textPrimary,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    if (!hasAnyData) {
-                        Text(
-                            text = strings.insightsCompareEmpty,
-                            color = colors.textSecondary,
-                            fontSize = 11.sp
+                    val barW = when (rangeMode) {
+                        ChartRangeMode.MONTH -> (colW * 0.62f).coerceIn(3.5.dp.toPx(), 9.dp.toPx())
+                        ChartRangeMode.YEAR -> (colW * 0.56f).coerceIn(7.dp.toPx(), 16.dp.toPx())
+                        else -> (colW * 0.46f).coerceIn(14.dp.toPx(), 28.dp.toPx())
+                    }
+                    val frac = if (bucket.minutes > 0) {
+                        (bucket.minutes.toFloat() / maxMinutes.toFloat()).coerceIn(0.05f, 1f)
+                    } else 0f
+                    val barH = usableH * frac * progress
+                    val left = cx - barW / 2f
+                    if (barH > 0f) {
+                        drawRoundRect(
+                            brush = Brush.verticalGradient(
+                                colors = if (isSelected) {
+                                    listOf(colors.accentStart, colors.accentEnd)
+                                } else {
+                                    listOf(colors.accentStart.copy(alpha = 0.56f), colors.accentEnd.copy(alpha = 0.40f))
+                                },
+                                startY = baseY - barH,
+                                endY = baseY
+                            ),
+                            topLeft = Offset(left, baseY - barH),
+                            size = Size(barW, barH),
+                            cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+                        )
+                    } else {
+                        drawRoundRect(
+                            color = if (isSelected) colors.accentStart.copy(alpha = 0.45f) else colors.pillBg,
+                            topLeft = Offset(left, baseY - 3.dp.toPx()),
+                            size = Size(barW, 3.dp.toPx()),
+                            cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
                         )
                     }
                 }
-                Text(
-                    text = deltaLabel,
-                    color = deltaColor,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Bold
-                )
+            }
+        }
+
+        // X-axis labels row
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 6.dp)
+        ) {
+            buckets.forEachIndexed { idx, bucket ->
+                val isSelected = idx == safeSelectedIdx
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable {
+                            selectedBarIndex = idx
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                        .padding(vertical = 3.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (bucket.showAxisLabel || isSelected) {
+                        Text(
+                            text = bucket.shortLabel,
+                            color = if (isSelected) colors.accentStart else colors.textSecondary,
+                            fontSize = if (rangeMode == ChartRangeMode.MONTH) 9.5.sp else 10.5.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    }
+                }
             }
         }
     }

@@ -128,7 +128,7 @@ class AppStrings(
     val fsSoundOn: String get() = map["fsSoundOn"] ?: "Sound On"
     val fsMuted: String get() = map["fsMuted"] ?: "Muted"
     val fsExitConfirmTitle: String get() = map["fsExitConfirmTitle"] ?: "End or keep running in background?"
-    val fsExitConfirmBody: String get() = map["fsExitConfirmBody"] ?: "Your session is still ticking. Minimize to keep it running or end it now."
+    val fsExitConfirmBody: String get() = map["fsExitConfirmBody"] ?: "Your session is still ticking. Keep focusing or end it now."
     val fsKeepRunning: String get() = map["fsKeepRunning"] ?: "Keep Running"
     val fsEndSession: String get() = map["fsEndSession"] ?: "End Session"
     val scTitleComplete: String get() = map["scTitleComplete"] ?: "Session Complete!"
@@ -671,6 +671,24 @@ class AppStrings(
     val blockStayLockedIn: String get() = map["blockStayLockedIn"] ?: "Stay locked in!"
     val blockReturnBtn: String get() = map["blockReturnBtn"] ?: "Return to StudyFlow"
     val blockGoHomeBtn: String get() = map["blockGoHomeBtn"] ?: "Go Home"
+    val adWindowLeftFmt: String get() = map["adWindowLeftFmt"] ?: "%d / %d left · resets in %dh"
+    val adWindowCapReachedFmt: String get() = map["adWindowCapReachedFmt"] ?: "Limit reached · resets in %dh"
+    val buddyBubbleNextTaskFmt: String get() = map["buddyBubbleNextTaskFmt"] ?: "Next up: %s. Ready for a quick sprint?"
+    val buddyBubbleStreakFmt: String get() = map["buddyBubbleStreakFmt"] ?: "%d-day streak going strong! Keep it alive."
+    val buddyBubbleGoalLeftFmt: String get() = map["buddyBubbleGoalLeftFmt"] ?: "%dm left to hit today's goal. You've got this!"
+    val buddyBubbleGoalDone: String get() = map["buddyBubbleGoalDone"] ?: "Daily goal crushed! Every extra minute is pure bonus."
+    val buddyStudyNextChip: String get() = map["buddyStudyNextChip"] ?: "Study Next"
+    val buddyNextTipChip: String get() = map["buddyNextTipChip"] ?: "Next Tip"
+    val buddyQuote1: String get() = map["buddyQuote1"] ?: "Small focused sprints build unstoppable momentum."
+    val buddyQuote2: String get() = map["buddyQuote2"] ?: "Protect your focus now; celebrate the results later."
+    val buddyQuote3: String get() = map["buddyQuote3"] ?: "One distraction-free hour beats four scattered ones."
+    val buddyQuote4: String get() = map["buddyQuote4"] ?: "Stay present with this single task until the chime."
+    val chartRangeDay: String get() = map["chartRangeDay"] ?: "Day"
+    val chartRangeWeek: String get() = map["chartRangeWeek"] ?: "Week"
+    val chartRangeMonth: String get() = map["chartRangeMonth"] ?: "Month"
+    val chartRangeYear: String get() = map["chartRangeYear"] ?: "Year"
+    val chartSessionsFmt: String get() = map["chartSessionsFmt"] ?: "%d sessions"
+    val chartTapHint: String get() = map["chartTapHint"] ?: "Tap any bar to inspect details"
 
     override fun equals(other: Any?): Boolean =
         this === other || (other is AppStrings && code == other.code)
@@ -745,7 +763,7 @@ class AppStrings(
 }
 
 private fun englishStrings(): AppStrings = AppStrings(
-    map = buildMap(645) {
+    map = buildMap(663) {
         put("code", "en")
         put("commonDone", "Done")
         put("commonCancel", "Cancel")
@@ -852,7 +870,7 @@ private fun englishStrings(): AppStrings = AppStrings(
         put("fsSoundOn", "Sound On")
         put("fsMuted", "Muted")
         put("fsExitConfirmTitle", "End or keep running in background?")
-        put("fsExitConfirmBody", "Your session is still ticking. Minimize to keep it running or end it now.")
+        put("fsExitConfirmBody", "Your session is still ticking. Keep focusing or end it now.")
         put("fsKeepRunning", "Keep Running")
         put("fsEndSession", "End Session")
         put("scTitleComplete", "Session Complete!")
@@ -1391,6 +1409,24 @@ private fun englishStrings(): AppStrings = AppStrings(
         put("profileEditTitle", "Edit Profile")
         put("profileSavedToast", "Profile updated!")
         put("socialSpecialBadgesTitle", "Special & Promo Badges")
+        put("adWindowLeftFmt", "%d / %d left · resets in %dh")
+        put("adWindowCapReachedFmt", "Limit reached · resets in %dh")
+        put("buddyBubbleNextTaskFmt", "Next up: %s. Ready for a quick sprint?")
+        put("buddyBubbleStreakFmt", "%d-day streak going strong! Keep it alive.")
+        put("buddyBubbleGoalLeftFmt", "%dm left to hit today's goal. You've got this!")
+        put("buddyBubbleGoalDone", "Daily goal crushed! Every extra minute is pure bonus.")
+        put("buddyStudyNextChip", "Study Next")
+        put("buddyNextTipChip", "Next Tip")
+        put("buddyQuote1", "Small focused sprints build unstoppable momentum.")
+        put("buddyQuote2", "Protect your focus now; celebrate the results later.")
+        put("buddyQuote3", "One distraction-free hour beats four scattered ones.")
+        put("buddyQuote4", "Stay present with this single task until the chime.")
+        put("chartRangeDay", "Day")
+        put("chartRangeWeek", "Week")
+        put("chartRangeMonth", "Month")
+        put("chartRangeYear", "Year")
+        put("chartSessionsFmt", "%d sessions")
+        put("chartTapHint", "Tap any bar to inspect details")
     },
     calMonths = listOf("January","February","March","April","May","June","July","August","September","October","November","December"),
     calWeekdaysShort = listOf("Sun","Mon","Tue","Wed","Thu","Fri","Sat"),
@@ -1398,7 +1434,7 @@ private fun englishStrings(): AppStrings = AppStrings(
 )
 
 private fun hindiStrings(): AppStrings = AppStrings(
-    map = buildMap(645) {
+    map = buildMap(663) {
         put("code", "hi")
         put("commonDone", "हो गया")
         put("commonCancel", "रद्द करें")
@@ -1505,7 +1541,7 @@ private fun hindiStrings(): AppStrings = AppStrings(
         put("fsSoundOn", "ध्वनि चालू")
         put("fsMuted", "म्यूट")
         put("fsExitConfirmTitle", "बंद करें या पृष्ठभूमि में चलने दें?")
-        put("fsExitConfirmBody", "आपका सत्र अभी चल रहा है। इसे छोटा रखें या अभी समाप्त करें।")
+        put("fsExitConfirmBody", "आपका सत्र अभी चल रहा है। ध्यान केंद्रित रखें या अभी समाप्त करें।")
         put("fsKeepRunning", "चलने दें")
         put("fsEndSession", "सत्र बंद करें")
         put("scTitleComplete", "सत्र पूरा हुआ!")
@@ -2044,6 +2080,24 @@ private fun hindiStrings(): AppStrings = AppStrings(
         put("profileEditTitle", "प्रोफ़ाइल संपादित करें")
         put("profileSavedToast", "प्रोफ़ाइल अपडेट हुई!")
         put("socialSpecialBadgesTitle", "विशेष और प्रोमो बैज")
+        put("adWindowLeftFmt", "%d / %d शेष · %dh में रीसेट")
+        put("adWindowCapReachedFmt", "सीमा पूरी · %dh में रीसेट")
+        put("buddyBubbleNextTaskFmt", "अगला काम: %s। एक छोटे स्प्रिंट के लिए तैयार?")
+        put("buddyBubbleStreakFmt", "%d दिन की स्ट्रीक शानदार चल रही है! इसे जारी रखें।")
+        put("buddyBubbleGoalLeftFmt", "आज का लक्ष्य पूरा करने में %dm बाकी हैं। आप कर सकते हैं!")
+        put("buddyBubbleGoalDone", "दैनिक लक्ष्य पूरा! हर अतिरिक्त मिनट बोनस है।")
+        put("buddyStudyNextChip", "आगे पढ़ें")
+        put("buddyNextTipChip", "अगला सुझाव")
+        put("buddyQuote1", "छोटे केंद्रित स्प्रिंट अजेय गति बनाते हैं।")
+        put("buddyQuote2", "अभी अपना फ़ोकस बचाएं; परिणामों का जश्न बाद में मनाएं।")
+        put("buddyQuote3", "बिना भटकाव का एक घंटा चार बिखरे घंटों से बेहतर है।")
+        put("buddyQuote4", "घंटी बजने तक इसी एक काम पर ध्यान रखें।")
+        put("chartRangeDay", "दिन")
+        put("chartRangeWeek", "सप्ताह")
+        put("chartRangeMonth", "महीना")
+        put("chartRangeYear", "साल")
+        put("chartSessionsFmt", "%d सत्र")
+        put("chartTapHint", "विवरण देखने के लिए किसी बार पर टैप करें")
     },
     calMonths = listOf("जनवरी","फ़रवरी","मार्च","अप्रैल","मई","जून","जुलाई","अगस्त","सितंबर","अक्टूबर","नवंबर","दिसंबर"),
     calWeekdaysShort = listOf("रवि","सोम","मंगल","बुध","गुरु","शुक्र","शनि"),
@@ -2051,7 +2105,7 @@ private fun hindiStrings(): AppStrings = AppStrings(
 )
 
 private fun spanishStrings(): AppStrings = AppStrings(
-    map = buildMap(645) {
+    map = buildMap(663) {
         put("code", "es")
         put("commonDone", "Listo")
         put("commonCancel", "Cancelar")
@@ -2158,7 +2212,7 @@ private fun spanishStrings(): AppStrings = AppStrings(
         put("fsSoundOn", "Sonido sí")
         put("fsMuted", "Silencio")
         put("fsExitConfirmTitle", "¿Salir o seguir en segundo plano?")
-        put("fsExitConfirmBody", "Tu sesión sigue corriendo. Minimízala para seguir o finalízala ahora.")
+        put("fsExitConfirmBody", "Tu sesión sigue en marcha. Sigue concentrado o finalízala ahora.")
         put("fsKeepRunning", "Seguir activa")
         put("fsEndSession", "Finalizar")
         put("scTitleComplete", "¡Sesión completada!")
@@ -2697,6 +2751,24 @@ private fun spanishStrings(): AppStrings = AppStrings(
         put("profileEditTitle", "Editar perfil")
         put("profileSavedToast", "¡Perfil actualizado!")
         put("socialSpecialBadgesTitle", "Insignias especiales y promo")
+        put("adWindowLeftFmt", "%d / %d restantes · reinicia en %dh")
+        put("adWindowCapReachedFmt", "Límite alcanzado · reinicia en %dh")
+        put("buddyBubbleNextTaskFmt", "Siguiente: %s. ¿Listo para un sprint rápido?")
+        put("buddyBubbleStreakFmt", "¡Racha de %d días! Mantenla viva.")
+        put("buddyBubbleGoalLeftFmt", "Te faltan %dm para tu meta de hoy. ¡Tú puedes!")
+        put("buddyBubbleGoalDone", "¡Meta diaria cumplida! Cada minuto extra es un bono.")
+        put("buddyStudyNextChip", "Estudiar")
+        put("buddyNextTipChip", "Otro tip")
+        put("buddyQuote1", "Los sprints enfocados crean un impulso imparable.")
+        put("buddyQuote2", "Protege tu enfoque ahora; celebra los resultados después.")
+        put("buddyQuote3", "Una hora sin distracciones supera a cuatro dispersas.")
+        put("buddyQuote4", "Quédate presente en esta tarea hasta que suene la campana.")
+        put("chartRangeDay", "Día")
+        put("chartRangeWeek", "Semana")
+        put("chartRangeMonth", "Mes")
+        put("chartRangeYear", "Año")
+        put("chartSessionsFmt", "%d sesiones")
+        put("chartTapHint", "Toca cualquier barra para ver detalles")
     },
     calMonths = listOf("Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"),
     calWeekdaysShort = listOf("Dom","Lun","Mar","Mié","Jue","Vie","Sáb"),
@@ -2704,7 +2776,7 @@ private fun spanishStrings(): AppStrings = AppStrings(
 )
 
 private fun frenchStrings(): AppStrings = AppStrings(
-    map = buildMap(645) {
+    map = buildMap(663) {
         put("code", "fr")
         put("commonDone", "Fait")
         put("commonCancel", "Annuler")
@@ -2811,7 +2883,7 @@ private fun frenchStrings(): AppStrings = AppStrings(
         put("fsSoundOn", "Son actif")
         put("fsMuted", "Muet")
         put("fsExitConfirmTitle", "Quitter ou laisser tourner ?")
-        put("fsExitConfirmBody", "Votre session continue. Réduisez-la ou terminez maintenant.")
+        put("fsExitConfirmBody", "Votre session continue. Restez concentré ou terminez maintenant.")
         put("fsKeepRunning", "Continuer")
         put("fsEndSession", "Terminer")
         put("scTitleComplete", "Session terminée !")
@@ -3350,6 +3422,24 @@ private fun frenchStrings(): AppStrings = AppStrings(
         put("profileEditTitle", "Modifier le profil")
         put("profileSavedToast", "Profil mis à jour !")
         put("socialSpecialBadgesTitle", "Badges spéciaux et promo")
+        put("adWindowLeftFmt", "%d / %d restants · réinitialise dans %dh")
+        put("adWindowCapReachedFmt", "Limite atteinte · réinitialise dans %dh")
+        put("buddyBubbleNextTaskFmt", "Ensuite : %s. Prêt pour un sprint rapide ?")
+        put("buddyBubbleStreakFmt", "Série de %d jours ! Gardez le rythme.")
+        put("buddyBubbleGoalLeftFmt", "Plus que %dm pour votre objectif du jour. Courage !")
+        put("buddyBubbleGoalDone", "Objectif quotidien atteint ! Chaque minute en plus est un bonus.")
+        put("buddyStudyNextChip", "Étudier")
+        put("buddyNextTipChip", "Autre conseil")
+        put("buddyQuote1", "Les petits sprints concentrés créent un élan imparable.")
+        put("buddyQuote2", "Protégez votre focus maintenant ; célébrez plus tard.")
+        put("buddyQuote3", "Une heure sans distraction vaut mieux que quatre dispersées.")
+        put("buddyQuote4", "Restez présent sur cette seule tâche jusqu'au signal.")
+        put("chartRangeDay", "Jour")
+        put("chartRangeWeek", "Semaine")
+        put("chartRangeMonth", "Mois")
+        put("chartRangeYear", "Année")
+        put("chartSessionsFmt", "%d sessions")
+        put("chartTapHint", "Touchez une barre pour voir les détails")
     },
     calMonths = listOf("Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"),
     calWeekdaysShort = listOf("Dim","Lun","Mar","Mer","Jeu","Ven","Sam"),
@@ -3357,7 +3447,7 @@ private fun frenchStrings(): AppStrings = AppStrings(
 )
 
 private fun germanStrings(): AppStrings = AppStrings(
-    map = buildMap(645) {
+    map = buildMap(663) {
         put("code", "de")
         put("commonDone", "Fertig")
         put("commonCancel", "Abbrechen")
@@ -3464,7 +3554,7 @@ private fun germanStrings(): AppStrings = AppStrings(
         put("fsSoundOn", "Ton an")
         put("fsMuted", "Stumm")
         put("fsExitConfirmTitle", "Beenden oder weiterlaufen?")
-        put("fsExitConfirmBody", "Deine Sitzung läuft weiter. Minimieren oder jetzt beenden.")
+        put("fsExitConfirmBody", "Deine Sitzung läuft weiter. Weiter fokussieren oder jetzt beenden.")
         put("fsKeepRunning", "Weiterlaufen")
         put("fsEndSession", "Beenden")
         put("scTitleComplete", "Sitzung fertig!")
@@ -4003,6 +4093,24 @@ private fun germanStrings(): AppStrings = AppStrings(
         put("profileEditTitle", "Profil bearbeiten")
         put("profileSavedToast", "Profil aktualisiert!")
         put("socialSpecialBadgesTitle", "Spezial- & Promo-Abzeichen")
+        put("adWindowLeftFmt", "%d / %d übrig · Reset in %dh")
+        put("adWindowCapReachedFmt", "Limit erreicht · Reset in %dh")
+        put("buddyBubbleNextTaskFmt", "Als Nächstes: %s. Bereit für einen Sprint?")
+        put("buddyBubbleStreakFmt", "%d-Tage-Serie läuft stark! Bleib dran.")
+        put("buddyBubbleGoalLeftFmt", "Noch %dm bis zum Tagesziel. Du schaffst das!")
+        put("buddyBubbleGoalDone", "Tagesziel erreicht! Jede weitere Minute ist Bonus.")
+        put("buddyStudyNextChip", "Weiter lernen")
+        put("buddyNextTipChip", "Nächster Tipp")
+        put("buddyQuote1", "Kleine fokussierte Sprints bauen starken Schwung auf.")
+        put("buddyQuote2", "Schütze deinen Fokus jetzt; feiere die Ergebnisse später.")
+        put("buddyQuote3", "Eine ablenkungsfreie Stunde schlägt vier zerstreute.")
+        put("buddyQuote4", "Bleib bis zum Signal bei dieser einen Aufgabe.")
+        put("chartRangeDay", "Tag")
+        put("chartRangeWeek", "Woche")
+        put("chartRangeMonth", "Monat")
+        put("chartRangeYear", "Jahr")
+        put("chartSessionsFmt", "%d Sitzungen")
+        put("chartTapHint", "Tippe auf einen Balken für Details")
     },
     calMonths = listOf("Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"),
     calWeekdaysShort = listOf("So","Mo","Di","Mi","Do","Fr","Sa"),
@@ -4010,7 +4118,7 @@ private fun germanStrings(): AppStrings = AppStrings(
 )
 
 private fun portugueseStrings(): AppStrings = AppStrings(
-    map = buildMap(645) {
+    map = buildMap(663) {
         put("code", "pt")
         put("commonDone", "Feito")
         put("commonCancel", "Cancelar")
@@ -4117,7 +4225,7 @@ private fun portugueseStrings(): AppStrings = AppStrings(
         put("fsSoundOn", "Som ligado")
         put("fsMuted", "Mudo")
         put("fsExitConfirmTitle", "Sair ou manter rodando?")
-        put("fsExitConfirmBody", "Sua sessão continua ativa. Minimize ou encerre agora.")
+        put("fsExitConfirmBody", "Sua sessão continua ativa. Mantenha o foco ou encerre agora.")
         put("fsKeepRunning", "Manter ativa")
         put("fsEndSession", "Encerrar")
         put("scTitleComplete", "Sessão concluída!")
@@ -4656,6 +4764,24 @@ private fun portugueseStrings(): AppStrings = AppStrings(
         put("profileEditTitle", "Editar perfil")
         put("profileSavedToast", "Perfil atualizado!")
         put("socialSpecialBadgesTitle", "Emblemas especiais e promo")
+        put("adWindowLeftFmt", "%d / %d restantes · reinicia em %dh")
+        put("adWindowCapReachedFmt", "Limite atingido · reinicia em %dh")
+        put("buddyBubbleNextTaskFmt", "Próximo: %s. Pronto para um sprint rápido?")
+        put("buddyBubbleStreakFmt", "Sequência de %d dias firme! Continue assim.")
+        put("buddyBubbleGoalLeftFmt", "Faltam %dm para a meta de hoje. Você consegue!")
+        put("buddyBubbleGoalDone", "Meta diária batida! Cada minuto extra é bônus.")
+        put("buddyStudyNextChip", "Estudar")
+        put("buddyNextTipChip", "Outra dica")
+        put("buddyQuote1", "Pequenos sprints focados geram impulso imparável.")
+        put("buddyQuote2", "Proteja seu foco agora; celebre os resultados depois.")
+        put("buddyQuote3", "Uma hora sem distrações vence quatro dispersas.")
+        put("buddyQuote4", "Fique presente nesta única tarefa até o alarme.")
+        put("chartRangeDay", "Dia")
+        put("chartRangeWeek", "Semana")
+        put("chartRangeMonth", "Mês")
+        put("chartRangeYear", "Ano")
+        put("chartSessionsFmt", "%d sessões")
+        put("chartTapHint", "Toque em qualquer barra para ver detalhes")
     },
     calMonths = listOf("Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"),
     calWeekdaysShort = listOf("Dom","Seg","Ter","Qua","Qui","Sex","Sáb"),

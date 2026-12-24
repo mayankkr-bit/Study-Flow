@@ -54,6 +54,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var updateChecker: AppUpdateChecker
     private lateinit var reviewManager: InAppReviewManager
     private var autoSyncJob: Job? = null
+    private var periodicSyncJob: Job? = null
     private var adsReady by mutableStateOf(false)
     private var availableUpdate by mutableStateOf<AvailableUpdate?>(null)
     private var updateNotice by mutableStateOf<String?>(null)
@@ -619,19 +620,59 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private suspend fun recoverCloudAccountAfterSignIn() {
+        val stateResult = syncManager.pullState()
+        val profileResult = syncManager.pullProfile()
+        val pulledState = stateResult.getOrNull()
+        val pulledProfile = profileResult.getOrNull()
+
+        val hasRemoteState = pulledState != null && !pulledState.stateJson.isNullOrBlank()
+        if (hasRemoteState) {
+            stateStore.applyRemoteCloudState(pulledState!!.stateJson, pulledState.proUnlocked)
+        }
+        if (pulledProfile != null) {
+            stateStore.applyRemoteProfileIfPresent(pulledProfile)
+        }
+        if (hasRemoteState || pulledProfile != null) {
+            stateStore.flushSave()
+            publishLiveSocialStatus()
+            return
+        }
+        // Only push local state when the cloud fetch SUCCEEDED and confirmed no saved doc exists yet.
+        // Never overwrite non-empty cloud data on a transient network error.
+        if (stateResult.isSuccess && pulledState == null) {
+            syncManager.pushState(
+                rawStateJson = stateStore.exportRawStateJson(),
+                proUnlocked = stateStore.uiState.value.personalization.proUnlocked,
+                silent = true
+            )
+        }
+    }
+
+    private fun startForegroundPeriodicSync() {
+        periodicSyncJob?.cancel()
+        periodicSyncJob = lifecycleScope.launch {
+            while (true) {
+                delay(120_000L) // Every 2 minutes while foregrounded
+                if (syncManager.accountState.value.isSignedIn) {
+                    runCatching {
+                        syncManager.pushState(
+                            rawStateJson = stateStore.exportRawStateJson(),
+                            proUnlocked = stateStore.uiState.value.personalization.proUnlocked,
+                            silent = true
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     private fun handleGoogleSignIn() {
         lifecycleScope.launch {
             val result = syncManager.signInWithGoogle(this@MainActivity)
             if (result.isSuccess) {
-                val pulled = syncManager.pullState().getOrNull()
-                if (pulled != null && !pulled.stateJson.isNullOrBlank()) {
-                    stateStore.applyRemoteCloudState(pulled.stateJson, pulled.proUnlocked)
-                }
-                syncManager.pushState(
-                    rawStateJson = stateStore.exportRawStateJson(),
-                    proUnlocked = stateStore.uiState.value.personalization.proUnlocked,
-                    silent = true
-                )
+                recoverCloudAccountAfterSignIn()
+                startForegroundPeriodicSync()
             }
         }
     }
@@ -690,15 +731,8 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             val result = syncManager.signInWithEmail(email, password)
             if (result.isSuccess) {
-                val pulled = syncManager.pullState().getOrNull()
-                if (pulled != null && !pulled.stateJson.isNullOrBlank()) {
-                    stateStore.applyRemoteCloudState(pulled.stateJson, pulled.proUnlocked)
-                }
-                syncManager.pushState(
-                    rawStateJson = stateStore.exportRawStateJson(),
-                    proUnlocked = stateStore.uiState.value.personalization.proUnlocked,
-                    silent = true
-                )
+                recoverCloudAccountAfterSignIn()
+                startForegroundPeriodicSync()
             }
         }
     }
@@ -771,7 +805,7 @@ class MainActivity : ComponentActivity() {
         val strings = appStringsFor(state.personalization.languageCode)
         adManager.showRewardedAd(
             onEarned = {
-                runOnUiThread {
+                lifecycleScope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
                     try {
                         val gained = stateStore.grantRewardedAdXp(AdManager.REWARD_XP_AMOUNT)
                         if (gained > 0) {
@@ -779,10 +813,10 @@ class MainActivity : ComponentActivity() {
                             flushCloudSyncNow()
                             adNotice = String.format(strings.adXpEarnedFmt, gained)
                         } else {
-                            adNotice = strings.adDailyCapReached
+                            adNotice = String.format(strings.adWindowCapReachedFmt, stateStore.uiState.value.xpAdsResetInHours.coerceAtLeast(1))
                         }
                     } catch (t: Throwable) {
-                        CrashDiagnostic.recordNonFatal(this, "RewardXpAd", t)
+                        CrashDiagnostic.recordNonFatal(this@MainActivity, "RewardXpAd", t)
                     }
                 }
             },
@@ -1111,8 +1145,16 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
 
+    override fun onStart() {
+        super.onStart()
+        if (::syncManager.isInitialized && syncManager.accountState.value.isSignedIn) {
+            startForegroundPeriodicSync()
+        }
+    }
+
     override fun onStop() {
         super.onStop()
+        periodicSyncJob?.cancel()
         if (::stateStore.isInitialized) {
             stateStore.flushSave()
             syncStreakShieldReminder()

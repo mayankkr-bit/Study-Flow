@@ -62,6 +62,16 @@ data class RemoteSyncPayload(
     val updatedAtMs: Long
 )
 
+data class RemoteProfilePayload(
+    val displayName: String,
+    val username: String,
+    val gender: String,
+    val studyTrack: String,
+    val dailyGoalHours: Int,
+    val profileCompleted: Boolean,
+    val updatedAtMs: Long
+)
+
 /**
  * Pure Kotlin Firebase Auth (Credential Manager Google Sign-In) + offline-first Firestore sync manager.
  *
@@ -585,6 +595,44 @@ class FirebaseSyncManager(context: Context) {
         } catch (e: Throwable) {
             val msg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Unable to fetch cloud data"
             _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Fetches the user's cloud profile from `users/{uid}/studyflow/profile`
+     * (falling back to legacy `users/{uid}/profile/main` or `users/{uid}` fields).
+     */
+    suspend fun pullProfile(): Result<RemoteProfilePayload?> {
+        if (!isFirebaseConfigured()) {
+            return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
+        }
+        val user = currentFirebaseUser()
+            ?: return Result.failure(IllegalStateException("Not signed in"))
+        val db = firestoreDb()
+            ?: return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
+
+        return try {
+            val primaryRef = db
+                .collection("users")
+                .document(user.uid)
+                .collection("studyflow")
+                .document("profile")
+            val primarySnap = withContext(Dispatchers.IO) { primaryRef.get().awaitTask() }
+            if (primarySnap.exists()) {
+                val payload = RemoteProfilePayload(
+                    displayName = primarySnap.getString("displayName").orEmpty(),
+                    username = primarySnap.getString("username").orEmpty(),
+                    gender = primarySnap.getString("gender").orEmpty(),
+                    studyTrack = primarySnap.getString("studyTrack").orEmpty(),
+                    dailyGoalHours = (primarySnap.getLong("dailyGoalHours") ?: 3L).toInt().coerceIn(1, 12),
+                    profileCompleted = primarySnap.getBoolean("profileCompleted") ?: true,
+                    updatedAtMs = primarySnap.getLong("updatedAtMs") ?: 0L
+                )
+                return Result.success(payload)
+            }
+            Result.success(null)
+        } catch (e: Throwable) {
             Result.failure(e)
         }
     }

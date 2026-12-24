@@ -150,8 +150,21 @@ class StudyFlowStateStore(context: Context) {
         )
 
         val adRewardsDate = root.optString("adRewardsDate", "")
-        val xpAdsWatchedToday = if (adRewardsDate == todayKey) {
-            root.optInt("xpAdsWatchedToday", 0).coerceIn(0, 3)
+        val nowEpochMs = System.currentTimeMillis()
+        val windowCutoff = nowEpochMs - StudyFlowUiState.XP_AD_ROLLING_WINDOW_MS
+        val loadedAdTimestamps = mutableListOf<Long>()
+        val tsArr = root.optJSONArray("xpAdTimestamps")
+        if (tsArr != null) {
+            for (i in 0 until tsArr.length()) {
+                val ts = tsArr.optLong(i, 0L)
+                if (ts > windowCutoff) loadedAdTimestamps.add(ts)
+            }
+        }
+        val activeAdTimestamps = loadedAdTimestamps.sorted().takeLast(StudyFlowUiState.XP_AD_MAX_PER_WINDOW)
+        val xpAdsWatchedToday = if (activeAdTimestamps.isNotEmpty()) {
+            activeAdTimestamps.size
+        } else if (adRewardsDate == todayKey) {
+            root.optInt("xpAdsWatchedToday", 0).coerceIn(0, StudyFlowUiState.XP_AD_MAX_PER_WINDOW)
         } else {
             0
         }
@@ -195,9 +208,9 @@ class StudyFlowStateStore(context: Context) {
                 ambientVolume = ambientVolume,
                 chimeTone = chimeTone,
                 autoPomodoroEnabled = autoPomodoro,
-                autoFullscreenOnStart = autoFullscreenOnStart,
-                soundMuted = soundMuted,
-                selectedSubjectId = validSelectedSubject
+            autoFullscreenOnStart = true,
+            soundMuted = soundMuted,
+            selectedSubjectId = validSelectedSubject
             ),
             insights = insights,
             dailyGoalTitle = dailyGoalTitle,
@@ -211,6 +224,7 @@ class StudyFlowStateStore(context: Context) {
             sessionHistory = sessionHistory,
             personalization = syncedPersonalization,
             xpAdsWatchedToday = xpAdsWatchedToday,
+            xpAdTimestamps = activeAdTimestamps,
             freezeAdWatchedToday = freezeAdWatchedToday
         )
     }
@@ -2709,33 +2723,52 @@ class StudyFlowStateStore(context: Context) {
     }
 
     /**
-     * Grants +XP from a completed opt-in rewarded ad (max 3/day, capped by dailyBonusXpCap).
-     * Returns actual XP granted (0 if daily cap already reached).
+     * Grants +XP from a completed opt-in rewarded ad (max 5 ads per 12-hour rolling window).
+     * Always grants the full +25 XP while slots remain in the 12-hour window.
      */
     fun grantRewardedAdXp(amount: Int = 25): Int {
         if (amount <= 0) return 0
         val current = _uiState.value
         val todayKey = currentDayKey()
+        val nowMs = System.currentTimeMillis()
+        val cutoff = nowMs - StudyFlowUiState.XP_AD_ROLLING_WINDOW_MS
+
         val rawObj = try {
             val raw = safeGetString(prefs, KEY_STATE_JSON)
             if (!raw.isNullOrBlank()) JSONObject(raw) else JSONObject()
         } catch (_: Throwable) { JSONObject() }
+
         val storedDate = rawObj.optString("adRewardsDate", "")
         val sameDay = storedDate == todayKey
-        val effectiveXpAdsToday = if (sameDay) current.xpAdsWatchedToday else 0
         val effectiveFreezeToday = if (sameDay) current.freezeAdWatchedToday else false
-        if (effectiveXpAdsToday >= 3) return 0
+
+        val recentTimestamps = mutableListOf<Long>()
+        val tsArr = rawObj.optJSONArray("xpAdTimestamps")
+        if (tsArr != null) {
+            for (i in 0 until tsArr.length()) {
+                val ts = tsArr.optLong(i, 0L)
+                if (ts > cutoff) recentTimestamps.add(ts)
+            }
+        }
+        if (recentTimestamps.isEmpty()) {
+            recentTimestamps.addAll(current.xpAdTimestamps.filter { it > cutoff })
+        }
+        if (recentTimestamps.size >= StudyFlowUiState.XP_AD_MAX_PER_WINDOW) return 0
+
+        recentTimestamps.add(nowMs)
+        val nextTimestamps = recentTimestamps.sorted().takeLast(StudyFlowUiState.XP_AD_MAX_PER_WINDOW)
+        val nextCount = nextTimestamps.size
+        val granted = amount
 
         val storedBonusDate = rawObj.optString("dailyBonusXpDate", "")
         val effectiveBonusToday = if (storedBonusDate == todayKey) current.dailyBonusXp else 0
-        val remainingBonus = (current.dailyBonusXpCap - effectiveBonusToday).coerceAtLeast(0)
-        val granted = amount.coerceAtMost(remainingBonus)
-        if (granted <= 0) return 0
-
-        val nextCount = (effectiveXpAdsToday + 1).coerceAtMost(3)
         val nextLifetime = current.lifetimeXp + granted
         val nextBalance = current.spendableXp + granted
         val nextBonus = effectiveBonusToday + granted
+
+        val nextJsonArr = org.json.JSONArray()
+        nextTimestamps.forEach { nextJsonArr.put(it) }
+
         updateStateAndPersist(
             transform = { st ->
                 st.copy(
@@ -2743,6 +2776,7 @@ class StudyFlowStateStore(context: Context) {
                     spendableXp = nextBalance,
                     dailyBonusXp = nextBonus,
                     xpAdsWatchedToday = nextCount,
+                    xpAdTimestamps = nextTimestamps,
                     freezeAdWatchedToday = effectiveFreezeToday
                 )
             },
@@ -2753,6 +2787,7 @@ class StudyFlowStateStore(context: Context) {
                 json.put("dailyBonusXpDate", todayKey)
                 json.put("adRewardsDate", todayKey)
                 json.put("xpAdsWatchedToday", nextCount)
+                json.put("xpAdTimestamps", nextJsonArr)
                 json.put("freezeAdWatchedToday", effectiveFreezeToday)
             }
         )
@@ -3034,7 +3069,7 @@ class StudyFlowStateStore(context: Context) {
         }
         suppressAutoSync = true
         try {
-            if (mergedRoot != null) {
+            if (mergedRoot != null && mergedRoot.length() > 0) {
                 val pObj = mergedRoot.optJSONObject("personalization") ?: JSONObject()
                 val effectivePro = localPro || remoteProUnlocked ||
                     pObj.optBoolean("proUnlocked", pObj.optBoolean("allLooksUnlocked", false))
@@ -3046,10 +3081,52 @@ class StudyFlowStateStore(context: Context) {
                     activeTab = currentTab,
                     cloudAccount = currentCloud
                 )
+                refreshInsights()
                 syncAllReminders()
             } else if (remoteProUnlocked && !localPro) {
                 unlockAllLooks()
             }
+        } finally {
+            suppressAutoSync = false
+        }
+    }
+
+    /**
+     * Restores cloud profile fields (`@username`, displayName, gender, studyTrack, dailyGoalHours)
+     * fetched from `users/{uid}/studyflow/profile` right after authentication succeeds.
+     */
+    fun applyRemoteProfileIfPresent(profile: RemoteProfilePayload?) {
+        profile ?: return
+        if (profile.username.isBlank() && profile.displayName.isBlank()) return
+        val cur = _uiState.value.personalization
+        val nextDisplay = profile.displayName.ifBlank { cur.displayName }
+        val nextUser = profile.username.ifBlank { cur.username }
+        val nextGender = profile.gender.ifBlank { cur.gender }
+        val nextTrack = profile.studyTrack.ifBlank { cur.studyTrack }
+        val nextGoalMins = (profile.dailyGoalHours.coerceIn(1, 12)) * 60
+        suppressAutoSync = true
+        try {
+            updateStateAndPersist(
+                transform = { st ->
+                    st.copy(
+                        dailyGoalMinutes = if (profile.dailyGoalHours in 1..12) nextGoalMins else st.dailyGoalMinutes,
+                        personalization = st.personalization.copy(
+                            displayName = nextDisplay,
+                            username = nextUser,
+                            gender = nextGender,
+                            studyTrack = nextTrack,
+                            profileCompleted = profile.profileCompleted || nextUser.isNotBlank()
+                        )
+                    )
+                },
+                persist = { json, st ->
+                    if (profile.dailyGoalHours in 1..12) {
+                        json.put("dailyGoalMinutes", st.dailyGoalMinutes)
+                    }
+                    writePersonalization(json, st.personalization)
+                }
+            )
+            flushSave()
         } finally {
             suppressAutoSync = false
         }
