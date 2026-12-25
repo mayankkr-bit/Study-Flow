@@ -389,7 +389,7 @@ private fun LanguageCard(
                     .background(if (selected) c.accentStart else c.textPrimary.copy(alpha = 0.08f)),
                 contentAlignment = Alignment.Center
             ) {
-                AnimatedVisibility(
+                androidx.compose.animation.AnimatedVisibility(
                     visible = selected,
                     enter = fadeIn() + scaleIn(spring(dampingRatio = 0.6f))
                 ) {
