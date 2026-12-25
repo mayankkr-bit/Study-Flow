@@ -108,6 +108,7 @@ fun PlanScreen(
 ) {
     val colors = StudyFlowTheme.colors
     val strings = LocalAppStrings.current
+    val haptics = LocalHapticsHelper.current
     val planner = state.planner
 
     var targetModalOpen by remember { mutableStateOf(false) }

@@ -84,7 +84,16 @@ data class StudyFlowColors(
     val auroraB: Color,
     val auroraC: Color,
     val isDark: Boolean
-)
+) {
+    val textMuted: Color
+        get() = textSecondary.copy(alpha = 0.82f)
+
+    val textSubtle: Color
+        get() = textSecondary.copy(alpha = 0.65f)
+
+    val isLight: Boolean
+        get() = !isDark
+}
 
 val MidnightAuroraDarkColors = StudyFlowColors(
     bgPrimary = Color(0xFF050A14),

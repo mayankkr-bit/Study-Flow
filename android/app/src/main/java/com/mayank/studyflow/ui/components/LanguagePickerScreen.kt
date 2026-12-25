@@ -259,7 +259,7 @@ fun LanguagePickerScreen(
                                     option = option,
                                     selected = option.code == currentCode,
                                     onClick = {
-                                        haptics.select()
+                                        haptics.tick()
                                         currentCode = option.code
                                         onSelectPreview(option.code)
                                     },
