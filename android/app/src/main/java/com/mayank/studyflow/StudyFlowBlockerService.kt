@@ -33,6 +33,8 @@ class StudyFlowBlockerService : AccessibilityService() {
         val now = System.currentTimeMillis()
         val settings = BlockerStore.load(this)
         val (focusRunning, remainingMin) = BlockerStore.getFocusTimerStatus(this)
+        val scheduleActive = BlockerStore.isAnyScheduleActiveNow(settings)
+        val blockingActiveNow = focusRunning || scheduleActive
         val isStrictActive = BlockerStore.isStrictFocusActive(this) || settings.strictLockLimits
 
         // Respect temporary 2-minute break ONLY when Strict Mode is off
@@ -40,9 +42,9 @@ class StudyFlowBlockerService : AccessibilityService() {
             return
         }
 
-        // 1. Check full-app Focus Block List (only while Focus/Count-Up timer is running)
+        // 1. Check full-app Focus Block List (while Focus/Count-Up timer OR an Auto-Block Schedule is active)
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            if (focusRunning && settings.blockedPackages.contains(pkg)) {
+            if (blockingActiveNow && settings.blockedPackages.contains(pkg)) {
                 triggerAppBlock(
                     pkg = pkg,
                     reason = BlockInterventionActivity.REASON_FOCUS_SESSION,
@@ -76,8 +78,8 @@ class StudyFlowBlockerService : AccessibilityService() {
             }
         }
 
-        // 3. Check Reels / Shorts / Spotlight blocker (respects ALWAYS vs FOCUS_ONLY)
-        val shortsAllowedNow = settings.shortsBlockMode == ShortsBlockMode.ALWAYS || focusRunning
+        // 3. Check Reels / Shorts / Spotlight blocker (respects ALWAYS vs FOCUS_ONLY + schedules)
+        val shortsAllowedNow = settings.shortsBlockMode == ShortsBlockMode.ALWAYS || blockingActiveNow
         if (!shortsAllowedNow || !settings.anyShortsEnabled) return
         if (!isShortVideoHostPackage(pkg, settings)) return
 

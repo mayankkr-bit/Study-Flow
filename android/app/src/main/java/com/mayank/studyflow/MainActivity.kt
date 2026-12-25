@@ -63,6 +63,7 @@ class MainActivity : ComponentActivity() {
     private var availableUpdate by mutableStateOf<AvailableUpdate?>(null)
     private var updateNotice by mutableStateOf<String?>(null)
     private var adNotice by mutableStateOf<String?>(null)
+    private var publicRoomCounts by mutableStateOf<Map<String, Pair<Int, Int>>>(emptyMap())
     private var requestedNotifAfterOnboarding = false
     private var leftAppAtMs: Long = 0L
     private var quickAddFocusTrigger by mutableIntStateOf(0)
@@ -590,6 +591,9 @@ class MainActivity : ComponentActivity() {
                 onRefreshRoom = { handleRefreshRoom() },
                 onLeaveRoom = { stateStore.updateStudyRoom(null) },
                 onNudgeMember = { targetUid, cb -> handleNudgeMember(targetUid, cb) },
+                publicRoomCounts = publicRoomCounts,
+                onRefreshPublicRooms = { handleRefreshPublicRooms() },
+                onJoinPublicRoom = { spec, cb -> handleJoinPublicRoom(spec, cb) },
                 onUnlockPromoBadge = { badgeId -> stateStore.unlockPromoBadge(badgeId) },
                 onCheckUsernameAvailability = { raw -> syncManager.checkUsernameAvailability(raw) },
                 onCompleteUserProfile = { displayName, username, gender, studyTrack, dailyGoalHours, onDone ->
@@ -864,21 +868,35 @@ class MainActivity : ComponentActivity() {
         val strings = appStringsFor(stateStore.uiState.value.personalization.languageCode)
         updateNotice = strings.updateChecking
         lifecycleScope.launch {
-            updateChecker.checkPlayInAppUpdate(
-                activity = this@MainActivity,
-                launcher = updateFlowLauncher,
-                onDownloaded = { updateChecker.completeDownloadedPlayUpdate() }
-            )
-            when (val result = updateChecker.checkRemoteManifest(BuildConfig.VERSION_NAME)) {
-                is UpdateCheckResult.UpdateFound -> {
-                    availableUpdate = result.update
+            try {
+                val playResult = updateChecker.tryPlayInAppUpdate(
+                    activity = this@MainActivity,
+                    launcher = updateFlowLauncher,
+                    onDownloaded = { updateChecker.completeDownloadedPlayUpdate() }
+                )
+                when (playResult) {
+                    UpdateCheckResult.PlayUpdateStarted -> return@launch
+                    is UpdateCheckResult.UpdateFound -> {
+                        availableUpdate = playResult.update
+                        return@launch
+                    }
+                    else -> Unit
                 }
-                UpdateCheckResult.UpToDate -> {
-                    updateNotice = String.format(strings.moreUpToDateFmt, BuildConfig.VERSION_NAME)
+                when (val result = updateChecker.checkRemoteManifest(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)) {
+                    is UpdateCheckResult.UpdateFound -> {
+                        availableUpdate = result.update
+                    }
+                    UpdateCheckResult.UpToDate -> {
+                        updateNotice = String.format(strings.moreUpToDateFmt, BuildConfig.VERSION_NAME)
+                    }
+                    else -> {
+                        updateNotice = strings.updateOfflineToast
+                    }
                 }
-                else -> {
-                    updateNotice = strings.updateOfflineToast
-                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                updateNotice = strings.updateOfflineToast
             }
         }
     }
@@ -994,6 +1012,7 @@ class MainActivity : ComponentActivity() {
                     roomCode = roomCode,
                     username = st.personalization.username,
                     weekMinutes = weekMins,
+                    todayMinutes = st.todayMinutes,
                     streakDays = st.streakDays,
                     isStudying = studying
                 )
@@ -1040,6 +1059,7 @@ class MainActivity : ComponentActivity() {
                 roomName = roomName,
                 username = st.personalization.username,
                 weekMinutes = st.insights.thisWeekReport.totalMinutes,
+                todayMinutes = st.todayMinutes,
                 streakDays = st.streakDays,
                 isStudying = st.timer.isRunning && st.timer.mode != com.mayank.studyflow.data.TimerMode.BREAK
             )
@@ -1061,6 +1081,7 @@ class MainActivity : ComponentActivity() {
                 rawCode = code,
                 username = st.personalization.username,
                 weekMinutes = st.insights.thisWeekReport.totalMinutes,
+                todayMinutes = st.todayMinutes,
                 streakDays = st.streakDays,
                 isStudying = st.timer.isRunning && st.timer.mode != com.mayank.studyflow.data.TimerMode.BREAK
             )
@@ -1071,6 +1092,38 @@ class MainActivity : ComponentActivity() {
                 onDone(null)
             } else {
                 onDone(res.exceptionOrNull()?.localizedMessage ?: "Could not join room.")
+            }
+        }
+    }
+
+    private fun handleRefreshPublicRooms() {
+        if (!::syncManager.isInitialized) return
+        lifecycleScope.launch {
+            publicRoomCounts = syncManager.fetchPublicRoomCounts()
+        }
+    }
+
+    private fun handleJoinPublicRoom(
+        spec: com.mayank.studyflow.data.CuratedFocusRoomSpec,
+        onDone: (String?) -> Unit
+    ) {
+        lifecycleScope.launch {
+            val st = stateStore.uiState.value
+            val res = syncManager.joinOrCreatePublicRoom(
+                spec = spec,
+                username = st.personalization.username,
+                weekMinutes = st.insights.thisWeekReport.totalMinutes,
+                todayMinutes = st.todayMinutes,
+                streakDays = st.streakDays,
+                isStudying = st.timer.isRunning && st.timer.mode != com.mayank.studyflow.data.TimerMode.BREAK
+            )
+            if (res.isSuccess) {
+                val room = res.getOrThrow()
+                stateStore.updateStudyRoom(room)
+                stateStore.markCircleJoined(room.code)
+                onDone(null)
+            } else {
+                onDone(res.exceptionOrNull()?.localizedMessage ?: "Could not join Focus Room.")
             }
         }
     }

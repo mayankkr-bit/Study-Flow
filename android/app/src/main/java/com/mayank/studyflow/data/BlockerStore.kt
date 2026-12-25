@@ -20,6 +20,18 @@ enum class ShortsBlockMode(val key: String) {
     }
 }
 
+data class AutoBlockSchedule(
+    val id: String,
+    val label: String,
+    val startMinutes: Int, // 0..1439
+    val endMinutes: Int,   // 0..1439 (may be < startMinutes for overnight e.g. 23:00..06:00)
+    val daysOfWeek: Set<Int> = setOf(
+        Calendar.MONDAY, Calendar.TUESDAY, Calendar.WEDNESDAY,
+        Calendar.THURSDAY, Calendar.FRIDAY, Calendar.SATURDAY, Calendar.SUNDAY
+    ),
+    val enabled: Boolean = true
+)
+
 data class BlockerSettings(
     val blockedPackages: Set<String> = emptySet(),
     val blockYouTubeShorts: Boolean = false,
@@ -28,13 +40,16 @@ data class BlockerSettings(
     val blockSnapchatSpotlight: Boolean = false,
     val shortsBlockMode: ShortsBlockMode = ShortsBlockMode.FOCUS_ONLY,
     val dailyLimitsMinutes: Map<String, Int> = emptyMap(),
-    val strictLockLimits: Boolean = false
+    val strictLockLimits: Boolean = false,
+    val schedules: List<AutoBlockSchedule> = emptyList(),
+    val unlockPhraseEnabled: Boolean = false,
+    val unlockPhraseText: String = BlockerStore.DEFAULT_UNLOCK_PHRASE
 ) {
     val anyShortsEnabled: Boolean
         get() = blockYouTubeShorts || blockInstagramReels || blockFacebookReels || blockSnapchatSpotlight
 
     val activeRuleCount: Int
-        get() = blockedPackages.size + dailyLimitsMinutes.size + (if (anyShortsEnabled) 1 else 0)
+        get() = blockedPackages.size + dailyLimitsMinutes.size + schedules.count { it.enabled } + (if (anyShortsEnabled) 1 else 0)
 }
 
 data class InstalledAppItem(
@@ -79,6 +94,36 @@ object BlockerStore {
     private const val KEY_BLOCK_COUNT_DATE = "block_count_date"
     private const val KEY_BLOCK_COUNT_TODAY = "block_count_today"
     private const val KEY_TEMP_BREAKS_JSON = "temp_breaks_json"
+    private const val KEY_SCHEDULES_JSON = "auto_block_schedules_json"
+    private const val KEY_UNLOCK_PHRASE_ENABLED = "unlock_phrase_enabled"
+    private const val KEY_UNLOCK_PHRASE_TEXT = "unlock_phrase_text"
+
+    const val DEFAULT_UNLOCK_PHRASE = "I choose short-term scrolling over my goal."
+
+    val SCHEDULE_PRESETS: List<AutoBlockSchedule> = listOf(
+        AutoBlockSchedule(
+            id = "preset_morning_study",
+            label = "Morning Study",
+            startMinutes = 6 * 60,
+            endMinutes = 9 * 60,
+            daysOfWeek = setOf(
+                Calendar.MONDAY, Calendar.TUESDAY, Calendar.WEDNESDAY,
+                Calendar.THURSDAY, Calendar.FRIDAY, Calendar.SATURDAY
+            ),
+            enabled = true
+        ),
+        AutoBlockSchedule(
+            id = "preset_sleep_guard",
+            label = "Sleep Guard",
+            startMinutes = 23 * 60,
+            endMinutes = 6 * 60,
+            daysOfWeek = setOf(
+                Calendar.MONDAY, Calendar.TUESDAY, Calendar.WEDNESDAY,
+                Calendar.THURSDAY, Calendar.FRIDAY, Calendar.SATURDAY, Calendar.SUNDAY
+            ),
+            enabled = true
+        )
+    )
 
     val POPULAR_APP_CHIPS: List<Pair<String, List<String>>> = listOf(
         "Instagram" to listOf("com.instagram.android"),
@@ -123,6 +168,52 @@ object BlockerStore {
             emptyMap()
         }
 
+        val schedulesList = try {
+            val raw = p.getString(KEY_SCHEDULES_JSON, "[]").orEmpty()
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val id = obj.optString("id", "").trim()
+                    val label = obj.optString("label", "").trim().ifBlank { "Schedule" }
+                    if (id.isEmpty()) continue
+                    val startMin = obj.optInt("startMinutes", 6 * 60).coerceIn(0, 1439)
+                    val endMin = obj.optInt("endMinutes", 9 * 60).coerceIn(0, 1439)
+                    val daysArr = obj.optJSONArray("daysOfWeek")
+                    val days = buildSet {
+                        if (daysArr != null) {
+                            for (j in 0 until daysArr.length()) {
+                                val d = daysArr.optInt(j, -1)
+                                if (d in Calendar.SUNDAY..Calendar.SATURDAY) add(d)
+                            }
+                        }
+                    }.ifEmpty {
+                        setOf(
+                            Calendar.MONDAY, Calendar.TUESDAY, Calendar.WEDNESDAY,
+                            Calendar.THURSDAY, Calendar.FRIDAY, Calendar.SATURDAY, Calendar.SUNDAY
+                        )
+                    }
+                    add(
+                        AutoBlockSchedule(
+                            id = id,
+                            label = label,
+                            startMinutes = startMin,
+                            endMinutes = endMin,
+                            daysOfWeek = days,
+                            enabled = obj.optBoolean("enabled", true)
+                        )
+                    )
+                }
+            }
+        } catch (_: Throwable) {
+            emptyList()
+        }
+
+        val unlockPhrase = p.getString(KEY_UNLOCK_PHRASE_TEXT, DEFAULT_UNLOCK_PHRASE)
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: DEFAULT_UNLOCK_PHRASE
+
         return BlockerSettings(
             blockedPackages = blockedSet,
             blockYouTubeShorts = p.getBoolean(KEY_YT_SHORTS, false),
@@ -131,7 +222,10 @@ object BlockerStore {
             blockSnapchatSpotlight = p.getBoolean(KEY_SNAP_SPOTLIGHT, false),
             shortsBlockMode = ShortsBlockMode.fromKey(p.getString(KEY_SHORTS_MODE, ShortsBlockMode.FOCUS_ONLY.key)),
             dailyLimitsMinutes = limitsMap,
-            strictLockLimits = p.getBoolean(KEY_STRICT_LOCK_LIMITS, false)
+            strictLockLimits = p.getBoolean(KEY_STRICT_LOCK_LIMITS, false),
+            schedules = schedulesList,
+            unlockPhraseEnabled = p.getBoolean(KEY_UNLOCK_PHRASE_ENABLED, false),
+            unlockPhraseText = unlockPhrase
         )
     }
 
@@ -141,6 +235,20 @@ object BlockerStore {
         val limitsObj = JSONObject()
         settings.dailyLimitsMinutes.forEach { (pkg, mins) ->
             if (pkg.isNotBlank() && mins > 0) limitsObj.put(pkg, mins.coerceIn(1, 720))
+        }
+        val schedulesArr = JSONArray()
+        settings.schedules.forEach { s ->
+            val obj = JSONObject().apply {
+                put("id", s.id)
+                put("label", s.label.take(36))
+                put("startMinutes", s.startMinutes.coerceIn(0, 1439))
+                put("endMinutes", s.endMinutes.coerceIn(0, 1439))
+                put("enabled", s.enabled)
+                val dArr = JSONArray()
+                s.daysOfWeek.sorted().forEach { dArr.put(it) }
+                put("daysOfWeek", dArr)
+            }
+            schedulesArr.put(obj)
         }
         try {
             prefs(context).edit()
@@ -152,9 +260,67 @@ object BlockerStore {
                 .putString(KEY_SHORTS_MODE, settings.shortsBlockMode.key)
                 .putString(KEY_DAILY_LIMITS_JSON, limitsObj.toString())
                 .putBoolean(KEY_STRICT_LOCK_LIMITS, settings.strictLockLimits)
+                .putString(KEY_SCHEDULES_JSON, schedulesArr.toString())
+                .putBoolean(KEY_UNLOCK_PHRASE_ENABLED, settings.unlockPhraseEnabled)
+                .putString(KEY_UNLOCK_PHRASE_TEXT, settings.unlockPhraseText.trim().ifBlank { DEFAULT_UNLOCK_PHRASE })
                 .commit()
         } catch (_: Throwable) {
         }
+    }
+
+    /**
+     * Checks whether any enabled recurring Auto-Block Schedule matches the current local time.
+     * Supports both same-day windows (06:00–09:00) and overnight windows (23:00–06:00).
+     */
+    fun getActiveScheduleNow(settings: BlockerSettings, nowCal: Calendar = Calendar.getInstance()): AutoBlockSchedule? {
+        if (settings.schedules.isEmpty()) return null
+        val curMin = nowCal.get(Calendar.HOUR_OF_DAY) * 60 + nowCal.get(Calendar.MINUTE)
+        val todayDow = nowCal.get(Calendar.DAY_OF_WEEK)
+        val yesterdayDow = if (todayDow == Calendar.SUNDAY) Calendar.SATURDAY else todayDow - 1
+        return settings.schedules.firstOrNull { s ->
+            if (!s.enabled || s.startMinutes == s.endMinutes || s.daysOfWeek.isEmpty()) return@firstOrNull false
+            if (s.startMinutes < s.endMinutes) {
+                todayDow in s.daysOfWeek && curMin in s.startMinutes until s.endMinutes
+            } else {
+                // Overnight: active either from start..23:59 on start day, or 00:00..end on following day
+                (todayDow in s.daysOfWeek && curMin >= s.startMinutes) ||
+                    (yesterdayDow in s.daysOfWeek && curMin < s.endMinutes)
+            }
+        }
+    }
+
+    fun isAnyScheduleActiveNow(settings: BlockerSettings): Boolean =
+        getActiveScheduleNow(settings) != null
+
+    fun formatScheduleTime(minutesFromMidnight: Int): String {
+        val safe = ((minutesFromMidnight % 1440) + 1440) % 1440
+        val h24 = safe / 60
+        val m = safe % 60
+        val amPm = if (h24 < 12) "AM" else "PM"
+        val h12 = when {
+            h24 == 0 -> 12
+            h24 > 12 -> h24 - 12
+            else -> h24
+        }
+        return "%d:%02d %s".format(h12, m, amPm)
+    }
+
+    fun formatDaysShort(days: Set<Int>): String {
+        if (days.size == 7) return "Every day"
+        val weekdays = setOf(Calendar.MONDAY, Calendar.TUESDAY, Calendar.WEDNESDAY, Calendar.THURSDAY, Calendar.FRIDAY)
+        val monSat = weekdays + Calendar.SATURDAY
+        if (days == monSat) return "Mon–Sat"
+        if (days == weekdays) return "Mon–Fri"
+        val ordered = listOf(
+            Calendar.MONDAY to "Mon",
+            Calendar.TUESDAY to "Tue",
+            Calendar.WEDNESDAY to "Wed",
+            Calendar.THURSDAY to "Thu",
+            Calendar.FRIDAY to "Fri",
+            Calendar.SATURDAY to "Sat",
+            Calendar.SUNDAY to "Sun"
+        )
+        return ordered.filter { it.first in days }.joinToString(", ") { it.second }
     }
 
     fun setStrictFocusActive(context: Context, active: Boolean) {
@@ -408,7 +574,7 @@ object BlockerStore {
      * Builds a clean Screen Time summary for Today using UsageStatsManager.
      * Filters out system launchers/systemui so totals reflect real user-facing apps.
      */
-    fun getTodayScreenTimeSummary(context: Context): ScreenTimeSummary {
+    fun getTodayScreenTimeSummary(context: Context, maxTopApps: Int = 3): ScreenTimeSummary {
         return try {
             val usageMap = getTodayUsageMinutesMap(context)
             if (usageMap.isEmpty()) return ScreenTimeSummary()
@@ -433,7 +599,7 @@ object BlockerStore {
             val pm = context.packageManager
             val topApps = filtered
                 .sortedByDescending { it.value }
-                .take(3)
+                .take(maxTopApps.coerceIn(1, 12))
                 .map { (pkg, mins) ->
                     val label = if (pkg == selfPkg) "StudyFlow" else getAppLabel(context, pkg)
                     val icon = runCatching { pm.getApplicationIcon(pkg) }.getOrNull()

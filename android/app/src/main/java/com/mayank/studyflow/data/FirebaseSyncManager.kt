@@ -964,8 +964,14 @@ class FirebaseSyncManager(context: Context) {
         _accountState.update { it.copy(statusMessage = null) }
     }
 
+    private var lastLeaderboardPresenceMs: Long = 0L
+    private var lastLeaderboardStudying: Boolean? = null
+    private var lastRoomPresenceMs: Long = 0L
+    private var lastRoomStudying: Boolean? = null
+
     /**
      * Publishes the signed-in user's public summary to `leaderboard/{uid}`.
+     * Throttled to once every 60 seconds unless studying state changed or [force] is true.
      */
     suspend fun publishLeaderboardSummary(
         username: String,
@@ -973,10 +979,16 @@ class FirebaseSyncManager(context: Context) {
         todayMinutes: Int,
         weekMinutes: Int,
         streakDays: Int,
-        isStudying: Boolean
+        isStudying: Boolean,
+        force: Boolean = false
     ): Result<Unit> {
         val user = currentFirebaseUser() ?: return Result.failure(IllegalStateException("Not signed in"))
         val db = firestoreDb() ?: return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
+        val nowMs = System.currentTimeMillis()
+        val stateChanged = lastLeaderboardStudying != isStudying
+        if (!force && !stateChanged && (nowMs - lastLeaderboardPresenceMs) < PRESENCE_THROTTLE_MS) {
+            return Result.success(Unit)
+        }
         return try {
             val displayName = user.displayName?.takeIf { it.isNotBlank() }
                 ?: user.email?.substringBefore("@")
@@ -990,7 +1002,7 @@ class FirebaseSyncManager(context: Context) {
                 "weekMinutes" to weekMinutes.coerceAtLeast(0),
                 "streakDays" to streakDays.coerceAtLeast(0),
                 "isStudying" to isStudying,
-                "updatedAt" to System.currentTimeMillis()
+                "updatedAt" to nowMs
             )
             withContext(Dispatchers.IO) {
                 db.collection("leaderboard")
@@ -998,6 +1010,8 @@ class FirebaseSyncManager(context: Context) {
                     .set(payload, SetOptions.merge())
                     .awaitTask()
             }
+            lastLeaderboardPresenceMs = nowMs
+            lastLeaderboardStudying = isStudying
             Result.success(Unit)
         } catch (e: Throwable) {
             Result.failure(e)
@@ -1053,16 +1067,17 @@ class FirebaseSyncManager(context: Context) {
         roomName: String,
         username: String,
         weekMinutes: Int,
+        todayMinutes: Int = 0,
         streakDays: Int,
         isStudying: Boolean
     ): Result<StudyRoom> {
         val user = currentFirebaseUser()
-            ?: return Result.failure(IllegalStateException("Sign in first to create a Study Circle."))
+            ?: return Result.failure(IllegalStateException("Sign in first to create a Focus Room."))
         val db = firestoreDb()
             ?: return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
 
         return try {
-            val cleanName = roomName.trim().ifBlank { "Study Circle" }.take(36)
+            val cleanName = roomName.trim().ifBlank { "Focus Room" }.take(36)
             val displayName = user.displayName?.takeIf { it.isNotBlank() }
                 ?: user.email?.substringBefore("@")
                 ?: "Scholar"
@@ -1072,8 +1087,10 @@ class FirebaseSyncManager(context: Context) {
                 "username" to normalizeUsername(username),
                 "displayName" to displayName,
                 "weekMinutes" to weekMinutes.coerceAtLeast(0),
+                "todayMinutes" to todayMinutes.coerceAtLeast(0),
                 "streakDays" to streakDays.coerceAtLeast(0),
                 "isStudying" to isStudying,
+                "updatedAtMs" to nowMs,
                 "joinedAtMs" to nowMs
             )
 
@@ -1089,6 +1106,7 @@ class FirebaseSyncManager(context: Context) {
                             "code" to candidate,
                             "name" to cleanName,
                             "hostUid" to user.uid,
+                            "isPublic" to false,
                             "createdAtMs" to nowMs,
                             "memberUids" to listOf(user.uid),
                             "members" to hashMapOf(user.uid to member)
@@ -1099,6 +1117,8 @@ class FirebaseSyncManager(context: Context) {
                 }
             }
 
+            lastRoomPresenceMs = nowMs
+            lastRoomStudying = isStudying
             Result.success(
                 StudyRoom(
                     code = chosenCode,
@@ -1110,11 +1130,14 @@ class FirebaseSyncManager(context: Context) {
                             username = normalizeUsername(username),
                             displayName = displayName,
                             weekMinutes = weekMinutes.coerceAtLeast(0),
+                            todayMinutes = todayMinutes.coerceAtLeast(0),
                             streakDays = streakDays.coerceAtLeast(0),
-                            isStudying = isStudying
+                            isStudying = isStudying,
+                            updatedAtMs = nowMs
                         )
                     ),
-                    createdAtMs = nowMs
+                    createdAtMs = nowMs,
+                    isPublic = false
                 )
             )
         } catch (e: Throwable) {
@@ -1124,21 +1147,18 @@ class FirebaseSyncManager(context: Context) {
     }
 
     /**
-     * Joins an existing private Study Circle by 6-char code (enforces max 8 members).
+     * Joins (or creates on first visitor) one of the curated public Focus Rooms.
      */
-    suspend fun joinStudyRoom(
-        rawCode: String,
+    suspend fun joinOrCreatePublicRoom(
+        spec: CuratedFocusRoomSpec,
         username: String,
         weekMinutes: Int,
+        todayMinutes: Int,
         streakDays: Int,
         isStudying: Boolean
     ): Result<StudyRoom> {
-        val code = rawCode.trim().uppercase(Locale.ROOT)
-        if (code.length != 6) {
-            return Result.failure(IllegalArgumentException("Enter a valid 6-character room code."))
-        }
         val user = currentFirebaseUser()
-            ?: return Result.failure(IllegalStateException("Sign in first to join a Study Circle."))
+            ?: return Result.failure(IllegalStateException("Sign in first to join a Focus Room."))
         val db = firestoreDb()
             ?: return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
 
@@ -1152,8 +1172,131 @@ class FirebaseSyncManager(context: Context) {
                 "username" to normalizeUsername(username),
                 "displayName" to displayName,
                 "weekMinutes" to weekMinutes.coerceAtLeast(0),
+                "todayMinutes" to todayMinutes.coerceAtLeast(0),
                 "streakDays" to streakDays.coerceAtLeast(0),
                 "isStudying" to isStudying,
+                "updatedAtMs" to nowMs,
+                "joinedAtMs" to nowMs
+            )
+            withContext(Dispatchers.IO) {
+                db.runTransaction { tx ->
+                    val ref = db.collection("studyRooms").document(spec.code)
+                    val snap = tx.get(ref)
+                    if (!snap.exists()) {
+                        val payload = hashMapOf<String, Any>(
+                            "code" to spec.code,
+                            "name" to spec.name,
+                            "description" to spec.subtitle,
+                            "hostUid" to "studyflow_public",
+                            "isPublic" to true,
+                            "createdAtMs" to nowMs,
+                            "memberUids" to listOf(user.uid),
+                            "members" to hashMapOf(user.uid to member)
+                        )
+                        tx.set(ref, payload)
+                    } else {
+                        @Suppress("UNCHECKED_CAST")
+                        val currentUids = (snap.get("memberUids") as? List<String>).orEmpty().toMutableList()
+                        if (!currentUids.contains(user.uid)) {
+                            if (currentUids.size >= MAX_PUBLIC_ROOM_MEMBERS) {
+                                currentUids.removeAt(0)
+                            }
+                            currentUids.add(user.uid)
+                        }
+                        tx.update(
+                            ref,
+                            mapOf(
+                                "memberUids" to currentUids,
+                                "members.${user.uid}" to member
+                            )
+                        )
+                    }
+                }.awaitTask()
+            }
+            lastRoomPresenceMs = nowMs
+            lastRoomStudying = isStudying
+            val loaded = fetchStudyRoom(spec.code).getOrThrow()
+                ?: throw IllegalStateException("Could not load Focus Room.")
+            Result.success(loaded)
+        } catch (e: Throwable) {
+            val msg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Could not join Focus Room right now."
+            Result.failure(IllegalStateException(msg))
+        }
+    }
+
+    /**
+     * Fetches lightweight live headcount & currently-focusing count for each curated public room.
+     * Map value is Pair(totalMembers, focusingNowCount).
+     */
+    suspend fun fetchPublicRoomCounts(
+        specs: List<CuratedFocusRoomSpec> = CuratedFocusRooms.ALL
+    ): Map<String, Pair<Int, Int>> {
+        val db = firestoreDb() ?: return emptyMap()
+        val staleCutoffMs = System.currentTimeMillis() - 15L * 60L * 1000L
+        return try {
+            withContext(Dispatchers.IO) {
+                buildMap {
+                    for (spec in specs) {
+                        val snap = runCatching {
+                            db.collection("studyRooms").document(spec.code).get().awaitTask()
+                        }.getOrNull() ?: continue
+                        if (!snap.exists()) {
+                            put(spec.code, 0 to 0)
+                            continue
+                        }
+                        @Suppress("UNCHECKED_CAST")
+                        val membersMap = snap.get("members") as? Map<String, Map<String, Any>> ?: emptyMap()
+                        val focusing = membersMap.values.count { data ->
+                            val studying = (data["isStudying"] as? Boolean) ?: false
+                            val updated = (data["updatedAtMs"] as? Number)?.toLong() ?: 0L
+                            studying && (updated == 0L || updated >= staleCutoffMs)
+                        }
+                        put(spec.code, membersMap.size to focusing)
+                    }
+                }
+            }
+        } catch (_: Throwable) {
+            emptyMap()
+        }
+    }
+
+    /**
+     * Joins an existing private Study Circle by 6-char code (or curated public room code).
+     */
+    suspend fun joinStudyRoom(
+        rawCode: String,
+        username: String,
+        weekMinutes: Int,
+        todayMinutes: Int = 0,
+        streakDays: Int,
+        isStudying: Boolean
+    ): Result<StudyRoom> {
+        val code = rawCode.trim().uppercase(Locale.ROOT)
+        CuratedFocusRooms.ALL.firstOrNull { it.code == code }?.let { pub ->
+            return joinOrCreatePublicRoom(pub, username, weekMinutes, todayMinutes, streakDays, isStudying)
+        }
+        if (code.length != 6) {
+            return Result.failure(IllegalArgumentException("Enter a valid 6-character room code."))
+        }
+        val user = currentFirebaseUser()
+            ?: return Result.failure(IllegalStateException("Sign in first to join a Focus Room."))
+        val db = firestoreDb()
+            ?: return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
+
+        return try {
+            val displayName = user.displayName?.takeIf { it.isNotBlank() }
+                ?: user.email?.substringBefore("@")
+                ?: "Scholar"
+            val nowMs = System.currentTimeMillis()
+            val member = hashMapOf<String, Any>(
+                "uid" to user.uid,
+                "username" to normalizeUsername(username),
+                "displayName" to displayName,
+                "weekMinutes" to weekMinutes.coerceAtLeast(0),
+                "todayMinutes" to todayMinutes.coerceAtLeast(0),
+                "streakDays" to streakDays.coerceAtLeast(0),
+                "isStudying" to isStudying,
+                "updatedAtMs" to nowMs,
                 "joinedAtMs" to nowMs
             )
 
@@ -1162,13 +1305,15 @@ class FirebaseSyncManager(context: Context) {
                     val ref = db.collection("studyRooms").document(code)
                     val snap = tx.get(ref)
                     if (!snap.exists()) {
-                        throw IllegalStateException("No Study Circle found with code $code.")
+                        throw IllegalStateException("No Focus Room found with code $code.")
                     }
+                    val isPublic = snap.getBoolean("isPublic") ?: false
+                    val maxSize = if (isPublic) MAX_PUBLIC_ROOM_MEMBERS else 8
                     @Suppress("UNCHECKED_CAST")
                     val currentUids = (snap.get("memberUids") as? List<String>).orEmpty().toMutableList()
                     if (!currentUids.contains(user.uid)) {
-                        if (currentUids.size >= 8) {
-                            throw IllegalStateException("This Study Circle is full (8 members max).")
+                        if (currentUids.size >= maxSize) {
+                            throw IllegalStateException("This Focus Room is full ($maxSize members max).")
                         }
                         currentUids.add(user.uid)
                     }
@@ -1182,8 +1327,10 @@ class FirebaseSyncManager(context: Context) {
                 }.awaitTask()
             }
 
+            lastRoomPresenceMs = nowMs
+            lastRoomStudying = isStudying
             val loaded = fetchStudyRoom(code).getOrThrow()
-                ?: throw IllegalStateException("Could not load Study Circle.")
+                ?: throw IllegalStateException("Could not load Focus Room.")
             Result.success(loaded)
         } catch (e: Throwable) {
             val msg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Could not join room right now."
@@ -1192,7 +1339,7 @@ class FirebaseSyncManager(context: Context) {
     }
 
     /**
-     * Fetches the latest state of a Study Circle (members, live studying status, nudge cooldowns).
+     * Fetches the latest state of a Study Circle / Focus Room (members, live studying status, todayMinutes, nudges).
      */
     suspend fun fetchStudyRoom(code: String): Result<StudyRoom?> {
         val clean = code.trim().uppercase(Locale.ROOT)
@@ -1220,19 +1367,27 @@ class FirebaseSyncManager(context: Context) {
                     username = (data["username"] as? String).orEmpty(),
                     displayName = (data["displayName"] as? String)?.takeIf { it.isNotBlank() } ?: "Scholar",
                     weekMinutes = (data["weekMinutes"] as? Number)?.toInt()?.coerceAtLeast(0) ?: 0,
+                    todayMinutes = (data["todayMinutes"] as? Number)?.toInt()?.coerceAtLeast(0) ?: 0,
                     streakDays = (data["streakDays"] as? Number)?.toInt()?.coerceAtLeast(0) ?: 0,
                     isStudying = (data["isStudying"] as? Boolean) ?: false,
+                    updatedAtMs = (data["updatedAtMs"] as? Number)?.toLong() ?: 0L,
                     lastNudgedAtMs = lastNudgedMs
                 )
-            }.sortedByDescending { it.weekMinutes }
+            }.sortedWith(
+                compareByDescending<StudyRoomMember> { it.isStudying }
+                    .thenByDescending { it.todayMinutes }
+                    .thenByDescending { it.weekMinutes }
+            )
 
             Result.success(
                 StudyRoom(
                     code = snap.getString("code") ?: clean,
-                    name = snap.getString("name")?.takeIf { it.isNotBlank() } ?: "Study Circle",
+                    name = snap.getString("name")?.takeIf { it.isNotBlank() } ?: "Focus Room",
                     hostUid = snap.getString("hostUid").orEmpty(),
                     members = members,
-                    createdAtMs = snap.getLong("createdAtMs") ?: 0L
+                    createdAtMs = snap.getLong("createdAtMs") ?: 0L,
+                    isPublic = (snap.getBoolean("isPublic") ?: false) || CuratedFocusRooms.isPublicCode(clean),
+                    description = snap.getString("description").orEmpty()
                 )
             )
         } catch (e: Throwable) {
@@ -1241,19 +1396,27 @@ class FirebaseSyncManager(context: Context) {
     }
 
     /**
-     * Updates the current user's live status inside their active Study Circle.
+     * Updates the current user's live status inside their active Focus Room.
+     * Throttled to once every 60 seconds unless studying state changed or [force] is true.
      */
     suspend fun updateMyRoomMemberStatus(
         roomCode: String,
         username: String,
         weekMinutes: Int,
+        todayMinutes: Int = 0,
         streakDays: Int,
-        isStudying: Boolean
+        isStudying: Boolean,
+        force: Boolean = false
     ): Result<Unit> {
         val clean = roomCode.trim().uppercase(Locale.ROOT)
         if (clean.length != 6) return Result.success(Unit)
         val user = currentFirebaseUser() ?: return Result.failure(IllegalStateException("Not signed in"))
         val db = firestoreDb() ?: return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
+        val nowMs = System.currentTimeMillis()
+        val stateChanged = lastRoomStudying != isStudying
+        if (!force && !stateChanged && (nowMs - lastRoomPresenceMs) < PRESENCE_THROTTLE_MS) {
+            return Result.success(Unit)
+        }
         return try {
             val displayName = user.displayName?.takeIf { it.isNotBlank() }
                 ?: user.email?.substringBefore("@")
@@ -1265,11 +1428,15 @@ class FirebaseSyncManager(context: Context) {
                         "members.${user.uid}.username" to normalizeUsername(username),
                         "members.${user.uid}.displayName" to displayName,
                         "members.${user.uid}.weekMinutes" to weekMinutes.coerceAtLeast(0),
+                        "members.${user.uid}.todayMinutes" to todayMinutes.coerceAtLeast(0),
                         "members.${user.uid}.streakDays" to streakDays.coerceAtLeast(0),
-                        "members.${user.uid}.isStudying" to isStudying
+                        "members.${user.uid}.isStudying" to isStudying,
+                        "members.${user.uid}.updatedAtMs" to nowMs
                     )
                 ).awaitTask()
             }
+            lastRoomPresenceMs = nowMs
+            lastRoomStudying = isStudying
             Result.success(Unit)
         } catch (e: Throwable) {
             Result.failure(e)
@@ -1277,7 +1444,7 @@ class FirebaseSyncManager(context: Context) {
     }
 
     /**
-     * Sends a supportive Study Buddy nudge to a friend in the Study Circle (1 nudge / 30 min cooldown).
+     * Sends a supportive Focus Spark nudge to a member in the Focus Room (1 spark / 30 min cooldown).
      */
     suspend fun sendNudge(
         roomCode: String,
@@ -1285,9 +1452,9 @@ class FirebaseSyncManager(context: Context) {
         fromUsername: String
     ): Result<Unit> {
         val user = currentFirebaseUser()
-            ?: return Result.failure(IllegalStateException("Sign in first to nudge friends."))
+            ?: return Result.failure(IllegalStateException("Sign in first to send a Focus Spark."))
         if (targetUid == user.uid) {
-            return Result.failure(IllegalArgumentException("You cannot nudge yourself."))
+            return Result.failure(IllegalArgumentException("You cannot send a Focus Spark to yourself."))
         }
         val db = firestoreDb() ?: return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
         val cleanRoom = roomCode.trim().uppercase(Locale.ROOT)
@@ -1304,7 +1471,7 @@ class FirebaseSyncManager(context: Context) {
                 val prevMs = (nudgesMap[key] as? Number)?.toLong() ?: 0L
                 if (nowMs - prevMs < cooldownMs) {
                     val minsLeft = ((cooldownMs - (nowMs - prevMs)) / 60_000L).coerceAtLeast(1L)
-                    throw IllegalStateException("Wait ${minsLeft}m before nudging again.")
+                    throw IllegalStateException("Wait ${minsLeft}m before sending another Focus Spark.")
                 }
 
                 val displayName = user.displayName?.takeIf { it.isNotBlank() }
@@ -1322,7 +1489,7 @@ class FirebaseSyncManager(context: Context) {
                             "id" to "ndg_${nowMs}",
                             "fromUsername" to normalizeUsername(fromUsername),
                             "fromDisplayName" to displayName,
-                            "message" to "$senderLabel sent you a friendly focus nudge — ready for a quick sprint?",
+                            "message" to "$senderLabel sent you a Focus Spark — stay locked in!",
                             "createdAtMs" to nowMs
                         )
                     )
@@ -1330,7 +1497,7 @@ class FirebaseSyncManager(context: Context) {
             }
             Result.success(Unit)
         } catch (e: Throwable) {
-            val msg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Could not send nudge right now."
+            val msg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Could not send Focus Spark right now."
             Result.failure(IllegalStateException(msg))
         }
     }
@@ -1400,6 +1567,8 @@ class FirebaseSyncManager(context: Context) {
     companion object {
         private const val SYNC_PREFS_NAME = "studyflow_cloud_sync_prefs"
         private const val KEY_LAST_SYNCED_MS = "last_synced_at_ms"
+        private const val PRESENCE_THROTTLE_MS = 60_000L
+        private const val MAX_PUBLIC_ROOM_MEMBERS = 200
         private const val DEFAULT_WEB_CLIENT_ID =
             "606676904203-luibfh1cvtutci5flc3bpar3sf8d8pp6.apps.googleusercontent.com"
         const val UNAVAILABLE_MESSAGE =

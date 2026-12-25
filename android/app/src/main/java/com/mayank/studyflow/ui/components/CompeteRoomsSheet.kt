@@ -33,11 +33,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AlternateEmail
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
@@ -63,6 +65,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mayank.studyflow.data.CuratedFocusRoomSpec
+import com.mayank.studyflow.data.CuratedFocusRooms
 import com.mayank.studyflow.data.LeaderboardEntry
 import com.mayank.studyflow.data.StudyFlowUiState
 import com.mayank.studyflow.data.StudyRoom
@@ -91,6 +95,9 @@ fun CompeteRoomsSheet(
     onRefreshRoom: () -> Unit,
     onLeaveRoom: () -> Unit,
     onNudgeMember: (String, (String?) -> Unit) -> Unit,
+    publicRoomCounts: Map<String, Pair<Int, Int>> = emptyMap(),
+    onRefreshPublicRooms: () -> Unit = {},
+    onJoinPublicRoom: (CuratedFocusRoomSpec, (String?) -> Unit) -> Unit = { _, _ -> },
     onGoogleSignIn: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -102,6 +109,7 @@ fun CompeteRoomsSheet(
     LaunchedEffect(visible) {
         if (visible && state.cloudAccount.isSignedIn) {
             onRefreshLeaderboard()
+            onRefreshPublicRooms()
             if (state.studyRoom != null) {
                 onRefreshRoom()
             }
@@ -283,6 +291,9 @@ fun CompeteRoomsSheet(
                                 1 -> StudyCircleSection(
                                     room = state.studyRoom,
                                     myUid = state.cloudAccount.uid.orEmpty(),
+                                    publicRoomCounts = publicRoomCounts,
+                                    onJoinPublicRoom = onJoinPublicRoom,
+                                    onRefreshPublicRooms = onRefreshPublicRooms,
                                     onCreateRoom = onCreateRoom,
                                     onJoinRoom = onJoinRoom,
                                     onRefreshRoom = onRefreshRoom,
@@ -545,6 +556,9 @@ private fun LeaderboardSection(
 private fun StudyCircleSection(
     room: StudyRoom?,
     myUid: String,
+    publicRoomCounts: Map<String, Pair<Int, Int>>,
+    onJoinPublicRoom: (CuratedFocusRoomSpec, (String?) -> Unit) -> Unit,
+    onRefreshPublicRooms: () -> Unit,
     onCreateRoom: (String, (String?) -> Unit) -> Unit,
     onJoinRoom: (String, (String?) -> Unit) -> Unit,
     onRefreshRoom: () -> Unit,
@@ -561,6 +575,129 @@ private fun StudyCircleSection(
     var statusError by remember { mutableStateOf<String?>(null) }
 
     if (room == null) {
+        // Curated Public Focus Rooms (live multiplayer, zero extra permissions)
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = colors.pillBg,
+            border = BorderStroke(1.dp, colors.cardBorder),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Public,
+                            contentDescription = null,
+                            tint = colors.accentStart,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = strings.focusRoomsPublicTitle,
+                            color = colors.textPrimary,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(colors.cardSurfaceElevated)
+                            .clickable {
+                                haptics.tick()
+                                onRefreshPublicRooms()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = strings.commonDone,
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+                CuratedFocusRooms.ALL.forEach { spec ->
+                    val counts = publicRoomCounts[spec.code] ?: (0 to 0)
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.cardSurfaceElevated,
+                        border = BorderStroke(1.dp, colors.cardBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable {
+                                haptics.confirm()
+                                statusError = null
+                                onJoinPublicRoom(spec) { err -> statusError = err }
+                            }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = spec.name,
+                                        color = colors.textPrimary,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (counts.second > 0) {
+                                        LiveStudyingDot()
+                                    }
+                                }
+                                Text(
+                                    text = if (counts.first > 0) {
+                                        String.format(Locale.US, strings.focusRoomCountsFmt, counts.second, counts.first)
+                                    } else {
+                                        spec.subtitle
+                                    },
+                                    color = colors.textSecondary,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = colors.accentStart.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, colors.accentStart.copy(alpha = 0.38f))
+                            ) {
+                                Text(
+                                    text = strings.socialJoinBtn,
+                                    color = colors.accentStart,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
         Surface(
             shape = RoundedCornerShape(18.dp),
             color = colors.pillBg,
@@ -691,11 +828,18 @@ private fun StudyCircleSection(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        val focusingNow = room.members.count { it.isStudying }
                         Text(
-                            text = "${strings.socialRoomCodeLabel}: ${room.code} · ${room.members.size}/8",
+                            text = if (room.isPublic) {
+                                String.format(Locale.US, strings.focusRoomCountsFmt, focusingNow, room.members.size)
+                            } else {
+                                "${strings.socialRoomCodeLabel}: ${room.code} · $focusingNow/${room.members.size}"
+                            },
                             color = colors.accentStart,
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -782,11 +926,19 @@ private fun StudyCircleSection(
                                 LiveStudyingDot()
                             }
                         }
+                        val minsLabel = if (member.todayMinutes > 0) {
+                            "${formatHrsMins(member.todayMinutes)} ${strings.screenTimeTodayShort}"
+                        } else {
+                            formatHrsMins(member.weekMinutes)
+                        }
+                        val statusLabel = if (member.isStudying) strings.focusRoomFocusingLabel else strings.focusRoomIdleLabel
                         Text(
-                            text = "${formatHrsMins(member.weekMinutes)} · ${member.streakDays}d",
-                            color = colors.textSecondary,
+                            text = "$statusLabel · $minsLabel · ${member.streakDays}d",
+                            color = if (member.isStudying) Color(0xFF10B981) else colors.textSecondary,
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
@@ -812,16 +964,18 @@ private fun StudyCircleSection(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.NotificationsActive,
+                                    imageVector = if (cooldownActive) Icons.Rounded.NotificationsActive else Icons.Rounded.Bolt,
                                     contentDescription = null,
                                     tint = if (cooldownActive) colors.textSecondary else colors.accentStart,
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Text(
-                                    text = if (cooldownActive) strings.socialNudgedBtn else strings.socialNudgeBtn,
+                                    text = if (cooldownActive) strings.focusSparkSentBtn else strings.focusSparkBtn,
                                     color = if (cooldownActive) colors.textSecondary else colors.accentStart,
                                     fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }

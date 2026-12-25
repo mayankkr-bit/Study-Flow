@@ -220,6 +220,9 @@ fun StudyFlowAppRoot(
     onRefreshRoom: () -> Unit = {},
     onLeaveRoom: () -> Unit = {},
     onNudgeMember: (String, (String?) -> Unit) -> Unit = { _, cb -> cb(null) },
+    publicRoomCounts: Map<String, Pair<Int, Int>> = emptyMap(),
+    onRefreshPublicRooms: () -> Unit = {},
+    onJoinPublicRoom: (com.mayank.studyflow.data.CuratedFocusRoomSpec, (String?) -> Unit) -> Unit = { _, cb -> cb(null) },
     onUnlockPromoBadge: (String) -> Unit = {},
     onCheckUsernameAvailability: suspend (String) -> Result<Boolean> = { Result.success(true) },
     onCompleteUserProfile: (String, String, String, String, Int, (String?) -> Unit) -> Unit = { _, _, _, _, _, cb -> cb(null) },
@@ -1017,11 +1020,7 @@ fun StudyFlowAppRoot(
                                     Spacer(modifier = Modifier.height(14.dp))
                                     GradientPillButton(
                                         onClick = {
-                                            val opened = runCatching {
-                                                context.startActivity(
-                                                    Intent(Intent.ACTION_VIEW, Uri.parse(updateInfo.downloadUrl))
-                                                )
-                                            }.isSuccess
+                                            val opened = com.mayank.studyflow.AppUpdateChecker.openUpdateTarget(context, updateInfo)
                                             if (!opened) {
                                                 toastMessage = strings.updateOfflineToast
                                             }
@@ -1030,7 +1029,7 @@ fun StudyFlowAppRoot(
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Text(
-                                            text = strings.updateOnItchBtn,
+                                            text = strings.updateNowBtn,
                                             color = Color.White,
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold,
@@ -1131,6 +1130,9 @@ fun StudyFlowAppRoot(
                 onRefreshRoom = onRefreshRoom,
                 onLeaveRoom = onLeaveRoom,
                 onNudgeMember = onNudgeMember,
+                publicRoomCounts = publicRoomCounts,
+                onRefreshPublicRooms = onRefreshPublicRooms,
+                onJoinPublicRoom = onJoinPublicRoom,
                 onGoogleSignIn = onGoogleSignIn,
                 onDismiss = { competeSheetOpen = false }
             )
@@ -1221,6 +1223,7 @@ fun StudyFlowAppRoot(
                 isStrictFocusRunning = state.timer.isRunning &&
                     state.timer.mode != TimerMode.BREAK &&
                     state.timer.strictModeEnabled,
+                studyFlowTodayMinutes = state.todayMinutes,
                 onOpenPermissionsHub = { permissionsHubOpen = true },
                 onClose = { blockerOpen = false }
             )

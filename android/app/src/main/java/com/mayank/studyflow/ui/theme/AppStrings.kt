@@ -322,6 +322,35 @@ class AppStrings(
     val moreCheckUpdates: String get() = map["moreCheckUpdates"] ?: "Check for Updates"
     val rateAppTitle: String get() = map["rateAppTitle"] ?: "Rate StudyFlow"
     val rateAppSubtitle: String get() = map["rateAppSubtitle"] ?: "Leave a review on Google Play"
+    val focusRoomsPublicTitle: String get() = map["focusRoomsPublicTitle"] ?: "Public Focus Rooms"
+    val focusRoomCountsFmt: String get() = map["focusRoomCountsFmt"] ?: "%d focusing · %d members"
+    val focusRoomFocusingLabel: String get() = map["focusRoomFocusingLabel"] ?: "Focusing"
+    val focusRoomIdleLabel: String get() = map["focusRoomIdleLabel"] ?: "Idle"
+    val focusSparkBtn: String get() = map["focusSparkBtn"] ?: "Spark"
+    val focusSparkSentBtn: String get() = map["focusSparkSentBtn"] ?: "Sent"
+    val blockerTabApps: String get() = map["blockerTabApps"] ?: "Apps"
+    val blockerTabSchedules: String get() = map["blockerTabSchedules"] ?: "Schedules"
+    val blockerTabScreenTime: String get() = map["blockerTabScreenTime"] ?: "Screen Time"
+    val blockerSchedulesTitle: String get() = map["blockerSchedulesTitle"] ?: "Auto-Block Schedules"
+    val blockerSchedulesSub: String get() = map["blockerSchedulesSub"] ?: "Automatically block your selected apps during recurring study or sleep hours."
+    val blockerScheduleActiveNow: String get() = map["blockerScheduleActiveNow"] ?: "Active now"
+    val blockerSchedulePresetsLabel: String get() = map["blockerSchedulePresetsLabel"] ?: "Quick presets"
+    val blockerScheduleEmpty: String get() = map["blockerScheduleEmpty"] ?: "No schedules yet. Tap a preset or add a custom window below."
+    val blockerScheduleLiveBadge: String get() = map["blockerScheduleLiveBadge"] ?: "LIVE"
+    val blockerScheduleAddBtn: String get() = map["blockerScheduleAddBtn"] ?: "Add Schedule"
+    val blockerScheduleNameHint: String get() = map["blockerScheduleNameHint"] ?: "Schedule name (e.g. Evening Revision)"
+    val blockerScheduleStartLabel: String get() = map["blockerScheduleStartLabel"] ?: "Start"
+    val blockerScheduleEndLabel: String get() = map["blockerScheduleEndLabel"] ?: "End"
+    val blockerScheduleSaveBtn: String get() = map["blockerScheduleSaveBtn"] ?: "Save Schedule"
+    val usageDisclosureTitle: String get() = map["usageDisclosureTitle"] ?: "Optional Usage Access"
+    val usageDisclosureBody: String get() = map["usageDisclosureBody"] ?: "StudyFlow reads app foreground durations strictly on your device to display daily screen time, top 6 apps, and app limits. Zero data leaves your phone."
+    val screenTimeTop6Title: String get() = map["screenTimeTop6Title"] ?: "Top 6 Most-Used Apps"
+    val unlockPhraseToggleTitle: String get() = map["unlockPhraseToggleTitle"] ?: "Unlock Phrase Challenge"
+    val unlockPhraseToggleSub: String get() = map["unlockPhraseToggleSub"] ?: "Require typing a mindful sentence before disabling blocks in Normal Mode."
+    val unlockPhraseDialogTitle: String get() = map["unlockPhraseDialogTitle"] ?: "Mindful Unlock Challenge"
+    val unlockPhraseDialogBodyFmt: String get() = map["unlockPhraseDialogBodyFmt"] ?: "Type the exact phrase below to change %s:"
+    val unlockPhraseInputHint: String get() = map["unlockPhraseInputHint"] ?: "Type the phrase here..."
+    val updateNowBtn: String get() = map["updateNowBtn"] ?: "Update Now"
     val moreInstalledVersionFmt: String get() = map["moreInstalledVersionFmt"] ?: "Installed: StudyFlow v%s"
     val moreUpToDateFmt: String get() = map["moreUpToDateFmt"] ?: "You're on StudyFlow v%s"
     val updateAvailableTitle: String get() = map["updateAvailableTitle"] ?: "Update Available"
@@ -785,7 +814,7 @@ class AppStrings(
 }
 
 private fun englishStrings(): AppStrings = AppStrings(
-    map = buildMap(688) {
+    map = buildMap(717) {
         put("code", "en")
         put("commonDone", "Done")
         put("commonCancel", "Cancel")
@@ -1378,7 +1407,7 @@ private fun englishStrings(): AppStrings = AppStrings(
         put("socialCardSub", "Global leaderboard & private Study Circles")
         put("socialOpenBtn", "Open")
         put("socialTabLeaderboard", "Ranks")
-        put("socialTabCircle", "Circle")
+        put("socialTabCircle", "Rooms")
         put("socialTabProfile", "@Handle")
         put("socialSignInTitle", "Join the StudyFlow Community")
         put("socialSignInBody", "Sign in to claim your unique @username, climb the global leaderboard, and study live with friends.")
@@ -1474,6 +1503,35 @@ private fun englishStrings(): AppStrings = AppStrings(
         put("examDaysLeftLabel", "days left")
         put("insightsHeatmap12Weeks", "12-Week Study Consistency")
         put("insightsSharpestWindowFmt", "Your sharpest focus window is %s")
+            put("focusRoomsPublicTitle", "Public Focus Rooms")
+        put("focusRoomCountsFmt", "%d focusing · %d members")
+        put("focusRoomFocusingLabel", "Focusing")
+        put("focusRoomIdleLabel", "Idle")
+        put("focusSparkBtn", "Spark")
+        put("focusSparkSentBtn", "Sent")
+        put("blockerTabApps", "Apps")
+        put("blockerTabSchedules", "Schedules")
+        put("blockerTabScreenTime", "Screen Time")
+        put("blockerSchedulesTitle", "Auto-Block Schedules")
+        put("blockerSchedulesSub", "Automatically block your selected apps during recurring study or sleep hours.")
+        put("blockerScheduleActiveNow", "Active now")
+        put("blockerSchedulePresetsLabel", "Quick presets")
+        put("blockerScheduleEmpty", "No schedules yet. Tap a preset or add a custom window below.")
+        put("blockerScheduleLiveBadge", "LIVE")
+        put("blockerScheduleAddBtn", "Add Schedule")
+        put("blockerScheduleNameHint", "Schedule name (e.g. Evening Revision)")
+        put("blockerScheduleStartLabel", "Start")
+        put("blockerScheduleEndLabel", "End")
+        put("blockerScheduleSaveBtn", "Save Schedule")
+        put("usageDisclosureTitle", "Optional Usage Access")
+        put("usageDisclosureBody", "StudyFlow reads app foreground durations strictly on your device to display daily screen time, top 6 apps, and app limits. Zero data leaves your phone.")
+        put("screenTimeTop6Title", "Top 6 Most-Used Apps")
+        put("unlockPhraseToggleTitle", "Unlock Phrase Challenge")
+        put("unlockPhraseToggleSub", "Require typing a mindful sentence before disabling blocks in Normal Mode.")
+        put("unlockPhraseDialogTitle", "Mindful Unlock Challenge")
+        put("unlockPhraseDialogBodyFmt", "Type the exact phrase below to change %s:")
+        put("unlockPhraseInputHint", "Type the phrase here...")
+        put("updateNowBtn", "Update Now")
     },
     calMonths = listOf("January","February","March","April","May","June","July","August","September","October","November","December"),
     calWeekdaysShort = listOf("Sun","Mon","Tue","Wed","Thu","Fri","Sat"),
@@ -1481,7 +1539,7 @@ private fun englishStrings(): AppStrings = AppStrings(
 )
 
 private fun hindiStrings(): AppStrings = AppStrings(
-    map = buildMap(688) {
+    map = buildMap(717) {
         put("code", "hi")
         put("commonDone", "हो गया")
         put("commonCancel", "रद्द करें")
@@ -2170,6 +2228,35 @@ private fun hindiStrings(): AppStrings = AppStrings(
         put("examDaysLeftLabel", "दिन शेष")
         put("insightsHeatmap12Weeks", "12-सप्ताह की अध्ययन निरंतरता")
         put("insightsSharpestWindowFmt", "आपका सबसे तेज़ फ़ोकस समय %s है")
+            put("focusRoomsPublicTitle", "सार्वजनिक फ़ोकस रूम")
+        put("focusRoomCountsFmt", "%d फ़ोकस में · %d सदस्य")
+        put("focusRoomFocusingLabel", "फ़ोकस में")
+        put("focusRoomIdleLabel", "निष्क्रिय")
+        put("focusSparkBtn", "स्पार्क")
+        put("focusSparkSentBtn", "भेजा गया")
+        put("blockerTabApps", "ऐप्स")
+        put("blockerTabSchedules", "शेड्यूल")
+        put("blockerTabScreenTime", "स्क्रीन टाइम")
+        put("blockerSchedulesTitle", "ऑटो-ब्लॉक शेड्यूल")
+        put("blockerSchedulesSub", "पढ़ाई या नींद के समय चुने गए ऐप्स को अपने आप ब्लॉक करें।")
+        put("blockerScheduleActiveNow", "अभी सक्रिय")
+        put("blockerSchedulePresetsLabel", "त्वरित प्रीसेट")
+        put("blockerScheduleEmpty", "अभी कोई शेड्यूल नहीं है। प्रीसेट चुनें या नया जोड़ें।")
+        put("blockerScheduleLiveBadge", "लाइव")
+        put("blockerScheduleAddBtn", "शेड्यूल जोड़ें")
+        put("blockerScheduleNameHint", "शेड्यूल का नाम (जैसे शाम की पढ़ाई)")
+        put("blockerScheduleStartLabel", "शुरू")
+        put("blockerScheduleEndLabel", "समाप्त")
+        put("blockerScheduleSaveBtn", "शेड्यूल सहेजें")
+        put("usageDisclosureTitle", "वैकल्पिक उपयोग एक्सेस")
+        put("usageDisclosureBody", "StudyFlow केवल आपके फ़ोन पर दैनिक स्क्रीन टाइम, शीर्ष 6 ऐप्स और सीमाएँ दिखाने के लिए उपयोग समय पढ़ता है। कोई डेटा बाहर नहीं भेजा जाता।")
+        put("screenTimeTop6Title", "शीर्ष 6 सबसे अधिक उपयोग ऐप्स")
+        put("unlockPhraseToggleTitle", "अनलॉक वाक्य चुनौती")
+        put("unlockPhraseToggleSub", "सामान्य मोड में ब्लॉक हटाने से पहले एक सचेत वाक्य टाइप करें।")
+        put("unlockPhraseDialogTitle", "सचेत अनलॉक चुनौती")
+        put("unlockPhraseDialogBodyFmt", "%s बदलने के लिए नीचे दिया वाक्य टाइप करें:")
+        put("unlockPhraseInputHint", "वाक्य यहाँ टाइप करें...")
+        put("updateNowBtn", "अभी अपडेट करें")
     },
     calMonths = listOf("जनवरी","फ़रवरी","मार्च","अप्रैल","मई","जून","जुलाई","अगस्त","सितंबर","अक्टूबर","नवंबर","दिसंबर"),
     calWeekdaysShort = listOf("रवि","सोम","मंगल","बुध","गुरु","शुक्र","शनि"),
@@ -2177,7 +2264,7 @@ private fun hindiStrings(): AppStrings = AppStrings(
 )
 
 private fun spanishStrings(): AppStrings = AppStrings(
-    map = buildMap(688) {
+    map = buildMap(717) {
         put("code", "es")
         put("commonDone", "Listo")
         put("commonCancel", "Cancelar")
@@ -2866,6 +2953,35 @@ private fun spanishStrings(): AppStrings = AppStrings(
         put("examDaysLeftLabel", "días")
         put("insightsHeatmap12Weeks", "Constancia de 12 semanas")
         put("insightsSharpestWindowFmt", "Tu mejor horario de enfoque es %s")
+            put("focusRoomsPublicTitle", "Salas Públicas de Enfoque")
+        put("focusRoomCountsFmt", "%d enfocando · %d miembros")
+        put("focusRoomFocusingLabel", "Enfocando")
+        put("focusRoomIdleLabel", "Inactivo")
+        put("focusSparkBtn", "Chispa")
+        put("focusSparkSentBtn", "Enviado")
+        put("blockerTabApps", "Apps")
+        put("blockerTabSchedules", "Horarios")
+        put("blockerTabScreenTime", "Pantalla")
+        put("blockerSchedulesTitle", "Bloqueo Programado")
+        put("blockerSchedulesSub", "Bloquea tus apps automáticamente en horas de estudio o descanso.")
+        put("blockerScheduleActiveNow", "Activo ahora")
+        put("blockerSchedulePresetsLabel", "Preajustes rápidos")
+        put("blockerScheduleEmpty", "Aún no hay horarios. Elige un preajuste o añade uno.")
+        put("blockerScheduleLiveBadge", "ACTIVO")
+        put("blockerScheduleAddBtn", "Añadir horario")
+        put("blockerScheduleNameHint", "Nombre del horario (ej. Repaso)")
+        put("blockerScheduleStartLabel", "Inicio")
+        put("blockerScheduleEndLabel", "Fin")
+        put("blockerScheduleSaveBtn", "Guardar horario")
+        put("usageDisclosureTitle", "Acceso de uso opcional")
+        put("usageDisclosureBody", "StudyFlow lee el uso solo en tu dispositivo para mostrar tu tiempo de pantalla, top 6 apps y límites. Nada sale de tu teléfono.")
+        put("screenTimeTop6Title", "Top 6 apps más usadas")
+        put("unlockPhraseToggleTitle", "Reto de frase para desbloquear")
+        put("unlockPhraseToggleSub", "Pide escribir una frase antes de desactivar bloqueos en Modo Normal.")
+        put("unlockPhraseDialogTitle", "Desbloqueo consciente")
+        put("unlockPhraseDialogBodyFmt", "Escribe la frase exacta para cambiar %s:")
+        put("unlockPhraseInputHint", "Escribe la frase aquí...")
+        put("updateNowBtn", "Actualizar ahora")
     },
     calMonths = listOf("Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"),
     calWeekdaysShort = listOf("Dom","Lun","Mar","Mié","Jue","Vie","Sáb"),
@@ -2873,7 +2989,7 @@ private fun spanishStrings(): AppStrings = AppStrings(
 )
 
 private fun frenchStrings(): AppStrings = AppStrings(
-    map = buildMap(688) {
+    map = buildMap(717) {
         put("code", "fr")
         put("commonDone", "Fait")
         put("commonCancel", "Annuler")
@@ -3562,6 +3678,35 @@ private fun frenchStrings(): AppStrings = AppStrings(
         put("examDaysLeftLabel", "jours")
         put("insightsHeatmap12Weeks", "Régularité sur 12 semaines")
         put("insightsSharpestWindowFmt", "Ton créneau le plus net est %s")
+            put("focusRoomsPublicTitle", "Salles de Focus Publiques")
+        put("focusRoomCountsFmt", "%d en focus · %d membres")
+        put("focusRoomFocusingLabel", "En focus")
+        put("focusRoomIdleLabel", "Inactif")
+        put("focusSparkBtn", "Étincelle")
+        put("focusSparkSentBtn", "Envoyé")
+        put("blockerTabApps", "Apps")
+        put("blockerTabSchedules", "Horaires")
+        put("blockerTabScreenTime", "Temps écran")
+        put("blockerSchedulesTitle", "Blocage Programmé")
+        put("blockerSchedulesSub", "Bloque automatiquement vos apps aux heures d'étude ou de sommeil.")
+        put("blockerScheduleActiveNow", "Actif maintenant")
+        put("blockerSchedulePresetsLabel", "Préréglages rapides")
+        put("blockerScheduleEmpty", "Aucun horaire. Choisissez un préréglage ou créez-en un.")
+        put("blockerScheduleLiveBadge", "ACTIF")
+        put("blockerScheduleAddBtn", "Ajouter horaire")
+        put("blockerScheduleNameHint", "Nom (ex. Révision soir)")
+        put("blockerScheduleStartLabel", "Début")
+        put("blockerScheduleEndLabel", "Fin")
+        put("blockerScheduleSaveBtn", "Enregistrer")
+        put("usageDisclosureTitle", "Accès utilisation optionnel")
+        put("usageDisclosureBody", "StudyFlow lit l'utilisation uniquement sur votre appareil pour afficher le temps d'écran, le top 6 et les limites. Rien ne quitte le téléphone.")
+        put("screenTimeTop6Title", "Top 6 apps les plus utilisées")
+        put("unlockPhraseToggleTitle", "Défi de phrase")
+        put("unlockPhraseToggleSub", "Demande une phrase consciente avant de désactiver un blocage normal.")
+        put("unlockPhraseDialogTitle", "Déverrouillage conscient")
+        put("unlockPhraseDialogBodyFmt", "Tapez la phrase exacte pour modifier %s :")
+        put("unlockPhraseInputHint", "Tapez la phrase ici...")
+        put("updateNowBtn", "Mettre à jour")
     },
     calMonths = listOf("Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"),
     calWeekdaysShort = listOf("Dim","Lun","Mar","Mer","Jeu","Ven","Sam"),
@@ -3569,7 +3714,7 @@ private fun frenchStrings(): AppStrings = AppStrings(
 )
 
 private fun germanStrings(): AppStrings = AppStrings(
-    map = buildMap(688) {
+    map = buildMap(717) {
         put("code", "de")
         put("commonDone", "Fertig")
         put("commonCancel", "Abbrechen")
@@ -4258,6 +4403,35 @@ private fun germanStrings(): AppStrings = AppStrings(
         put("examDaysLeftLabel", "Tage")
         put("insightsHeatmap12Weeks", "12-Wochen-Konsistenz")
         put("insightsSharpestWindowFmt", "Dein schärfstes Fokusfenster ist %s")
+            put("focusRoomsPublicTitle", "Öffentliche Fokus-Räume")
+        put("focusRoomCountsFmt", "%d fokussiert · %d Mitglieder")
+        put("focusRoomFocusingLabel", "Fokussiert")
+        put("focusRoomIdleLabel", "Inaktiv")
+        put("focusSparkBtn", "Funke")
+        put("focusSparkSentBtn", "Gesendet")
+        put("blockerTabApps", "Apps")
+        put("blockerTabSchedules", "Zeitpläne")
+        put("blockerTabScreenTime", "Bildschirmzeit")
+        put("blockerSchedulesTitle", "Auto-Block-Zeitpläne")
+        put("blockerSchedulesSub", "Blockiert deine Apps automatisch während Lern- oder Schlafzeiten.")
+        put("blockerScheduleActiveNow", "Jetzt aktiv")
+        put("blockerSchedulePresetsLabel", "Schnellvorlagen")
+        put("blockerScheduleEmpty", "Noch keine Zeitpläne. Wähle eine Vorlage oder füge einen hinzu.")
+        put("blockerScheduleLiveBadge", "LIVE")
+        put("blockerScheduleAddBtn", "Zeitplan hinzufügen")
+        put("blockerScheduleNameHint", "Name (z.B. Abendlernen)")
+        put("blockerScheduleStartLabel", "Start")
+        put("blockerScheduleEndLabel", "Ende")
+        put("blockerScheduleSaveBtn", "Speichern")
+        put("usageDisclosureTitle", "Optionaler Nutzungszugriff")
+        put("usageDisclosureBody", "StudyFlow liest Nutzungszeiten nur lokal auf deinem Gerät für Bildschirmzeit, Top 6 Apps und Limits. Keine Daten verlassen dein Handy.")
+        put("screenTimeTop6Title", "Top 6 meistgenutzte Apps")
+        put("unlockPhraseToggleTitle", "Freischalt-Satz-Challenge")
+        put("unlockPhraseToggleSub", "Fordert einen bewussten Satz vor dem Deaktivieren im Normalmodus.")
+        put("unlockPhraseDialogTitle", "Bewusstes Entsperren")
+        put("unlockPhraseDialogBodyFmt", "Tippe den Satz unten ein, um %s zu ändern:")
+        put("unlockPhraseInputHint", "Satz hier eintippen...")
+        put("updateNowBtn", "Jetzt aktualisieren")
     },
     calMonths = listOf("Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"),
     calWeekdaysShort = listOf("So","Mo","Di","Mi","Do","Fr","Sa"),
@@ -4265,7 +4439,7 @@ private fun germanStrings(): AppStrings = AppStrings(
 )
 
 private fun portugueseStrings(): AppStrings = AppStrings(
-    map = buildMap(688) {
+    map = buildMap(717) {
         put("code", "pt")
         put("commonDone", "Feito")
         put("commonCancel", "Cancelar")
@@ -4954,6 +5128,35 @@ private fun portugueseStrings(): AppStrings = AppStrings(
         put("examDaysLeftLabel", "dias")
         put("insightsHeatmap12Weeks", "Consistência de 12 semanas")
         put("insightsSharpestWindowFmt", "Sua melhor janela de foco é %s")
+            put("focusRoomsPublicTitle", "Salas Públicas de Foco")
+        put("focusRoomCountsFmt", "%d focando · %d membros")
+        put("focusRoomFocusingLabel", "Focando")
+        put("focusRoomIdleLabel", "Inativo")
+        put("focusSparkBtn", "Faísca")
+        put("focusSparkSentBtn", "Enviado")
+        put("blockerTabApps", "Apps")
+        put("blockerTabSchedules", "Horários")
+        put("blockerTabScreenTime", "Tempo tela")
+        put("blockerSchedulesTitle", "Bloqueio Programado")
+        put("blockerSchedulesSub", "Bloqueia seus apps automaticamente em horários de estudo ou sono.")
+        put("blockerScheduleActiveNow", "Ativo agora")
+        put("blockerSchedulePresetsLabel", "Predefinições rápidas")
+        put("blockerScheduleEmpty", "Nenhum horário ainda. Escolha uma predefinição ou crie um.")
+        put("blockerScheduleLiveBadge", "ATIVO")
+        put("blockerScheduleAddBtn", "Adicionar horário")
+        put("blockerScheduleNameHint", "Nome (ex. Revisão da noite)")
+        put("blockerScheduleStartLabel", "Início")
+        put("blockerScheduleEndLabel", "Fim")
+        put("blockerScheduleSaveBtn", "Salvar horário")
+        put("usageDisclosureTitle", "Acesso de uso opcional")
+        put("usageDisclosureBody", "O StudyFlow lê o tempo de uso apenas no seu aparelho para mostrar tempo de tela, top 6 apps e limites. Nenhum dado sai do celular.")
+        put("screenTimeTop6Title", "Top 6 apps mais usados")
+        put("unlockPhraseToggleTitle", "Desafio de frase")
+        put("unlockPhraseToggleSub", "Exige digitar uma frase consciente antes de desativar bloqueios.")
+        put("unlockPhraseDialogTitle", "Desbloqueio consciente")
+        put("unlockPhraseDialogBodyFmt", "Digite a frase exata abaixo para alterar %s:")
+        put("unlockPhraseInputHint", "Digite a frase aqui...")
+        put("updateNowBtn", "Atualizar agora")
     },
     calMonths = listOf("Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"),
     calWeekdaysShort = listOf("Dom","Seg","Ter","Qua","Qui","Sex","Sáb"),

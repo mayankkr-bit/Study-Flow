@@ -135,8 +135,10 @@ data class StudyRoomMember(
     val username: String,
     val displayName: String,
     val weekMinutes: Int = 0,
+    val todayMinutes: Int = 0,
     val streakDays: Int = 0,
     val isStudying: Boolean = false,
+    val updatedAtMs: Long = 0L,
     val lastNudgedAtMs: Long = 0L
 )
 
@@ -146,8 +148,32 @@ data class StudyRoom(
     val name: String,
     val hostUid: String,
     val members: List<StudyRoomMember> = emptyList(),
-    val createdAtMs: Long = 0L
+    val createdAtMs: Long = 0L,
+    val isPublic: Boolean = false,
+    val description: String = ""
 )
+
+@Immutable
+data class CuratedFocusRoomSpec(
+    val code: String,
+    val name: String,
+    val subtitle: String,
+    val tag: String
+)
+
+object CuratedFocusRooms {
+    val ALL: List<CuratedFocusRoomSpec> = listOf(
+        CuratedFocusRoomSpec("JEEGRN", "JEE Grind", "PCM deep problem solving", "JEE"),
+        CuratedFocusRoomSpec("NEETDF", "NEET Deep Focus", "Bio, Chem & Physics sprints", "NEET"),
+        CuratedFocusRoomSpec("OWLS01", "Late Night Owls", "Calm after-hours focus club", "NIGHT"),
+        CuratedFocusRoomSpec("SILENT", "Silent Library", "Zero-distraction quiet study", "QUIET")
+    )
+
+    fun isPublicCode(raw: String): Boolean {
+        val clean = raw.trim().uppercase()
+        return ALL.any { it.code == clean }
+    }
+}
 
 @Immutable
 data class IncomingNudge(

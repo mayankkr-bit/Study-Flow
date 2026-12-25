@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -89,6 +90,7 @@ import com.mayank.studyflow.PermissionsHelper
 import com.mayank.studyflow.data.BlockerSettings
 import com.mayank.studyflow.data.BlockerStore
 import com.mayank.studyflow.data.InstalledAppItem
+import com.mayank.studyflow.data.ScreenTimeSummary
 import com.mayank.studyflow.data.ShortsBlockMode
 import com.mayank.studyflow.ui.theme.AuroraBackdrop
 import com.mayank.studyflow.ui.theme.GlassCard
@@ -113,6 +115,7 @@ fun BlockerScreen(
     visible: Boolean,
     wallpaperId: String,
     isStrictFocusRunning: Boolean,
+    studyFlowTodayMinutes: Int = 0,
     onOpenPermissionsHub: () -> Unit,
     onClose: () -> Unit
 ) {
@@ -129,9 +132,11 @@ fun BlockerScreen(
         val strings = LocalAppStrings.current
         val haptics = LocalHapticsHelper.current
 
+        var activeSubTab by remember { mutableIntStateOf(0) } // 0=Apps, 1=Schedules, 2=Screen Time
         var permStatus by remember { mutableStateOf(PermissionsHelper.snapshot(context)) }
         var settings by remember { mutableStateOf(BlockerStore.load(context)) }
         var installedApps by remember { mutableStateOf<List<InstalledAppItem>>(emptyList()) }
+        var screenTimeSummary by remember { mutableStateOf(ScreenTimeSummary()) }
         var loadingApps by remember { mutableStateOf(true) }
         var searchQuery by remember { mutableStateOf("") }
         var showAllApps by remember { mutableStateOf(false) }
@@ -156,13 +161,20 @@ fun BlockerScreen(
             pendingMindfulAction = action
         }
 
-        LaunchedEffect(visible) {
+        LaunchedEffect(visible, activeSubTab, permStatus.usageAccess) {
             if (visible) {
                 loadingApps = true
                 settings = BlockerStore.load(context)
                 permStatus = PermissionsHelper.snapshot(context)
-                installedApps = withContext(Dispatchers.IO) {
-                    BlockerStore.loadLaunchableApps(context)
+                if (activeSubTab == 2 && permStatus.usageAccess) {
+                    screenTimeSummary = withContext(Dispatchers.IO) {
+                        BlockerStore.getTodayScreenTimeSummary(context, maxTopApps = 6)
+                    }
+                }
+                if (installedApps.isEmpty() || activeSubTab == 0) {
+                    installedApps = withContext(Dispatchers.IO) {
+                        BlockerStore.loadLaunchableApps(context)
+                    }
                 }
                 loadingApps = false
             }
@@ -286,6 +298,50 @@ fun BlockerScreen(
                     }
                 }
 
+                // 3-tab switcher: Apps | Schedules | Screen Time
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 10.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.pillBg)
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    val subTabs = listOf(
+                        0 to strings.blockerTabApps,
+                        1 to strings.blockerTabSchedules,
+                        2 to strings.blockerTabScreenTime
+                    )
+                    subTabs.forEach { (idx, label) ->
+                        val selected = activeSubTab == idx
+                        Surface(
+                            shape = RoundedCornerShape(11.dp),
+                            color = if (selected) colors.cardSurfaceElevated else Color.Transparent,
+                            border = if (selected) BorderStroke(1.dp, colors.accentStart.copy(alpha = 0.35f)) else null,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(11.dp))
+                                .clickable {
+                                    haptics.tap()
+                                    activeSubTab = idx
+                                }
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (selected) colors.accentStart else colors.textSecondary,
+                                fontSize = 11.5.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp)
+                            )
+                        }
+                    }
+                }
+
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -293,6 +349,22 @@ fun BlockerScreen(
                         .padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
+                    if (activeSubTab == 1) {
+                        BlockerSchedulesTab(
+                            settings = settings,
+                            lockedByStrict = lockedByStrict,
+                            onUpdateSettings = { persistSettings(it) },
+                            onRequestProtectedChange = { label, act -> requestNormalOrDirect(label, act) }
+                        )
+                    } else if (activeSubTab == 2) {
+                        BlockerScreenTimeTab(
+                            hasUsageAccess = permStatus.usageAccess,
+                            summary = screenTimeSummary,
+                            studyFlowTodayMinutes = studyFlowTodayMinutes,
+                            onOpenUsageAccessSettings = { PermissionsHelper.openUsageAccessSettings(context) },
+                            iconMapper = ::drawableToImageBitmap
+                        )
+                    } else {
                     // Strict Mode Lock Banner
                     if (lockedByStrict) {
                         GlassCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
@@ -934,8 +1006,47 @@ fun BlockerScreen(
                                     )
                                 )
                             }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = strings.unlockPhraseToggleTitle,
+                                        color = colors.textPrimary,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = strings.unlockPhraseToggleSub,
+                                        color = colors.textSecondary,
+                                        fontSize = 11.5.sp
+                                    )
+                                }
+                                Switch(
+                                    checked = settings.unlockPhraseEnabled,
+                                    enabled = !lockedByStrict,
+                                    onCheckedChange = { enable ->
+                                        haptics.tap()
+                                        if (enable) {
+                                            persistSettings(settings.copy(unlockPhraseEnabled = true))
+                                        } else {
+                                            requestNormalOrDirect(strings.unlockPhraseToggleTitle) {
+                                                persistSettings(settings.copy(unlockPhraseEnabled = false))
+                                            }
+                                        }
+                                    },
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = Color.White,
+                                        checkedTrackColor = colors.accentStart
+                                    )
+                                )
+                            }
                         }
                     }
+                    } // end activeSubTab == 0
 
                     Spacer(modifier = Modifier.height(22.dp))
                 }
@@ -953,14 +1064,26 @@ fun BlockerScreen(
 
             val pendingAction = pendingMindfulAction
             if (pendingAction != null) {
-                MindfulPauseDialog(
-                    targetLabel = pendingMindfulTitle,
-                    onConfirm = {
-                        pendingMindfulAction = null
-                        pendingAction()
-                    },
-                    onCancel = { pendingMindfulAction = null }
-                )
+                if (settings.unlockPhraseEnabled) {
+                    UnlockPhraseChallengeDialog(
+                        targetLabel = pendingMindfulTitle,
+                        requiredPhrase = settings.unlockPhraseText,
+                        onConfirm = {
+                            pendingMindfulAction = null
+                            pendingAction()
+                        },
+                        onCancel = { pendingMindfulAction = null }
+                    )
+                } else {
+                    MindfulPauseDialog(
+                        targetLabel = pendingMindfulTitle,
+                        onConfirm = {
+                            pendingMindfulAction = null
+                            pendingAction()
+                        },
+                        onCancel = { pendingMindfulAction = null }
+                    )
+                }
             }
 
             val limitPkg = customLimitTargetPkg

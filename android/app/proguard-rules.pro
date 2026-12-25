@@ -59,14 +59,29 @@
 -dontwarn androidx.credentials.**
 -dontwarn com.google.android.libraries.identity.googleid.**
 
-# Focus Blocker & Floating Study Buddy services/overlay
+# @Keep annotated models/classes & Gson reflection safety
+-keep @androidx.annotation.Keep class * { *; }
+-keepclassmembers class * {
+    @androidx.annotation.Keep *;
+}
+-keep class com.google.gson.** { *; }
+-keepattributes EnclosingMethod
+-dontwarn com.google.gson.**
+-keep class com.google.android.gms.auth.** { *; }
+-dontwarn com.google.android.gms.auth.**
+
+# Focus Blocker, Floating Study Buddy & Quick Settings Tile services/overlay
 -keep public class com.mayank.studyflow.StudyFlowBlockerService { *; }
 -keep public class com.mayank.studyflow.FloatingBuddyService { *; }
+-keep public class com.mayank.studyflow.StudyFlowTileService { *; }
 -keep public class com.mayank.studyflow.BlockInterventionActivity { *; }
+-keep public class com.mayank.studyflow.FocusTimerService { *; }
+-keep public class com.mayank.studyflow.ReminderReceiver { *; }
 
 # Google Play In-App Updates & In-App Review (Play Core)
 -keep class com.google.android.play.core.** { *; }
 -keep class com.google.android.play.core.review.** { *; }
+-keep class com.google.android.play.core.appupdate.** { *; }
 -dontwarn com.google.android.play.core.**
 
 # Media3 / ExoPlayer & optional transitive references

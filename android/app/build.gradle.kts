@@ -41,8 +41,8 @@ if (!hasReleaseSigning) {
     )
 }
 
-val appVersionCode: Int = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 20
-val appVersionName: String = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "2.1.1"
+val appVersionCode: Int = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 21
+val appVersionName: String = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "2.2.0"
 
 android {
     namespace = "com.mayank.studyflow"
@@ -63,6 +63,10 @@ android {
         buildConfigField("String", "FIREBASE_MESSAGING_SENDER_ID", "\"606676904203\"")
         buildConfigField("String", "GA_MEASUREMENT_ID", "\"G-RRLBPW4NXY\"")
         buildConfigField("boolean", "HAS_GOOGLE_SERVICES", hasGoogleServicesJson.toString())
+    }
+
+    androidResources {
+        localeFilters += listOf("en", "hi", "es", "fr", "de", "pt")
     }
 
     signingConfigs {
@@ -102,9 +106,9 @@ android {
             buildConfigField("String", "REWARDED_INTERSTITIAL_AD_UNIT_ID", "\"$resolvedRewardedInterstitialAdUnitId\"")
         }
         release {
-            // Temporarily disabled to isolate shared Debug/Release launch crash; proguard-rules.pro kept intact
-            isMinifyEnabled = false
-            isShrinkResources = false
+            // Shrink code & unused resources for smaller Play Store APK/AAB (protected by proguard-rules.pro)
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
