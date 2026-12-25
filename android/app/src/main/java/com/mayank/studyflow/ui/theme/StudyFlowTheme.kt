@@ -279,19 +279,35 @@ fun StudyFlowTheme(
     val resolvedCardElevated = if (usePalette) Color(paletteSpec.cardSurfaceElevated) else baseTarget.cardSurfaceElevated
     val dynamicPrimary = contrastTextPrimaryFor(resolvedBgPrimary)
     val dynamicSecondary = contrastTextSecondaryFor(resolvedBgPrimary)
+    val resolvedCardBorder = if (isDarkTheme) {
+        Color(accentSpec.startHex).copy(alpha = 0.18f).let { tint ->
+            Color(
+                red = (0.85f + tint.red * 0.15f).coerceIn(0f, 1f),
+                green = (0.88f + tint.green * 0.12f).coerceIn(0f, 1f),
+                blue = (0.94f + tint.blue * 0.06f).coerceIn(0f, 1f),
+                alpha = 0.18f
+            )
+        }
+    } else {
+        when (paletteId) {
+            "warm_paper" -> Color(0xFFE7DAC6)
+            "cobalt_clean" -> Color(0xFFD6E4FA)
+            else -> Color(0xFFFCD9DF)
+        }
+    }
     val target = baseTarget.copy(
         bgPrimary = resolvedBgPrimary,
         bgSecondary = resolvedBgSecondary,
         cardSurface = resolvedCardSurface,
         cardSurfaceElevated = resolvedCardElevated,
-        cardBorder = if (isDarkTheme) Color(0x28FFFFFF) else Color(0xFFFFE4E6),
+        cardBorder = resolvedCardBorder,
         textPrimary = dynamicPrimary,
         textSecondary = dynamicSecondary,
         bannerBg = if (usePalette) Color(paletteSpec.bannerBg) else baseTarget.bannerBg,
         accentStart = Color(accentSpec.startHex),
         accentMid = Color(accentSpec.midHex),
         accentEnd = Color(accentSpec.endHex),
-        pillActiveBg = Color(accentSpec.startHex).copy(alpha = if (isDarkTheme) 0.22f else 0.14f),
+        pillActiveBg = Color(accentSpec.startHex).copy(alpha = if (isDarkTheme) 0.24f else 0.14f),
         isDark = isDarkTheme
     )
     val animSpec = tween<Color>(durationMillis = 260, easing = FastOutSlowInEasing)

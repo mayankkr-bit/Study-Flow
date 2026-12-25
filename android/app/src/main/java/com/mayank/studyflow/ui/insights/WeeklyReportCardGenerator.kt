@@ -25,287 +25,299 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Generates razor-sharp 1080×1350 Dark Midnight Aurora Weekly Report Card PNGs
- * completely offscreen using Android Canvas/Bitmap, then shares via FileProvider
- * or saves directly to the phone's Gallery (Pictures/StudyFlow) via MediaStore.
+ * Generates razor-sharp 1080×1920 (9:16) Instagram Story / WhatsApp Status Weekly Report Card PNGs
+ * matching the active StudyFlowTheme, completely offscreen using Android Canvas/Bitmap.
  */
 object WeeklyReportCardGenerator {
 
     private const val CARD_WIDTH = 1080
-    private const val CARD_HEIGHT = 1350
+    private const val CARD_HEIGHT = 1920
 
-    fun renderBitmap(report: WeeklyReportData): Bitmap {
+    fun renderBitmap(
+        report: WeeklyReportData,
+        themeColors: PosterThemeColors = PosterThemeColors.defaultFor(isLightStyle = false)
+    ): Bitmap {
         val bitmap = Bitmap.createBitmap(CARD_WIDTH, CARD_HEIGHT, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
 
-        // 1. Dark Midnight Aurora background gradient
+        // 1. Theme-matched gradient backdrop
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = LinearGradient(
-                0f,
-                0f,
-                CARD_WIDTH.toFloat(),
-                CARD_HEIGHT.toFloat(),
-                intArrayOf(
-                    Color.parseColor("#060912"),
-                    Color.parseColor("#0B1020"),
-                    Color.parseColor("#070B14")
-                ),
-                floatArrayOf(0f, 0.52f, 1f),
+                0f, 0f, CARD_WIDTH.toFloat(), CARD_HEIGHT.toFloat(),
+                intArrayOf(themeColors.bgTop, themeColors.bgMid, themeColors.bgBottom),
+                floatArrayOf(0f, 0.50f, 1f),
                 Shader.TileMode.CLAMP
             )
         }
         canvas.drawRect(0f, 0f, CARD_WIDTH.toFloat(), CARD_HEIGHT.toFloat(), bgPaint)
 
-        // Soft aurora radial glows (no blur filter overhead)
-        drawRadialGlow(canvas, 180f, 170f, 520f, Color.argb(56, 14, 165, 233))
-        drawRadialGlow(canvas, 920f, 430f, 560f, Color.argb(50, 99, 102, 241))
-        drawRadialGlow(canvas, 540f, 1180f, 560f, Color.argb(46, 244, 63, 94))
+        // Soft decorative radial accents & orbital hairline rings (zero blur)
+        drawRadialGlow(canvas, 180f, 220f, 520f, withAlpha(themeColors.accentStart, if (themeColors.isLight) 36 else 56))
+        drawRadialGlow(canvas, 920f, 760f, 560f, withAlpha(themeColors.accentEnd, if (themeColors.isLight) 28 else 44))
+        drawRadialGlow(canvas, 540f, 1620f, 520f, withAlpha(themeColors.accentStart, if (themeColors.isLight) 24 else 42))
+
+        val orbitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 2f
+            color = withAlpha(themeColors.accentStart, if (themeColors.isLight) 20 else 28)
+        }
+        canvas.drawCircle(CARD_WIDTH / 2f, 650f, 390f, orbitPaint)
 
         // Outer glass frame border
-        val frameRect = RectF(44f, 44f, CARD_WIDTH - 44f, CARD_HEIGHT - 44f)
         val frameBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 2.5f
-            color = Color.argb(48, 255, 255, 255)
+            strokeWidth = 2.6f
+            color = themeColors.cardStroke
         }
-        canvas.drawRoundRect(frameRect, 48f, 48f, frameBorder)
+        canvas.drawRoundRect(RectF(42f, 48f, CARD_WIDTH - 42f, CARD_HEIGHT - 48f), 54f, 54f, frameBorder)
 
-        // 2. Top Brand Row: Vector StudyFlow Logo + Title + Level Badge
-        drawStudyFlowLogo(canvas, 96f, 96f, 88f)
-
+        // 2. Top Brand Row + Rank/XP Badge
+        drawStudyFlowLogo(canvas, 90f, 108f, 84f, themeColors.accentStart)
         val studyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
+            color = themeColors.inkPrimary
             textSize = 48f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
         val studyWidth = studyPaint.measureText("Study")
-        canvas.drawText("Study", 208f, 148f, studyPaint)
+        canvas.drawText("Study", 196f, 156f, studyPaint)
 
         val flowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#F43F5E")
+            color = themeColors.accentStart
             textSize = 48f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
-        canvas.drawText("Flow", 208f + studyWidth, 148f, flowPaint)
+        canvas.drawText("Flow", 196f + studyWidth, 156f, flowPaint)
 
         val subtitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#94A3B8")
+            color = themeColors.inkSecondary
             textSize = 24f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
         }
-        canvas.drawText("Weekly Focus Report", 208f, 182f, subtitlePaint)
+        canvas.drawText("Weekly Focus Report", 196f, 190f, subtitlePaint)
 
-        // Level & XP pill on top-right
-        val xpBadgeRect = RectF(748f, 102f, 984f, 178f)
-        drawGlassRect(canvas, xpBadgeRect, 38f, Color.argb(38, 244, 63, 94), Color.argb(120, 244, 63, 94))
+        val xpBadgeRect = RectF(700f, 108f, 990f, 188f)
+        drawGlassRect(
+            canvas, xpBadgeRect, 40f,
+            withAlpha(themeColors.accentStart, if (themeColors.isLight) 24 else 48),
+            withAlpha(themeColors.accentStart, 130)
+        )
         val xpLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
+            color = if (themeColors.isLight) themeColors.accentStart else Color.WHITE
             textSize = 24f
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
-        canvas.drawText("Lv ${report.level} · ${report.rankName}", xpBadgeRect.centerX(), 138f, xpLabelPaint)
+        canvas.drawText("Lv ${report.level} · ${report.rankName}", xpBadgeRect.centerX(), 144f, xpLabelPaint)
         val xpSubPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#FBBF24")
+            color = Color.parseColor("#F59E0B")
             textSize = 20f
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
-        canvas.drawText("${report.lifetimeXp} XP", xpBadgeRect.centerX(), 164f, xpSubPaint)
+        canvas.drawText("${report.lifetimeXp} XP", xpBadgeRect.centerX(), 172f, xpSubPaint)
 
-        // 3. Week Headline & Date Range
+        // 3. Headline
         val weekTitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            textSize = 56f
+            color = themeColors.inkPrimary
+            textSize = 62f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
-        canvas.drawText(report.title, 96f, 294f, weekTitlePaint)
+        canvas.drawText(report.title, 92f, 326f, weekTitlePaint)
 
         val datePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#94A3B8")
+            color = themeColors.inkSecondary
             textSize = 28f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
         }
-        canvas.drawText(report.dateRangeLabel.ifBlank { "Past 7 Days" }, 96f, 336f, datePaint)
+        canvas.drawText(report.dateRangeLabel.ifBlank { "Past 7 Days" }, 92f, 370f, datePaint)
 
-        // 4. Hero Total Focus Time Card
-        val heroRect = RectF(96f, 378f, CARD_WIDTH - 96f, 594f)
-        drawGlassRect(canvas, heroRect, 36f, Color.argb(200, 19, 26, 44), Color.argb(46, 255, 255, 255))
+        // 4. Hero Total Focus Hours Card
+        val heroRect = RectF(88f, 428f, CARD_WIDTH - 88f, 744f)
+        drawGlassRect(canvas, heroRect, 44f, themeColors.cardFill, themeColors.cardStroke)
 
         val heroLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#94A3B8")
-            textSize = 24f
-            letterSpacing = 0.08f
+            color = themeColors.inkSecondary
+            textSize = 26f
+            letterSpacing = 0.10f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
-        canvas.drawText("TOTAL FOCUS TIME", 142f, 442f, heroLabelPaint)
+        canvas.drawText("TOTAL FOCUS HOURS", 142f, 502f, heroLabelPaint)
 
         val heroValPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = 104f
+            textSize = 138f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             shader = LinearGradient(
-                142f,
-                460f,
-                640f,
-                560f,
-                Color.parseColor("#FFFFFF"),
-                Color.parseColor("#FDA4AF"),
+                142f, 520f, 740f, 670f,
+                intArrayOf(themeColors.inkPrimary, themeColors.accentStart),
+                floatArrayOf(0.4f, 1f),
                 Shader.TileMode.CLAMP
             )
         }
-        canvas.drawText(StudyFlowUiState.formatMinutesCompact(report.totalMinutes), 142f, 548f, heroValPaint)
+        canvas.drawText(StudyFlowUiState.formatMinutesCompact(report.totalMinutes), 142f, 646f, heroValPaint)
 
-        // Accent pill inside hero card
         val avgPerDay = if (report.activeDays > 0) report.totalMinutes / report.activeDays else 0
-        val avgRect = RectF(692f, 456f, 938f, 536f)
-        drawGlassRect(canvas, avgRect, 24f, Color.argb(30, 56, 189, 248), Color.argb(90, 56, 189, 248))
+        val avgRect = RectF(692f, 540f, 944f, 642f)
+        drawGlassRect(
+            canvas, avgRect, 28f,
+            withAlpha(themeColors.accentStart, if (themeColors.isLight) 18 else 38),
+            withAlpha(themeColors.accentStart, 96)
+        )
         val avgValPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#38BDF8")
-            textSize = 26f
+            color = themeColors.accentStart
+            textSize = 32f
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
-        canvas.drawText(StudyFlowUiState.formatMinutesCompact(avgPerDay), avgRect.centerX(), 492f, avgValPaint)
+        canvas.drawText(StudyFlowUiState.formatMinutesCompact(avgPerDay), avgRect.centerX(), 586f, avgValPaint)
         val avgSubPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#94A3B8")
-            textSize = 19f
+            color = themeColors.inkSecondary
+            textSize = 20f
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText("avg / active day", avgRect.centerX(), 520f, avgSubPaint)
+        canvas.drawText("avg / active day", avgRect.centerX(), 618f, avgSubPaint)
 
-        // 5. Three Stat Tiles Row (Sessions / Active Days / Streak)
+        // 5. Three Stat Tiles Row (Sessions / Active Days / Active Streak with Flame Vector!)
         val tileGap = 24f
-        val tileW = (CARD_WIDTH - 192f - tileGap * 2f) / 3f
-        val tileTop = 626f
-        val tileBot = 776f
+        val tileW = (CARD_WIDTH - 176f - tileGap * 2f) / 3f
+        val tileTop = 790f
+        val tileBot = 1044f
 
-        val tiles = listOf(
-            Triple("${report.sessionsCount}", "SESSIONS", "#F43F5E"),
-            Triple("${report.activeDays}/7", "ACTIVE DAYS", "#34D399"),
-            Triple("${report.streakDays}d", "STREAK", "#FB923C")
+        val tileValues = listOf(
+            Triple("${report.sessionsCount}", "SESSIONS", themeColors.accentStart),
+            Triple("${report.activeDays}/7", "ACTIVE DAYS", Color.parseColor("#10B981")),
+            Triple("${report.streakDays}d", "STREAK", Color.parseColor("#F97316"))
         )
-        tiles.forEachIndexed { idx, (value, label, accentHex) ->
-            val left = 96f + idx * (tileW + tileGap)
+        tileValues.forEachIndexed { idx, (value, label, accentCol) ->
+            val left = 88f + idx * (tileW + tileGap)
             val rect = RectF(left, tileTop, left + tileW, tileBot)
-            drawGlassRect(canvas, rect, 28f, Color.argb(190, 19, 26, 44), Color.argb(38, 255, 255, 255))
+            drawGlassRect(canvas, rect, 34f, themeColors.cardFill, themeColors.cardStroke)
+
+            if (idx == 2) {
+                DailyMomentumCardGenerator.drawFlameVector(
+                    canvas = canvas,
+                    cx = rect.centerX(),
+                    cy = rect.top + 60f,
+                    size = 44f,
+                    outerColor = Color.parseColor("#F97316"),
+                    innerColor = Color.parseColor("#FBBF24")
+                )
+            }
 
             val valPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor(accentHex)
-                textSize = 48f
+                color = accentCol
+                textSize = 58f
                 textAlign = Paint.Align.CENTER
                 typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             }
-            canvas.drawText(value, rect.centerX(), 704f, valPaint)
+            canvas.drawText(value, rect.centerX(), if (idx == 2) rect.top + 168f else rect.top + 140f, valPaint)
 
             val lblPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#94A3B8")
-                textSize = 19f
+                color = themeColors.inkSecondary
+                textSize = 20f
                 letterSpacing = 0.06f
                 textAlign = Paint.Align.CENTER
                 typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             }
-            canvas.drawText(label, rect.centerX(), 746f, lblPaint)
+            canvas.drawText(label, rect.centerX(), rect.top + 214f, lblPaint)
         }
 
-        // 6. Mon–Sun Bar Chart Card
-        val chartRect = RectF(96f, 808f, CARD_WIDTH - 96f, 1188f)
-        drawGlassRect(canvas, chartRect, 34f, Color.argb(195, 19, 26, 44), Color.argb(42, 255, 255, 255))
+        // 6. Crisp Mon–Sun Consistency Bar Chart Card
+        val chartRect = RectF(88f, 1094f, CARD_WIDTH - 88f, 1666f)
+        drawGlassRect(canvas, chartRect, 42f, themeColors.cardFill, themeColors.cardStroke)
 
         val chartTitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            textSize = 26f
+            color = themeColors.inkPrimary
+            textSize = 28f
+            letterSpacing = 0.06f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
-        canvas.drawText("DAILY BREAKDOWN (MON–SUN)", 140f, 864f, chartTitlePaint)
+        canvas.drawText("DAILY CONSISTENCY (MON–SUN)", 140f, 1166f, chartTitlePaint)
 
         val maxMin = (report.dailyMinutes.maxOrNull() ?: 0).coerceAtLeast(30)
         val plotLeft = 148f
         val plotRight = CARD_WIDTH - 148f
-        val plotTop = 918f
-        val plotBottom = 1116f
+        val plotTop = 1234f
+        val plotBottom = 1564f
         val plotH = plotBottom - plotTop
         val colW = (plotRight - plotLeft) / 7f
 
-        // Subtle horizontal baseline & mid guide
         val guidePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(26, 255, 255, 255)
+            color = withAlpha(themeColors.inkSecondary, 44)
             strokeWidth = 2f
         }
         canvas.drawLine(plotLeft, plotBottom, plotRight, plotBottom, guidePaint)
         canvas.drawLine(plotLeft, plotTop + plotH * 0.5f, plotRight, plotTop + plotH * 0.5f, guidePaint)
 
         val dayLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#94A3B8")
-            textSize = 22f
+            color = themeColors.inkSecondary
+            textSize = 24f
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
         val barValPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#E2E8F0")
-            textSize = 19f
+            color = themeColors.inkPrimary
+            textSize = 20f
             textAlign = Paint.Align.CENTER
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
 
         for (i in 0 until 7) {
             val mins = report.dailyMinutes.getOrElse(i) { 0 }
             val cx = plotLeft + colW * (i + 0.5f)
-            val barW = colW * 0.48f
-            val frac = if (mins > 0) (mins.toFloat() / maxMin.toFloat()).coerceIn(0.06f, 1f) else 0f
+            val barW = colW * 0.50f
+            val frac = if (mins > 0) (mins.toFloat() / maxMin.toFloat()).coerceIn(0.08f, 1f) else 0f
             val barH = plotH * frac
 
-            // Muted background track
-            val trackRect = RectF(cx - barW / 2f, plotTop, cx + barW / 2f, plotBottom)
             val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.argb(22, 255, 255, 255)
+                color = if (themeColors.isLight) Color.parseColor("#E2E8F0") else Color.argb(30, 255, 255, 255)
             }
-            canvas.drawRoundRect(trackRect, 14f, 14f, trackPaint)
+            canvas.drawRoundRect(RectF(cx - barW / 2f, plotTop, cx + barW / 2f, plotBottom), 16f, 16f, trackPaint)
 
             if (barH > 0f) {
                 val barRect = RectF(cx - barW / 2f, plotBottom - barH, cx + barW / 2f, plotBottom)
                 val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     shader = LinearGradient(
-                        cx,
-                        plotBottom - barH,
-                        cx,
-                        plotBottom,
-                        Color.parseColor("#F43F5E"),
-                        Color.parseColor("#BE123C"),
+                        cx, plotBottom - barH, cx, plotBottom,
+                        intArrayOf(themeColors.accentStart, themeColors.accentEnd),
+                        null,
                         Shader.TileMode.CLAMP
                     )
                 }
-                canvas.drawRoundRect(barRect, 14f, 14f, barPaint)
+                canvas.drawRoundRect(barRect, 16f, 16f, barPaint)
                 canvas.drawText(
                     if (mins >= 60) StudyFlowUiState.formatMinutesCompact(mins) else "${mins}m",
                     cx,
-                    (plotBottom - barH - 12f).coerceAtLeast(plotTop - 6f),
+                    (plotBottom - barH - 14f).coerceAtLeast(plotTop - 4f),
                     barValPaint
                 )
             }
 
-            canvas.drawText(report.dayLabels.getOrElse(i) { "" }, cx, plotBottom + 42f, dayLabelPaint)
+            canvas.drawText(report.dayLabels.getOrElse(i) { "" }, cx, plotBottom + 48f, dayLabelPaint)
         }
 
-        // 7. Footer Tagline
-        val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#64748B")
-            textSize = 22f
-            textAlign = Paint.Align.CENTER
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
-        }
-        canvas.drawText(
-            "Tracked natively with StudyFlow · Focus deeper, build momentum",
-            CARD_WIDTH / 2f,
-            1256f,
-            footerPaint
+        // 7. Subtle "Made with StudyFlow" Footer Badge
+        val footerPill = RectF(CARD_WIDTH / 2f - 230f, 1744f, CARD_WIDTH / 2f + 230f, 1816f)
+        drawGlassRect(
+            canvas, footerPill, 36f,
+            withAlpha(themeColors.inkPrimary, if (themeColors.isLight) 12 else 22),
+            themeColors.cardStroke
         )
+        val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = themeColors.inkPrimary
+            textSize = 26f
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        canvas.drawText("Made with StudyFlow", footerPill.centerX(), 1790f, footerPaint)
 
         return bitmap
     }
 
-    fun shareReportPng(context: Context, report: WeeklyReportData): Result<Unit> {
+    fun shareReportPng(
+        context: Context,
+        report: WeeklyReportData,
+        themeColors: PosterThemeColors = PosterThemeColors.defaultFor(isLightStyle = false)
+    ): Result<Unit> {
         return runCatching {
-            val bitmap = renderBitmap(report)
+            val bitmap = renderBitmap(report, themeColors)
             val dir = File(context.cacheDir, "reports").apply { mkdirs() }
             val safeName = report.title.lowercase().replace(" ", "_")
             val file = File(dir, "studyflow_${safeName}_${System.currentTimeMillis()}.png")
@@ -336,9 +348,13 @@ object WeeklyReportCardGenerator {
         }
     }
 
-    fun saveReportPngToGallery(context: Context, report: WeeklyReportData): Result<String> {
+    fun saveReportPngToGallery(
+        context: Context,
+        report: WeeklyReportData,
+        themeColors: PosterThemeColors = PosterThemeColors.defaultFor(isLightStyle = false)
+    ): Result<String> {
         return runCatching {
-            val bitmap = renderBitmap(report)
+            val bitmap = renderBitmap(report, themeColors)
             val safeName = report.title.lowercase().replace(" ", "_")
             val fileName = "StudyFlow_${safeName}_${System.currentTimeMillis()}.png"
 
@@ -377,16 +393,12 @@ object WeeklyReportCardGenerator {
         }
     }
 
+    private fun withAlpha(color: Int, alpha: Int): Int =
+        Color.argb(alpha.coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color))
+
     private fun drawRadialGlow(canvas: Canvas, cx: Float, cy: Float, radius: Float, color: Int) {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = RadialGradient(
-                cx,
-                cy,
-                radius,
-                color,
-                Color.TRANSPARENT,
-                Shader.TileMode.CLAMP
-            )
+            shader = RadialGradient(cx, cy, radius, color, Color.TRANSPARENT, Shader.TileMode.CLAMP)
         }
         canvas.drawCircle(cx, cy, radius, paint)
     }
@@ -404,70 +416,23 @@ object WeeklyReportCardGenerator {
         }
         canvas.drawRoundRect(rect, cornerRadius, cornerRadius, fillPaint)
 
-        // Liquid Glass layered diagonal sheen fill
-        val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            shader = LinearGradient(
-                rect.left,
-                rect.top,
-                rect.right,
-                rect.bottom,
-                intArrayOf(
-                    Color.argb(32, 255, 255, 255),
-                    Color.argb(10, 255, 255, 255),
-                    Color.argb(28, 244, 63, 94)
-                ),
-                floatArrayOf(0f, 0.48f, 1f),
-                Shader.TileMode.CLAMP
-            )
-        }
-        canvas.drawRoundRect(rect, cornerRadius, cornerRadius, sheenPaint)
-
-        // Specular diagonal rim stroke
         val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = 2.4f
-            shader = LinearGradient(
-                rect.left,
-                rect.top,
-                rect.right,
-                rect.bottom,
-                intArrayOf(
-                    Color.argb(96, 255, 255, 255),
-                    strokeColor,
-                    Color.argb(46, 255, 255, 255)
-                ),
-                floatArrayOf(0f, 0.5f, 1f),
-                Shader.TileMode.CLAMP
-            )
+            color = strokeColor
         }
         canvas.drawRoundRect(rect, cornerRadius, cornerRadius, strokePaint)
     }
 
-    private fun drawStudyFlowLogo(canvas: Canvas, left: Float, top: Float, size: Float) {
+    private fun drawStudyFlowLogo(canvas: Canvas, left: Float, top: Float, size: Float, accent: Int) {
         val cx = left + size / 2f
         val cy = top + size * 0.54f
         val r = size * 0.35f
         val stroke = (size * 0.068f).coerceAtLeast(3f)
-        val red = Color.parseColor("#F43F5E")
-        val deepRed = Color.parseColor("#DE082C")
 
-        // Obsidian black rounded backing matching unified logo (no outer double border)
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#0B0B0F") }
         canvas.drawRoundRect(RectF(left, top, left + size, top + size), size * 0.24f, size * 0.24f, bgPaint)
 
-        // Crown
-        val crownPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = deepRed }
-        canvas.drawRect(cx - size * 0.045f, top + size * 0.105f, cx + size * 0.045f, top + size * 0.195f, crownPaint)
-        crownPaint.color = red
-        canvas.drawRoundRect(
-            RectF(cx - size * 0.095f, top + size * 0.065f, cx + size * 0.095f, top + size * 0.127f),
-            size * 0.028f,
-            size * 0.028f,
-            crownPaint
-        )
-
-        // Dial face & white ring
         val facePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#14151B") }
         canvas.drawCircle(cx, cy, r, facePaint)
         val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -477,51 +442,38 @@ object WeeklyReportCardGenerator {
         }
         canvas.drawCircle(cx, cy, r, ringPaint)
 
-        // Red arc accent
         val arcInset = stroke * 0.9f
         val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = stroke * 0.72f
-            color = red
+            color = accent
         }
         canvas.drawArc(RectF(cx - r + arcInset, cy - r + arcInset, cx + r - arcInset, cy + r - arcInset), -85f, 82f, false, arcPaint)
 
-        // 12 ticks
         val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             strokeCap = Paint.Cap.ROUND
+            strokeWidth = stroke * 0.42f
         }
-        for (i in 0 until 12) {
-            val angle = (i * 30.0 - 90.0) * (PI / 180.0)
-            val major = i % 3 == 0
-            val inner = r * if (major) 0.68f else 0.72f
-            val outer = r * 0.84f
-            tickPaint.strokeWidth = stroke * if (major) 0.52f else 0.32f
+        for (i in 0 until 4) {
+            val angle = (i * 90.0 - 90.0) * (PI / 180.0)
             canvas.drawLine(
-                cx + cos(angle).toFloat() * inner,
-                cy + sin(angle).toFloat() * inner,
-                cx + cos(angle).toFloat() * outer,
-                cy + sin(angle).toFloat() * outer,
+                cx + cos(angle).toFloat() * r * 0.66f,
+                cy + sin(angle).toFloat() * r * 0.66f,
+                cx + cos(angle).toFloat() * r * 0.84f,
+                cy + sin(angle).toFloat() * r * 0.84f,
                 tickPaint
             )
         }
 
-        // Hands
         val handPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             strokeCap = Paint.Cap.ROUND
-            strokeWidth = stroke * 0.60f
+            strokeWidth = stroke * 0.56f
         }
-        canvas.drawLine(cx, cy, cx - r * 0.36f, cy - r * 0.25f, handPaint)
-        handPaint.strokeWidth = stroke * 0.48f
-        canvas.drawLine(cx, cy, cx + r * 0.44f, cy - r * 0.44f, handPaint)
-        handPaint.color = red
-        handPaint.strokeWidth = stroke * 0.34f
-        canvas.drawLine(cx, cy, cx - r * 0.38f, cy + r * 0.48f, handPaint)
-
-        val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
-        canvas.drawCircle(cx, cy, stroke * 0.72f, dotPaint)
-        dotPaint.color = Color.parseColor("#0E0F14")
-        canvas.drawCircle(cx, cy, stroke * 0.32f, dotPaint)
+        canvas.drawLine(cx, cy, cx + r * 0.42f, cy - r * 0.42f, handPaint)
+        handPaint.color = accent
+        handPaint.strokeWidth = stroke * 0.36f
+        canvas.drawLine(cx, cy, cx - r * 0.34f, cy + r * 0.44f, handPaint)
     }
 }

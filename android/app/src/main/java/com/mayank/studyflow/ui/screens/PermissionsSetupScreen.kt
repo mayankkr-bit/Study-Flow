@@ -109,6 +109,9 @@ fun PermissionsSetupScreen(
         val haptics = LocalHapticsHelper.current
 
         var status by remember { mutableStateOf(PermissionsHelper.snapshot(context)) }
+        var batteryUnrestricted by remember {
+            mutableStateOf(PermissionsHelper.isIgnoringBatteryOptimizations(context))
+        }
         var expandedCardId by remember { mutableStateOf<String?>(null) }
         var showAccessibilityDisclosure by remember { mutableStateOf(false) }
 
@@ -116,6 +119,7 @@ fun PermissionsSetupScreen(
             val observer = LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_RESUME) {
                     status = PermissionsHelper.snapshot(context)
+                    batteryUnrestricted = PermissionsHelper.isIgnoringBatteryOptimizations(context)
                 }
             }
             lifecycleOwner.lifecycle.addObserver(observer)
@@ -312,6 +316,83 @@ fun PermissionsSetupScreen(
                             showAccessibilityDisclosure = true
                         }
                     )
+
+                    // 5. Battery Optimization Check (Vivo / Xiaomi / Samsung background reliability)
+                    GlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(16.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        (if (batteryUnrestricted) Color(0xFF10B981) else Color(0xFFF59E0B)).copy(alpha = 0.16f)
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (batteryUnrestricted) Icons.Rounded.VerifiedUser else Icons.Rounded.Security,
+                                    contentDescription = null,
+                                    tint = if (batteryUnrestricted) Color(0xFF10B981) else Color(0xFFF59E0B),
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Battery Optimization",
+                                    color = colors.textPrimary,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (batteryUnrestricted) {
+                                        "Unrestricted — timers & blocker stay reliable."
+                                    } else {
+                                        "Allow unrestricted background use so Vivo, Xiaomi, or Samsung never kills Focus Blocker."
+                                    },
+                                    color = colors.textSecondary,
+                                    fontSize = 11.5.sp,
+                                    lineHeight = 16.sp
+                                )
+                            }
+                            if (!batteryUnrestricted) {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = Color(0xFFF59E0B),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable {
+                                            haptics.tap()
+                                            PermissionsHelper.openBatteryOptimizationSettings(context)
+                                        }
+                                ) {
+                                    Text(
+                                        text = "Fix",
+                                        color = Color(0xFF0F172A),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                    )
+                                }
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = null,
+                                    tint = Color(0xFF10B981),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
 
                     // Reassurance footer note
                     Row(

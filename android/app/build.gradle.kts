@@ -87,7 +87,7 @@ android {
     val resolvedBannerAdUnitId = System.getenv("ADMOB_BANNER_AD_UNIT_ID")
         ?.trim()
         ?.takeIf { it.isNotBlank() }
-        ?: "YOUR_REAL_BANNER_AD_UNIT_ID"
+        .orEmpty()
     val resolvedInterstitialAdUnitId = System.getenv("ADMOB_INTERSTITIAL_AD_UNIT_ID")
         ?.trim()
         .orEmpty()
@@ -99,11 +99,11 @@ android {
         debug {
             isMinifyEnabled = false
             isDebuggable = true
-            buildConfigField("boolean", "USE_TEST_ADS", "false")
-            buildConfigField("String", "REWARDED_AD_UNIT_ID", "\"ca-app-pub-5819250339610214/3124613828\"")
-            buildConfigField("String", "BANNER_AD_UNIT_ID", "\"$resolvedBannerAdUnitId\"")
-            buildConfigField("String", "INTERSTITIAL_AD_UNIT_ID", "\"$resolvedInterstitialAdUnitId\"")
-            buildConfigField("String", "REWARDED_INTERSTITIAL_AD_UNIT_ID", "\"$resolvedRewardedInterstitialAdUnitId\"")
+            buildConfigField("boolean", "USE_TEST_ADS", "true")
+            buildConfigField("String", "BANNER_AD_UNIT_ID", "\"ca-app-pub-3940256099942544/6300978111\"")
+            buildConfigField("String", "INTERSTITIAL_AD_UNIT_ID", "\"ca-app-pub-3940256099942544/1033173712\"")
+            buildConfigField("String", "REWARDED_AD_UNIT_ID", "\"ca-app-pub-3940256099942544/5224354917\"")
+            buildConfigField("String", "REWARDED_INTERSTITIAL_AD_UNIT_ID", "\"ca-app-pub-3940256099942544/5354046379\"")
         }
         release {
             // Shrink code & unused resources for smaller Play Store APK/AAB (protected by proguard-rules.pro)

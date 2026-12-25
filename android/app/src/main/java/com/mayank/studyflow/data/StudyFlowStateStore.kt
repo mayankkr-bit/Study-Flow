@@ -2072,6 +2072,60 @@ class StudyFlowStateStore(context: Context) {
         )
     }
 
+    /**
+     * Inserts StudyFlow Intelligence's generated balanced Pomodoro/Deep-Focus blocks straight
+     * into PlanScreen (replacing any earlier smart blocks for today) and syncs matching due-today
+     * tasks into CalendarScreen so the user's whole day aligns offline.
+     */
+    fun applySmartSchedule(availableHours: Int, smartBlocks: List<StudyBlock>) {
+        if (smartBlocks.isEmpty()) return
+        val snappedHours = availableHours.toFloat().coerceIn(1f, 12f)
+        val todayKey = currentDayKey()
+
+        _uiState.update { st ->
+            val keptBlocks = st.planner.generatedBlocks.filterNot {
+                it.id.startsWith("smart_") && it.dayKey == todayKey
+            }
+            val mergedBlocks = smartBlocks + keptBlocks
+            st.copy(
+                planner = st.planner.copy(
+                    dailyHoursLimit = snappedHours,
+                    generatedBlocks = mergedBlocks
+                )
+            )
+        }
+        mergeJson { json -> json.put("plannerDailyHours", snappedHours.toDouble()) }
+
+        // Add lightweight Calendar/Tasks entries for each unique block subject (avoid duplicates)
+        val existingTitlesLower = _uiState.value.tasks
+            .filter { !it.completed && it.dueDateKey == todayKey }
+            .map { it.title.lowercase(Locale.ROOT) }
+            .toMutableSet()
+
+        smartBlocks.take(4).forEach { block ->
+            val candidateTitle = "Focus: ${block.subjectName} (${block.recommendedMinutes}m)"
+            val key = candidateTitle.lowercase(Locale.ROOT)
+            if (existingTitlesLower.add(key)) {
+                val matchingSubject = _uiState.value.subjects.firstOrNull {
+                    it.name.equals(block.subjectName, ignoreCase = true)
+                }
+                val priority = when (block.difficulty) {
+                    SubjectDifficulty.HARD -> TaskPriority.HIGH
+                    SubjectDifficulty.MEDIUM -> TaskPriority.MEDIUM
+                    SubjectDifficulty.EASY -> TaskPriority.LOW
+                }
+                saveTask(
+                    existingId = null,
+                    title = candidateTitle,
+                    subjectId = matchingSubject?.id,
+                    priority = priority,
+                    durationMinutes = block.recommendedMinutes,
+                    dueDateKey = block.dayKey
+                )
+            }
+        }
+    }
+
     private fun generateAdaptiveStudyBlocks(
         dailyHoursLimit: Float,
         restDays: Set<Int>,

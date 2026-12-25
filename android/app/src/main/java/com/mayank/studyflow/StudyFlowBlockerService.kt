@@ -98,7 +98,7 @@ class StudyFlowBlockerService : AccessibilityService() {
             if (matchedFeedLabel != null) {
                 lastShortsBackMs = now
                 BlockerStore.recordBlockEvent(this)
-                performGlobalAction(GLOBAL_ACTION_BACK)
+                runCatching { performGlobalAction(GLOBAL_ACTION_BACK) }
                 mainHandler.post {
                     runCatching {
                         Toast.makeText(
@@ -111,12 +111,20 @@ class StudyFlowBlockerService : AccessibilityService() {
             }
         } catch (_: Throwable) {
         } finally {
-            runCatching { root.recycle() }
+            safeRecycleNode(root)
         }
     }
 
     override fun onInterrupt() {
         // Nothing stateful to hold
+    }
+
+    @Suppress("DEPRECATION")
+    private fun safeRecycleNode(node: AccessibilityNodeInfo?) {
+        if (node == null) return
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {
+            runCatching { node.recycle() }
+        }
     }
 
     private fun shouldIgnorePackage(pkg: String): Boolean {
@@ -177,7 +185,7 @@ class StudyFlowBlockerService : AccessibilityService() {
                 null
             }
             if (!hits.isNullOrEmpty()) {
-                hits.forEach { runCatching { it.recycle() } }
+                hits.forEach { hit -> safeRecycleNode(hit) }
                 return feedLabel
             }
         }
@@ -191,23 +199,33 @@ class StudyFlowBlockerService : AccessibilityService() {
             while (stack.isNotEmpty() && visited < MAX_SCAN_NODES) {
                 val (node, depth) = stack.removeLast()
                 visited++
-                val viewId = node.viewIdResourceName?.lowercase().orEmpty()
+                val viewId = try {
+                    node.viewIdResourceName?.lowercase().orEmpty()
+                } catch (_: Throwable) {
+                    ""
+                }
                 if (viewId.isNotEmpty() && targetViewIds.any { viewId.contains(it.substringAfter(":id/")) }) {
                     return feedLabel
                 }
                 if (depth < MAX_SCAN_DEPTH) {
-                    val count = node.childCount
+                    val count = try {
+                        node.childCount.coerceIn(0, 64)
+                    } catch (_: Throwable) {
+                        0
+                    }
                     for (i in 0 until count) {
                         val child = try { node.getChild(i) } catch (_: Throwable) { null }
-                        if (child != null) {
+                        if (child != null && child !== root) {
                             ownedToRecycle.add(child)
                             stack.add(child to (depth + 1))
                         }
                     }
                 }
             }
+        } catch (_: Throwable) {
+            // Gracefully survive rapid OEM window teardown during traversal
         } finally {
-            ownedToRecycle.forEach { runCatching { it.recycle() } }
+            ownedToRecycle.forEach { child -> safeRecycleNode(child) }
         }
         return null
     }

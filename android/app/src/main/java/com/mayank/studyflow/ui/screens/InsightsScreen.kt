@@ -85,6 +85,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -113,6 +114,7 @@ import com.mayank.studyflow.data.StudySessionLog
 import com.mayank.studyflow.data.SubjectTimeSlice
 import com.mayank.studyflow.data.WeeklyDayComparison
 import com.mayank.studyflow.data.WeeklyReportData
+import com.mayank.studyflow.ui.components.StudyFlowIntelligenceCard
 import com.mayank.studyflow.ui.components.StudyFlowLogo
 import com.mayank.studyflow.ui.insights.DailyMomentumCardGenerator
 import com.mayank.studyflow.ui.insights.WeeklyReportCardGenerator
@@ -141,6 +143,8 @@ fun InsightsScreen(
     onOpenShop: () -> Unit,
     onOpenCompete: () -> Unit = {},
     onOpenCalendar: () -> Unit = {},
+    onOpenPlan: () -> Unit = {},
+    onApplySmartSchedule: (Int, List<com.mayank.studyflow.data.StudyBlock>) -> Unit = { _, _ -> },
     onShowToast: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -174,6 +178,19 @@ fun InsightsScreen(
                     fontSize = 12.5.sp
                 )
             }
+        }
+
+        // 0a. On-Device StudyFlow Intelligence Daily Study Brief & 1-Tap Smart Schedule Builder
+        item(key = "studyflow_intelligence_brief") {
+            StudyFlowIntelligenceCard(
+                state = state,
+                onBuildTodayPlan = { hrs, blocks ->
+                    onApplySmartSchedule(hrs, blocks)
+                    onShowToast("Added ${blocks.size} smart blocks (${hrs}h) to Plan & Calendar")
+                },
+                onOpenPlanTab = onOpenPlan,
+                initiallyExpanded = true
+            )
         }
 
         // 0. Swipeable "Weekly Story" Highlight Cards with Animated Roll-Up stats
@@ -2438,9 +2455,21 @@ private fun WeeklyReportCardSection(
                 enabled = !isExporting,
                 onClick = {
                     isExporting = true
+                    val posterTheme = com.mayank.studyflow.ui.insights.PosterThemeColors(
+                        bgTop = colors.bgPrimary.toArgb(),
+                        bgMid = colors.bgSecondary.toArgb(),
+                        bgBottom = colors.bgPrimary.toArgb(),
+                        cardFill = colors.cardSurfaceElevated.toArgb(),
+                        cardStroke = colors.cardBorder.toArgb(),
+                        inkPrimary = colors.textPrimary.toArgb(),
+                        inkSecondary = colors.textSecondary.toArgb(),
+                        accentStart = colors.accentStart.toArgb(),
+                        accentEnd = colors.accentEnd.toArgb(),
+                        isLight = colors.isLight
+                    )
                     scope.launch {
                         val res = withContext(Dispatchers.Default) {
-                            WeeklyReportCardGenerator.shareReportPng(context, selectedReport)
+                            WeeklyReportCardGenerator.shareReportPng(context, selectedReport, posterTheme)
                         }
                         isExporting = false
                         res.onFailure {
@@ -2458,7 +2487,7 @@ private fun WeeklyReportCardSection(
                     modifier = Modifier.size(15.dp)
                 )
                 Text(
-                    text = if (isExporting) "..." else "PNG",
+                    text = if (isExporting) "..." else "Share 9:16",
                     color = Color.White,
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Bold,
@@ -2473,9 +2502,21 @@ private fun WeeklyReportCardSection(
                     .clip(RoundedCornerShape(50))
                     .clickable(enabled = !isExporting) {
                         isExporting = true
+                        val posterTheme = com.mayank.studyflow.ui.insights.PosterThemeColors(
+                            bgTop = colors.bgPrimary.toArgb(),
+                            bgMid = colors.bgSecondary.toArgb(),
+                            bgBottom = colors.bgPrimary.toArgb(),
+                            cardFill = colors.cardSurfaceElevated.toArgb(),
+                            cardStroke = colors.cardBorder.toArgb(),
+                            inkPrimary = colors.textPrimary.toArgb(),
+                            inkSecondary = colors.textSecondary.toArgb(),
+                            accentStart = colors.accentStart.toArgb(),
+                            accentEnd = colors.accentEnd.toArgb(),
+                            isLight = colors.isLight
+                        )
                         scope.launch {
                             val res = withContext(Dispatchers.IO) {
-                                WeeklyReportCardGenerator.saveReportPngToGallery(context, selectedReport)
+                                WeeklyReportCardGenerator.saveReportPngToGallery(context, selectedReport, posterTheme)
                             }
                             isExporting = false
                             res.onSuccess {
@@ -2535,7 +2576,7 @@ private fun TodayFocusCardSection(
         SectionHeaderRow(
             icon = Icons.Rounded.Bolt,
             title = strings.dailyCardTitle,
-            badgeText = "1080×1080 PNG"
+            badgeText = "9:16 Story PNG"
         )
         Spacer(modifier = Modifier.height(10.dp))
         Row(
@@ -2564,6 +2605,25 @@ private fun TodayFocusCardSection(
             enabled = !isSharing,
             onClick = {
                 isSharing = true
+                val matchesActive = useLightStyle == colors.isLight
+                val posterTheme = if (matchesActive) {
+                    com.mayank.studyflow.ui.insights.PosterThemeColors(
+                        bgTop = colors.bgPrimary.toArgb(),
+                        bgMid = colors.bgSecondary.toArgb(),
+                        bgBottom = colors.bgPrimary.toArgb(),
+                        cardFill = colors.cardSurfaceElevated.toArgb(),
+                        cardStroke = colors.cardBorder.toArgb(),
+                        inkPrimary = colors.textPrimary.toArgb(),
+                        inkSecondary = colors.textSecondary.toArgb(),
+                        accentStart = colors.accentStart.toArgb(),
+                        accentEnd = colors.accentEnd.toArgb(),
+                        isLight = colors.isLight
+                    )
+                } else {
+                    com.mayank.studyflow.ui.insights.PosterThemeColors.defaultFor(useLightStyle)
+                }
+                val weekMins = state.insights.thisWeekReport.dailyMinutes
+                val weekLbls = state.insights.thisWeekReport.dayLabels
                 scope.launch {
                     val res = withContext(Dispatchers.Default) {
                         DailyMomentumCardGenerator.shareDailyCardPng(
@@ -2574,7 +2634,10 @@ private fun TodayFocusCardSection(
                             focusScore = state.insights.focusScore,
                             level = state.insights.thisWeekReport.level,
                             rankName = state.insights.thisWeekReport.rankName,
-                            isLightStyle = useLightStyle
+                            isLightStyle = useLightStyle,
+                            weeklyMinutes = weekMins,
+                            weeklyLabels = weekLbls,
+                            themeColors = posterTheme
                         )
                     }
                     isSharing = false

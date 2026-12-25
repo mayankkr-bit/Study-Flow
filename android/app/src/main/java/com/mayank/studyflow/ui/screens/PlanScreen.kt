@@ -79,6 +79,7 @@ import com.mayank.studyflow.data.StudyFlowUiState
 import com.mayank.studyflow.data.SubjectDifficulty
 import com.mayank.studyflow.ui.components.EmptyStateKind
 import com.mayank.studyflow.ui.components.MinimalEmptyStateArt
+import com.mayank.studyflow.ui.components.StudyFlowIntelligenceChip
 import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.GradientPillButton
 import com.mayank.studyflow.ui.theme.LocalAppStrings
@@ -103,6 +104,7 @@ fun PlanScreen(
     onDeleteTarget: (String) -> Unit,
     onStartStudyBlock: (StudyBlock) -> Unit,
     onConvertBlockToTask: (StudyBlock) -> Unit,
+    onApplySmartSchedule: (Int, List<StudyBlock>) -> Unit = { _, _ -> },
     onShowToast: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -144,6 +146,17 @@ fun PlanScreen(
                     fontSize = 12.sp
                 )
             }
+        }
+
+        // 0. Compact StudyFlow Intelligence Quick-Glance Chip
+        item(key = "intelligence_quick_chip") {
+            StudyFlowIntelligenceChip(
+                state = state,
+                onQuickBuildPlan = { hrs, blocks ->
+                    onApplySmartSchedule(hrs, blocks)
+                    onShowToast("Built ${blocks.size} smart blocks for today (${hrs}h)")
+                }
+            )
         }
 
         // 1. Adaptive Study Planner Settings Card

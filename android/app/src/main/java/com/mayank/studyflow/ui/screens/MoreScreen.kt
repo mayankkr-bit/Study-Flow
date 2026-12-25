@@ -298,6 +298,7 @@ fun MoreScreen(
     var languagePickerOpen by remember { mutableStateOf(false) }
     var accountExpanded by remember { mutableStateOf(false) }
     var deleteAccountDialogOpen by remember { mutableStateOf(false) }
+    var deleteAccountConfirmStep by remember { mutableStateOf(1) }
     var editProfileDialogOpen by remember { mutableStateOf(false) }
     var editNameInput by remember { mutableStateOf("") }
     var editGenderInput by remember { mutableStateOf("prefer_not_to_say") }
@@ -2289,6 +2290,7 @@ fun MoreScreen(
                                     .clip(RoundedCornerShape(50))
                                     .clickable(enabled = !cloud.isBusy) {
                                         tapHaptic()
+                                        deleteAccountConfirmStep = 1
                                         deleteAccountDialogOpen = true
                                     },
                                 shape = RoundedCornerShape(50),
@@ -3292,20 +3294,28 @@ fun MoreScreen(
     }
 
     if (deleteAccountDialogOpen) {
+        val isFinalStep = deleteAccountConfirmStep >= 2
         AlertDialog(
-            onDismissRequest = { deleteAccountDialogOpen = false },
+            onDismissRequest = {
+                deleteAccountDialogOpen = false
+                deleteAccountConfirmStep = 1
+            },
             containerColor = colors.cardSurfaceElevated,
             title = {
                 Text(
-                    text = strings.moreDeleteAccountTitle,
-                    color = colors.textPrimary,
+                    text = if (isFinalStep) "Final Confirmation" else strings.moreDeleteAccountTitle,
+                    color = if (isFinalStep) colors.danger else colors.textPrimary,
                     fontWeight = FontWeight.Bold,
                     fontSize = 16.sp
                 )
             },
             text = {
                 Text(
-                    text = strings.moreDeleteAccountBody,
+                    text = if (isFinalStep) {
+                        "Your StudyFlow profile, cloud backups, leaderboard entry, and @username will be permanently deleted right now. This action cannot be undone."
+                    } else {
+                        "${strings.moreDeleteAccountBody}\n\nStep 1 of 2: Review before confirming permanent removal."
+                    },
                     color = colors.textSecondary,
                     fontSize = 13.sp,
                     lineHeight = 18.sp
@@ -3314,20 +3324,31 @@ fun MoreScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        haptics.confirm()
-                        deleteAccountDialogOpen = false
-                        onDeleteAccount()
+                        if (!isFinalStep) {
+                            haptics.tick()
+                            deleteAccountConfirmStep = 2
+                        } else {
+                            haptics.confirm()
+                            deleteAccountDialogOpen = false
+                            deleteAccountConfirmStep = 1
+                            onDeleteAccount()
+                        }
                     }
                 ) {
                     Text(
-                        text = strings.moreDeleteAccountConfirm,
+                        text = if (isFinalStep) strings.moreDeleteAccountConfirm else "Continue",
                         color = colors.danger,
                         fontWeight = FontWeight.Bold
                     )
                 }
             },
             dismissButton = {
-                TextButton(onClick = { deleteAccountDialogOpen = false }) {
+                TextButton(
+                    onClick = {
+                        deleteAccountDialogOpen = false
+                        deleteAccountConfirmStep = 1
+                    }
+                ) {
                     Text(
                         text = strings.commonCancel,
                         color = colors.textSecondary

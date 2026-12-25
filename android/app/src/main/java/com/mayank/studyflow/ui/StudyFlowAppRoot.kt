@@ -46,11 +46,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -106,8 +108,13 @@ import com.mayank.studyflow.ui.theme.PersonalizationCatalog
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
 import com.mayank.studyflow.ui.theme.appStringsFor
 import com.mayank.studyflow.ui.theme.liquidGlassSurface
+import com.mayank.studyflow.ui.insights.DailyMomentumCardGenerator
+import com.mayank.studyflow.ui.insights.PosterThemeColors
 import com.mayank.studyflow.ui.theme.rememberHapticsHelper
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Root Compose shell for StudyFlow (100% pure Kotlin + Jetpack Compose, NO WebView).
@@ -170,6 +177,7 @@ fun StudyFlowAppRoot(
     onDeletePlannerTarget: (String) -> Unit,
     onStartStudyBlock: (StudyBlock) -> Unit,
     onConvertBlockToTask: (StudyBlock) -> Unit,
+    onApplySmartSchedule: (Int, List<StudyBlock>) -> Unit = { _, _ -> },
     onSaveExam: (String?, String, Long, String, String, Boolean) -> Unit,
     onUpdateDailyReminder: (Boolean, Int, Int) -> Unit,
     onApplyLook: (CompleteLookPreset) -> Unit,
@@ -264,6 +272,7 @@ fun StudyFlowAppRoot(
         val colors = StudyFlowTheme.colors
         val strings = LocalAppStrings.current
         val context = LocalContext.current
+        val rootScope = rememberCoroutineScope()
         val density = LocalDensity.current
         val tabSlidePx = remember(density) { with(density) { 24.dp.roundToPx() } }
 
@@ -569,6 +578,8 @@ fun StudyFlowAppRoot(
                                     },
                                     onWatchFreezeAd = onWatchFreezeAd,
                                     onOpenCalendar = { onSelectTab(StudyTab.CALENDAR) },
+                                    onOpenPlan = { onSelectTab(StudyTab.PLAN) },
+                                    onApplySmartSchedule = onApplySmartSchedule,
                                     onReportSaved = onReportSaved,
                                     onShowToast = { toastMessage = it }
                                 )
@@ -594,6 +605,7 @@ fun StudyFlowAppRoot(
                                     onDeleteTarget = onDeletePlannerTarget,
                                     onStartStudyBlock = onStartStudyBlock,
                                     onConvertBlockToTask = onConvertBlockToTask,
+                                    onApplySmartSchedule = onApplySmartSchedule,
                                     onShowToast = { toastMessage = it }
                                 )
                                 StudyTab.CALENDAR -> CalendarScreen(
@@ -1127,7 +1139,39 @@ fun StudyFlowAppRoot(
                 onDismiss = onDismissSessionComplete,
                 onDoubleXpWithAd = onWatchDoubleXpAd,
                 onScheduleRevision = onScheduleRevision,
-                onSelectReflection = onSelectReflection
+                onSelectReflection = onSelectReflection,
+                onShareProgressCard = {
+                    val posterTheme = PosterThemeColors(
+                        bgTop = colors.bgPrimary.toArgb(),
+                        bgMid = colors.bgSecondary.toArgb(),
+                        bgBottom = colors.bgPrimary.toArgb(),
+                        cardFill = colors.cardSurfaceElevated.toArgb(),
+                        cardStroke = colors.cardBorder.toArgb(),
+                        inkPrimary = colors.textPrimary.toArgb(),
+                        inkSecondary = colors.textSecondary.toArgb(),
+                        accentStart = colors.accentStart.toArgb(),
+                        accentEnd = colors.accentEnd.toArgb(),
+                        isLight = colors.isLight
+                    )
+                    rootScope.launch {
+                        val res = withContext(Dispatchers.Default) {
+                            DailyMomentumCardGenerator.shareDailyCardPng(
+                                context = context,
+                                todayMinutes = state.todayMinutes,
+                                dailyGoalMinutes = state.dailyGoalMinutes,
+                                streakDays = state.streakDays,
+                                focusScore = state.insights.focusScore,
+                                level = state.rankInfo.level,
+                                rankName = state.rankInfo.rankName,
+                                isLightStyle = colors.isLight,
+                                weeklyMinutes = state.insights.thisWeekReport.dailyMinutes,
+                                weeklyLabels = state.insights.thisWeekReport.dayLabels,
+                                themeColors = posterTheme
+                            )
+                        }
+                        res.onFailure { toastMessage = strings.dailyCardFailed }
+                    }
+                }
             )
 
             // Calm Liquid Glass Welcome Back modal after > 15s away during an active Focus sprint

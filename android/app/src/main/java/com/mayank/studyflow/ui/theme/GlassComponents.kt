@@ -154,6 +154,19 @@ fun Modifier.liquidGlassSurface(
             lineTo((size.width - insetX).coerceAtLeast(insetX), y)
         }
 
+        val elevatedRadialBrush = if (elevated) {
+            Brush.radialGradient(
+                colors = listOf(
+                    accentTint.copy(alpha = if (isDark) 0.16f else 0.08f),
+                    Color.Transparent
+                ),
+                center = Offset(size.width * 0.92f, size.height * 0.08f),
+                radius = (size.maxDimension * 0.65f).coerceAtLeast(1f)
+            )
+        } else {
+            null
+        }
+
         onDrawBehind {
             if (elevated) {
                 drawRoundRect(
@@ -173,6 +186,9 @@ fun Modifier.liquidGlassSurface(
             }
             drawRoundRect(color = baseFill, cornerRadius = cr)
             drawRoundRect(brush = sheenBrush, cornerRadius = cr)
+            if (elevatedRadialBrush != null) {
+                drawRoundRect(brush = elevatedRadialBrush, cornerRadius = cr)
+            }
             drawPath(
                 path = glossPath,
                 brush = topGlossBrush,

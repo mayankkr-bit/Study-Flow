@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.SentimentSatisfied
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -105,6 +106,7 @@ fun SessionCompleteOverlay(
     onDoubleXpWithAd: () -> Unit = {},
     onScheduleRevision: (String) -> Boolean = { false },
     onSelectReflection: (String?, EnergyLevel) -> Unit = { _, _ -> },
+    onShareProgressCard: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val colors = StudyFlowTheme.colors
@@ -645,6 +647,43 @@ fun SessionCompleteOverlay(
                             Spacer(modifier = Modifier.height(10.dp))
                         } else {
                             Spacer(modifier = Modifier.height(4.dp))
+                        }
+
+                        if (isStudy && data.counted) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = colors.accentStart.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, colors.accentStart.copy(alpha = 0.40f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable(onClick = onShareProgressCard)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Share,
+                                        contentDescription = null,
+                                        tint = colors.accentStart,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Share Progress Card (9:16)",
+                                        color = colors.accentStart,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
                         }
 
                         if (showStartBreak) {

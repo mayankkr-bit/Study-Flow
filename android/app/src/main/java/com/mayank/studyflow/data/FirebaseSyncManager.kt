@@ -709,10 +709,14 @@ class FirebaseSyncManager(context: Context) {
     }
 
     /**
-     * Permanently deletes the user's Firestore document (`users/{uid}/studyflow/state`)
-     * and Firebase Auth user account (Play Store Account Deletion policy).
+     * Permanently deletes the user's Firestore data (`users/{uid}`, `users/{uid}/studyflow/*`,
+     * `leaderboard/{uid}`, and `usernames/{username}` if owned by `uid`) and Firebase Auth account
+     * (Play Store Account Deletion policy).
      */
-    suspend fun deleteAccount(): Result<Unit> {
+    suspend fun deleteAccount(username: String = ""): Result<Unit> =
+        deleteCurrentUserAccount(username = username)
+
+    suspend fun deleteCurrentUserAccount(username: String = ""): Result<Unit> {
         val user = currentFirebaseUser()
             ?: return Result.failure(IllegalStateException("Not signed in"))
         _accountState.update { it.copy(isBusy = true, statusMessage = null) }
@@ -720,17 +724,46 @@ class FirebaseSyncManager(context: Context) {
         return try {
             val db = firestoreDb()
             if (db != null) {
-                try {
-                    withContext(Dispatchers.IO) {
-                        db.collection("users")
-                            .document(user.uid)
-                            .collection("studyflow")
-                            .document("state")
-                            .delete()
-                            .awaitTask()
+                withContext(Dispatchers.IO) {
+                    val uid = user.uid
+                    val userDocRef = db.collection("users").document(uid)
+
+                    // 1. Resolve username from profile doc before deleting it
+                    val resolvedUsername = normalizeUsername(username).ifBlank {
+                        runCatching {
+                            val prof = userDocRef.collection("studyflow").document("profile").get().awaitTask()
+                            normalizeUsername(prof.getString("username").orEmpty())
+                        }.getOrDefault("")
                     }
-                } catch (_: Throwable) {
-                    // Proceed with auth deletion even if remote document does not exist
+
+                    // 2. Delete studyflow subcollection documents (state, profile)
+                    runCatching {
+                        userDocRef.collection("studyflow").document("state").delete().awaitTask()
+                    }
+                    runCatching {
+                        userDocRef.collection("studyflow").document("profile").delete().awaitTask()
+                    }
+
+                    // 2. Delete leaderboard entry
+                    runCatching {
+                        db.collection("leaderboard").document(uid).delete().awaitTask()
+                    }
+
+                    // 3. Delete owned username reservation
+                    if (resolvedUsername.isNotEmpty()) {
+                        runCatching {
+                            val nameRef = db.collection("usernames").document(resolvedUsername)
+                            val nameSnap = nameRef.get().awaitTask()
+                            if (nameSnap.exists() && nameSnap.getString("uid") == uid) {
+                                nameRef.delete().awaitTask()
+                            }
+                        }
+                    }
+
+                    // 4. Delete top-level user document
+                    runCatching {
+                        userDocRef.delete().awaitTask()
+                    }
                 }
             }
 

@@ -466,6 +466,7 @@ class MainActivity : ComponentActivity() {
                 onDeletePlannerTarget = { targetId -> stateStore.deletePlannerTarget(targetId) },
                 onStartStudyBlock = { block -> stateStore.startFocusForStudyBlock(block) },
                 onConvertBlockToTask = { block -> stateStore.convertBlockToTask(block) },
+                onApplySmartSchedule = { hrs, blocks -> stateStore.applySmartSchedule(hrs, blocks) },
                 onSaveExam = { existingId, name, colorHex, examDateKey, targetNotes, dailyReminderEnabled ->
                     stateStore.saveExam(
                         existingId = existingId,
@@ -986,8 +987,9 @@ class MainActivity : ComponentActivity() {
 
     private fun handleDeleteAccount() {
         autoSyncJob?.cancel()
+        val currentUsername = stateStore.uiState.value.personalization.username
         lifecycleScope.launch {
-            val result = syncManager.deleteAccount()
+            val result = syncManager.deleteCurrentUserAccount(username = currentUsername)
             if (result.isSuccess) {
                 stateStore.resetForDeletedAccount()
             }

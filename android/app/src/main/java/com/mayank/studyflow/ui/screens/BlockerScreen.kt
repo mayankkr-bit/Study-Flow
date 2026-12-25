@@ -182,10 +182,15 @@ fun BlockerScreen(
             }
         }
 
+        var batteryUnrestricted by remember {
+            mutableStateOf(PermissionsHelper.isIgnoringBatteryOptimizations(context))
+        }
+
         DisposableEffect(lifecycleOwner, context) {
             val observer = LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_RESUME) {
                     permStatus = PermissionsHelper.snapshot(context)
+                    batteryUnrestricted = PermissionsHelper.isIgnoringBatteryOptimizations(context)
                 }
             }
             lifecycleOwner.lifecycle.addObserver(observer)
@@ -360,6 +365,52 @@ fun BlockerScreen(
                             fontWeight = FontWeight.Bold,
                             maxLines = 1
                         )
+                    }
+                }
+
+                if (!batteryUnrestricted) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = Color(0xFFF59E0B).copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .padding(bottom = 10.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable {
+                                haptics.tap()
+                                PermissionsHelper.openBatteryOptimizationSettings(context)
+                            }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Shield,
+                                contentDescription = null,
+                                tint = Color(0xFFF59E0B),
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Disable battery limits so Blocker never stops in background.",
+                                color = colors.textPrimary,
+                                fontSize = 11.5.sp,
+                                lineHeight = 15.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "Fix",
+                                color = Color(0xFFF59E0B),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
 

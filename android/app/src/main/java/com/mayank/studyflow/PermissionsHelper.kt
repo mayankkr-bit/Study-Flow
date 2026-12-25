@@ -133,6 +133,35 @@ object PermissionsHelper {
         launchSafely(context, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
     }
 
+    fun isIgnoringBatteryOptimizations(context: Context): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                val pm = context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+                    ?: return true
+                pm.isIgnoringBatteryOptimizations(context.packageName)
+            } else {
+                true
+            }
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    fun openBatteryOptimizationSettings(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+            val launched = runCatching {
+                if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+            }.isSuccess
+            if (!launched) {
+                launchSafely(context, appDetailsIntent(context))
+            }
+        } else {
+            launchSafely(context, appDetailsIntent(context))
+        }
+    }
+
     private fun appDetailsIntent(context: Context): Intent =
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
             data = Uri.parse("package:${context.packageName}")
