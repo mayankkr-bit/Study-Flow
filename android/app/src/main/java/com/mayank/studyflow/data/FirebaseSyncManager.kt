@@ -709,7 +709,7 @@ class FirebaseSyncManager(context: Context) {
     }
 
     /**
-     * Permanently deletes the user's Firestore data (`users/{uid}`, `users/{uid}/studyflow/*`,
+     * Permanently deletes the user's Firestore data (`users/{uid}`, `users/{uid}/studyflow/state`, `profile`,
      * `leaderboard/{uid}`, and `usernames/{username}` if owned by `uid`) and Firebase Auth account
      * (Play Store Account Deletion policy).
      */
