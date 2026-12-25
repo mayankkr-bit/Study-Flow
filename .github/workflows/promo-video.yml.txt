@@ -1,0 +1,477 @@
+name: Auto-Generate & Upload YouTube Shorts
+
+on:
+  schedule:
+    - cron: '30 12 * * 2,5' # Every Tuesday & Friday at 6:00 PM IST
+  workflow_dispatch:
+    inputs:
+      app_name:
+        description: "App to promote"
+        required: false
+        default: "StudyFlow"
+        type: choice
+        options:
+          - "StudyFlow"
+          - "FocusLab"
+      privacy_status:
+        description: "YouTube upload privacy (private recommended for quick review)"
+        required: false
+        default: "private"
+        type: choice
+        options:
+          - "private"
+          - "unlisted"
+          - "public"
+
+permissions:
+  contents: read
+
+jobs:
+  promo-short:
+    name: Render & Upload StudyFlow Short (Screen Recording + FX)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install FFmpeg, Fonts & Offline TTS Fallback
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core espeak-ng
+
+      - name: Install Python packages
+        run: pip install --quiet pillow gtts google-api-python-client google-auth requests
+
+      - name: Generate AI Short with Screen Recordings & Visual FX
+        env:
+          APP_NAME: ${{ github.event.inputs.app_name || 'StudyFlow' }}
+          PRIVACY_STATUS: ${{ github.event.inputs.privacy_status || 'private' }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: |
+          python3 - << 'PYEOF'
+          import glob
+          import json
+          import os
+          import random
+          import subprocess
+          import textwrap
+          import time
+          import requests
+          from PIL import Image, ImageDraw, ImageFont
+          from gtts import gTTS
+          from google.oauth2.credentials import Credentials
+          from google.auth.transport.requests import Request
+          from googleapiclient.discovery import build
+          from googleapiclient.http import MediaFileUpload
+
+          APP_NAME = os.environ.get("APP_NAME", "StudyFlow").strip() or "StudyFlow"
+          PRIVACY_STATUS = os.environ.get("PRIVACY_STATUS", "private").strip() or "private"
+          GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
+          YT_CLIENT_ID = os.environ.get("YT_CLIENT_ID", "").strip()
+          YT_CLIENT_SECRET = os.environ.get("YT_CLIENT_SECRET", "").strip()
+          YT_REFRESH_TOKEN = os.environ.get("YT_REFRESH_TOKEN", "").strip()
+
+          PLAY_LINK = "https://play.google.com/store/apps/details?id=com.mayank.studyflow"
+
+          FALLBACK_SCRIPTS = [
+              {
+                  "title": f"Stop Losing 3 Hours a Day to Reels | {APP_NAME} #Shorts",
+                  "description": (
+                      f"Lock in for your exams with {APP_NAME} — the free Pomodoro study timer, App & Reels/Shorts Blocker, and Exam Planner for Android.\n\n"
+                      f"Download {APP_NAME} on Google Play:\n{PLAY_LINK}\n\n"
+                      "What you get inside:\n"
+                      "- Block YouTube Shorts, Instagram Reels & distracting apps\n"
+                      "- Strict Mode & Pomodoro focus timer with offline ambient sounds\n"
+                      "- Daily streaks, XP, interactive study insights & live focus rooms\n\n"
+                      "#Shorts #StudyFlow #StudyMotivation #JEE #NEET #Pomodoro #AppBlocker #StudentLife"
+                  ),
+                  "comment": f"Ready to stop doomscrolling and lock in? Download {APP_NAME} free on Google Play here: {PLAY_LINK}",
+                  "tags": ["Shorts", "StudyFlow", "Pomodoro", "AppBlocker", "StudyTips", "JEE", "NEET", "Productivity"],
+                  "scenes": [
+                      {"badge": "THE PROBLEM", "headline": "Losing 3 Hours a Day to Reels?", "subtext": "One quick break turns into midnight.", "voiceover": "Still losing three hours every day to endless Reels and Shorts?"},
+                      {"badge": "THE FIX", "headline": "Block Reels & Shorts Automatically", "subtext": "Keep YouTube for lectures. Kill the scroll.", "voiceover": "StudyFlow automatically blocks YouTube Shorts and Instagram Reels while you study."},
+                      {"badge": "STAY LOCKED IN", "headline": "Pomodoro + Strict Focus Mode", "subtext": "Offline ambient sounds & daily streaks.", "voiceover": "Start a clean Pomodoro session with Strict Mode, offline focus sounds, and streak tracking."},
+                      {"badge": "FREE ON ANDROID", "headline": f"Download {APP_NAME} Today", "subtext": "Link in Description & Comments", "voiceover": f"Tap the Google Play link in the description or comments to download {APP_NAME} free today."}
+                  ]
+              },
+              {
+                  "title": f"How Toppers Study 8 Hours Without Distraction | {APP_NAME} #Shorts",
+                  "description": (
+                      f"Build unstoppable exam focus with {APP_NAME} — Pomodoro Timer, Strict Mode, App Blocker & Study Insights.\n\n"
+                      f"Download {APP_NAME} on Google Play:\n{PLAY_LINK}\n\n"
+                      "#Shorts #StudyFlow #JEE2028 #NEET #UPSC #StudyTimer #DeepFocus #StudentProductivity"
+                  ),
+                  "comment": f"Start your 7-day focus streak today! Download {APP_NAME} free on Google Play: {PLAY_LINK}",
+                  "tags": ["Shorts", "StudyFlow", "DeepFocus", "StudyTimer", "JEE", "NEET", "ExamPrep"],
+                  "scenes": [
+                      {"badge": "EXAM REALITY", "headline": "Your Phone Is Stealing Your Rank", "subtext": "Every notification resets deep focus.", "voiceover": "Every single phone notification steals twenty minutes of your deep focus."},
+                      {"badge": "STRICT MODE", "headline": "Lock Distracting Apps Away", "subtext": "No loopholes until your timer ends.", "voiceover": "Turn on StudyFlow Strict Mode to block social media and Reels until your session finishes."},
+                      {"badge": "TRACK GROWTH", "headline": "Visual Streaks & Focus Heatmaps", "subtext": "See every hour you invest daily.", "voiceover": "Watch your daily hours, study streaks, and consistency heatmap grow every single week."},
+                      {"badge": "TRY IT FREE", "headline": f"Get {APP_NAME} on Google Play", "subtext": "Link pinned in Comments & Description", "voiceover": f"Grab {APP_NAME} free on Google Play using the link right below and start focusing now."}
+                  ]
+              },
+              {
+                  "title": f"1 Free App Every JEE & NEET Student Needs | {APP_NAME} #Shorts",
+                  "description": (
+                      f"Turn your Android phone into a distraction-free study machine with {APP_NAME}.\n\n"
+                      f"Download {APP_NAME} on Google Play:\n{PLAY_LINK}\n\n"
+                      "#Shorts #StudyFlow #JEE #NEET #Boards #FocusTimer #ReelsBlocker"
+                  ),
+                  "comment": f"Try {APP_NAME} for your next 50-minute study block! Free on Google Play: {PLAY_LINK}",
+                  "tags": ["Shorts", "StudyFlow", "JEE", "NEET", "FocusTimer", "ReelsBlocker", "StudyApp"],
+                  "scenes": [
+                      {"badge": "STUDENT HACK", "headline": "Stop Checking Phone Every 5 Mins", "subtext": "Distraction kills exam retention.", "voiceover": "Checking your phone every five minutes silently destroys your exam preparation."},
+                      {"badge": "ALL-IN-ONE", "headline": "Timer + Blocker + Exam Countdown", "subtext": "Everything built for serious students.", "voiceover": "StudyFlow combines a Pomodoro timer, Reels blocker, and exam countdown in one clean app."},
+                      {"badge": "LIVE ROOMS", "headline": "Focus Together & Climb Ranks", "subtext": "Earn XP & unlock crisp dark themes.", "voiceover": "Join live study rooms, earn focus XP, and unlock clean dark themes as you level up."},
+                      {"badge": "DOWNLOAD FREE", "headline": f"Start Focusing With {APP_NAME}", "subtext": "Link in Description & Comments", "voiceover": f"Download {APP_NAME} free on Google Play using the link below and lock in today."}
+                  ]
+              }
+          ]
+
+
+          def generate_script():
+              if not GEMINI_API_KEY:
+                  print("GEMINI_API_KEY not set - using rotating built-in script.")
+                  return random.choice(FALLBACK_SCRIPTS)
+
+              prompt = f"""Write a punchy, high-retention 20-second YouTube Shorts promo script for the Android student focus app '{APP_NAME}'.
+          Features: Pomodoro timer, Strict Mode, App Blocker, YouTube Shorts & Instagram Reels blocker, Screen Time tracker, Exam Countdown, Live Focus Rooms, Offline ambient sounds.
+          Play Store link: {PLAY_LINK}
+          Return ONLY valid JSON with this exact schema (no markdown fences):
+          {{
+            "title": "Catchy title under 85 chars ending with #Shorts",
+            "description": "Engaging 3-5 line YouTube description highlighting key features, clearly including the Play Store download link {PLAY_LINK}, and ending with 6-8 relevant hashtags including #Shorts",
+            "comment": "Friendly, punchy 1-2 sentence pinned-style comment inviting students to try {APP_NAME} with the exact download link {PLAY_LINK}",
+            "tags": ["Shorts", "StudyFlow", "StudyMotivation", "Pomodoro", "AppBlocker", "StudentLife"],
+            "scenes": [
+              {{"badge": "2-3 WORDS", "headline": "Bold 4-7 word hook", "subtext": "Short 5-9 word line", "voiceover": "1 crisp spoken sentence (10-15 words)"}}
+            ]
+          }}
+          Include exactly 4 scenes. Make the hook relatable for students preparing for tough exams."""
+
+              models_to_try = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.0-flash-lite", "gemini-1.5-flash"]
+              try:
+                  list_resp = requests.get(
+                      f"https://generativelanguage.googleapis.com/v1beta/models?key={GEMINI_API_KEY}",
+                      timeout=15
+                  )
+                  if list_resp.ok:
+                      discovered = [
+                          m["name"].replace("models/", "")
+                          for m in list_resp.json().get("models", [])
+                          if "generateContent" in m.get("supportedGenerationMethods", []) and "flash" in m.get("name", "").lower()
+                      ]
+                      if discovered:
+                          models_to_try = discovered[:4] + models_to_try
+              except Exception:
+                  pass
+
+              payload = {
+                  "contents": [{"parts": [{"text": prompt}]}],
+                  "generationConfig": {"responseMimeType": "application/json", "temperature": 0.9}
+              }
+
+              for model_name in dict.fromkeys(models_to_try):
+                  try:
+                      url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={GEMINI_API_KEY}"
+                      resp = requests.post(url, json=payload, timeout=25)
+                      if not resp.ok:
+                          continue
+                      data = resp.json()
+                      text = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+                      if text.startswith("```"):
+                          text = text.strip("`").replace("json\n", "", 1).strip()
+                      script = json.loads(text)
+                      assert len(script.get("scenes", [])) == 4
+                      if PLAY_LINK not in script.get("description", ""):
+                          script["description"] = f"{script.get('description', '').strip()}\n\nDownload {APP_NAME} on Google Play: {PLAY_LINK}"
+                      if PLAY_LINK not in script.get("comment", ""):
+                          script["comment"] = f"Download {APP_NAME} free on Google Play: {PLAY_LINK}"
+                      print(f"Script generated via Gemini model: {model_name}")
+                      return script
+                  except Exception as e:
+                      print(f"Model {model_name} skipped ({e})")
+
+              print("Using rotating built-in script.")
+              return random.choice(FALLBACK_SCRIPTS)
+
+
+          def load_font(size, bold=False):
+              candidates = [
+                  "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                  "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+              ]
+              for path in candidates:
+                  if os.path.exists(path):
+                      return ImageFont.truetype(path, size)
+              return ImageFont.load_default()
+
+
+          def render_overlay_or_slide(idx, scene, out_png, transparent_window=False, screenshot_path=None):
+              W, H = 1080, 1920
+              if transparent_window:
+                  img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+                  draw = ImageDraw.Draw(img)
+                  for y in range(690):
+                      alpha = int(235 * (1 - (y / 690) ** 1.6))
+                      draw.line([(0, y), (W, y)], fill=(12, 13, 20, alpha))
+                  for y in range(H - 220, H):
+                      alpha = int(225 * ((y - (H - 220)) / 220))
+                      draw.line([(0, y), (W, y)], fill=(12, 13, 20, alpha))
+                  draw.rounded_rectangle([170, 670, 910, 1770], radius=44, outline=(225, 29, 72, 235), width=8)
+              else:
+                  img = Image.new("RGBA", (W, H), (14, 15, 22, 255))
+                  draw = ImageDraw.Draw(img)
+                  for y in range(H):
+                      t = y / H
+                      r = int(32 * (1 - t) + 10 * t)
+                      g = int(12 * (1 - t) + 12 * t)
+                      b = int(24 * (1 - t) + 20 * t)
+                      draw.line([(0, y), (W, y)], fill=(r, g, b, 255))
+
+              draw.rectangle([0, 0, W, 14], fill=(225, 29, 72, 255))
+
+              brand_font = load_font(44, bold=True)
+              badge_font = load_font(34, bold=True)
+              head_font = load_font(74, bold=True)
+              sub_font = load_font(44, bold=False)
+
+              draw.text((76, 78), APP_NAME.upper(), fill=(251, 113, 133, 255), font=brand_font)
+
+              for i in range(4):
+                  cx = W - 260 + i * 52
+                  color = (225, 29, 72, 255) if i == idx else (70, 74, 92, 220)
+                  draw.rounded_rectangle([cx, 92, cx + 36, 108], radius=8, fill=color)
+
+              badge_text = scene.get("badge", "STUDYFLOW").upper()
+              bw = draw.textlength(badge_text, font=badge_font) + 56
+              draw.rounded_rectangle([76, 174, 76 + bw, 240], radius=33, fill=(225, 29, 72, 255))
+              draw.text((104, 188), badge_text, fill=(255, 255, 255, 255), font=badge_font)
+
+              y_cursor = 278
+              for line in textwrap.wrap(scene.get("headline", ""), width=18):
+                  draw.text((76, y_cursor), line, fill=(255, 255, 255, 255), font=head_font)
+                  y_cursor += 90
+
+              y_cursor += 14
+              for line in textwrap.wrap(scene.get("subtext", ""), width=32):
+                  draw.text((76, y_cursor), line, fill=(203, 213, 225, 255), font=sub_font)
+                  y_cursor += 58
+
+              if not transparent_window:
+                  if screenshot_path and os.path.exists(screenshot_path):
+                      try:
+                          shot = Image.open(screenshot_path).convert("RGBA")
+                          shot.thumbnail((720, 980), Image.Resampling.LANCZOS)
+                          sx = (W - shot.width) // 2
+                          sy = max(y_cursor + 36, H - shot.height - 150)
+                          draw.rounded_rectangle([sx - 10, sy - 10, sx + shot.width + 10, sy + shot.height + 10], radius=36, fill=(225, 29, 72, 255))
+                          img.alpha_composite(shot, (sx, sy))
+                      except Exception as e:
+                          print(f"Screenshot overlay skipped: {e}")
+                  else:
+                      cx, cy, rad = W // 2, 1340, 220
+                      draw.ellipse([cx - rad, cy - rad, cx + rad, cy + rad], outline=(55, 60, 80, 255), width=22)
+                      draw.arc([cx - rad, cy - rad, cx + rad, cy + rad], start=-90, end=-90 + (idx + 1) * 85, fill=(225, 29, 72, 255), width=22)
+                      num_font = load_font(96, bold=True)
+                      label = ["00:00", "25:00", "50:00", "100%"][idx % 4]
+                      tw = draw.textlength(label, font=num_font)
+                      draw.text((cx - tw / 2, cy - 54), label, fill=(255, 255, 255, 255), font=num_font)
+
+              cta_font = load_font(38, bold=True)
+              cta = f"Free on Google Play  •  {APP_NAME}"
+              ctw = draw.textlength(cta, font=cta_font)
+              draw.rounded_rectangle([(W - ctw) / 2 - 36, H - 118, (W + ctw) / 2 + 36, H - 46], radius=36, fill=(225, 29, 72, 230))
+              draw.text(((W - ctw) / 2, H - 103), cta, fill=(255, 255, 255, 255), font=cta_font)
+
+              img.save(out_png, "PNG")
+
+
+          def synth_voice(text, out_mp3):
+              raw_audio = out_mp3 + ".raw.mp3"
+              # 1. Primary: Google TTS (works reliably on GitHub Actions IPs)
+              try:
+                  tts = gTTS(text=text, lang="en", tld="com", slow=False)
+                  tts.save(raw_audio)
+                  subprocess.run(
+                      ["ffmpeg", "-y", "-i", raw_audio, "-filter:a", "atempo=1.12", "-c:a", "libmp3lame", "-b:a", "192k", out_mp3],
+                      check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+                  )
+                  return
+              except Exception as e:
+                  print(f"gTTS fallback triggered ({e})")
+
+              # 2. Offline Fallback: espeak-ng
+              try:
+                  wav_path = out_mp3 + ".wav"
+                  subprocess.run(["espeak-ng", "-s", "165", "-w", wav_path, text], check=True)
+                  subprocess.run(
+                      ["ffmpeg", "-y", "-i", wav_path, "-c:a", "libmp3lame", "-b:a", "192k", out_mp3],
+                      check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+                  )
+                  return
+              except Exception as e2:
+                  print(f"espeak-ng fallback triggered ({e2})")
+
+              # 3. Last resort: clean silent track so render never crashes
+              subprocess.run(
+                  ["ffmpeg", "-y", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", "4", "-c:a", "libmp3lame", out_mp3],
+                  check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+              )
+
+
+          def get_duration(media_path):
+              res = subprocess.run(
+                  ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", media_path],
+                  capture_output=True, text=True, check=True
+              )
+              return max(2.8, float(res.stdout.strip()) + 0.35)
+
+
+          def build_video(script):
+              os.makedirs("build_promo", exist_ok=True)
+              video_clips = sorted(glob.glob("promo_assets/*.mp4") + glob.glob("promo_assets/*.mov"))
+              image_assets = sorted(glob.glob("promo_assets/*.png") + glob.glob("promo_assets/*.jpg") + glob.glob("promo_assets/*.jpeg"))
+              segment_files = []
+
+              for i, scene in enumerate(script["scenes"]):
+                  png_path = f"build_promo/slide_{i}.png"
+                  mp3_path = f"build_promo/voice_{i}.mp3"
+                  seg_path = f"build_promo/seg_{i}.mp4"
+
+                  synth_voice(scene["voiceover"], mp3_path)
+                  dur = get_duration(mp3_path)
+                  fade_out_start = max(0.2, dur - 0.35)
+
+                  if video_clips:
+                      clip_path = video_clips[i % len(video_clips)]
+                      render_overlay_or_slide(i, scene, png_path, transparent_window=True)
+                      fc = (
+                          f"[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=24:6,eq=brightness=-0.18[bg];"
+                          f"[0:v]scale=720:1080:force_original_aspect_ratio=decrease,pad=720:1080:(ow-iw)/2:(oh-ih)/2:color=#0e0f16[fg];"
+                          f"[bg][fg]overlay=(W-w)/2:680[comp];"
+                          f"[comp][1:v]overlay=0:0,fade=t=in:st=0:d=0.3,fade=t=out:st={fade_out_start:.2f}:d=0.3,format=yuv420p[vout]"
+                      )
+                      subprocess.run([
+                          "ffmpeg", "-y",
+                          "-stream_loop", "-1", "-t", f"{dur:.2f}", "-i", clip_path,
+                          "-loop", "1", "-t", f"{dur:.2f}", "-i", png_path,
+                          "-i", mp3_path,
+                          "-filter_complex", fc,
+                          "-map", "[vout]", "-map", "2:a",
+                          "-c:v", "libx264", "-r", "30", "-pix_fmt", "yuv420p",
+                          "-c:a", "aac", "-b:a", "192k",
+                          "-shortest", seg_path
+                      ], check=True)
+                  else:
+                      shot = image_assets[i % len(image_assets)] if image_assets else None
+                      render_overlay_or_slide(i, scene, png_path, transparent_window=False, screenshot_path=shot)
+                      frames = int(dur * 30)
+                      vf = (
+                          f"zoompan=z='min(zoom+0.0009,1.08)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s=1080x1920:fps=30,"
+                          f"fade=t=in:st=0:d=0.3,fade=t=out:st={fade_out_start:.2f}:d=0.3,format=yuv420p"
+                      )
+                      subprocess.run([
+                          "ffmpeg", "-y",
+                          "-i", png_path,
+                          "-i", mp3_path,
+                          "-vf", vf,
+                          "-c:v", "libx264", "-r", "30", "-pix_fmt", "yuv420p",
+                          "-c:a", "aac", "-b:a", "192k",
+                          "-shortest", seg_path
+                      ], check=True)
+                  segment_files.append(seg_path)
+
+              concat_txt = "build_promo/concat.txt"
+              with open(concat_txt, "w", encoding="utf-8") as f:
+                  for seg in segment_files:
+                      f.write(f"file '{os.path.abspath(seg)}'\n")
+
+              final_mp4 = "build_promo/short_promo.mp4"
+              subprocess.run([
+                  "ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", concat_txt,
+                  "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
+                  "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", final_mp4
+              ], check=True)
+              print(f"Rendered final Short: {final_mp4}")
+              return final_mp4
+
+
+          def upload_to_youtube(mp4_path, script):
+              if not (YT_CLIENT_ID and YT_CLIENT_SECRET and YT_REFRESH_TOKEN):
+                  print("YouTube secrets missing - skipping upload (MP4 saved as workflow artifact).")
+                  return
+
+              creds = Credentials(
+                  token=None,
+                  refresh_token=YT_REFRESH_TOKEN,
+                  token_uri="https://oauth2.googleapis.com/token",
+                  client_id=YT_CLIENT_ID,
+                  client_secret=YT_CLIENT_SECRET,
+              )
+              creds.refresh(Request())
+              youtube = build("youtube", "v3", credentials=creds)
+
+              body = {
+                  "snippet": {
+                      "title": script["title"][:95],
+                      "description": script["description"][:4900],
+                      "tags": script.get("tags", ["Shorts", "StudyFlow"])[:12],
+                      "categoryId": "27",
+                  },
+                  "status": {
+                      "privacyStatus": PRIVACY_STATUS,
+                      "selfDeclaredMadeForKids": False,
+                  },
+              }
+
+              media = MediaFileUpload(mp4_path, mimetype="video/mp4", resumable=True)
+              request = youtube.videos().insert(part="snippet,status", body=body, media_body=media)
+              response = request.execute()
+              vid_id = response.get("id")
+              print(f"SUCCESS: Uploaded YouTube Short! Video ID: {vid_id} -> https://youtube.com/shorts/{vid_id} (status: {PRIVACY_STATUS})")
+
+              comment_text = script.get("comment") or f"Download {APP_NAME} free on Google Play: {PLAY_LINK}"
+              try:
+                  time.sleep(5)
+                  youtube.commentThreads().insert(
+                      part="snippet",
+                      body={
+                          "snippet": {
+                              "videoId": vid_id,
+                              "topLevelComment": {
+                                  "snippet": {
+                                      "textOriginal": comment_text
+                                  }
+                              }
+                          }
+                      }
+                  ).execute()
+                  print(f"SUCCESS: Posted comment on video {vid_id} with Play Store link!")
+              except Exception as ce:
+                  print(f"Comment skipped (re-authorize YT_REFRESH_TOKEN with youtube.force-ssl scope to enable auto-comments): {ce}")
+
+
+          if __name__ == "__main__":
+              script = generate_script()
+              print("Generated title:", script["title"])
+              mp4 = build_video(script)
+              upload_to_youtube(mp4, script)
+          PYEOF
+
+      - name: Save rendered MP4 artifact (for Instagram Reels too)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: StudyFlow-Promo-Short
+          path: build_promo/short_promo.mp4
+          if-no-files-found: ignore
+          retention-days: 14
