@@ -53,7 +53,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mayank.studyflow.AdManager
@@ -73,10 +75,12 @@ import com.mayank.studyflow.data.TimerMode
 import com.mayank.studyflow.ui.components.CompeteRoomsSheet
 import com.mayank.studyflow.ui.components.FloatingBottomDock
 import com.mayank.studyflow.ui.components.FullscreenFocusOverlay
+import com.mayank.studyflow.ui.components.LanguagePickerScreen
 import com.mayank.studyflow.ui.components.OnboardingGuideOverlay
 import com.mayank.studyflow.ui.components.SessionCompleteOverlay
 import com.mayank.studyflow.ui.components.SharedTopHeader
 import com.mayank.studyflow.ui.components.SplashScreen
+import com.mayank.studyflow.ui.components.TimeOfDayAmbientGlow
 import com.mayank.studyflow.ui.components.StudyBuddyChatBubble
 import com.mayank.studyflow.ui.components.StudyBuddyOverlay
 import com.mayank.studyflow.ui.components.StudyBuddyTourOverlay
@@ -231,12 +235,15 @@ fun StudyFlowAppRoot(
     onMarkPermissionsSetupSeen: () -> Unit = {},
     onToggleFloatingBuddy: (Boolean) -> Unit = {},
     onToggleFocusBlocker: (Boolean) -> Unit = {},
+    onConfirmLanguageSelection: (String) -> Unit = onSelectLanguage,
+    onTogglePinTop3Task: (String) -> Boolean = { false },
     quickAddFocusTrigger: Int = 0,
     bannerContent: @Composable () -> Unit
 ) {
     val appStrings = remember(state.personalization.languageCode) {
         appStringsFor(state.personalization.languageCode)
     }
+    val isRtl = state.personalization.languageCode == "ar"
     val clickSoundCallback = remember(state.timer.soundMuted, onUiClick) {
         if (state.timer.soundMuted) null else onUiClick
     }
@@ -246,7 +253,8 @@ fun StudyFlowAppRoot(
     )
     CompositionLocalProvider(
         LocalAppStrings provides appStrings,
-        LocalHapticsHelper provides hapticsHelper
+        LocalHapticsHelper provides hapticsHelper,
+        LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
     ) {
     StudyFlowTheme(
         isDarkTheme = state.isDarkTheme,
@@ -276,17 +284,24 @@ fun StudyFlowAppRoot(
             state.subjects.firstOrNull { it.id == state.timer.selectedSubjectId }
         }
         val activeSubjectColor = activeSubject?.let { Color(it.colorHex) }
+        val showLanguagePicker = !showSplash &&
+            !state.personalization.hasSelectedLanguage &&
+            !state.timer.isRunning &&
+            !state.timer.isFullscreen
         val showProfileSetup = !showSplash &&
+            !showLanguagePicker &&
             state.cloudAccount.isSignedIn &&
             !state.personalization.profileCompleted &&
             !state.timer.isRunning &&
             !state.timer.isFullscreen
         val showGuide = !state.timer.isRunning &&
             !state.timer.isFullscreen &&
+            !showLanguagePicker &&
             !showProfileSetup &&
             (guideOpen || (!showSplash && !state.personalization.hasSeenOnboarding))
         val showTour = !state.timer.isRunning &&
             !state.timer.isFullscreen &&
+            !showLanguagePicker &&
             !showProfileSetup &&
             (replayTourOpen || (
                 !showSplash &&
@@ -411,6 +426,11 @@ fun StudyFlowAppRoot(
                     AuroraBackdrop(
                         modifier = Modifier.fillMaxSize(),
                         wallpaperId = state.personalization.wallpaperId
+                    )
+
+                    TimeOfDayAmbientGlow(
+                        modifier = Modifier.align(Alignment.TopCenter),
+                        height = 220.dp
                     )
 
                     Column(modifier = Modifier.fillMaxSize()) {
@@ -562,6 +582,7 @@ fun StudyFlowAppRoot(
                                     onRestoreTask = onRestoreTask,
                                     onFocusTask = onFocusTask,
                                     onAddSubject = onAddSubject,
+                                    onTogglePinTop3Task = onTogglePinTop3Task,
                                     onShowToast = { toastMessage = it },
                                     quickAddFocusTrigger = quickAddFocusTrigger
                                 )
@@ -1147,11 +1168,25 @@ fun StudyFlowAppRoot(
                 )
             }
 
-            // Full-screen 3s video/logo splash (no skip button)
+            // Full-screen pure Compose Canvas theme-aware splash (~2.6s)
             SplashScreen(
                 visible = showSplash,
                 onFinished = onSplashFinished
             )
+
+            // First-launch full-screen 14-language selector with instant live preview
+            androidx.compose.animation.AnimatedVisibility(
+                visible = showLanguagePicker,
+                enter = fadeIn(tween(260, easing = FastOutSlowInEasing)),
+                exit = fadeOut(tween(220, easing = FastOutSlowInEasing))
+            ) {
+                LanguagePickerScreen(
+                    selectedCode = state.personalization.languageCode,
+                    isFirstLaunch = true,
+                    onSelectPreview = { code -> onSelectLanguage(code) },
+                    onConfirm = { code -> onConfirmLanguageSelection(code) }
+                )
+            }
 
             // Automatic full-page guided feature tour hosted by Study Buddy (Timer -> More)
             StudyBuddyTourOverlay(

@@ -248,14 +248,22 @@ object PersonalizationCatalog {
         BadgeSpec("vip_supporter", "VIP Supporter", "Unlocked via valid promo code", 200, 0xFFD97706L)
     )
 
-    // 6 Languages
+    // 14 Global Languages
     val LANGUAGES: List<LanguageOption> = listOf(
         LanguageOption("en", "English", "English"),
         LanguageOption("hi", "हिन्दी", "Hindi"),
         LanguageOption("es", "Español", "Spanish"),
         LanguageOption("fr", "Français", "French"),
         LanguageOption("de", "Deutsch", "German"),
-        LanguageOption("pt", "Português", "Portuguese")
+        LanguageOption("pt", "Português", "Portuguese"),
+        LanguageOption("ja", "日本語", "Japanese"),
+        LanguageOption("ko", "한국어", "Korean"),
+        LanguageOption("ar", "العربية", "Arabic"),
+        LanguageOption("ru", "Русский", "Russian"),
+        LanguageOption("id", "Bahasa Indonesia", "Indonesian"),
+        LanguageOption("tr", "Türkçe", "Turkish"),
+        LanguageOption("it", "Italiano", "Italian"),
+        LanguageOption("zh", "简体中文", "Chinese (Simplified)")
     )
 
     fun stringsFor(code: String): LocalizedStrings = when (code) {
@@ -264,6 +272,14 @@ object PersonalizationCatalog {
         "fr" -> LocalizedStrings("Plus et Réglages", "Studio d'Apparence", "Quêtes Quotidiennes", "Galerie de Badges", "Boutique XP", "Langue et Audio", "Compte et Outils")
         "de" -> LocalizedStrings("Mehr & Design", "Design-Studio", "Tägliche Quests", "Abzeichen-Galerie", "XP-Shop", "Sprache & Audio", "Konto & Tools")
         "pt" -> LocalizedStrings("Mais e Ajustes", "Estúdio Visual", "Missões Diárias", "Galeria de Emblemas", "Loja XP", "Idioma e Áudio", "Conta e Utilitários")
+        "ja" -> LocalizedStrings("その他・設定", "外観スタジオ", "デイリークエスト", "バッジ一覧", "XPショップ", "言語とオーディオ", "アカウント・ツール")
+        "ko" -> LocalizedStrings("더보기 및 설정", "테마 스튜디오", "일일 퀘스트", "배지 갤러리", "XP 상점", "언어 및 오디오", "계정 및 도구")
+        "ar" -> LocalizedStrings("المزيد والإعدادات", "استوديو المظهر", "المهام اليومية", "معرض الشارات", "متجر XP", "اللغة والصوت", "الحساب والأدوات")
+        "ru" -> LocalizedStrings("Ещё и настройки", "Студия тем", "Ежедневные квесты", "Галерея значков", "Магазин XP", "Язык и аудио", "Аккаунт и утилиты")
+        "id" -> LocalizedStrings("Lainnya & Ekstra", "Studio Tampilan", "Misi Harian", "Galeri Lencana", "Toko XP", "Bahasa & Audio", "Akun & Utilitas")
+        "tr" -> LocalizedStrings("Diğer ve Ekstralar", "Görünüm Stüdyosu", "Günlük Görevler", "Rozet Galerisi", "XP Mağazası", "Dil ve Ses", "Hesap ve Araçlar")
+        "it" -> LocalizedStrings("Altro ed Extra", "Studio Aspetto", "Missioni Giornaliere", "Galleria Badge", "Negozio XP", "Lingua e Audio", "Account e Strumenti")
+        "zh" -> LocalizedStrings("更多与设置", "外观工作室", "每日与每周任务", "徽章展柜", "XP 商店", "语言与音频", "账户与工具")
         else -> LocalizedStrings("More & Extras", "Appearance Studio", "Daily & Weekly Quests", "Badges Gallery", "XP Shop", "Language & Audio", "Account & Utilities")
     }
 

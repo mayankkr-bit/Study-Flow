@@ -334,31 +334,91 @@ class BlockInterventionActivity : ComponentActivity() {
                                     )
                                 }
                             } else {
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = Color.White.copy(alpha = 0.06f),
-                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(50))
-                                        .clickable(enabled = !breakTimerStarted) {
-                                            breakTimerStarted = true
-                                        }
-                                ) {
-                                    Box(
-                                        modifier = Modifier.padding(vertical = 11.dp),
-                                        contentAlignment = Alignment.Center
+                                // 3-second calming mindful breathing circle before revealing "Take 2m Break"
+                                var breathSecondsLeft by remember { mutableIntStateOf(3) }
+                                val breathPhase = remember { Animatable(0f) }
+                                LaunchedEffect(Unit) {
+                                    breathPhase.animateTo(1f, tween(1500, easing = FastOutSlowInEasing))
+                                    breathPhase.animateTo(0f, tween(1500, easing = FastOutSlowInEasing))
+                                }
+                                LaunchedEffect(Unit) {
+                                    while (breathSecondsLeft > 0) {
+                                        delay(1000L)
+                                        breathSecondsLeft -= 1
+                                    }
+                                }
+                                if (breathSecondsLeft > 0) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.padding(top = 4.dp)
                                     ) {
+                                        Box(
+                                            modifier = Modifier.size(48.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+                                                val base = size.minDimension * 0.28f
+                                                val expand = size.minDimension * 0.18f * breathPhase.value
+                                                drawCircle(
+                                                    color = colors.accentStart.copy(alpha = 0.25f),
+                                                    radius = base + expand
+                                                )
+                                                drawCircle(
+                                                    color = colors.accentMid.copy(alpha = 0.85f),
+                                                    radius = (base + expand) * 0.72f,
+                                                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.5.dp.toPx())
+                                                )
+                                            }
+                                            Text(
+                                                text = "$breathSecondsLeft",
+                                                color = Color.White,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.ExtraBold
+                                            )
+                                        }
                                         Text(
-                                            text = if (breakTimerStarted) {
-                                                String.format(strings.blockBreakCountdownFmt, breakWaitSeconds)
-                                            } else {
-                                                strings.blockTakeBreakBtn
-                                            },
-                                            color = Color(0xFFE2E8F0),
-                                            fontSize = 12.5.sp,
-                                            fontWeight = FontWeight.SemiBold
+                                            text = if (breathPhase.value >= 0.5f) strings.breatheInhale else strings.breatheExhale,
+                                            color = Color(0xFFCBD5E1),
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1
                                         )
+                                        Text(
+                                            text = strings.breatheMindfulSub,
+                                            color = Color(0xFF94A3B8),
+                                            fontSize = 10.5.sp,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 2
+                                        )
+                                    }
+                                } else {
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = Color.White.copy(alpha = 0.06f),
+                                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(50))
+                                            .clickable(enabled = !breakTimerStarted) {
+                                                breakTimerStarted = true
+                                            }
+                                    ) {
+                                        Box(
+                                            modifier = Modifier.padding(vertical = 11.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = if (breakTimerStarted) {
+                                                    String.format(strings.blockBreakCountdownFmt, breakWaitSeconds)
+                                                } else {
+                                                    strings.breatheBreakBtn
+                                                },
+                                                color = Color(0xFFE2E8F0),
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
                                     }
                                 }
                             }

@@ -742,7 +742,48 @@ class AppStrings(
     val examCountdownTargetFmt: String get() = map["examCountdownTargetFmt"] ?: "Target: %.1fh / day"
     val examDaysLeftLabel: String get() = map["examDaysLeftLabel"] ?: "days left"
     val insightsHeatmap12Weeks: String get() = map["insightsHeatmap12Weeks"] ?: "12-Week Study Consistency"
-    val insightsSharpestWindowFmt: String get() = map["insightsSharpestWindowFmt"] ?: "Your sharpest focus window is %s" 
+    val insightsSharpestWindowFmt: String get() = map["insightsSharpestWindowFmt"] ?: "Your sharpest focus window is %s"
+    val splashTagline: String get() = map["splashTagline"] ?: "Deep focus, beautifully measured"
+    val langPickerTitle: String get() = map["langPickerTitle"] ?: "Choose your language"
+    val langPickerSubtitle: String get() = map["langPickerSubtitle"] ?: "Instant live preview across StudyFlow"
+    val langPickerSearchHint: String get() = map["langPickerSearchHint"] ?: "Search languages..."
+    val langPickerContinueBtn: String get() = map["langPickerContinueBtn"] ?: "Continue"
+    val langPickerApplyBtn: String get() = map["langPickerApplyBtn"] ?: "Apply Language"
+    val langPickerNoMatch: String get() = map["langPickerNoMatch"] ?: "No languages match your search"
+    val tasksTop3Title: String get() = map["tasksTop3Title"] ?: "Today's Top 3"
+    val tasksTop3Sub: String get() = map["tasksTop3Sub"] ?: "Pin up to 3 must-win tasks"
+    val tasksTop3Empty: String get() = map["tasksTop3Empty"] ?: "Tap the star on any task to lock it in."
+    val tasksTop3LimitToast: String get() = map["tasksTop3LimitToast"] ?: "You can pin up to 3 priority tasks."
+    val tasksSwipeStartFocus: String get() = map["tasksSwipeStartFocus"] ?: "Start Focus"
+    val tasksSwipeDone: String get() = map["tasksSwipeDone"] ?: "Done"
+    val planNowLabel: String get() = map["planNowLabel"] ?: "NOW"
+    val planStartBlockBtn: String get() = map["planStartBlockBtn"] ?: "Start Block"
+    val insightsWeeklyStoryTitle: String get() = map["insightsWeeklyStoryTitle"] ?: "Weekly Story"
+    val insightsStoryPeakHour: String get() = map["insightsStoryPeakHour"] ?: "Peak Hour"
+    val insightsStoryBestDay: String get() = map["insightsStoryBestDay"] ?: "Best Day"
+    val insightsStoryVsLastWeek: String get() = map["insightsStoryVsLastWeek"] ?: "vs Last Week"
+    val insightsRhythm24hTitle: String get() = map["insightsRhythm24hTitle"] ?: "24-Hour Focus Rhythm"
+    val insightsTrophyShelfTitle: String get() = map["insightsTrophyShelfTitle"] ?: "Trophy Shelf"
+    val blockerTimeReclaimedTitle: String get() = map["blockerTimeReclaimedTitle"] ?: "Time Reclaimed"
+    val blockerTimeReclaimedSubFmt: String get() = map["blockerTimeReclaimedSubFmt"] ?: "%d distractions stopped"
+    val blockerShieldActive: String get() = map["blockerShieldActive"] ?: "Protection Active"
+    val blockerShieldPaused: String get() = map["blockerShieldPaused"] ?: "Protection Paused"
+    val breatheInhale: String get() = map["breatheInhale"] ?: "Breathe in..."
+    val breatheExhale: String get() = map["breatheExhale"] ?: "Breathe out..."
+    val breatheMindfulSub: String get() = map["breatheMindfulSub"] ?: "Take one calm breath before deciding."
+    val breatheBreakBtn: String get() = map["breatheBreakBtn"] ?: "Take 2m Break"
+    val moreStudentIdTitle: String get() = map["moreStudentIdTitle"] ?: "Student Focus Pass"
+    val moreStudentIdStreakFmt: String get() = map["moreStudentIdStreakFmt"] ?: "%d-day streak"
+    val moreStudentIdLevelFmt: String get() = map["moreStudentIdLevelFmt"] ?: "Level %d"
+    val moreLanguageRowTitle: String get() = map["moreLanguageRowTitle"] ?: "Language"
+    val moreLanguageRowSub: String get() = map["moreLanguageRowSub"] ?: "14 global languages"
+    val fullscreenDoubleTapHint: String get() = map["fullscreenDoubleTapHint"] ?: "Double-tap dial for Zen Mode"
+    val emptyTasksTitle: String get() = map["emptyTasksTitle"] ?: "A clear desk starts here"
+    val emptyTasksAction: String get() = map["emptyTasksAction"] ?: "Add your first task"
+    val emptyPlanTitle: String get() = map["emptyPlanTitle"] ?: "Design your next study block"
+    val emptyPlanAction: String get() = map["emptyPlanAction"] ?: "Add an exam target"
+    val emptyInsightsTitle: String get() = map["emptyInsightsTitle"] ?: "Your focus story begins today"
+    val emptyInsightsAction: String get() = map["emptyInsightsAction"] ?: "Start a session"
 
     override fun equals(other: Any?): Boolean =
         this === other || (other is AppStrings && code == other.code)
@@ -813,8 +854,7 @@ class AppStrings(
     fun weekdaySingle(zeroBasedSun: Int): String = calWeekdaysSingle.getOrElse(zeroBasedSun) { calWeekdaysSingle.firstOrNull().orEmpty() }
 }
 
-private fun englishStrings(): AppStrings = AppStrings(
-    map = buildMap(717) {
+internal fun englishBaseMap(): Map<String, String> = buildMap(758) {
         put("code", "en")
         put("commonDone", "Done")
         put("commonCancel", "Cancel")
@@ -1532,14 +1572,58 @@ private fun englishStrings(): AppStrings = AppStrings(
         put("unlockPhraseDialogBodyFmt", "Type the exact phrase below to change %s:")
         put("unlockPhraseInputHint", "Type the phrase here...")
         put("updateNowBtn", "Update Now")
-    },
+        put("splashTagline", "Deep focus, beautifully measured")
+        put("langPickerTitle", "Choose your language")
+        put("langPickerSubtitle", "Instant live preview across StudyFlow")
+        put("langPickerSearchHint", "Search languages...")
+        put("langPickerContinueBtn", "Continue")
+        put("langPickerApplyBtn", "Apply Language")
+        put("langPickerNoMatch", "No languages match your search")
+        put("tasksTop3Title", "Today's Top 3")
+        put("tasksTop3Sub", "Pin up to 3 must-win tasks")
+        put("tasksTop3Empty", "Tap the star on any task to lock it in.")
+        put("tasksTop3LimitToast", "You can pin up to 3 priority tasks.")
+        put("tasksSwipeStartFocus", "Start Focus")
+        put("tasksSwipeDone", "Done")
+        put("planNowLabel", "NOW")
+        put("planStartBlockBtn", "Start Block")
+        put("insightsWeeklyStoryTitle", "Weekly Story")
+        put("insightsStoryPeakHour", "Peak Hour")
+        put("insightsStoryBestDay", "Best Day")
+        put("insightsStoryVsLastWeek", "vs Last Week")
+        put("insightsRhythm24hTitle", "24-Hour Focus Rhythm")
+        put("insightsTrophyShelfTitle", "Trophy Shelf")
+        put("blockerTimeReclaimedTitle", "Time Reclaimed")
+        put("blockerTimeReclaimedSubFmt", "%d distractions stopped")
+        put("blockerShieldActive", "Protection Active")
+        put("blockerShieldPaused", "Protection Paused")
+        put("breatheInhale", "Breathe in...")
+        put("breatheExhale", "Breathe out...")
+        put("breatheMindfulSub", "Take one calm breath before deciding.")
+        put("breatheBreakBtn", "Take 2m Break")
+        put("moreStudentIdTitle", "Student Focus Pass")
+        put("moreStudentIdStreakFmt", "%d-day streak")
+        put("moreStudentIdLevelFmt", "Level %d")
+        put("moreLanguageRowTitle", "Language")
+        put("moreLanguageRowSub", "14 global languages")
+        put("fullscreenDoubleTapHint", "Double-tap dial for Zen Mode")
+        put("emptyTasksTitle", "A clear desk starts here")
+        put("emptyTasksAction", "Add your first task")
+        put("emptyPlanTitle", "Design your next study block")
+        put("emptyPlanAction", "Add an exam target")
+        put("emptyInsightsTitle", "Your focus story begins today")
+        put("emptyInsightsAction", "Start a session")
+}
+
+private fun englishStrings(): AppStrings = AppStrings(
+    map = englishBaseMap(),
     calMonths = listOf("January","February","March","April","May","June","July","August","September","October","November","December"),
     calWeekdaysShort = listOf("Sun","Mon","Tue","Wed","Thu","Fri","Sat"),
     calWeekdaysSingle = listOf("Su","Mo","Tu","We","Th","Fr","Sa")
 )
 
 private fun hindiStrings(): AppStrings = AppStrings(
-    map = buildMap(717) {
+    map = buildMap(758) {
         put("code", "hi")
         put("commonDone", "हो गया")
         put("commonCancel", "रद्द करें")
@@ -2257,6 +2341,47 @@ private fun hindiStrings(): AppStrings = AppStrings(
         put("unlockPhraseDialogBodyFmt", "%s बदलने के लिए नीचे दिया वाक्य टाइप करें:")
         put("unlockPhraseInputHint", "वाक्य यहाँ टाइप करें...")
         put("updateNowBtn", "अभी अपडेट करें")
+        put("splashTagline", "गहरा फोकस, सटीक माप")
+        put("langPickerTitle", "अपनी भाषा चुनें")
+        put("langPickerSubtitle", "पूरे StudyFlow में तुरंत लाइव पूर्वावलोकन")
+        put("langPickerSearchHint", "भाषा खोजें...")
+        put("langPickerContinueBtn", "आगे बढ़ें")
+        put("langPickerApplyBtn", "भाषा लागू करें")
+        put("langPickerNoMatch", "कोई भाषा मेल नहीं खाती")
+        put("tasksTop3Title", "आज के टॉप 3")
+        put("tasksTop3Sub", "अधिकतम 3 ज़रूरी कार्य पिन करें")
+        put("tasksTop3Empty", "पिन करने के लिए किसी कार्य के स्टार पर टैप करें।")
+        put("tasksTop3LimitToast", "आप अधिकतम 3 मुख्य कार्य पिन कर सकते हैं।")
+        put("tasksSwipeStartFocus", "फोकस शुरू")
+        put("tasksSwipeDone", "पूरा")
+        put("planNowLabel", "अभी")
+        put("planStartBlockBtn", "ब्लॉक शुरू")
+        put("insightsWeeklyStoryTitle", "साप्ताहिक कहानी")
+        put("insightsStoryPeakHour", "सर्वश्रेष्ठ समय")
+        put("insightsStoryBestDay", "सर्वश्रेष्ठ दिन")
+        put("insightsStoryVsLastWeek", "पिछले सप्ताह से")
+        put("insightsRhythm24hTitle", "24-घंटे की फोकस लय")
+        put("insightsTrophyShelfTitle", "ट्रॉफी शेल्फ")
+        put("blockerTimeReclaimedTitle", "बचाया गया समय")
+        put("blockerTimeReclaimedSubFmt", "%d व्यवधान रोके गए")
+        put("blockerShieldActive", "सुरक्षा सक्रिय")
+        put("blockerShieldPaused", "सुरक्षा रुकी है")
+        put("breatheInhale", "गहरी सांस लें...")
+        put("breatheExhale", "धीरे से छोड़ें...")
+        put("breatheMindfulSub", "निर्णय लेने से पहले एक शांत सांस लें।")
+        put("breatheBreakBtn", "2 मिनट का ब्रेक लें")
+        put("moreStudentIdTitle", "स्टूडेंट फोकस पास")
+        put("moreStudentIdStreakFmt", "%d-दिन स्ट्रीक")
+        put("moreStudentIdLevelFmt", "लेवल %d")
+        put("moreLanguageRowTitle", "भाषा")
+        put("moreLanguageRowSub", "14 वैश्विक भाषाएँ")
+        put("fullscreenDoubleTapHint", "ज़ेन मोड के लिए डायल पर डबल-टैप करें")
+        put("emptyTasksTitle", "साफ़ डेस्क यहीं से शुरू होती है")
+        put("emptyTasksAction", "पहला कार्य जोड़ें")
+        put("emptyPlanTitle", "अपना अगला अध्ययन ब्लॉक बनाएं")
+        put("emptyPlanAction", "परीक्षा लक्ष्य जोड़ें")
+        put("emptyInsightsTitle", "आपकी फोकस कहानी आज शुरू होती है")
+        put("emptyInsightsAction", "सत्र शुरू करें")
     },
     calMonths = listOf("जनवरी","फ़रवरी","मार्च","अप्रैल","मई","जून","जुलाई","अगस्त","सितंबर","अक्टूबर","नवंबर","दिसंबर"),
     calWeekdaysShort = listOf("रवि","सोम","मंगल","बुध","गुरु","शुक्र","शनि"),
@@ -2264,7 +2389,7 @@ private fun hindiStrings(): AppStrings = AppStrings(
 )
 
 private fun spanishStrings(): AppStrings = AppStrings(
-    map = buildMap(717) {
+    map = buildMap(758) {
         put("code", "es")
         put("commonDone", "Listo")
         put("commonCancel", "Cancelar")
@@ -2982,6 +3107,47 @@ private fun spanishStrings(): AppStrings = AppStrings(
         put("unlockPhraseDialogBodyFmt", "Escribe la frase exacta para cambiar %s:")
         put("unlockPhraseInputHint", "Escribe la frase aquí...")
         put("updateNowBtn", "Actualizar ahora")
+        put("splashTagline", "Enfoque profundo, medido con precisión")
+        put("langPickerTitle", "Elige tu idioma")
+        put("langPickerSubtitle", "Vista previa en vivo al instante en StudyFlow")
+        put("langPickerSearchHint", "Buscar idiomas...")
+        put("langPickerContinueBtn", "Continuar")
+        put("langPickerApplyBtn", "Aplicar idioma")
+        put("langPickerNoMatch", "Ningún idioma coincide con tu búsqueda")
+        put("tasksTop3Title", "Top 3 de hoy")
+        put("tasksTop3Sub", "Fija hasta 3 tareas clave")
+        put("tasksTop3Empty", "Toca la estrella en cualquier tarea para fijarla.")
+        put("tasksTop3LimitToast", "Puedes fijar hasta 3 tareas prioritarias.")
+        put("tasksSwipeStartFocus", "Iniciar enfoque")
+        put("tasksSwipeDone", "Hecho")
+        put("planNowLabel", "AHORA")
+        put("planStartBlockBtn", "Iniciar bloque")
+        put("insightsWeeklyStoryTitle", "Resumen semanal")
+        put("insightsStoryPeakHour", "Hora pico")
+        put("insightsStoryBestDay", "Mejor día")
+        put("insightsStoryVsLastWeek", "vs semana pasada")
+        put("insightsRhythm24hTitle", "Ritmo de enfoque 24h")
+        put("insightsTrophyShelfTitle", "Vitrina de trofeos")
+        put("blockerTimeReclaimedTitle", "Tiempo recuperado")
+        put("blockerTimeReclaimedSubFmt", "%d distracciones detenidas")
+        put("blockerShieldActive", "Protección activa")
+        put("blockerShieldPaused", "Protección en pausa")
+        put("breatheInhale", "Inhala...")
+        put("breatheExhale", "Exhala...")
+        put("breatheMindfulSub", "Toma una respiración tranquila antes de decidir.")
+        put("breatheBreakBtn", "Pausa de 2 min")
+        put("moreStudentIdTitle", "Pase de estudio")
+        put("moreStudentIdStreakFmt", "Racha de %d días")
+        put("moreStudentIdLevelFmt", "Nivel %d")
+        put("moreLanguageRowTitle", "Idioma")
+        put("moreLanguageRowSub", "14 idiomas globales")
+        put("fullscreenDoubleTapHint", "Doble toque para modo Zen")
+        put("emptyTasksTitle", "Un escritorio claro empieza aquí")
+        put("emptyTasksAction", "Añadir primera tarea")
+        put("emptyPlanTitle", "Diseña tu próximo bloque")
+        put("emptyPlanAction", "Añadir examen")
+        put("emptyInsightsTitle", "Tu historia de enfoque comienza hoy")
+        put("emptyInsightsAction", "Iniciar sesión")
     },
     calMonths = listOf("Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"),
     calWeekdaysShort = listOf("Dom","Lun","Mar","Mié","Jue","Vie","Sáb"),
@@ -2989,7 +3155,7 @@ private fun spanishStrings(): AppStrings = AppStrings(
 )
 
 private fun frenchStrings(): AppStrings = AppStrings(
-    map = buildMap(717) {
+    map = buildMap(758) {
         put("code", "fr")
         put("commonDone", "Fait")
         put("commonCancel", "Annuler")
@@ -3707,6 +3873,47 @@ private fun frenchStrings(): AppStrings = AppStrings(
         put("unlockPhraseDialogBodyFmt", "Tapez la phrase exacte pour modifier %s :")
         put("unlockPhraseInputHint", "Tapez la phrase ici...")
         put("updateNowBtn", "Mettre à jour")
+        put("splashTagline", "Concentration profonde, avec justesse")
+        put("langPickerTitle", "Choisissez votre langue")
+        put("langPickerSubtitle", "Aperçu instantané dans StudyFlow")
+        put("langPickerSearchHint", "Rechercher une langue...")
+        put("langPickerContinueBtn", "Continuer")
+        put("langPickerApplyBtn", "Appliquer la langue")
+        put("langPickerNoMatch", "Aucune langue trouvée")
+        put("tasksTop3Title", "Top 3 du jour")
+        put("tasksTop3Sub", "Épinglez jusqu'à 3 tâches clés")
+        put("tasksTop3Empty", "Touchez l'étoile d'une tâche pour l'épingler.")
+        put("tasksTop3LimitToast", "Maximum 3 tâches prioritaires.")
+        put("tasksSwipeStartFocus", "Focus")
+        put("tasksSwipeDone", "Fait")
+        put("planNowLabel", "MAINT.")
+        put("planStartBlockBtn", "Lancer bloc")
+        put("insightsWeeklyStoryTitle", "Bilan hebdo")
+        put("insightsStoryPeakHour", "Heure clé")
+        put("insightsStoryBestDay", "Meilleur jour")
+        put("insightsStoryVsLastWeek", "vs sem. préc.")
+        put("insightsRhythm24hTitle", "Rythme de focus 24h")
+        put("insightsTrophyShelfTitle", "Étagère de trophées")
+        put("blockerTimeReclaimedTitle", "Temps récupéré")
+        put("blockerTimeReclaimedSubFmt", "%d distractions bloquées")
+        put("blockerShieldActive", "Protection active")
+        put("blockerShieldPaused", "Protection en pause")
+        put("breatheInhale", "Inspirez...")
+        put("breatheExhale", "Expirez...")
+        put("breatheMindfulSub", "Prenez une respiration calme avant de décider.")
+        put("breatheBreakBtn", "Pause de 2 min")
+        put("moreStudentIdTitle", "Pass Étudiant Focus")
+        put("moreStudentIdStreakFmt", "Série de %d jours")
+        put("moreStudentIdLevelFmt", "Niveau %d")
+        put("moreLanguageRowTitle", "Langue")
+        put("moreLanguageRowSub", "14 langues globales")
+        put("fullscreenDoubleTapHint", "Double tap pour mode Zen")
+        put("emptyTasksTitle", "Un bureau clair commence ici")
+        put("emptyTasksAction", "Ajouter une tâche")
+        put("emptyPlanTitle", "Planifiez votre prochain bloc")
+        put("emptyPlanAction", "Ajouter un examen")
+        put("emptyInsightsTitle", "Votre parcours commence aujourd'hui")
+        put("emptyInsightsAction", "Lancer une session")
     },
     calMonths = listOf("Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"),
     calWeekdaysShort = listOf("Dim","Lun","Mar","Mer","Jeu","Ven","Sam"),
@@ -3714,7 +3921,7 @@ private fun frenchStrings(): AppStrings = AppStrings(
 )
 
 private fun germanStrings(): AppStrings = AppStrings(
-    map = buildMap(717) {
+    map = buildMap(758) {
         put("code", "de")
         put("commonDone", "Fertig")
         put("commonCancel", "Abbrechen")
@@ -4432,6 +4639,47 @@ private fun germanStrings(): AppStrings = AppStrings(
         put("unlockPhraseDialogBodyFmt", "Tippe den Satz unten ein, um %s zu ändern:")
         put("unlockPhraseInputHint", "Satz hier eintippen...")
         put("updateNowBtn", "Jetzt aktualisieren")
+        put("splashTagline", "Tiefer Fokus, präzise gemessen")
+        put("langPickerTitle", "Sprache wählen")
+        put("langPickerSubtitle", "Sofortige Live-Vorschau in StudyFlow")
+        put("langPickerSearchHint", "Sprachen suchen...")
+        put("langPickerContinueBtn", "Weiter")
+        put("langPickerApplyBtn", "Sprache anwenden")
+        put("langPickerNoMatch", "Keine passende Sprache gefunden")
+        put("tasksTop3Title", "Top 3 heute")
+        put("tasksTop3Sub", "Bis zu 3 wichtige Aufgaben anpinnen")
+        put("tasksTop3Empty", "Tippe auf den Stern, um eine Aufgabe anzupinnen.")
+        put("tasksTop3LimitToast", "Maximal 3 Aufgaben anpinnbar.")
+        put("tasksSwipeStartFocus", "Fokus starten")
+        put("tasksSwipeDone", "Fertig")
+        put("planNowLabel", "JETZT")
+        put("planStartBlockBtn", "Block starten")
+        put("insightsWeeklyStoryTitle", "Wochenstory")
+        put("insightsStoryPeakHour", "Beste Stunde")
+        put("insightsStoryBestDay", "Bester Tag")
+        put("insightsStoryVsLastWeek", "vs Vorwoche")
+        put("insightsRhythm24hTitle", "24-Stunden-Fokusrhythmus")
+        put("insightsTrophyShelfTitle", "Trophäenregal")
+        put("blockerTimeReclaimedTitle", "Gewonnene Zeit")
+        put("blockerTimeReclaimedSubFmt", "%d Ablenkungen gestoppt")
+        put("blockerShieldActive", "Schutz aktiv")
+        put("blockerShieldPaused", "Schutz pausiert")
+        put("breatheInhale", "Einatmen...")
+        put("breatheExhale", "Ausatmen...")
+        put("breatheMindfulSub", "Atme einmal ruhig durch, bevor du entscheidest.")
+        put("breatheBreakBtn", "2 Min. Pause")
+        put("moreStudentIdTitle", "Studenten-Fokuspass")
+        put("moreStudentIdStreakFmt", "%d-Tage-Serie")
+        put("moreStudentIdLevelFmt", "Level %d")
+        put("moreLanguageRowTitle", "Sprache")
+        put("moreLanguageRowSub", "14 globale Sprachen")
+        put("fullscreenDoubleTapHint", "Doppeltippen für Zen-Modus")
+        put("emptyTasksTitle", "Ein klarer Schreibtisch beginnt hier")
+        put("emptyTasksAction", "Erste Aufgabe erstellen")
+        put("emptyPlanTitle", "Plane deinen nächsten Lernblock")
+        put("emptyPlanAction", "Prüfungsziel hinzufügen")
+        put("emptyInsightsTitle", "Deine Fokus-Story beginnt heute")
+        put("emptyInsightsAction", "Sitzung starten")
     },
     calMonths = listOf("Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"),
     calWeekdaysShort = listOf("So","Mo","Di","Mi","Do","Fr","Sa"),
@@ -4439,7 +4687,7 @@ private fun germanStrings(): AppStrings = AppStrings(
 )
 
 private fun portugueseStrings(): AppStrings = AppStrings(
-    map = buildMap(717) {
+    map = buildMap(758) {
         put("code", "pt")
         put("commonDone", "Feito")
         put("commonCancel", "Cancelar")
@@ -5157,6 +5405,47 @@ private fun portugueseStrings(): AppStrings = AppStrings(
         put("unlockPhraseDialogBodyFmt", "Digite a frase exata abaixo para alterar %s:")
         put("unlockPhraseInputHint", "Digite a frase aqui...")
         put("updateNowBtn", "Atualizar agora")
+        put("splashTagline", "Foco profundo, medido com beleza")
+        put("langPickerTitle", "Escolha seu idioma")
+        put("langPickerSubtitle", "Prévia ao vivo instantânea no StudyFlow")
+        put("langPickerSearchHint", "Buscar idiomas...")
+        put("langPickerContinueBtn", "Continuar")
+        put("langPickerApplyBtn", "Aplicar idioma")
+        put("langPickerNoMatch", "Nenhum idioma encontrado")
+        put("tasksTop3Title", "Top 3 de hoje")
+        put("tasksTop3Sub", "Fixe até 3 tarefas essenciais")
+        put("tasksTop3Empty", "Toque na estrela de uma tarefa para fixá-la.")
+        put("tasksTop3LimitToast", "Você pode fixar até 3 tarefas prioritárias.")
+        put("tasksSwipeStartFocus", "Iniciar foco")
+        put("tasksSwipeDone", "Concluído")
+        put("planNowLabel", "AGORA")
+        put("planStartBlockBtn", "Iniciar bloco")
+        put("insightsWeeklyStoryTitle", "Resumo semanal")
+        put("insightsStoryPeakHour", "Hora de pico")
+        put("insightsStoryBestDay", "Melhor dia")
+        put("insightsStoryVsLastWeek", "vs semana passada")
+        put("insightsRhythm24hTitle", "Ritmo de foco 24h")
+        put("insightsTrophyShelfTitle", "Prateleira de troféus")
+        put("blockerTimeReclaimedTitle", "Tempo recuperado")
+        put("blockerTimeReclaimedSubFmt", "%d distrações bloqueadas")
+        put("blockerShieldActive", "Proteção ativa")
+        put("blockerShieldPaused", "Proteção pausada")
+        put("breatheInhale", "Inspire...")
+        put("breatheExhale", "Expire...")
+        put("breatheMindfulSub", "Respire fundo antes de decidir.")
+        put("breatheBreakBtn", "Pausa de 2 min")
+        put("moreStudentIdTitle", "Passe Foco Estudante")
+        put("moreStudentIdStreakFmt", "Sequência de %d dias")
+        put("moreStudentIdLevelFmt", "Nível %d")
+        put("moreLanguageRowTitle", "Idioma")
+        put("moreLanguageRowSub", "14 idiomas globais")
+        put("fullscreenDoubleTapHint", "Toque duplo para modo Zen")
+        put("emptyTasksTitle", "Uma mesa limpa começa aqui")
+        put("emptyTasksAction", "Adicionar primeira tarefa")
+        put("emptyPlanTitle", "Planeje seu próximo bloco")
+        put("emptyPlanAction", "Adicionar prova")
+        put("emptyInsightsTitle", "Sua jornada de foco começa hoje")
+        put("emptyInsightsAction", "Iniciar sessão")
     },
     calMonths = listOf("Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"),
     calWeekdaysShort = listOf("Dom","Seg","Ter","Qua","Qui","Sex","Sáb"),
@@ -5169,6 +5458,14 @@ private val APP_STRINGS_ES: AppStrings by lazy(LazyThreadSafetyMode.SYNCHRONIZED
 private val APP_STRINGS_FR: AppStrings by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { frenchStrings() }
 private val APP_STRINGS_DE: AppStrings by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { germanStrings() }
 private val APP_STRINGS_PT: AppStrings by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { portugueseStrings() }
+private val APP_STRINGS_JA: AppStrings by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { japaneseStrings() }
+private val APP_STRINGS_KO: AppStrings by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { koreanStrings() }
+private val APP_STRINGS_AR: AppStrings by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { arabicStrings() }
+private val APP_STRINGS_RU: AppStrings by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { russianStrings() }
+private val APP_STRINGS_ID: AppStrings by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { indonesianStrings() }
+private val APP_STRINGS_TR: AppStrings by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { turkishStrings() }
+private val APP_STRINGS_IT: AppStrings by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { italianStrings() }
+private val APP_STRINGS_ZH: AppStrings by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { chineseStrings() }
 
 fun appStringsFor(languageCode: String): AppStrings = when (languageCode) {
     "hi" -> APP_STRINGS_HI
@@ -5176,6 +5473,14 @@ fun appStringsFor(languageCode: String): AppStrings = when (languageCode) {
     "fr" -> APP_STRINGS_FR
     "de" -> APP_STRINGS_DE
     "pt" -> APP_STRINGS_PT
+    "ja" -> APP_STRINGS_JA
+    "ko" -> APP_STRINGS_KO
+    "ar" -> APP_STRINGS_AR
+    "ru" -> APP_STRINGS_RU
+    "id" -> APP_STRINGS_ID
+    "tr" -> APP_STRINGS_TR
+    "it" -> APP_STRINGS_IT
+    "zh" -> APP_STRINGS_ZH
     else -> APP_STRINGS_EN
 }
 

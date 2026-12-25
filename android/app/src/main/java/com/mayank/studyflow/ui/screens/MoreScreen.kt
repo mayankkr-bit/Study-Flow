@@ -129,6 +129,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -293,6 +295,7 @@ fun MoreScreen(
     var soundExpanded by remember { mutableStateOf(false) }
     var questsShopExpanded by remember { mutableStateOf(false) }
     var languageExpanded by remember { mutableStateOf(false) }
+    var languagePickerOpen by remember { mutableStateOf(false) }
     var accountExpanded by remember { mutableStateOf(false) }
     var deleteAccountDialogOpen by remember { mutableStateOf(false) }
     var editProfileDialogOpen by remember { mutableStateOf(false) }
@@ -434,6 +437,139 @@ fun MoreScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 128.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // 0. Signature Student Identity Card (with subtle diagonal metallic shimmer sweep)
+        item(key = "student_id_card") {
+            val displayName = p.displayName.ifBlank { state.cloudAccount.displayName.orEmpty() }.ifBlank { "Student" }
+            val handle = p.username.takeIf { it.isNotBlank() }?.let { "@$it" } ?: strings.moreStudentIdTitle
+            val nearestExam = remember(state.planner.targets) {
+                state.planner.targets.minByOrNull { it.examDateKey }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(
+                                colors.accentStart.copy(alpha = if (colors.isLight) 0.14f else 0.28f),
+                                colors.cardSurfaceElevated,
+                                colors.accentEnd.copy(alpha = if (colors.isLight) 0.12f else 0.22f)
+                            )
+                        )
+                    )
+                    .border(1.dp, colors.accentStart.copy(alpha = 0.34f), RoundedCornerShape(22.dp))
+            ) {
+                com.mayank.studyflow.ui.components.MetallicShimmerSweep(
+                    modifier = Modifier.matchParentSize(),
+                    periodMs = 5200,
+                    alpha = if (colors.isLight) 0.26f else 0.16f
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 15.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = strings.moreStudentIdTitle.uppercase(),
+                                color = colors.accentStart,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 1.2.sp,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = displayName,
+                                color = colors.textPrimary,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = handle,
+                                color = colors.textSecondary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = colors.accentStart,
+                        ) {
+                            Text(
+                                text = String.format(strings.moreStudentIdLevelFmt, state.rankInfo.level),
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = colors.cardSurface.copy(alpha = 0.85f),
+                            border = BorderStroke(1.dp, colors.cardBorder)
+                        ) {
+                            Text(
+                                text = String.format(strings.moreStudentIdStreakFmt, state.streakDays),
+                                color = colors.textPrimary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = colors.cardSurface.copy(alpha = 0.85f),
+                            border = BorderStroke(1.dp, colors.cardBorder)
+                        ) {
+                            Text(
+                                text = state.rankInfo.rankName,
+                                color = colors.accentStart,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                        if (nearestExam != null) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = colors.cardSurface.copy(alpha = 0.85f),
+                                border = BorderStroke(1.dp, colors.cardBorder)
+                            ) {
+                                Text(
+                                    text = nearestExam.name,
+                                    color = colors.textSecondary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Screen Header with fixed single-line horizontal XP pill
         item(key = "more_header") {
             Row(
@@ -1880,6 +2016,16 @@ fun MoreScreen(
                         )
                     }
                 }
+                Spacer(modifier = Modifier.height(10.dp))
+                UtilityRow(
+                    icon = Icons.Rounded.Language,
+                    title = strings.moreLanguageRowTitle,
+                    subtitle = strings.moreLanguageRowSub,
+                    onClick = {
+                        tapHaptic()
+                        languagePickerOpen = true
+                    }
+                )
                 Spacer(modifier = Modifier.height(14.dp))
                 UtilityRow(
                     icon = Icons.Rounded.Explore,
@@ -3115,6 +3261,34 @@ fun MoreScreen(
             },
             onDismiss = { a11yDisclosureOpen = false }
         )
+    }
+
+    if (languagePickerOpen) {
+        val originalLang = remember { p.languageCode }
+        Dialog(
+            onDismissRequest = {
+                onSelectLanguage(originalLang)
+                languagePickerOpen = false
+            },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            com.mayank.studyflow.ui.components.LanguagePickerScreen(
+                selectedCode = p.languageCode,
+                isFirstLaunch = false,
+                onSelectPreview = { code -> onSelectLanguage(code) },
+                onConfirm = { code ->
+                    onSelectLanguage(code)
+                    languagePickerOpen = false
+                    PersonalizationCatalog.LANGUAGES.firstOrNull { it.code == code }?.let {
+                        onShowToast(it.nativeLabel)
+                    }
+                },
+                onDismiss = {
+                    onSelectLanguage(originalLang)
+                    languagePickerOpen = false
+                }
+            )
+        }
     }
 
     if (deleteAccountDialogOpen) {

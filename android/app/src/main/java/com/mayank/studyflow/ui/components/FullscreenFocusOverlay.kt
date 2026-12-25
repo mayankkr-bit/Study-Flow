@@ -183,6 +183,29 @@ fun FullscreenFocusOverlay(
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
+            // Razor-thin glowing hairline progress bar across the very top edge
+            val topProgress = timer.progress.coerceIn(0f, 1f)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.5.dp)
+                    .align(Alignment.TopCenter)
+                    .background(Color.White.copy(alpha = 0.08f))
+            ) {
+                if (topProgress > 0.002f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(topProgress)
+                            .height(2.5.dp)
+                            .background(
+                                Brush.horizontalGradient(
+                                    colors = listOf(accent.copy(alpha = 0.65f), accent, Color.White.copy(alpha = 0.9f))
+                                )
+                            )
+                    )
+                }
+            }
+
             Column(
                 modifier = Modifier
                     .fillMaxSize()

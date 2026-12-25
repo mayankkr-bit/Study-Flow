@@ -62,6 +62,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -486,8 +487,18 @@ fun TimerScreen(
                 subjectColor = selectedSubjectColor,
                 onDragDurationChange = onDialDurationChange,
                 dialSize = 264.dp,
-                isFullscreen = false
+                isFullscreen = false,
+                onDoubleTap = onEnterFullscreen
             )
+            if (!timer.isRunning) {
+                Text(
+                    text = strings.fullscreenDoubleTapHint,
+                    color = colors.textSubtle,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
 
             // 6. Focus Task Card
             GlassCard(
@@ -755,34 +766,59 @@ fun TimerScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                GradientPillButton(
-                    onClick = {
-                        if (timer.isRunning) onPause() else onStartOrResume()
-                    },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = if (timer.isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(19.dp)
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = when {
-                            timer.isRunning -> strings.timerPause
-                            timer.isPaused -> strings.timerResume
-                            timer.mode == TimerMode.BREAK -> strings.timerStartBreak
-                            timer.mode == TimerMode.COUNT_UP -> strings.timerStartTimer
-                            else -> strings.timerStartFocus
+                val lockRipple = remember { androidx.compose.animation.core.Animatable(0f) }
+                LaunchedEffect(timer.isRunning) {
+                    if (timer.isRunning) {
+                        lockRipple.snapTo(0f)
+                        lockRipple.animateTo(
+                            targetValue = 1f,
+                            animationSpec = androidx.compose.animation.core.tween(540)
+                        )
+                    }
+                }
+                Box(modifier = Modifier.weight(1f)) {
+                    GradientPillButton(
+                        onClick = {
+                            if (timer.isRunning) onPause() else onStartOrResume()
                         },
-                        color = Color.White,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            imageVector = if (timer.isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(19.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = when {
+                                timer.isRunning -> strings.timerPause
+                                timer.isPaused -> strings.timerResume
+                                timer.mode == TimerMode.BREAK -> strings.timerStartBreak
+                                timer.mode == TimerMode.COUNT_UP -> strings.timerStartTimer
+                                else -> strings.timerStartFocus
+                            },
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (lockRipple.value in 0.01f..0.99f) {
+                        androidx.compose.foundation.Canvas(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .clip(RoundedCornerShape(50))
+                        ) {
+                            drawCircle(
+                                color = Color.White.copy(alpha = (1f - lockRipple.value) * 0.38f),
+                                radius = size.width * 0.65f * lockRipple.value,
+                                center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
+                            )
+                        }
+                    }
                 }
 
                 // Reset / Finish button

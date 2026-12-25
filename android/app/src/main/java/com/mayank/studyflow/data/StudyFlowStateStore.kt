@@ -257,6 +257,8 @@ class StudyFlowStateStore(context: Context) {
         val permissionsSetupSeen = pObj.optBoolean("permissionsSetupSeen", false)
         val floatingBuddyEnabled = pObj.optBoolean("floatingBuddyEnabled", false)
         val focusBlockerEnabled = pObj.optBoolean("focusBlockerEnabled", false)
+        val hasSelectedLanguage = pObj.optBoolean("hasSelectedLanguage", hasSeenOnboarding)
+        val pinnedTop3TaskIds = readStringSet(pObj, "pinnedTop3TaskIds")
         val unlockedSkins = readStringSet(pObj, "unlockedSkins").toMutableSet().apply { add("classic") }
         val unlockedLooks = readStringSet(pObj, "unlockedLooks")
         val unlockedPalettes = readStringSet(pObj, "unlockedPalettes")
@@ -299,7 +301,9 @@ class StudyFlowStateStore(context: Context) {
             unlockedPromoBadges = unlockedPromoBadges,
             permissionsSetupSeen = permissionsSetupSeen,
             floatingBuddyEnabled = floatingBuddyEnabled,
-            focusBlockerEnabled = focusBlockerEnabled
+            focusBlockerEnabled = focusBlockerEnabled,
+            hasSelectedLanguage = hasSelectedLanguage,
+            pinnedTop3TaskIds = pinnedTop3TaskIds
         )
     }
 
@@ -2659,6 +2663,35 @@ class StudyFlowStateStore(context: Context) {
         )
     }
 
+    fun markLanguageSelected(code: String) {
+        val valid = PersonalizationCatalog.LANGUAGES.firstOrNull { it.code == code }?.code ?: "en"
+        updateStateAndPersist(
+            transform = { st ->
+                st.copy(
+                    personalization = st.personalization.copy(
+                        languageCode = valid,
+                        hasSelectedLanguage = true
+                    )
+                )
+            },
+            persist = { json, st -> writePersonalization(json, st.personalization) }
+        )
+    }
+
+    fun togglePinTop3Task(taskId: String): Boolean {
+        val current = _uiState.value.personalization.pinnedTop3TaskIds
+        val isRemoving = current.contains(taskId)
+        if (!isRemoving && current.size >= 3) return false
+        val next = if (isRemoving) current - taskId else current + taskId
+        updateStateAndPersist(
+            transform = { st ->
+                st.copy(personalization = st.personalization.copy(pinnedTop3TaskIds = next))
+            },
+            persist = { json, st -> writePersonalization(json, st.personalization) }
+        )
+        return true
+    }
+
     fun setHapticsEnabled(enabled: Boolean) {
         updateStateAndPersist(
             transform = { st ->
@@ -3051,7 +3084,8 @@ class StudyFlowStateStore(context: Context) {
             personalization = PersonalizationState(
                 hasSeenOnboarding = true,
                 tourCompleted = true,
-                permissionsSetupSeen = true
+                permissionsSetupSeen = true,
+                hasSelectedLanguage = true
             )
         )
         mergeJson { json ->
@@ -3067,7 +3101,11 @@ class StudyFlowStateStore(context: Context) {
         reminderPrefs.edit().clear().apply()
         runCatching { NotificationHelper.syncReminders(appContext, "[]") }
         _uiState.value = loadInitialState().copy(
-            personalization = PersonalizationState(hasSeenOnboarding = false, tourCompleted = false)
+            personalization = PersonalizationState(
+                hasSeenOnboarding = false,
+                tourCompleted = false,
+                hasSelectedLanguage = false
+            )
         )
         mergeJson { json ->
             writePersonalization(json, _uiState.value.personalization)
@@ -3109,6 +3147,8 @@ class StudyFlowStateStore(context: Context) {
             put("permissionsSetupSeen", p.permissionsSetupSeen)
             put("floatingBuddyEnabled", p.floatingBuddyEnabled)
             put("focusBlockerEnabled", p.focusBlockerEnabled)
+            put("hasSelectedLanguage", p.hasSelectedLanguage)
+            put("pinnedTop3TaskIds", setToJsonArray(p.pinnedTop3TaskIds))
         }
         json.put("personalization", pObj)
     }

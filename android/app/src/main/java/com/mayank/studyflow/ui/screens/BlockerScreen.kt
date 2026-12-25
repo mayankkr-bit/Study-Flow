@@ -5,7 +5,9 @@ import android.graphics.Canvas
 import android.graphics.drawable.Drawable
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.spring
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -225,17 +227,32 @@ fun BlockerScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        val shieldActive = settings.activeRuleCount > 0
+                        val shieldPulse = androidx.compose.animation.core.rememberInfiniteTransition(label = "shieldPulse")
+                        val pulseScale by shieldPulse.animateFloat(
+                            initialValue = 1f,
+                            targetValue = if (shieldActive) 1.08f else 1f,
+                            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                                animation = androidx.compose.animation.core.tween(1600),
+                                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+                            ),
+                            label = "shieldScale"
+                        )
                         Box(
                             modifier = Modifier
                                 .size(38.dp)
+                                .graphicsLayer {
+                                    scaleX = pulseScale
+                                    scaleY = pulseScale
+                                }
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(colors.accentStart.copy(alpha = 0.14f)),
+                                .background(if (shieldActive) colors.accentStart.copy(alpha = 0.16f) else colors.textPrimary.copy(alpha = 0.08f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Shield,
                                 contentDescription = null,
-                                tint = colors.accentStart,
+                                tint = if (shieldActive) colors.accentStart else colors.textMuted,
                                 modifier = Modifier.size(21.dp)
                             )
                         }
@@ -250,10 +267,10 @@ fun BlockerScreen(
                                 softWrap = false
                             )
                             Text(
-                                text = "${settings.activeRuleCount} ${strings.blockerRulesActiveSuffix}",
-                                color = colors.textSecondary,
+                                text = if (shieldActive) "${strings.blockerShieldActive} · ${settings.activeRuleCount}" else strings.blockerShieldPaused,
+                                color = if (shieldActive) colors.accentStart else colors.textSecondary,
                                 fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Medium,
+                                fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 softWrap = false
                             )
@@ -295,6 +312,54 @@ fun BlockerScreen(
                                 )
                             }
                         }
+                    }
+                }
+
+                // Hero "Time Reclaimed" proof card
+                val (blockedToday, savedMinToday) = remember(visible, settings.activeRuleCount) {
+                    BlockerStore.getTodayBlockStats(context)
+                }
+                val savedH = savedMinToday / 60
+                val savedM = savedMinToday % 60
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = colors.cardSurface,
+                    border = BorderStroke(1.dp, if (settings.activeRuleCount > 0) colors.accentStart.copy(alpha = 0.28f) else colors.cardBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = strings.blockerTimeReclaimedTitle,
+                                color = colors.textSecondary,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = if (savedH > 0) "${savedH}h ${savedM}m" else "${savedM}m",
+                                color = colors.textPrimary,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1
+                            )
+                        }
+                        Text(
+                            text = String.format(strings.blockerTimeReclaimedSubFmt, blockedToday),
+                            color = colors.accentStart,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
                     }
                 }
 

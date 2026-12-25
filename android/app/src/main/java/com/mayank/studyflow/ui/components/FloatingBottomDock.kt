@@ -199,20 +199,19 @@ fun FloatingBottomDock(
                 .padding(horizontal = 4.dp, vertical = 6.dp)
         ) {
             val slotWidth = maxWidth / slots.size
-            val slotWidthPx = with(LocalDensity.current) { slotWidth.toPx() }
-            val indicatorXState = animateFloatAsState(
-                targetValue = slotWidthPx * selectedIndex,
+            val indicatorOffsetDp by androidx.compose.animation.core.animateDpAsState(
+                targetValue = slotWidth * selectedIndex,
                 animationSpec = spring(
-                    dampingRatio = 0.78f,
+                    dampingRatio = 0.76f,
                     stiffness = Spring.StiffnessMediumLow
                 ),
-                label = "dockIndicatorOffset"
+                label = "dockIndicatorOffsetDp"
             )
 
-            // Smoothly sliding Liquid Glass active-pill indicator (GPU translationX only)
+            // Smoothly gliding Liquid Glass active-pill indicator (spring animateDpAsState)
             Box(
                 modifier = Modifier
-                    .graphicsLayer { translationX = indicatorXState.value }
+                    .graphicsLayer { translationX = indicatorOffsetDp.toPx() }
                     .width(slotWidth)
                     .fillMaxHeight()
                     .padding(horizontal = 1.dp)
@@ -262,14 +261,27 @@ fun FloatingBottomDock(
                         animationSpec = tween(durationMillis = 190),
                         label = "dockTint_${slot.key}"
                     )
-                    val iconScale by animateFloatAsState(
-                        targetValue = if (isSelected) 1.08f else 0.96f,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessMedium
-                        ),
-                        label = "dockIconScale_${slot.key}"
-                    )
+                    // Tactile pop bounce (1.0 -> 1.12 -> 1.0) on selection change
+                    val iconPop = remember(slot.key) { androidx.compose.animation.core.Animatable(1f) }
+                    androidx.compose.runtime.LaunchedEffect(isSelected) {
+                        if (isSelected) {
+                            iconPop.snapTo(1f)
+                            iconPop.animateTo(
+                                targetValue = 1.12f,
+                                animationSpec = tween(durationMillis = 110)
+                            )
+                            iconPop.animateTo(
+                                targetValue = 1f,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMedium
+                                )
+                            )
+                        } else {
+                            iconPop.animateTo(0.96f, tween(durationMillis = 140))
+                        }
+                    }
+                    val iconScale = iconPop.value
 
                     Column(
                         modifier = Modifier

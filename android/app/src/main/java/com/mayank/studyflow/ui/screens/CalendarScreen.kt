@@ -201,6 +201,77 @@ fun CalendarScreen(
             }
         }
 
+        // 0. Glowing 7-Day Streak Chain Ribbon
+        item(key = "streak_chain_ribbon") {
+            val cal = Calendar.getInstance()
+            val last7 = (6 downTo 0).map { offset ->
+                val d = (cal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -offset) }
+                val key = dayFmt.format(d.time)
+                val dow = d.get(Calendar.DAY_OF_WEEK) - 1
+                Triple(strings.weekdaySingle(dow), focusedDates.contains(key), offset == 0)
+            }
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    last7.forEachIndexed { idx, (label, hit, isToday) ->
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (idx > 0 && hit && last7[idx - 1].second) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.CenterStart)
+                                        .fillMaxWidth(0.5f)
+                                        .height(3.dp)
+                                        .background(colors.accentStart)
+                                )
+                            }
+                            if (idx < last7.lastIndex && hit && last7[idx + 1].second) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.CenterEnd)
+                                        .fillMaxWidth(0.5f)
+                                        .height(3.dp)
+                                        .background(colors.accentStart)
+                                )
+                            }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(26.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            when {
+                                                hit -> colors.accentStart
+                                                isToday -> colors.accentStart.copy(alpha = 0.16f)
+                                                else -> colors.textPrimary.copy(alpha = 0.08f)
+                                            }
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = if (hit) Color.White else if (isToday) colors.accentStart else colors.textMuted,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // 1. Interactive Monthly Calendar Card
         item(key = "monthly_calendar") {
             MonthlyCalendarCard(

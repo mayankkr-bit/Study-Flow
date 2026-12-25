@@ -3,8 +3,10 @@ package com.mayank.studyflow.ui.screens
 import android.app.DatePickerDialog
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -75,6 +77,8 @@ import com.mayank.studyflow.data.PlannerTarget
 import com.mayank.studyflow.data.StudyBlock
 import com.mayank.studyflow.data.StudyFlowUiState
 import com.mayank.studyflow.data.SubjectDifficulty
+import com.mayank.studyflow.ui.components.EmptyStateKind
+import com.mayank.studyflow.ui.components.MinimalEmptyStateArt
 import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.GradientPillButton
 import com.mayank.studyflow.ui.theme.LocalAppStrings
@@ -315,19 +319,86 @@ fun PlanScreen(
 
         if (groupedBlocks.isEmpty()) {
             item(key = "blocks_empty") {
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp)
-                ) {
-                    Text(
-                        text = strings.planNoTargetsBody,
-                        color = colors.textSecondary,
-                        fontSize = 12.5.sp,
-                        lineHeight = 18.sp
-                    )
-                }
+                MinimalEmptyStateArt(
+                    kind = EmptyStateKind.PLAN,
+                    title = strings.emptyPlanTitle,
+                    subtitle = strings.planNoTargetsBody,
+                    actionLabel = strings.emptyPlanAction,
+                    onAction = {
+                        editingTarget = null
+                        targetModalOpen = true
+                    }
+                )
             }
         } else {
+            // Live crimson "NOW" timeline indicator with pulsing dot & 1-tap Start Block chip
+            val activeNowBlock = groupedBlocks.values.firstOrNull()?.firstOrNull()
+            if (activeNowBlock != null) {
+                item(key = "plan_live_now_marker") {
+                    val calNow = Calendar.getInstance()
+                    val nowText = "%02d:%02d".format(calNow.get(Calendar.HOUR_OF_DAY), calNow.get(Calendar.MINUTE))
+                    val pulse = androidx.compose.animation.core.rememberInfiniteTransition(label = "planNowPulse")
+                    val dotScale by pulse.animateFloat(
+                        initialValue = 0.85f,
+                        targetValue = 1.25f,
+                        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                            animation = androidx.compose.animation.core.tween(950),
+                            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+                        ),
+                        label = "nowDotScale"
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .graphicsLayer {
+                                    scaleX = dotScale
+                                    scaleY = dotScale
+                                }
+                                .clip(CircleShape)
+                                .background(colors.accentStart)
+                        )
+                        Text(
+                            text = "${strings.planNowLabel} · $nowText",
+                            color = colors.accentStart,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(2.dp)
+                                .background(colors.accentStart.copy(alpha = 0.6f))
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = colors.accentStart,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    haptics.confirm()
+                                    onStartStudyBlock(activeNowBlock)
+                                }
+                        ) {
+                            Text(
+                                text = strings.planStartBlockBtn,
+                                color = Color.White,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                }
+            }
             groupedBlocks.forEach { (dayLabel, dayBlocks) ->
                 item(key = "day_hdr_$dayLabel") {
                     val dayTotalMin = dayBlocks.sumOf { it.recommendedMinutes }

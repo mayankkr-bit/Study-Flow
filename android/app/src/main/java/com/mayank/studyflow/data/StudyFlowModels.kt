@@ -271,7 +271,9 @@ data class PersonalizationState(
     val unlockedPromoBadges: Set<String> = emptySet(),
     val permissionsSetupSeen: Boolean = false,
     val floatingBuddyEnabled: Boolean = false,
-    val focusBlockerEnabled: Boolean = false
+    val focusBlockerEnabled: Boolean = false,
+    val hasSelectedLanguage: Boolean = false,
+    val pinnedTop3TaskIds: Set<String> = emptySet()
 ) {
     val proUnlocked: Boolean
         get() = allLooksUnlocked

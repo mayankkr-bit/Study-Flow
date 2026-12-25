@@ -66,7 +66,7 @@ android {
     }
 
     androidResources {
-        localeFilters += listOf("en", "hi", "es", "fr", "de", "pt")
+        localeFilters += listOf("en", "hi", "es", "fr", "de", "pt", "ja", "ko", "ar", "ru", "id", "tr", "it", "zh")
     }
 
     signingConfigs {
@@ -169,9 +169,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
 
-    // Media3 ExoPlayer for full-screen video splash screen
-    implementation("androidx.media3:media3-exoplayer:1.5.1")
-    implementation("androidx.media3:media3-ui:1.5.1")
+    // Pure Jetpack Compose Canvas splash used (zero Media3/video bloat)
 
     // Google Mobile Ads (AdMob)
     implementation("com.google.android.gms:play-services-ads:23.6.0")

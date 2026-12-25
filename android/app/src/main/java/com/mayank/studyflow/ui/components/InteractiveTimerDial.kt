@@ -84,6 +84,7 @@ fun InteractiveTimerDial(
     onDragDurationChange: (Int, Boolean) -> Unit,
     dialSize: Dp = 264.dp,
     isFullscreen: Boolean = false,
+    onDoubleTap: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = StudyFlowTheme.colors
@@ -225,12 +226,96 @@ fun InteractiveTimerDial(
             }
         }
 
+    val latestOnDoubleTap by rememberUpdatedState(onDoubleTap)
+    val doubleTapModifier = if (onDoubleTap != null && !isFullscreen) {
+        Modifier.pointerInput(Unit) {
+            detectTapGestures(
+                onDoubleTap = {
+                    haptics.confirm()
+                    latestOnDoubleTap?.invoke()
+                }
+            )
+        }
+    } else Modifier
+
     Box(
         modifier = modifier
             .size(dialSize)
+            .then(doubleTapModifier)
             .then(if (canDrag) dragModifier else Modifier),
         contentAlignment = Alignment.Center
     ) {
+        // Living sound-synced halo wave & 25% / 50% / 75% milestone sparks around outer ring
+        if (timer.isRunning || (timer.isPaused && timer.progress > 0f)) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+                val cx = w / 2f
+                val cy = h / 2f
+                val ringR = minOf(w, h) * 0.455f
+                val p = pulseState.value
+                val phase = animPhaseState.value
+
+                if (timer.isRunning) {
+                    val soundActive = !timer.soundMuted && timer.ambientSound != com.mayank.studyflow.data.AmbientSound.OFF
+                    val haloAlpha = when (timer.ambientSound) {
+                        com.mayank.studyflow.data.AmbientSound.RAIN,
+                        com.mayank.studyflow.data.AmbientSound.FOREST_WIND -> if (soundActive) 0.24f else 0.12f
+                        com.mayank.studyflow.data.AmbientSound.WHITE_NOISE,
+                        com.mayank.studyflow.data.AmbientSound.LOFI_HUM,
+                        com.mayank.studyflow.data.AmbientSound.CAFE_BROWN -> if (soundActive) 0.20f else 0.12f
+                        com.mayank.studyflow.data.AmbientSound.OFF -> 0.10f
+                    }
+                    val waveExpand = when (timer.ambientSound) {
+                        com.mayank.studyflow.data.AmbientSound.RAIN,
+                        com.mayank.studyflow.data.AmbientSound.FOREST_WIND -> 14.dp.toPx() * p
+                        else -> 7.dp.toPx() * p
+                    }
+                    drawCircle(
+                        color = accentA.copy(alpha = haloAlpha * (1f - p * 0.55f)),
+                        radius = ringR + waveExpand,
+                        center = Offset(cx, cy),
+                        style = Stroke(width = 2.dp.toPx())
+                    )
+                    if (soundActive) {
+                        drawCircle(
+                            color = accentB.copy(alpha = haloAlpha * 0.6f * p),
+                            radius = ringR + (18.dp.toPx() * ((phase + 0.5f) % 1f)),
+                            center = Offset(cx, cy),
+                            style = Stroke(width = 1.2.dp.toPx())
+                        )
+                    }
+                }
+
+                // 25% / 50% / 75% Milestone Sparks along the outer perimeter
+                val milestones = listOf(0.25f, 0.50f, 0.75f)
+                milestones.forEach { m ->
+                    val reached = arcFraction >= m
+                    val baseAngleDeg = -90f + 360f * m
+                    val rad = Math.toRadians(baseAngleDeg.toDouble())
+                    val sx = cx + ringR * kotlin.math.cos(rad).toFloat()
+                    val sy = cy + ringR * kotlin.math.sin(rad).toFloat()
+                    if (reached) {
+                        drawCircle(
+                            color = accentA.copy(alpha = 0.42f + 0.25f * p),
+                            radius = 5.5.dp.toPx(),
+                            center = Offset(sx, sy)
+                        )
+                        drawCircle(
+                            color = Color.White,
+                            radius = 2.3.dp.toPx(),
+                            center = Offset(sx, sy)
+                        )
+                    } else {
+                        drawCircle(
+                            color = colors.textMuted.copy(alpha = 0.28f),
+                            radius = 2.dp.toPx(),
+                            center = Offset(sx, sy)
+                        )
+                    }
+                }
+            }
+        }
         if (timer.clockStyle == ClockStyle.FLIP_CARD || timer.clockStyle == ClockStyle.SPLIT_DIGIT) {
             FlipClockStyleView(
                 timer = timer,

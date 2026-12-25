@@ -96,6 +96,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.lazy.LazyRow
+import com.mayank.studyflow.ui.components.AnimatedRollUpText
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -171,6 +173,205 @@ fun InsightsScreen(
                     color = colors.textSecondary,
                     fontSize = 12.5.sp
                 )
+            }
+        }
+
+        // 0. Swipeable "Weekly Story" Highlight Cards with Animated Roll-Up stats
+        item(key = "weekly_story_cards") {
+            val totalHoursWhole = (insights.totalMinutesAllTime / 60).coerceAtLeast(0)
+            val bestDayLabel = remember(insights.weeklyComparison) {
+                val top = insights.weeklyComparison.maxByOrNull { it.thisWeekMinutes }
+                if (top != null && top.thisWeekMinutes > 0) "${top.dayLabel} · ${top.thisWeekMinutes / 60}h ${top.thisWeekMinutes % 60}m" else "—"
+            }
+            val peakHourText = remember(state.sessionHistory) {
+                if (state.sessionHistory.isEmpty()) "—"
+                else {
+                    val bucket = state.sessionHistory.groupBy { it.hourOfDay.coerceIn(0, 23) }
+                        .maxByOrNull { it.value.sumOf { s -> s.durationMinutes } }?.key ?: 7
+                    val next = (bucket + 2) % 24
+                    "%02d:00–%02d:00".format(bucket, next)
+                }
+            }
+            val vsLastWeekText = remember(insights.thisWeekReport.totalMinutes, insights.lastWeekReport.totalMinutes) {
+                val cur = insights.thisWeekReport.totalMinutes
+                val prev = insights.lastWeekReport.totalMinutes
+                when {
+                    prev <= 0 && cur > 0 -> "+100%"
+                    prev <= 0 -> "0%"
+                    else -> {
+                        val pct = (((cur - prev) * 100f) / prev.toFloat()).toInt()
+                        if (pct >= 0) "+$pct%" else "$pct%"
+                    }
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = strings.insightsWeeklyStoryTitle,
+                    color = colors.textPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 2.dp)
+                )
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    item {
+                        GlassCard(
+                            shape = RoundedCornerShape(18.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                            modifier = Modifier.width(150.dp)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(strings.insightsStoryPeakHour, color = colors.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(peakHourText, color = colors.accentStart, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                    item {
+                        GlassCard(
+                            shape = RoundedCornerShape(18.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                            modifier = Modifier.width(158.dp)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(strings.insightsStoryBestDay, color = colors.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(bestDayLabel, color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                    item {
+                        GlassCard(
+                            shape = RoundedCornerShape(18.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                            modifier = Modifier.width(136.dp)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(strings.insightsStoryVsLastWeek, color = colors.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    text = vsLastWeekText,
+                                    color = if (vsLastWeekText.startsWith("-")) colors.textMuted else Color(0xFF10B981),
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                    item {
+                        GlassCard(
+                            shape = RoundedCornerShape(18.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                            modifier = Modifier.width(126.dp)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(strings.commonHours, color = colors.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                AnimatedRollUpText(
+                                    targetValue = totalHoursWhole,
+                                    formatter = { "${it}h" },
+                                    color = colors.accentStart,
+                                    fontSize = 18.sp
+                                )
+                            }
+                        }
+                    }
+                    item {
+                        GlassCard(
+                            shape = RoundedCornerShape(18.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                            modifier = Modifier.width(126.dp)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("XP", color = colors.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                AnimatedRollUpText(
+                                    targetValue = state.lifetimeXp,
+                                    formatter = { "$it" },
+                                    color = colors.textPrimary,
+                                    fontSize = 18.sp
+                                )
+                            }
+                        }
+                    }
+                    item {
+                        GlassCard(
+                            shape = RoundedCornerShape(18.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                            modifier = Modifier.width(126.dp)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(strings.commonDays, color = colors.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                AnimatedRollUpText(
+                                    targetValue = state.streakDays,
+                                    formatter = { "${it}d" },
+                                    color = colors.accentStart,
+                                    fontSize = 18.sp
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 0b. 24-Hour Focus Rhythm Spectrum
+        item(key = "rhythm_24h_spectrum") {
+            val hourBuckets = remember(state.sessionHistory) {
+                val arr = IntArray(24)
+                state.sessionHistory.forEach { s ->
+                    val h = s.hourOfDay.coerceIn(0, 23)
+                    arr[h] += s.durationMinutes
+                }
+                arr
+            }
+            val maxMin = remember(hourBuckets) { (hourBuckets.maxOrNull() ?: 0).coerceAtLeast(1) }
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = strings.insightsRhythm24hTitle,
+                        color = colors.textPrimary,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(54.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        for (h in 0..23) {
+                            val frac = (hourBuckets[h].toFloat() / maxMin.toFloat()).coerceIn(0.08f, 1f)
+                            val active = hourBuckets[h] > 0
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(frac)
+                                    .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                                    .background(
+                                        if (active) colors.accentStart.copy(alpha = 0.45f + 0.55f * frac)
+                                        else colors.textPrimary.copy(alpha = 0.08f)
+                                    )
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("00", color = colors.textSubtle, fontSize = 9.5.sp)
+                        Text("06", color = colors.textSubtle, fontSize = 9.5.sp)
+                        Text("12", color = colors.textSubtle, fontSize = 9.5.sp)
+                        Text("18", color = colors.textSubtle, fontSize = 9.5.sp)
+                        Text("23", color = colors.textSubtle, fontSize = 9.5.sp)
+                    }
+                }
             }
         }
 

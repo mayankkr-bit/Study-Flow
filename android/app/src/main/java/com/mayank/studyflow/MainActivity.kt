@@ -502,6 +502,8 @@ class MainActivity : ComponentActivity() {
                 onBuyOrEquipSkin = { skinId, cost -> stateStore.buyOrEquipBuddySkin(skinId, cost) },
                 onPurchaseStreakFreeze = { stateStore.purchaseStreakFreeze() },
                 onSelectLanguage = { code -> stateStore.setLanguage(code) },
+                onConfirmLanguageSelection = { code -> stateStore.markLanguageSelected(code) },
+                onTogglePinTop3Task = { taskId -> stateStore.togglePinTop3Task(taskId) },
                 onToggleHaptics = { enabled -> stateStore.setHapticsEnabled(enabled) },
                 onUnlockCustomization = { category, itemId, costXp ->
                     stateStore.unlockCustomization(category, itemId, costXp)

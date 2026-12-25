@@ -86,6 +86,15 @@ import com.mayank.studyflow.data.StudyFlowUiState
 import com.mayank.studyflow.data.StudySubject
 import com.mayank.studyflow.data.TaskFilter
 import com.mayank.studyflow.data.TaskPriority
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import com.mayank.studyflow.ui.components.EmptyStateKind
+import com.mayank.studyflow.ui.components.MinimalEmptyStateArt
 import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.GradientPillButton
 import com.mayank.studyflow.ui.theme.LocalAppStrings
@@ -101,6 +110,7 @@ import java.util.Locale
  * Replaces all placeholder cards with Daily Study Goal, Quick Log +15m, Filter Bar,
  * full Task CRUD with inline subject creation, XP completion toggle, and direct Focus launch.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TasksScreen(
     state: StudyFlowUiState,
@@ -113,6 +123,7 @@ fun TasksScreen(
     onFocusTask: (FocusTaskOption) -> Unit,
     onAddSubject: (String, Long) -> Unit,
     onShowToast: (String) -> Unit,
+    onTogglePinTop3Task: (String) -> Boolean = { false },
     quickAddFocusTrigger: Int = 0,
     modifier: Modifier = Modifier
 ) {
@@ -176,12 +187,139 @@ fun TasksScreen(
         }
     }
 
+    val pinnedIds = state.personalization.pinnedTop3TaskIds
+    val pinnedTasks = remember(state.tasks, pinnedIds) {
+        state.tasks.filter { pinnedIds.contains(it.id) }.take(3)
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 128.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // 0. "Today's Top 3" Focus Shelf
+        item(key = "top3_focus_shelf") {
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(colors.accentStart.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Star,
+                                    contentDescription = null,
+                                    tint = colors.accentStart,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = strings.tasksTop3Title,
+                                    color = colors.textPrimary,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = strings.tasksTop3Sub,
+                                    color = colors.textSecondary,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Text(
+                            text = "${pinnedTasks.size} / 3",
+                            color = colors.accentStart,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                    if (pinnedTasks.isEmpty()) {
+                        Text(
+                            text = strings.tasksTop3Empty,
+                            color = colors.textMuted,
+                            fontSize = 12.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    } else {
+                        pinnedTasks.forEach { pt ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(colors.accentStart.copy(alpha = if (colors.isLight) 0.07f else 0.14f))
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Star,
+                                    contentDescription = null,
+                                    tint = colors.accentStart,
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clickable {
+                                            haptics.tick()
+                                            onTogglePinTop3Task(pt.id)
+                                        }
+                                )
+                                Text(
+                                    text = pt.title,
+                                    color = colors.textPrimary,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = colors.accentStart,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            haptics.confirm()
+                                            onFocusTask(pt)
+                                        }
+                                ) {
+                                    Text(
+                                        text = strings.tasksSwipeStartFocus,
+                                        color = Color.White,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // 1. Daily Study Goal Card
         item(key = "daily_goal_card") {
             DailyStudyGoalCard(
@@ -478,99 +616,117 @@ fun TasksScreen(
         // 3. Task Cards or Clean Empty State
         if (filteredTasks.isEmpty()) {
             item(key = "tasks_empty_state") {
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(22.dp)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 18.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(colors.pillActiveBg),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.TaskAlt,
-                                contentDescription = null,
-                                tint = colors.accentStart,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-                        Text(
-                            text = strings.tasksEmptyTitle,
-                            color = colors.textPrimary,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = strings.tasksEmptyBody,
-                            color = colors.textSecondary,
-                            fontSize = 12.5.sp,
-                            lineHeight = 18.sp,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 12.dp)
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        GradientPillButton(
-                            onClick = {
-                                editingTask = null
-                                taskModalOpen = true
-                            },
-                            horizontalPadding = 18.dp,
-                            verticalPadding = 10.dp
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = strings.tasksNewTask,
-                                color = Color.White,
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
+                MinimalEmptyStateArt(
+                    kind = EmptyStateKind.TASKS,
+                    title = strings.emptyTasksTitle,
+                    subtitle = strings.tasksEmptyBody,
+                    actionLabel = strings.emptyTasksAction,
+                    onAction = {
+                        editingTask = null
+                        taskModalOpen = true
                     }
-                }
+                )
             }
         } else {
             items(
                 items = filteredTasks,
                 key = { it.id }
             ) { task ->
-                TaskCardItem(
-                    task = task,
-                    subject = task.subjectId?.let { subjectLookup[it] },
-                    onToggleDone = {
-                        val xp = onToggleTaskCompleted(task.id)
-                        if (xp > 0) {
-                            haptics.reward()
-                            onShowToast("${strings.tasksCompleted}! +$xp XP")
+                val isPinned = pinnedIds.contains(task.id)
+                val dismissState = rememberSwipeToDismissBoxState(
+                    confirmValueChange = { value ->
+                        when (value) {
+                            SwipeToDismissBoxValue.StartToEnd -> {
+                                haptics.confirm()
+                                onFocusTask(task)
+                                onShowToast(strings.tasksSwipeStartFocus)
+                                false
+                            }
+                            SwipeToDismissBoxValue.EndToStart -> {
+                                val xp = onToggleTaskCompleted(task.id)
+                                haptics.reward()
+                                onShowToast(if (xp > 0) "${strings.tasksCompleted}! +$xp XP" else strings.tasksSwipeDone)
+                                false
+                            }
+                            SwipeToDismissBoxValue.Settled -> false
+                        }
+                    }
+                )
+                SwipeToDismissBox(
+                    state = dismissState,
+                    enableDismissFromStartToEnd = true,
+                    enableDismissFromEndToStart = true,
+                    backgroundContent = {
+                        val isStart = dismissState.dismissDirection == SwipeToDismissBoxValue.StartToEnd
+                        val bg = if (isStart) colors.accentStart.copy(alpha = 0.9f) else Color(0xFF10B981).copy(alpha = 0.9f)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(bg)
+                                .padding(horizontal = 18.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = if (isStart) Arrangement.Start else Arrangement.End
+                        ) {
+                            Text(
+                                text = if (isStart) strings.tasksSwipeStartFocus else strings.tasksSwipeDone,
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1
+                            )
                         }
                     },
-                    onEdit = {
-                        editingTask = task
-                        taskModalOpen = true
-                    },
-                    onDelete = {
-                        haptics.confirm()
-                        recentlyDeletedTask = task
-                        onDeleteTask(task.id)
-                    },
-                    onFocus = {
-                        onFocusTask(task)
-                        onShowToast(strings.commonFocus)
+                    content = {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(modifier = Modifier.weight(1f)) {
+                                TaskCardItem(
+                                    task = task,
+                                    subject = task.subjectId?.let { subjectLookup[it] },
+                                    onToggleDone = {
+                                        val xp = onToggleTaskCompleted(task.id)
+                                        if (xp > 0) {
+                                            haptics.reward()
+                                            onShowToast("${strings.tasksCompleted}! +$xp XP")
+                                        }
+                                    },
+                                    onEdit = {
+                                        editingTask = task
+                                        taskModalOpen = true
+                                    },
+                                    onDelete = {
+                                        haptics.confirm()
+                                        recentlyDeletedTask = task
+                                        onDeleteTask(task.id)
+                                    },
+                                    onFocus = {
+                                        onFocusTask(task)
+                                        onShowToast(strings.commonFocus)
+                                    }
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    val ok = onTogglePinTop3Task(task.id)
+                                    if (!ok) {
+                                        onShowToast(strings.tasksTop3LimitToast)
+                                    } else {
+                                        haptics.tick()
+                                    }
+                                },
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (isPinned) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                    contentDescription = strings.tasksTop3Title,
+                                    tint = if (isPinned) colors.accentStart else colors.textMuted,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
                     }
                 )
             }
