@@ -1,0 +1,174 @@
+name: Sync StudyFlow 14 Languages to Play Store
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Validate only without publishing (true/false)"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+
+permissions:
+  contents: read
+
+jobs:
+  sync-listings:
+    name: Push 14 Store Listings to Google Play
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Google Play API client
+        run: pip install --quiet google-api-python-client google-auth
+
+      - name: Sync all 14 translated listings to Play Console
+        env:
+          PLAY_STORE_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
+          DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+        run: |
+          python3 - << 'PYEOF'
+          import json
+          import os
+          import sys
+          from google.oauth2 import service_account
+          from googleapiclient.discovery import build
+
+          PACKAGE_NAME = "com.mayank.studyflow"
+          DRY_RUN = os.environ.get("DRY_RUN", "false").lower() == "true"
+
+          sa_raw = os.environ.get("PLAY_STORE_SERVICE_ACCOUNT_JSON", "").strip()
+          if not sa_raw:
+              print("ERROR: PLAY_STORE_SERVICE_ACCOUNT_JSON secret is missing.")
+              sys.exit(1)
+
+          sa_info = json.loads(sa_raw)
+          creds = service_account.Credentials.from_service_account_info(
+              sa_info,
+              scopes=["https://www.googleapis.com/auth/androidpublisher"],
+          )
+          service = build("androidpublisher", "v3", credentials=creds)
+
+          LISTINGS = json.loads(r"""[
+            {
+              "language": "en-US",
+              "title": "StudyFlow: Focus & App Blocker",
+              "shortDescription": "Pomodoro study timer, app & Reels blocker, screen time tracker & exam planner.",
+              "fullDescription": "StudyFlow is an all-in-one Pomodoro study timer, app blocker, Reels & Shorts blocker, and exam planner built for students who want deep focus without phone addiction.\n\nWhether you are preparing for JEE, NEET, SAT, UPSC, university exams, or daily deep work, StudyFlow helps you block distracting apps, stop doomscrolling, track screen time, and build consistent study streaks.\n\nKEY FEATURES\n• Pomodoro & Deep Focus Timer: Customize focus and break cycles, run fullscreen Zen mode with OLED battery saver, and keep your countdown accurate even with the screen off.\n• App Blocker & Daily Limits: Block distracting social media and gaming apps during focus sessions or set strict daily app time limits.\n• Block Reels & Shorts: Stop endless scrolling on YouTube Shorts, Instagram Reels, Facebook Reels, and Snapchat Spotlight while keeping useful features accessible.\n• Strict Mode & Auto-Block Schedules: Lock in your study routine with recurring schedules and Strict Mode protection.\n• On-Device Screen Time & Insights: Track daily, weekly, monthly, and yearly study bars, 12-week consistency heatmaps, and subject breakdowns.\n• StudyFlow Intelligence & Exam Planner: Plan tasks, track exam countdowns, and build balanced daily study blocks.\n• Live Focus Rooms & Leaderboards: Study alongside friends, earn XP, unlock themes and animated clocks, and climb global leaderboards.\n• Offline Ambient Sounds & 14 Languages: Calm focus soundscapes that work 100% offline, plus cloud sync with Google or Email.\n\nPRIVACY & PERMISSIONS\nOptional blocking features use Android's Accessibility Service and Usage Access strictly on your device to detect user-selected distracting apps and short-video feeds. StudyFlow never collects, sells, or uploads your personal messages or screen content."
+            },
+            {
+              "language": "hi-IN",
+              "title": "StudyFlow: फोकस और ऐप ब्लॉकर",
+              "shortDescription": "पोमोडोरो स्टडी टाइमर, ऐप व रील्स/शॉर्ट्स ब्लॉकर, स्क्रीन टाइम और एग्जाम प्लानर।",
+              "fullDescription": "StudyFlow छात्रों के लिए बनाया गया ऑल-इन-वन पोमोडोरो स्टडी टाइमर, ऐप ब्लॉकर, रील्स और शॉर्ट्स ब्लॉकर, और एग्जाम प्लानर है जो फोन की लत से बचाकर गहरा फोकस देता है।\n\nचाहे आप JEE, NEET, UPSC, बोर्ड या कॉलेज परीक्षा की तैयारी कर रहे हों, StudyFlow आपको ध्यान भटकाने वाले ऐप्स ब्लॉक करने, डूमस्क्रॉलिंग रोकने और रोजाना पढ़ाई की स्ट्रीक बनाने में मदद करता है।\n\nमुख्य विशेषताएं\n• पोमोडोरो और डीप फोकस टाइमर: कस्टम फोकस व ब्रेक चक्र, OLED बैटरी सेवर के साथ फुलस्क्रीन ज़ेन मोड और स्क्रीन बंद होने पर भी सटीक टाइमर।\n• ऐप ब्लॉकर और डेली लिमिट: पढ़ाई के दौरान सोशल मीडिया व गेम्स ब्लॉक करें या रोजाना इस्तेमाल की समय सीमा तय करें।\n• रील्स और शॉर्ट्स ब्लॉकर: YouTube Shorts, Instagram Reels, Facebook Reels और Snapchat Spotlight को ब्लॉक करें।\n• स्ट्रिक्ट मोड और ऑटो-ब्लॉक शेड्यूल: नियमित स्टडी शेड्यूल बनाएं और बिना भटके लक्ष्य पूरा करें।\n• स्क्रीन टाइम और स्टडी इनसाइट्स: दिन, सप्ताह, महीने व साल के इंटरैक्टिव चार्ट और 12-सप्ताह का कंसिस्टेंसी हीटमैप देखें।\n• एग्जाम काउंटडाउन और टास्क प्लानर: रोज के टास्क, विषयवार पढ़ाई और स्मार्ट शेड्यूल तैयार करें।\n• लाइव फोकस रूम और लीडरबोर्ड: दोस्तों के साथ पढ़ाई करें, XP कमाएं, थीम्स व घड़ियाँ अनलॉक करें।\n• ऑफलाइन फोकस साउंड्स और क्लाउड सिंक: बिना इंटरनेट शांत संगीत और Google/Email से सुरक्षित बैकअप।\n\nगोपनीयता: वैकल्पिक ब्लॉकिंग फीचर्स केवल आपके डिवाइस पर स्थानीय रूप से Accessibility Service और Usage Access का उपयोग करते हैं। StudyFlow आपका निजी डेटा या स्क्रीन सामग्री कभी एकत्र या अपलोड नहीं करता।"
+            },
+            {
+              "language": "es-ES",
+              "title": "StudyFlow: Enfoque y Bloqueo",
+              "shortDescription": "Temporizador Pomodoro, bloqueador de apps y Reels, tiempo de uso y agenda.",
+              "fullDescription": "StudyFlow es un temporizador Pomodoro, bloqueador de aplicaciones, bloqueador de Reels y Shorts y planificador de exámenes diseñado para estudiantes que buscan concentración profunda sin distracciones.\n\nIdeal para oposiciones, universidad, bachillerato o trabajo profundo, StudyFlow te ayuda a bloquear apps distractoras, frenar el scroll infinito y construir rachas de estudio diarias.\n\nFUNCIONES PRINCIPALES\n• Temporizador Pomodoro y Enfoque: Ciclos personalizables, modo pantalla completa Zen con ahorro OLED y contador preciso en segundo plano.\n• Bloqueador de Apps y Límites Diarios: Bloquea redes sociales y juegos durante tus sesiones o fija límites diarios por aplicación.\n• Bloquea Reels y Shorts: Detén YouTube Shorts, Instagram Reels, Facebook Reels y Snapchat Spotlight sin perder el acceso a lo importante.\n• Modo Estricto y Horarios Automáticos: Mantén tu disciplina con bloqueos programados.\n• Estadísticas y Tiempo de Pantalla: Gráficos interactivos diarios, semanales, mensuales y anuales, además de mapa de calor de 12 semanas.\n• Planificador de Exámenes y Tareas: Organiza tus materias, metas diarias y cuentas regresivas.\n• Salas de Estudio en Vivo y Rankings: Estudia con amigos, gana XP y desbloquea temas y relojes animados.\n• Sonidos Ambientales Sin Conexión y Sincronización en la Nube: Sonidos relajantes offline y respaldo con Google o correo.\n\nPRIVACIDAD: Las funciones opcionales de bloqueo usan el Servicio de Accesibilidad y Acceso de Uso exclusivamente de forma local en tu dispositivo. StudyFlow nunca recopila ni comparte el contenido de tu pantalla."
+            },
+            {
+              "language": "fr-FR",
+              "title": "StudyFlow: Focus & Bloqueur",
+              "shortDescription": "Minuteur Pomodoro, bloqueur d'apps et Reels, temps d'écran et planning d'études.",
+              "fullDescription": "StudyFlow est un minuteur Pomodoro, bloqueur d'applications, bloqueur de Reels et Shorts et planificateur d'examens conçu pour les étudiants qui veulent rester concentrés sans distraction.\n\nIdéal pour le bac, la fac, les concours ou le travail en profondeur, StudyFlow bloque les applications distrayantes, stoppe le défilement infini et renforce votre régularité.\n\nFONCTIONNALITÉS CLÉS\n• Minuteur Pomodoro & Focus: Cycles personnalisables, mode plein écran Zen avec économiseur OLED et suivi fiable écran éteint.\n• Bloqueur d'Apps & Limites Quotidiennes: Bloquez les réseaux sociaux et jeux pendant vos sessions ou fixez un quota quotidien.\n• Bloquer Reels & Shorts: Coupez YouTube Shorts, Instagram Reels, Facebook Reels et Snapchat Spotlight.\n• Mode Strict & Horaires Automatiques: Verrouillez votre routine d'étude sans céder à la tentation.\n• Statistiques & Temps d'Écran: Graphiques par jour, semaine, mois et année, plus carte de régularité sur 12 semaines.\n• Planning & Compte à Rebours d'Examens: Gérez vos tâches, matières et objectifs quotidiens.\n• Salles d'Étude en Direct & Classements: Étudiez entre amis, gagnez de l'XP et débloquez thèmes et horloges.\n• Sons Ambiants Hors Ligne & Synchronisation Cloud: Ambiances calmes sans internet et sauvegarde Google ou e-mail.\n\nCONFIDENTIALITÉ: Le bloqueur optionnel utilise le Service d'Accessibilité et l'Accès aux Statistiques d'Utilisation uniquement en local sur votre appareil. StudyFlow ne collecte ni ne partage jamais le contenu de votre écran."
+            },
+            {
+              "language": "de-DE",
+              "title": "StudyFlow: Fokus & App-Blocker",
+              "shortDescription": "Pomodoro-Lern-Timer, App- & Reels-Blocker, Bildschirmzeit & Lernplaner.",
+              "fullDescription": "StudyFlow ist dein All-in-One Pomodoro-Lern-Timer, App-Blocker, Reels- & Shorts-Blocker und Prüfungsplaner für tiefen Fokus ohne Handy-Ablenkung.\n\nPerfekt für Abitur, Studium, Prüfungen und Deep Work: Blockiere ablenkende Apps, stoppe endloses Scrollen und baue starke Lern-Streaks auf.\n\nHAUPTFUNKTIONEN\n• Pomodoro- & Fokus-Timer: Flexible Lern- und Pausenintervalle, Vollbild-Zen-Modus mit OLED-Energiesparmodus und präziser Hintergrund-Timer.\n• App-Blocker & Tageslimits: Sperre Social Media und Spiele während Lernsessions oder setze tägliche Zeitlimits.\n• Reels & Shorts blockieren: Stoppe YouTube Shorts, Instagram Reels, Facebook Reels und Snapchat Spotlight gezielt.\n• Strenger Modus & Zeitpläne: Automatische Lernblöcke ohne vorzeitiges Abbrechen.\n• Bildschirmzeit & Lernstatistiken: Interaktive Tages-, Wochen-, Monats- und Jahresdiagramme sowie 12-Wochen-Heatmap.\n• Aufgaben- & Prüfungsplaner: Organisiere Fächer, Tagesziele und Prüfungs-Countdowns.\n• Live-Fokusräume & Bestenlisten: Lerne gemeinsam mit Freunden, sammle XP und schalte Designs & Uhren frei.\n• Offline-Fokusklänge & Cloud-Sync: Beruhigende Hintergrundgeräusche offline sowie Synchronisierung per Google oder E-Mail.\n\nDATENSCHUTZ: Optionale Blockierfunktionen nutzen den Bedienungshilfen-Dienst und Nutzungszugriff ausschließlich lokal auf deinem Gerät. StudyFlow speichert oder überträgt niemals persönliche Bildschirminhalte."
+            },
+            {
+              "language": "pt-BR",
+              "title": "StudyFlow: Foco e Bloqueador",
+              "shortDescription": "Timer Pomodoro, bloqueador de apps e Reels, tempo de tela e agenda de estudos.",
+              "fullDescription": "StudyFlow é um timer Pomodoro, bloqueador de aplicativos, bloqueador de Reels e Shorts e planejador de provas criado para estudantes que querem foco profundo sem distrações no celular.\n\nPerfeito para ENEM, vestibulares, concursos, faculdade e trabalho focado, o StudyFlow ajuda você a bloquear apps distrativos, cortar a rolagem infinita e manter sua constância diária.\n\nPRINCIPAIS RECURSOS\n• Timer Pomodoro e Foco Profundo: Ciclos personalizáveis, modo Zen em tela cheia com economia OLED e cronômetro preciso em segundo plano.\n• Bloqueador de Apps e Limites Diários: Bloqueie redes sociais e jogos durante o estudo ou defina limites diários por aplicativo.\n• Bloquear Reels e Shorts: Pare de perder tempo no YouTube Shorts, Instagram Reels, Facebook Reels e Snapchat Spotlight.\n• Modo Estrito e Agendamentos: Crie horários automáticos de bloqueio para manter a disciplina.\n• Tempo de Tela e Estatísticas: Gráficos interativos por dia, semana, mês e ano, além de mapa de calor de 12 semanas.\n• Planejador de Provas e Tarefas: Organize matérias, metas diárias e contagem regressiva para exames.\n• Salas de Estudo ao Vivo e Ranking: Estude com amigos, ganhe XP e desbloqueie temas e relógios animados.\n• Sons Offline e Sincronização na Nuvem: Sons ambientes sem internet e backup com Google ou e-mail.\n\nPRIVACIDADE: Os recursos opcionais de bloqueio usam o Serviço de Acessibilidade e Acesso de Uso apenas localmente no seu aparelho. O StudyFlow nunca coleta nem envia o conteúdo da sua tela."
+            },
+            {
+              "language": "ja-JP",
+              "title": "StudyFlow: 集中タイマー＆アプリブロック",
+              "shortDescription": "ポモドーロ勉強タイマー、アプリ＆ショート動画ブロック、スクリーンタイム管理、試験計画。",
+              "fullDescription": "StudyFlowは、スマホ依存を防ぎ深い集中力を引き出すためのポモドーロ勉強タイマー、アプリブロッカー、ショート動画ブロッカー、学習プランナーです。\n\n受験勉強、資格試験、大学のレポート、日々の集中作業まで、気が散るアプリや無限スクロールをブロックして毎日の学習習慣を定着させます。\n\n主な機能\n• ポモドーロ＆集中タイマー：自由な時間設定、OLED省電力対応のフルスクリーンモード、画面オフでも正確なカウントダウン。\n• アプリブロック＆1日の利用制限：勉強中のSNSやゲームをブロックし、アプリごとの1日の上限時間を設定。\n• ショート動画ブロック：YouTubeショート、Instagramリール、Facebookリール、Snapchatスポットライトの視聴を防止。\n• ストリクトモード＆自動スケジュール：決まった時間に自動で集中ブロックを開始。\n• スクリーンタイム＆学習分析：日・週・月・年のグラフや12週間の継続ヒートマップで進捗を可視化。\n• 試験カウントダウン＆タスク管理：科目別の学習記録や毎日の予定をすっきり整理。\n• ライブ集中ルーム＆ランキング：仲間と一緒に勉強し、XPを貯めてテーマや時計デザインを解放。\n• オフライン環境音＆クラウド同期：ネット不要の集中サウンドとGoogle・メールでのデータ同期。\n\nプライバシー：任意のブロック機能は端末内のみでユーザー補助サービスおよび使用状況アクセスを使用します。画面内容や個人メッセージを収集・送信することはありません。"
+            },
+            {
+              "language": "ko-KR",
+              "title": "StudyFlow: 공부 타이머 & 앱 차단",
+              "shortDescription": "뽀모도로 공부 타이머, 앱·릴스·쇼츠 차단, 스크린 타임 분석 및 시험 플래너.",
+              "fullDescription": "StudyFlow는 스마트폰 중독에서 벗어나 깊은 몰입을 돕는 올인원 뽀모도로 공부 타이머, 앱 차단기, 릴스·쇼츠 차단기 및 시험 플래너입니다.\n\n수능, 내신, 공무원, 자격증, 대학 시험 준비까지 방해되는 앱과 끝없는 숏폼 시청을 막고 꾸준한 공부 습관을 만들어 보세요.\n\n주요 기능\n• 뽀모도로 & 집중 타이머: 맞춤 집중·휴식 시간, OLED 절전 전체 화면 모드, 화면이 꺼져도 정확한 타이머 유지.\n• 앱 차단 & 일일 사용 제한: 공부 중 SNS와 게임을 차단하고 앱별 하루 사용 시간을 설정.\n• 릴스 & 쇼츠 차단: YouTube Shorts, Instagram Reels, Facebook Reels, Snapchat Spotlight 자동 차단.\n• 엄격 모드 & 자동 차단 일정: 반복 스케줄로 흔들림 없는 공부 루틴 유지.\n• 스크린 타임 & 학습 인사이트: 일·주·월·년 차트와 12주 학습 히트맵으로 기록 분석.\n• 시험 디데이 & 할 일 플래너: 과목별 공부 시간과 일일 목표를 체계적으로 관리.\n• 실시간 스터디룸 & 리더보드: 친구들과 함께 집중하고 XP를 모아 테마와 시계 스타일 잠금 해제.\n• 오프라인 집중 사운드 & 클라우드 동기화: 인터넷 없이 듣는 백색소음과 Google·이메일 백업.\n\n개인정보 보호: 선택적 차단 기능은 기기 내부에서만 접근성 서비스 및 사용 정보 접근 권한을 사용하며, 화면 내용이나 개인 메시지를 수집하거나 전송하지 않습니다."
+            },
+            {
+              "language": "ar",
+              "title": "StudyFlow: مؤقت دراسة وحظر",
+              "shortDescription": "مؤقت بومودورو للدراسة، حظر التطبيقات والريلز، تتبع وقت الشاشة ومنظم الاختبارات.",
+              "fullDescription": "StudyFlow هو تطبيق شامل يجمع بين مؤقت بومودورو للدراسة، وحظر التطبيقات المشتتة، وحظر مقاطع Reels وShorts، ومنظم المهام والاختبارات لمساعدة الطلاب على التركيز العميق والتخلص من إدمان الهاتف.\n\nسواء كنت تستعد للاختبارات المدرسية أو الجامعية أو العمل العميق، يساعدك StudyFlow على إيقاف التصفح اللانهائي وبناء سلسلة دراسة يومية ثابتة.\n\nالميزات الرئيسية\n• مؤقت بومودورو والتركيز العميق: دورات دراسة واستراحة قابلة للتخصيص، ووضع ملء الشاشة الموفر لبطارية OLED مع عداد دقيق في الخلفية.\n• حظر التطبيقات والحدود اليومية: احظر تطبيقات التواصل والألعاب أثناء الدراسة أو حدد وقت استخدام يومي لكل تطبيق.\n• حظر Reels وShorts: أوقف YouTube Shorts وInstagram Reels وFacebook Reels وSnapchat Spotlight مع إبقاء الميزات المفيدة متاحة.\n• الوضع الصارم والجدولة التلقائية: التزم بجدولك الدراسي عبر الحظر المجدول التلقائي.\n• إحصائيات الدراسة ووقت الشاشة: رسوم بيانية يومية وأسبوعية وشهرية وسنوية وخريطة التزام لـ 12 أسبوعًا.\n• منظم المهام والعد التنازلي للاختبارات: خطط لموادك وأهدافك اليومية بسهولة.\n• غرف الدراسة المباشرة ولوحات الصدارة: ادرس مع أصدقائك واجمع نقاط XP لفتح الثيمات والساعات المتحركة.\n• أصوات تركيز بدون إنترنت ومزامنة سحابية: أصوات هادئة تعمل دون اتصال ونسخ احتياطي عبر Google أو البريد الإلكتروني.\n\nالخصوصية: تستخدم ميزات الحظر الاختيارية خدمة إمكانية الوصول والوصول إلى بيانات الاستخدام محليًا على جهازك فقط. لا يجمع StudyFlow محتوى شاشتك أو رسائلك الشخصية ولا يرسلها أبدًا."
+            },
+            {
+              "language": "ru-RU",
+              "title": "StudyFlow: Фокус и Блокировка",
+              "shortDescription": "Таймер Помодоро, блокировщик приложений и Reels, экранное время и план учебы.",
+              "fullDescription": "StudyFlow — это таймер Помодоро для учебы, блокировщик приложений, блокировщик Reels и Shorts и планировщик экзаменов для студентов, которым нужна глубокая концентрация без отвлечений.\n\nГотовитесь к ЕГЭ, сессии или важным проектам? StudyFlow поможет заблокировать отвлекающие приложения, остановить бесконечный скроллинг и выработать стабильную привычку учиться.\n\nОСНОВНЫЕ ФУНКЦИИ\n• Таймер Помодоро и Фокус: гибкие интервалы работы и отдыха, полноэкранный режим с OLED-экономией заряда и точный отсчет в фоне.\n• Блокировщик приложений и лимиты: блокируйте соцсети и игры во время учебы или задавайте дневной лимит времени.\n• Блокировка Reels и Shorts: отключите YouTube Shorts, Instagram Reels, Facebook Reels и Snapchat Spotlight.\n• Строгий режим и расписание: автоматическая блокировка по графику без возможности легко обойти запрет.\n• Экранное время и статистика: интерактивные графики по дням, неделям, месяцам и годам, а также тепловая карта за 12 недель.\n• Планировщик задач и экзаменов: учет предметов, целей и обратный отсчет до экзаменов.\n• Совместные комнаты и рейтинги: учитесь вместе с друзьями, зарабатывайте XP и открывайте темы и часы.\n• Офлайн-звуки и облачная синхронизация: спокойные звуки без интернета и резервное копирование через Google или email.\n\nКОНФИДЕНЦИАЛЬНОСТЬ: Опциональная блокировка использует службу специальных возможностей и доступ к статистике использования строго локально на вашем устройстве. StudyFlow никогда не собирает и не передает содержимое экрана."
+            },
+            {
+              "language": "id",
+              "title": "StudyFlow: Fokus & Blokir App",
+              "shortDescription": "Timer belajar Pomodoro, blokir aplikasi & Reels, waktu layar & perencana ujian.",
+              "fullDescription": "StudyFlow adalah timer belajar Pomodoro, pemblokir aplikasi, pemblokir Reels & Shorts, dan perencana ujian lengkap untuk pelajar yang ingin fokus mendalam tanpa kecanduan ponsel.\n\nCocok untuk persiapan UTBK, ujian sekolah, kuliah, hingga kerja mendalam—StudyFlow membantu memblokir aplikasi pengganggu, menghentikan scroll tanpa henti, dan membangun streak belajar harian.\n\nFITUR UTAMA\n• Timer Pomodoro & Fokus Mendalam: Atur sesi belajar dan istirahat, mode layar penuh Zen hemat baterai OLED, serta timer akurat di latar belakang.\n• Pemblokir Aplikasi & Batas Harian: Blokir media sosial dan game saat belajar atau pasang batas waktu harian per aplikasi.\n• Blokir Reels & Shorts: Hentikan YouTube Shorts, Instagram Reels, Facebook Reels, dan Snapchat Spotlight tanpa memblokir fitur penting lainnya.\n• Mode Ketat & Jadwal Otomatis: Jaga disiplin dengan jadwal blokir otomatis yang tidak mudah dimatikan.\n• Waktu Layar & Statistik Belajar: Grafik harian, mingguan, bulanan, tahunan, dan peta konsistensi 12 minggu.\n• Perencana Tugas & Hitung Mundur Ujian: Susun target harian, mata pelajaran, dan jadwal belajar cerdas.\n• Ruang Fokus Langsung & Papan Peringkat: Belajar bersama teman, kumpulkan XP, dan buka tema serta jam animasi.\n• Suara Fokus Offline & Sinkronisasi Cloud: Suara tenang tanpa internet dan cadangan data via Google atau Email.\n\nPRIVASI: Fitur pemblokiran opsional menggunakan Layanan Aksesibilitas dan Akses Penggunaan secara lokal di perangkat Anda saja. StudyFlow tidak pernah mengumpulkan atau mengunggah isi layar maupun pesan pribadi Anda."
+            },
+            {
+              "language": "tr-TR",
+              "title": "StudyFlow: Odak & Engelleyici",
+              "shortDescription": "Pomodoro ders sayacı, uygulama & Reels engelleyici, ekran süresi ve sınav planı.",
+              "fullDescription": "StudyFlow; telefon bağımlılığından kurtulup derin odaklanma sağlamak isteyen öğrenciler için hepsi bir arada Pomodoro ders sayacı, uygulama engelleyici, Reels & Shorts engelleyici ve sınav planlayıcısıdır.\n\nYKS, LGS, KPSS, üniversite sınavları veya derin çalışma için dikkat dağıtan uygulamaları engelleyin, sonsuz kaydırmayı durdurun ve günlük çalışma serinizi koruyun.\n\nTEMEL ÖZELLİKLER\n• Pomodoro & Odak Sayacı: Özelleştirilebilir çalışma/mola süreleri, OLED pil tasarruflu tam ekran Zen modu ve ekran kapalıyken doğru sayaç.\n• Uygulama Engelleyici & Günlük Limitler: Ders sırasında sosyal medya ve oyunları engelleyin veya günlük süre sınırı koyun.\n• Reels & Shorts Engelleme: YouTube Shorts, Instagram Reels, Facebook Reels ve Snapchat Spotlight akışlarını durdurun.\n• Katı Mod & Otomatik Programlar: Yinelenen çalışma saatleriyle disiplinli bir rutin kurun.\n• Ekran Süresi & İstatistikler: Günlük, haftalık, aylık ve yıllık etkileşimli grafikler ile 12 haftalık istikrar haritası.\n• Sınav Geri Sayımı & Görev Planlayıcı: Ders bazlı takip, günlük hedefler ve akıllı program oluşturma.\n• Canlı Odak Odaları & Liderlik Tablosu: Arkadaşlarınızla birlikte çalışın, XP kazanın, temalar ve saat stilleri açın.\n• Çevrimdışı Odak Sesleri & Bulut Senkronizasyonu: İnternetsiz sakin sesler ve Google veya e-posta ile yedekleme.\n\nGİZLİLİK: İsteğe bağlı engelleme özellikleri Erişilebilirlik Hizmeti ve Kullanım Erişimi izinlerini yalnızca cihazınızda yerel olarak kullanır. StudyFlow ekran içeriğinizi veya kişisel mesajlarınızı asla toplamaz ya da paylaşmaz."
+            },
+            {
+              "language": "it-IT",
+              "title": "StudyFlow: Focus e Blocco App",
+              "shortDescription": "Timer Pomodoro, blocco app e Reels, tempo di utilizzo e agenda di studio.",
+              "fullDescription": "StudyFlow è un timer Pomodoro, blocco app, blocco Reels e Shorts e agenda di studio progettato per gli studenti che vogliono concentrazione profonda senza distrazioni dallo smartphone.\n\nPerfetto per maturità, università, concorsi e lavoro profondo: blocca le app che distraggono, ferma lo scrolling infinito e costruisci serie di studio costanti.\n\nFUNZIONI PRINCIPALI\n• Timer Pomodoro e Focus: Cicli personalizzabili, modalità Zen a schermo intero con risparmio OLED e timer preciso anche a schermo spento.\n• Blocco App e Limiti Giornalieri: Blocca social e giochi durante lo studio o imposta limiti giornalieri per singola app.\n• Blocca Reels e Shorts: Ferma YouTube Shorts, Instagram Reels, Facebook Reels e Snapchat Spotlight mantenendo utili le altre funzioni.\n• Modalità Rigida e Orari Automatici: Mantieni la disciplina con blocchi programmati.\n• Tempo di Utilizzo e Statistiche: Grafici interattivi giornalieri, settimanali, mensili e annuali con mappa di costanza a 12 settimane.\n• Agenda Esami e Attività: Organizza materie, obiettivi giornalieri e conto alla rovescia per gli esami.\n• Stanze di Studio Live e Classifiche: Studia con gli amici, guadagna XP e sblocca temi e orologi animati.\n• Suoni Ambientali Offline e Sync Cloud: Suoni rilassanti senza internet e backup con Google o email.\n\nPRIVACY: Le funzioni opzionali di blocco utilizzano il Servizio di Accessibilità e l'Accesso all'Utilizzo esclusivamente in locale sul dispositivo. StudyFlow non raccoglie né trasmette mai il contenuto dello schermo."
+            },
+            {
+              "language": "zh-CN",
+              "title": "StudyFlow: 专注番茄钟与防沉迷",
+              "shortDescription": "番茄钟学习计时器、应用与短视频拦截、屏幕使用时间统计及考试计划表。",
+              "fullDescription": "StudyFlow 是一款专为学生与深度学习者打造的全能番茄钟计时器、应用拦截器、短视频防沉迷工具和考试计划应用，帮助你摆脱手机干扰，进入深度专注状态。\n\n无论是备战高考、考研、大学期末还是日常自律学习，StudyFlow 都能帮你屏蔽分心应用、停止无休止刷短视频，并养成每日专注打卡习惯。\n\n核心功能\n• 番茄钟与深度专注计时：自定义专注与休息时长，支持 OLED 省电全屏禅模式，息屏状态下依然精准计时。\n• 应用拦截与每日限额：专注期间一键锁定社交和游戏应用，或为每个应用设置每日使用时长上限。\n• 短视频拦截：精准拦截 YouTube Shorts、Instagram Reels、Facebook Reels 和 Snapchat Spotlight，保留应用其他实用功能。\n• 严格模式与定时自动拦截：按学习日程自动开启拦截，防止中途放弃。\n• 屏幕时间与学习洞察：日/周/月/年交互式统计图表与 12 周专注热力图，清晰呈现学习趋势。\n• 考试倒计时与任务规划：按科目追踪时长，轻松规划每日待办与智能学习表。\n• 实时自习室与排行榜：与好友一起专注打卡，赚取 XP 解锁精美主题与动态时钟。\n• 离线白噪音与云端同步：无网也能播放舒缓环境音，支持 Google 或邮箱账号云端备份。\n\n隐私说明：可选拦截功能仅在您的设备本地使用无障碍服务与使用情况访问权限，用于识别您选择的分心应用和短视频页面。StudyFlow 绝不收集、出售或上传您的屏幕内容或私人消息。"
+            }
+          ]""")
+
+          edit = service.edits().insert(body={}, packageName=PACKAGE_NAME).execute()
+          edit_id = edit["id"]
+          print(f"Created Play Store edit: {edit_id}")
+
+          for item in LISTINGS:
+              lang = item["language"]
+              body = {
+                  "language": lang,
+                  "title": item["title"],
+                  "shortDescription": item["shortDescription"],
+                  "fullDescription": item["fullDescription"],
+              }
+              service.edits().listings().update(
+                  packageName=PACKAGE_NAME,
+                  editId=edit_id,
+                  language=lang,
+                  body=body,
+              ).execute()
+              print(f"  Updated {lang} ({len(item['title'])}/30, {len(item['shortDescription'])}/80, {len(item['fullDescription'])}/4000)")
+
+          if DRY_RUN:
+              service.edits().validate(packageName=PACKAGE_NAME, editId=edit_id).execute()
+              service.edits().delete(packageName=PACKAGE_NAME, editId=edit_id).execute()
+              print("DRY RUN PASSED: All 14 translations validated cleanly with Play Console!")
+          else:
+              service.edits().commit(packageName=PACKAGE_NAME, editId=edit_id).execute()
+              print("SUCCESS: Committed all 14 languages to Google Play Console!")
+          PYEOF
