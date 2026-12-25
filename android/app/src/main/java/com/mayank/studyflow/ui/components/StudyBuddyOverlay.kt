@@ -125,7 +125,8 @@ fun StudyBuddyOverlay(
     skinId: String = "classic",
     userLevel: Int = 1,
     isTimerRunning: Boolean = false,
-    justCompletedSession: Boolean = false
+    justCompletedSession: Boolean = false,
+    focusProgress: Float = 0f
 ) {
     val colors = StudyFlowTheme.colors
     val strings = LocalAppStrings.current
@@ -284,6 +285,7 @@ fun StudyBuddyOverlay(
                             skinId = skin.id,
                             level = userLevel,
                             mood = mood,
+                            focusProgress = if (isTimerRunning) focusProgress else 0f,
                             modifier = Modifier.size(54.dp)
                         )
                     }
@@ -294,9 +296,10 @@ fun StudyBuddyOverlay(
 }
 
 /**
- * Glossy floating StudyFlow HTML mascot redesigned natively in Compose Canvas.
- * Supports natural blinking, reactive moods (IDLE / FOCUSED / HAPPY / SLEEPY),
- * and visual evolution across user levels (Lv 1 / Lv 2+ Antenna / Lv 4+ Halo / Lv 6+ Orbit Wings).
+ * Minimalist glowing Flow Companion orb redesigned natively in Compose Canvas.
+ * - Idle: soft slow breathing pulse with expressive blinking vector eyes.
+ * - Focusing: calm steady ring + live progress arc wrapping the companion.
+ * - Session Complete (HAPPY): subtle celebration ripple + joyful crescent eyes.
  */
 @Composable
 fun BuddyRobotAvatar(
@@ -304,7 +307,8 @@ fun BuddyRobotAvatar(
     modifier: Modifier = Modifier,
     isExcited: Boolean = false,
     level: Int = 1,
-    mood: BuddyMood = if (isExcited) BuddyMood.HAPPY else BuddyMood.IDLE
+    mood: BuddyMood = if (isExcited) BuddyMood.HAPPY else BuddyMood.IDLE,
+    focusProgress: Float = 0f
 ) {
     val skin = remember(skinId) { PersonalizationCatalog.buddySkinById(skinId) }
     val skinTop = Color(skin.chassisTopHex)
@@ -315,126 +319,112 @@ fun BuddyRobotAvatar(
     val smileColor = Color(skin.smileHex)
     val auraColor = Color(skin.auraHex)
 
-    val transition = rememberInfiniteTransition(label = "buddyAvatarAnim")
+    val transition = rememberInfiniteTransition(label = "flowCompanionAnim")
     val blinkScaleY by transition.animateFloat(
         initialValue = 1f,
-        targetValue = 0.16f,
+        targetValue = 0.14f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 160, delayMillis = 3_100, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 160, delayMillis = 3_200, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "avatarBlink"
+        label = "companionBlink"
     )
-    val orbitPhase by transition.animateFloat(
+    val breathPulse by transition.animateFloat(
+        initialValue = 0.96f,
+        targetValue = 1.04f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2_400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "companionBreath"
+    )
+    val ripplePhase by transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 5_200, easing = LinearEasing),
+            animation = tween(durationMillis = 1_600, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Restart
         ),
-        label = "avatarOrbit"
+        label = "companionRipple"
     )
     val glowPulse by transition.animateFloat(
-        initialValue = 0.55f,
+        initialValue = 0.50f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1_800, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 1_900, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "avatarGlow"
+        label = "companionGlow"
     )
 
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
         val cx = w / 2f
-        val cy = h * 0.54f
+        val cy = h * 0.52f
+        val baseRadius = size.minDimension * 0.36f
+        val scale = if (mood == BuddyMood.IDLE) breathPulse else 1f
+        val orbR = baseRadius * scale
 
-        // Lv 6+ Radiant Orbit Ring + Energy Wings behind head
-        if (level >= 6) {
-            val wingPathL = Path().apply {
-                moveTo(w * 0.18f, cy)
-                cubicTo(w * 0.02f, cy - h * 0.16f, w * 0.03f, cy + h * 0.02f, w * 0.14f, cy + h * 0.14f)
-                close()
-            }
-            val wingPathR = Path().apply {
-                moveTo(w * 0.82f, cy)
-                cubicTo(w * 0.98f, cy - h * 0.16f, w * 0.97f, cy + h * 0.02f, w * 0.86f, cy + h * 0.14f)
-                close()
-            }
-            drawPath(wingPathL, brush = Brush.linearGradient(listOf(accentColor.copy(alpha = 0.72f), auraColor.copy(alpha = 0.25f))))
-            drawPath(wingPathR, brush = Brush.linearGradient(listOf(accentColor.copy(alpha = 0.72f), auraColor.copy(alpha = 0.25f))))
-
-            val angle = orbitPhase * 2f * PI.toFloat()
-            drawOval(
-                color = auraColor.copy(alpha = 0.42f * glowPulse),
-                topLeft = Offset(w * 0.04f, cy - h * 0.10f),
-                size = Size(w * 0.92f, h * 0.24f),
-                style = Stroke(width = (w * 0.026f).coerceAtLeast(1.2f))
-            )
-            val ox = cx + cos(angle) * w * 0.46f
-            val oy = (cy + h * 0.02f) + sin(angle) * h * 0.12f
-            drawCircle(color = eyeColor.copy(alpha = 0.45f), radius = w * 0.06f, center = Offset(ox, oy))
-            drawCircle(color = Color.White, radius = w * 0.028f, center = Offset(ox, oy))
-        }
-
-        // Lv 4+ Floating Crown / Halo Ring above head
-        if (level >= 4) {
-            drawOval(
-                color = accentColor.copy(alpha = 0.32f * glowPulse),
-                topLeft = Offset(w * 0.24f, h * 0.05f),
-                size = Size(w * 0.52f, h * 0.12f),
-                style = Stroke(width = (w * 0.062f).coerceAtLeast(2.2f))
-            )
-            drawOval(
-                color = eyeColor.copy(alpha = 0.92f),
-                topLeft = Offset(w * 0.24f, h * 0.05f),
-                size = Size(w * 0.52f, h * 0.12f),
-                style = Stroke(width = (w * 0.028f).coerceAtLeast(1.2f))
+        // Subtle celebration ripple on Session Complete / HAPPY
+        if (mood == BuddyMood.HAPPY) {
+            val rExpand = orbR * (1.05f + 0.42f * ripplePhase)
+            drawCircle(
+                color = accentColor.copy(alpha = (1f - ripplePhase) * 0.42f),
+                radius = rExpand,
+                center = Offset(cx, cy),
+                style = Stroke(width = (w * 0.036f).coerceAtLeast(1.4f))
             )
         }
 
-        // Lv 2+ Glowing Antenna with pulsing orb
-        if (level >= 2) {
-            drawLine(
-                color = accentColor,
-                start = Offset(cx, h * 0.27f),
-                end = Offset(cx, h * 0.12f),
-                strokeWidth = (w * 0.05f).coerceAtLeast(1.8f),
-                cap = StrokeCap.Round
-            )
-            drawCircle(color = auraColor.copy(alpha = 0.40f * glowPulse), radius = w * 0.095f, center = Offset(cx, h * 0.10f))
-            drawCircle(color = accentColor, radius = w * 0.055f, center = Offset(cx, h * 0.10f))
-            drawCircle(color = Color.White.copy(alpha = 0.9f), radius = w * 0.022f, center = Offset(cx - w * 0.015f, h * 0.088f))
-        }
-
-        // Subtle ear/audio side pods
-        drawRoundRect(
-            color = accentColor,
-            topLeft = Offset(w * 0.08f, h * 0.45f),
-            size = Size(w * 0.09f, h * 0.20f),
-            cornerRadius = CornerRadius(w * 0.05f, w * 0.05f)
-        )
-        drawRoundRect(
-            color = accentColor,
-            topLeft = Offset(w * 0.83f, h * 0.45f),
-            size = Size(w * 0.09f, h * 0.20f),
-            cornerRadius = CornerRadius(w * 0.05f, w * 0.05f)
+        // Soft ambient breathing glow behind orb
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(auraColor.copy(alpha = 0.34f * glowPulse), Color.Transparent),
+                center = Offset(cx, cy),
+                radius = baseRadius * 1.45f
+            ),
+            radius = baseRadius * 1.45f,
+            center = Offset(cx, cy)
         )
 
-        // Floating shadow base
+        // Focusing state: calm steady outer track + live progress arc wrapping companion
+        if (mood == BuddyMood.FOCUSED || focusProgress > 0f) {
+            val ringR = baseRadius * 1.24f
+            val ringTopLeft = Offset(cx - ringR, cy - ringR)
+            val ringSize = Size(ringR * 2f, ringR * 2f)
+            val ringStroke = (w * 0.056f).coerceAtLeast(2.2f)
+            drawCircle(
+                color = accentColor.copy(alpha = 0.22f),
+                radius = ringR,
+                center = Offset(cx, cy),
+                style = Stroke(width = ringStroke)
+            )
+            val sweep = if (focusProgress > 0f) (focusProgress.coerceIn(0.04f, 1f) * 360f) else 255f
+            drawArc(
+                brush = Brush.sweepGradient(listOf(accentColor, eyeColor, accentColor), Offset(cx, cy)),
+                startAngle = -90f,
+                sweepAngle = sweep,
+                useCenter = false,
+                topLeft = ringTopLeft,
+                size = ringSize,
+                style = Stroke(width = ringStroke, cap = StrokeCap.Round)
+            )
+        }
+
+        // Soft floating shadow underneath orb
         drawOval(
-            color = auraColor.copy(alpha = 0.18f),
-            topLeft = Offset(w * 0.24f, h * 0.87f),
-            size = Size(w * 0.52f, h * 0.09f)
+            color = auraColor.copy(alpha = 0.16f),
+            topLeft = Offset(cx - orbR * 0.65f, cy + orbR * 1.08f),
+            size = Size(orbR * 1.30f, h * 0.09f)
         )
 
-        // Glossy rounded dome head shell
-        val headLeft = w * 0.14f
-        val headTop = h * 0.25f
-        val headW = w * 0.72f
-        val headH = h * 0.57f
-        val headRadius = CornerRadius(w * 0.27f, w * 0.27f)
+        // Minimalist glowing capsule/orb body
+        val headLeft = cx - orbR * 1.02f
+        val headTop = cy - orbR * 0.90f
+        val headW = orbR * 2.04f
+        val headH = orbR * 1.80f
+        val headRadius = CornerRadius(orbR * 0.92f, orbR * 0.92f)
         drawRoundRect(
             brush = Brush.verticalGradient(listOf(skinTop, skinBottom)),
             topLeft = Offset(headLeft, headTop),
@@ -457,12 +447,12 @@ fun BuddyRobotAvatar(
             style = Stroke(width = (w * 0.036f).coerceAtLeast(1.4f))
         )
 
-        // Sleek dark curved visor window
-        val visorLeft = w * 0.21f
-        val visorTop = h * 0.36f
-        val visorW = w * 0.58f
-        val visorH = h * 0.35f
-        val visorCorner = CornerRadius(w * 0.16f, w * 0.16f)
+        // Sleek dark curved visor window centered on breathing orb
+        val visorLeft = headLeft + headW * 0.11f
+        val visorTop = headTop + headH * 0.22f
+        val visorW = headW * 0.78f
+        val visorH = headH * 0.56f
+        val visorCorner = CornerRadius(visorH * 0.48f, visorH * 0.48f)
         drawRoundRect(
             color = visorColor,
             topLeft = Offset(visorLeft, visorTop),
@@ -479,12 +469,12 @@ fun BuddyRobotAvatar(
         }
         drawPath(sheenPath, color = Color.White.copy(alpha = 0.09f))
 
-        // Reactive glowing eyes
-        val lx = w * 0.38f
-        val rx = w * 0.62f
-        val ey = h * 0.525f
-        val exR = w * 0.072f
-        val eyR = h * 0.078f
+        // Reactive glowing eyes centered inside visor
+        val lx = visorLeft + visorW * 0.30f
+        val rx = visorLeft + visorW * 0.70f
+        val ey = visorTop + visorH * 0.50f
+        val exR = w * 0.068f
+        val eyR = h * 0.072f
 
         when (mood) {
             BuddyMood.HAPPY -> {

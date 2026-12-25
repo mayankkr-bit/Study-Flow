@@ -76,6 +76,9 @@ object BlockerStore {
     private const val KEY_DAILY_LIMITS_JSON = "daily_limits_json"
     private const val KEY_STRICT_LOCK_LIMITS = "strict_lock_limits"
     private const val KEY_STRICT_FOCUS_ACTIVE = "strict_focus_active"
+    private const val KEY_BLOCK_COUNT_DATE = "block_count_date"
+    private const val KEY_BLOCK_COUNT_TODAY = "block_count_today"
+    private const val KEY_TEMP_BREAKS_JSON = "temp_breaks_json"
 
     val POPULAR_APP_CHIPS: List<Pair<String, List<String>>> = listOf(
         "Instagram" to listOf("com.instagram.android"),
@@ -198,6 +201,103 @@ object BlockerStore {
             }
         } catch (_: Throwable) {
             false to 0
+        }
+    }
+
+    /**
+     * Reads active Focus timer state with exact seconds remaining for live overlay countdowns.
+     */
+    fun getFocusTimerRemainingSeconds(context: Context): Pair<Boolean, Int> {
+        return try {
+            val sp = context.applicationContext.getSharedPreferences(
+                StudyFlowStateStore.PREFS_NAME,
+                Context.MODE_PRIVATE
+            )
+            val isRunning = sp.getBoolean("timer_running", false)
+            val mode = sp.getString("timer_mode", "focus").orEmpty()
+            if (!isRunning || mode.equals("break", ignoreCase = true)) {
+                return false to 0
+            }
+            if (mode.equals("count_up", ignoreCase = true)) {
+                return true to 0
+            }
+            val endEpochMs = sp.getLong("timer_end_epoch_ms", 0L)
+            val now = System.currentTimeMillis()
+            if (endEpochMs > now) {
+                true to ((endEpochMs - now) / 1000L).toInt().coerceAtLeast(1)
+            } else {
+                false to 0
+            }
+        } catch (_: Throwable) {
+            false to 0
+        }
+    }
+
+    private fun todayDateKey(): String {
+        val cal = Calendar.getInstance()
+        return "%04d-%02d-%02d".format(
+            cal.get(Calendar.YEAR),
+            cal.get(Calendar.MONTH) + 1,
+            cal.get(Calendar.DAY_OF_MONTH)
+        )
+    }
+
+    /** Increments today's blocked distractions count and returns the updated count. */
+    fun recordBlockEvent(context: Context): Int {
+        return try {
+            val p = prefs(context)
+            val today = todayDateKey()
+            val storedDate = p.getString(KEY_BLOCK_COUNT_DATE, "").orEmpty()
+            val prev = if (storedDate == today) p.getInt(KEY_BLOCK_COUNT_TODAY, 0) else 0
+            val next = (prev + 1).coerceAtLeast(1)
+            p.edit()
+                .putString(KEY_BLOCK_COUNT_DATE, today)
+                .putInt(KEY_BLOCK_COUNT_TODAY, next)
+                .commit()
+            next
+        } catch (_: Throwable) {
+            1
+        }
+    }
+
+    /** Returns Pair(blockedCountToday, estimatedMinutesSavedToday). */
+    fun getTodayBlockStats(context: Context): Pair<Int, Int> {
+        return try {
+            val p = prefs(context)
+            val today = todayDateKey()
+            val count = if (p.getString(KEY_BLOCK_COUNT_DATE, "") == today) {
+                p.getInt(KEY_BLOCK_COUNT_TODAY, 0).coerceAtLeast(0)
+            } else {
+                0
+            }
+            count to (count * 3)
+        } catch (_: Throwable) {
+            0 to 0
+        }
+    }
+
+    /** Grants a temporary break window (default 2 min) for a package in Normal Mode only. */
+    fun grantTempBreak(context: Context, packageName: String, durationMs: Long = 120_000L) {
+        if (packageName.isBlank()) return
+        try {
+            val p = prefs(context)
+            val now = System.currentTimeMillis()
+            val obj = try { JSONObject(p.getString(KEY_TEMP_BREAKS_JSON, "{}").orEmpty()) } catch (_: Throwable) { JSONObject() }
+            obj.put(packageName, now + durationMs)
+            p.edit().putString(KEY_TEMP_BREAKS_JSON, obj.toString()).commit()
+        } catch (_: Throwable) {
+        }
+    }
+
+    fun isTempBreakActive(context: Context, packageName: String): Boolean {
+        if (packageName.isBlank()) return false
+        return try {
+            val raw = prefs(context).getString(KEY_TEMP_BREAKS_JSON, "{}").orEmpty()
+            val obj = JSONObject(raw)
+            val until = obj.optLong(packageName, 0L)
+            until > System.currentTimeMillis()
+        } catch (_: Throwable) {
+            false
         }
     }
 

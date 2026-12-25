@@ -563,6 +563,7 @@ class MainActivity : ComponentActivity() {
                     )
                 },
                 onSelectEnergyLevel = { lvl -> stateStore.setEnergyLevel(lvl) },
+                onSelectReflection = { logId, lvl -> stateStore.updateSessionReflection(logId, lvl) },
                 onToggleStrictMode = { enabled -> stateStore.setStrictModeEnabled(enabled) },
                 onExitStrictEarly = {
                     stateStore.exitStrictModeEarly()

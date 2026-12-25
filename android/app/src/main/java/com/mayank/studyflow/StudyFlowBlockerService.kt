@@ -33,6 +33,12 @@ class StudyFlowBlockerService : AccessibilityService() {
         val now = System.currentTimeMillis()
         val settings = BlockerStore.load(this)
         val (focusRunning, remainingMin) = BlockerStore.getFocusTimerStatus(this)
+        val isStrictActive = BlockerStore.isStrictFocusActive(this) || settings.strictLockLimits
+
+        // Respect temporary 2-minute break ONLY when Strict Mode is off
+        if (!isStrictActive && BlockerStore.isTempBreakActive(this, pkg)) {
+            return
+        }
 
         // 1. Check full-app Focus Block List (only while Focus/Count-Up timer is running)
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
@@ -42,6 +48,7 @@ class StudyFlowBlockerService : AccessibilityService() {
                     reason = BlockInterventionActivity.REASON_FOCUS_SESSION,
                     remainingMinutes = remainingMin,
                     dailyLimitMinutes = 0,
+                    isStrictMode = isStrictActive,
                     nowMs = now
                 )
                 return
@@ -61,6 +68,7 @@ class StudyFlowBlockerService : AccessibilityService() {
                         reason = BlockInterventionActivity.REASON_DAILY_LIMIT,
                         remainingMinutes = remainingMin,
                         dailyLimitMinutes = limitMins,
+                        isStrictMode = isStrictActive,
                         nowMs = now
                     )
                     return
@@ -87,6 +95,7 @@ class StudyFlowBlockerService : AccessibilityService() {
             val matchedFeedLabel = detectShortVideoFeed(pkg, root, settings)
             if (matchedFeedLabel != null) {
                 lastShortsBackMs = now
+                BlockerStore.recordBlockEvent(this)
                 performGlobalAction(GLOBAL_ACTION_BACK)
                 mainHandler.post {
                     runCatching {
@@ -206,20 +215,26 @@ class StudyFlowBlockerService : AccessibilityService() {
         reason: String,
         remainingMinutes: Int,
         dailyLimitMinutes: Int,
+        isStrictMode: Boolean,
         nowMs: Long
     ) {
         if (nowMs - lastBlockTriggerMs < BLOCK_TRIGGER_COOLDOWN_MS) return
         lastBlockTriggerMs = nowMs
+        BlockerStore.recordBlockEvent(this)
         performGlobalAction(GLOBAL_ACTION_HOME)
         val appLabel = BlockerStore.getAppLabel(this, pkg)
+        val (_, remSeconds) = BlockerStore.getFocusTimerRemainingSeconds(this)
         val blockIntent = Intent(this, BlockInterventionActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_SINGLE_TOP or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(BlockInterventionActivity.EXTRA_APP_LABEL, appLabel)
+            putExtra(BlockInterventionActivity.EXTRA_BLOCKED_PACKAGE, pkg)
             putExtra(BlockInterventionActivity.EXTRA_BLOCK_REASON, reason)
             putExtra(BlockInterventionActivity.EXTRA_REMAINING_MINUTES, remainingMinutes)
+            putExtra(BlockInterventionActivity.EXTRA_SECONDS_REMAINING, remSeconds)
             putExtra(BlockInterventionActivity.EXTRA_DAILY_LIMIT_MINUTES, dailyLimitMinutes)
+            putExtra(BlockInterventionActivity.EXTRA_IS_STRICT_MODE, isStrictMode)
         }
         mainHandler.postDelayed({
             runCatching { startActivity(blockIntent) }

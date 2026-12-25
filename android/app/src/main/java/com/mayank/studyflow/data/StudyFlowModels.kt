@@ -53,15 +53,23 @@ enum class TimerMode(val key: String, val label: String) {
 }
 
 enum class ClockStyle(val key: String, val label: String, val shortHint: String, val costXp: Int = 0) {
-    CLASSIC_RING("classic", "Classic Ring", "Bold gradient ring", 0),
-    MINIMAL_DIAL("minimal", "Minimal Dial", "Clean airy focus", 0),
-    FLIP_CLOCK("flip", "Flip Clock", "Split retro digits", 0),
-    BREATHING_PULSE("pulse", "Breathing Pulse", "Calm expanding halo", 0),
-    SUNRISE_ARC("sunrise", "Sunrise Arc", "Golden horizon sweep", 650),
-    NEON_GLOW("neon", "Neon Glow", "Cyber luminescent arc", 950),
-    HOURGLASS("hourglass", "Hourglass", "Flowing sand chamber", 1500),
-    LIQUID_WAVE("wave", "Liquid Wave", "Rising tidal fill", 2100),
-    PLANET_ORBIT("orbit", "Planet Orbit", "Orbital path motion", 2800)
+    FLIP_CARD("flip", "Minimal Flip-Card", "Spring split flip tiles", 0),
+    RADIAL_ARC("classic", "Radial Arc Chrono", "Bold sweep chronometer", 0),
+    SWISS_BOLD("minimal", "Swiss Bold", "Architectural index dial", 0),
+    SPLIT_DIGIT("split_digit", "Studio Split-Digit", "Editorial dual-card clock", 350),
+    SOFT_HALO("pulse", "Soft Halo Analog", "Warm analog halo sweep", 600),
+    NEO_GLASS("neon", "Neo-Glass Digital", "Frosted luminous ring", 900);
+
+    companion object {
+        fun fromKey(raw: String?): ClockStyle {
+            entries.firstOrNull { it.key == raw }?.let { return it }
+            return when (raw) {
+                "sunrise", "wave" -> SOFT_HALO
+                "hourglass", "orbit" -> NEO_GLASS
+                else -> RADIAL_ARC
+            }
+        }
+    }
 }
 
 enum class ClockFont(val key: String, val label: String) {
@@ -289,7 +297,13 @@ data class SessionCompleteSummary(
     val isStrictMode: Boolean = false,
     val strictBonusXp: Int = 0,
     val revisionSaved: Boolean = false,
-    val energyLevel: EnergyLevel = EnergyLevel.NORMAL
+    val energyLevel: EnergyLevel = EnergyLevel.NORMAL,
+    val baseFocusXp: Int = xpEarned,
+    val streakBonusPercent: Int = 0,
+    val streakBonusXp: Int = 0,
+    val dailyGoalBonusXp: Int = 0,
+    val deepFocusBonusXp: Int = 0,
+    val sessionLogId: String? = null
 )
 
 @Immutable
@@ -315,7 +329,7 @@ data class TimerUiState(
     val isRunning: Boolean = false,
     val isPaused: Boolean = false,
     val isFullscreen: Boolean = false,
-    val clockStyle: ClockStyle = ClockStyle.CLASSIC_RING,
+    val clockStyle: ClockStyle = ClockStyle.RADIAL_ARC,
     val clockFont: ClockFont = ClockFont.SANS,
     val ambientSound: AmbientSound = AmbientSound.OFF,
     val ambientVolume: Float = 0.55f,
@@ -582,32 +596,10 @@ data class StudyFlowUiState(
             0xFFEC4899L
         )
 
-        fun computeRank(totalXp: Int): RankInfo {
-            val safeXp = totalXp.coerceAtLeast(0)
-            var idx = 0
-            for (i in LEVEL_THRESHOLDS.indices) {
-                if (safeXp >= LEVEL_THRESHOLDS[i].first) {
-                    idx = i
-                } else {
-                    break
-                }
-            }
-            val currentThreshold = LEVEL_THRESHOLDS[idx].first
-            val nextThreshold = if (idx < LEVEL_THRESHOLDS.lastIndex) {
-                LEVEL_THRESHOLDS[idx + 1].first
-            } else {
-                currentThreshold + 2000
-            }
-            return RankInfo(
-                level = idx + 1,
-                rankName = LEVEL_THRESHOLDS[idx].second,
-                currentLevelXp = currentThreshold,
-                nextLevelXp = nextThreshold
-            )
-        }
+        fun computeRank(totalXp: Int): RankInfo = XpCalculator.computeRank(totalXp)
 
-        const val XP_AD_MAX_PER_WINDOW = 5
-        const val XP_AD_ROLLING_WINDOW_MS = 12L * 60L * 60L * 1_000L
+        const val XP_AD_MAX_PER_WINDOW = XpCalculator.REWARDED_AD_MAX_PER_WINDOW
+        const val XP_AD_ROLLING_WINDOW_MS = XpCalculator.REWARDED_AD_WINDOW_MS
 
         fun formatMinutesCompact(minutes: Int): String {
             val safe = minutes.coerceAtLeast(0)

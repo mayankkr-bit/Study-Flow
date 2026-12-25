@@ -4,9 +4,11 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -100,10 +102,8 @@ fun InteractiveTimerDial(
 
     // Shared continuous low-cost animation clock read STRICTLY inside Canvas draw scope
     val needsLoop = timer.isRunning ||
-        timer.clockStyle == ClockStyle.LIQUID_WAVE ||
-        timer.clockStyle == ClockStyle.PLANET_ORBIT ||
-        timer.clockStyle == ClockStyle.BREATHING_PULSE ||
-        timer.clockStyle == ClockStyle.HOURGLASS
+        timer.clockStyle == ClockStyle.SOFT_HALO ||
+        timer.clockStyle == ClockStyle.NEO_GLASS
 
     val infiniteTransition = rememberInfiniteTransition(label = "dialAnim")
     val animPhaseState = infiniteTransition.animateFloat(
@@ -119,7 +119,7 @@ fun InteractiveTimerDial(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2_400, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 2_600, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "dialPulse"
@@ -134,10 +134,9 @@ fun InteractiveTimerDial(
 
     val accentA = subjectColor ?: colors.accentStart
     val accentB = when (timer.clockStyle) {
-        ClockStyle.NEON_GLOW -> Color(0xFF22D3EE)
-        ClockStyle.SUNRISE_ARC -> Color(0xFFFBBF24)
-        ClockStyle.LIQUID_WAVE -> Color(0xFF38BDF8)
-        ClockStyle.PLANET_ORBIT -> Color(0xFFA78BFA)
+        ClockStyle.NEO_GLASS -> Color(0xFF38BDF8)
+        ClockStyle.SOFT_HALO -> colors.accentMid
+        ClockStyle.SWISS_BOLD -> colors.accentStart
         else -> colors.accentEnd
     }
 
@@ -232,7 +231,7 @@ fun InteractiveTimerDial(
             .then(if (canDrag) dragModifier else Modifier),
         contentAlignment = Alignment.Center
     ) {
-        if (timer.clockStyle == ClockStyle.FLIP_CLOCK) {
+        if (timer.clockStyle == ClockStyle.FLIP_CARD || timer.clockStyle == ClockStyle.SPLIT_DIGIT) {
             FlipClockStyleView(
                 timer = timer,
                 accentA = accentA,
@@ -240,7 +239,8 @@ fun InteractiveTimerDial(
                 arcFraction = arcFraction,
                 statusText = statusText,
                 subjectName = subjectName,
-                isFullscreen = isFullscreen
+                isFullscreen = isFullscreen,
+                isStudioSplit = timer.clockStyle == ClockStyle.SPLIT_DIGIT
             )
         } else {
             Canvas(modifier = Modifier.fillMaxSize()) {
@@ -249,11 +249,10 @@ fun InteractiveTimerDial(
                 val cx = w / 2f
                 val cy = h / 2f
                 val radius = size.minDimension * 0.43f
-                val phase = if (needsLoop) animPhaseState.value else 0f
                 val pulse = if (needsLoop) pulseState.value else 0.5f
 
-                val trackStroke = if (isFullscreen) 11.dp.toPx() else 9.5.dp.toPx()
-                val progressStroke = if (isFullscreen) 11.dp.toPx() else 9.5.dp.toPx()
+                val trackStroke = if (isFullscreen) 12.dp.toPx() else 10.dp.toPx()
+                val progressStroke = if (isFullscreen) 12.dp.toPx() else 10.dp.toPx()
                 val themeTrackColor = if (isFullscreen || colors.isDark) {
                     Color.White.copy(alpha = 0.16f)
                 } else {
@@ -261,7 +260,7 @@ fun InteractiveTimerDial(
                 }
 
                 when (timer.clockStyle) {
-                    ClockStyle.CLASSIC_RING -> {
+                    ClockStyle.RADIAL_ARC -> {
                         drawClassicRing(
                             cx = cx,
                             cy = cy,
@@ -276,7 +275,7 @@ fun InteractiveTimerDial(
                         )
                     }
 
-                    ClockStyle.NEON_GLOW -> {
+                    ClockStyle.NEO_GLASS -> {
                         drawNeonGlowRing(
                             cx = cx,
                             cy = cy,
@@ -291,7 +290,7 @@ fun InteractiveTimerDial(
                         )
                     }
 
-                    ClockStyle.MINIMAL_DIAL -> {
+                    ClockStyle.SWISS_BOLD -> {
                         drawMinimalRing(
                             cx = cx,
                             cy = cy,
@@ -300,74 +299,13 @@ fun InteractiveTimerDial(
                             trackColor = themeTrackColor,
                             accentA = accentA,
                             accentB = accentB,
-                            trackStroke = trackStroke * 0.94f,
-                            progressStroke = progressStroke * 0.94f,
+                            trackStroke = trackStroke * 1.08f,
+                            progressStroke = progressStroke * 1.08f,
                             showKnob = canDrag || timer.isRunning
                         )
                     }
 
-                    ClockStyle.HOURGLASS -> {
-                        drawHourglassBackdrop(
-                            cx = cx,
-                            cy = cy,
-                            radius = radius,
-                            progress = arcFraction,
-                            isRunning = timer.isRunning,
-                            phase = phase,
-                            trackColor = themeTrackColor,
-                            accentA = accentA,
-                            accentB = accentB,
-                            progressStroke = progressStroke
-                        )
-                    }
-
-                    ClockStyle.PLANET_ORBIT -> {
-                        drawPlanetOrbit(
-                            cx = cx,
-                            cy = cy,
-                            radius = radius,
-                            arcFraction = arcFraction,
-                            phase = phase,
-                            trackColor = themeTrackColor,
-                            accentA = accentA,
-                            accentB = accentB,
-                            progressStroke = progressStroke
-                        )
-                    }
-
-                    ClockStyle.LIQUID_WAVE -> {
-                        drawLiquidWave(
-                            cx = cx,
-                            cy = cy,
-                            radius = radius,
-                            fillFraction = if (timer.isRunning || timer.isPaused || timer.mode == TimerMode.COUNT_UP) {
-                                (1f - arcFraction).coerceIn(0.06f, 0.94f)
-                            } else {
-                                arcFraction.coerceIn(0.10f, 0.92f)
-                            },
-                            arcFraction = arcFraction,
-                            phase = phase,
-                            trackColor = themeTrackColor,
-                            waveA = accentB,
-                            waveB = accentA,
-                            progressStroke = progressStroke
-                        )
-                    }
-
-                    ClockStyle.SUNRISE_ARC -> {
-                        drawSunriseArc(
-                            cx = cx,
-                            cy = cy,
-                            radius = radius,
-                            arcFraction = arcFraction,
-                            trackColor = themeTrackColor,
-                            sunStart = Color(0xFFFBBF24),
-                            sunEnd = accentA,
-                            progressStroke = progressStroke
-                        )
-                    }
-
-                    ClockStyle.BREATHING_PULSE -> {
+                    ClockStyle.SOFT_HALO -> {
                         drawBreathingPulse(
                             cx = cx,
                             cy = cy,
@@ -381,11 +319,12 @@ fun InteractiveTimerDial(
                         )
                     }
 
-                    ClockStyle.FLIP_CLOCK -> Unit
+                    ClockStyle.FLIP_CARD,
+                    ClockStyle.SPLIT_DIGIT -> Unit
                 }
             }
 
-            // Center readout (text color & contrast crisp in both dark and light modes)
+            // Center readout (crisp spring-animated tabular numerals in both light and dark modes)
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
@@ -403,11 +342,14 @@ fun InteractiveTimerDial(
                     Spacer(modifier = Modifier.height(4.dp))
                 }
 
+                val isBoldDial = timer.clockStyle == ClockStyle.SWISS_BOLD
                 Text(
                     text = timer.formattedClock,
                     style = timer.clockFont.toClockTextStyle(
-                        fontSize = if (isFullscreen) 58.sp else 48.sp,
+                        fontSize = if (isFullscreen) 60.sp else if (isBoldDial) 52.sp else 48.sp,
                         color = if (isFullscreen) Color.White else colors.textPrimary
+                    ).copy(
+                        fontWeight = if (isBoldDial) FontWeight.Black else FontWeight.Bold
                     ),
                     maxLines = 1
                 )
@@ -434,17 +376,32 @@ private fun FlipClockStyleView(
     arcFraction: Float,
     statusText: String,
     subjectName: String?,
-    isFullscreen: Boolean
+    isFullscreen: Boolean,
+    isStudioSplit: Boolean = false
 ) {
     val colors = StudyFlowTheme.colors
     val isDarkSurface = isFullscreen || colors.isDark
     val display = timer.formattedClock
     val parts = display.split(":")
-    val cardBgTop = if (isDarkSurface) Color(0xFF172136) else Color(0xFFFFFFFF)
-    val cardBgBottom = if (isDarkSurface) Color(0xFF0E1525) else Color(0xFFFFF5F7)
-    val borderColor = if (isDarkSurface) Color.White.copy(alpha = 0.24f) else Color(0xFFFFE4E6)
+    val cardBgTop = when {
+        isStudioSplit && isDarkSurface -> Color(0xFF1A1D28)
+        isStudioSplit -> Color(0xFFFFFFFF)
+        isDarkSurface -> Color(0xFF172136)
+        else -> Color(0xFFFFFFFF)
+    }
+    val cardBgBottom = when {
+        isStudioSplit && isDarkSurface -> Color(0xFF11131B)
+        isStudioSplit -> Color(0xFFF3F4F6)
+        isDarkSurface -> Color(0xFF0E1525)
+        else -> Color(0xFFFFF5F7)
+    }
+    val borderColor = when {
+        isStudioSplit -> accentA.copy(alpha = if (isDarkSurface) 0.42f else 0.28f)
+        isDarkSurface -> Color.White.copy(alpha = 0.24f)
+        else -> colors.cardBorder
+    }
     val textColor = if (isFullscreen) Color.White else colors.textPrimary
-    val tileSize = if (isFullscreen) 82.dp else 68.dp
+    val tileSize = if (isFullscreen) 84.dp else 70.dp
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -464,34 +421,37 @@ private fun FlipClockStyleView(
         }
 
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (isStudioSplit) 10.dp else 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             parts.forEachIndexed { idx, part ->
+                val cornerShape = RoundedCornerShape(if (isStudioSplit) 20.dp else 16.dp)
                 Box(
                     modifier = Modifier
-                        .size(width = tileSize, height = tileSize + 12.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .size(width = tileSize + if (isStudioSplit) 6.dp else 0.dp, height = tileSize + 14.dp)
+                        .clip(cornerShape)
                         .background(Brush.verticalGradient(listOf(cardBgTop, cardBgBottom)))
-                        .border(1.4.dp, borderColor, RoundedCornerShape(16.dp)),
+                        .border(if (isStudioSplit) 1.6.dp else 1.4.dp, borderColor, cornerShape),
                     contentAlignment = Alignment.Center
                 ) {
-                    // Crisp glossy split-card Flip tile with smooth vertical transition on second change
+                    // Spring digit transition for tactile mechanical feel
                     AnimatedContent(
                         targetState = part,
                         transitionSpec = {
-                            (fadeIn(tween(180)) +
-                                slideInVertically(tween(200)) { -it / 3 }) togetherWith
-                                (fadeOut(tween(140)) +
-                                    slideOutVertically(tween(180)) { it / 3 })
+                            (fadeIn(tween(150)) +
+                                slideInVertically(
+                                    animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
+                                ) { -it / 3 }) togetherWith
+                                (fadeOut(tween(120)) +
+                                    slideOutVertically(tween(150)) { it / 3 })
                         },
                         label = "flipTile_$idx"
                     ) { digit ->
                         Text(
                             text = digit,
                             style = timer.clockFont.toClockTextStyle(
-                                fontSize = if (isFullscreen) 42.sp else 35.sp,
-                                color = textColor
+                                fontSize = if (isFullscreen) 44.sp else 36.sp,
+                                color = if (isStudioSplit && idx == 0) accentA else textColor
                             )
                         )
                     }
@@ -499,17 +459,30 @@ private fun FlipClockStyleView(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height((tileSize + 12.dp) / 2f)
+                            .height((tileSize + 14.dp) / 2f)
                             .align(Alignment.TopCenter)
                             .background(Color.White.copy(alpha = if (isDarkSurface) 0.08f else 0.35f))
                     )
-                    // Crisp center flip hinge line
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(2.dp)
-                            .background(Color.Black.copy(alpha = if (isDarkSurface) 0.65f else 0.18f))
-                    )
+                    if (!isStudioSplit) {
+                        // Crisp center flip hinge line
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(2.dp)
+                                .background(Color.Black.copy(alpha = if (isDarkSurface) 0.65f else 0.16f))
+                        )
+                    } else {
+                        // Subtle bottom accent indicator bar on Studio Split-Digit
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.45f)
+                                .height(3.dp)
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 0.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(if (idx == 0) accentA else accentB)
+                        )
+                    }
                 }
                 if (idx < parts.lastIndex) {
                     Text(
@@ -567,16 +540,15 @@ fun ClockStyleMiniPreview(
     val colors = StudyFlowTheme.colors
     val trackColor = if (colors.isDark) Color.White.copy(alpha = 0.18f) else Color(0xFF0F172A).copy(alpha = 0.16f)
     val accentB = when (style) {
-        ClockStyle.NEON_GLOW -> Color(0xFF22D3EE)
-        ClockStyle.SUNRISE_ARC -> Color(0xFFFBBF24)
-        ClockStyle.LIQUID_WAVE -> Color(0xFF38BDF8)
-        ClockStyle.PLANET_ORBIT -> Color(0xFFA78BFA)
+        ClockStyle.NEO_GLASS -> Color(0xFF38BDF8)
+        ClockStyle.SOFT_HALO -> accentEnd
         else -> accentEnd
     }
 
-    if (style == ClockStyle.FLIP_CLOCK) {
+    if (style == ClockStyle.FLIP_CARD || style == ClockStyle.SPLIT_DIGIT) {
+        val isSplit = style == ClockStyle.SPLIT_DIGIT
         val tileBg = if (colors.isDark) Color(0xFF151F33) else Color(0xFFFFFFFF)
-        val tileBorder = if (colors.isDark) Color.White.copy(alpha = 0.24f) else Color(0xFF0F172A).copy(alpha = 0.18f)
+        val tileBorder = if (isSplit) accentStart.copy(alpha = 0.45f) else if (colors.isDark) Color.White.copy(alpha = 0.24f) else Color(0xFF0F172A).copy(alpha = 0.18f)
         Column(
             modifier = modifier,
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -590,23 +562,25 @@ fun ClockStyleMiniPreview(
                     Box(
                         modifier = Modifier
                             .size(width = 22.dp, height = 26.dp)
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(if (isSplit) 8.dp else 6.dp))
                             .background(tileBg)
-                            .border(1.dp, tileBorder, RoundedCornerShape(6.dp)),
+                            .border(1.dp, tileBorder, RoundedCornerShape(if (isSplit) 8.dp else 6.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = part,
-                            color = colors.textPrimary,
+                            color = if (isSplit && idx == 0) accentStart else colors.textPrimary,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold
                         )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(0.8.dp)
-                                .background(Color.Black.copy(alpha = if (colors.isDark) 0.5f else 0.14f))
-                        )
+                        if (!isSplit) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(0.8.dp)
+                                    .background(Color.Black.copy(alpha = if (colors.isDark) 0.5f else 0.14f))
+                            )
+                        }
                     }
                     if (idx == 0) {
                         Text(
@@ -646,7 +620,7 @@ fun ClockStyleMiniPreview(
         val previewArc = 0.68f
 
         when (style) {
-            ClockStyle.CLASSIC_RING -> drawClassicRing(
+            ClockStyle.RADIAL_ARC -> drawClassicRing(
                 cx = cx,
                 cy = cy,
                 radius = radius,
@@ -659,7 +633,7 @@ fun ClockStyleMiniPreview(
                 showKnob = true,
                 mini = true
             )
-            ClockStyle.NEON_GLOW -> drawNeonGlowRing(
+            ClockStyle.NEO_GLASS -> drawNeonGlowRing(
                 cx = cx,
                 cy = cy,
                 radius = radius,
@@ -672,7 +646,7 @@ fun ClockStyleMiniPreview(
                 pulse = pulse,
                 mini = true
             )
-            ClockStyle.MINIMAL_DIAL -> drawMinimalRing(
+            ClockStyle.SWISS_BOLD -> drawMinimalRing(
                 cx = cx,
                 cy = cy,
                 radius = radius,
@@ -680,61 +654,12 @@ fun ClockStyleMiniPreview(
                 trackColor = trackColor,
                 accentA = accentStart,
                 accentB = accentB,
-                trackStroke = stroke * 0.85f,
-                progressStroke = stroke * 0.85f,
+                trackStroke = stroke * 0.95f,
+                progressStroke = stroke * 0.95f,
                 showKnob = true,
                 mini = true
             )
-            ClockStyle.HOURGLASS -> drawHourglassBackdrop(
-                cx = cx,
-                cy = cy,
-                radius = radius,
-                progress = previewArc,
-                isRunning = true,
-                phase = phase,
-                trackColor = trackColor,
-                accentA = accentStart,
-                accentB = accentB,
-                progressStroke = stroke * 0.9f,
-                mini = true
-            )
-            ClockStyle.PLANET_ORBIT -> drawPlanetOrbit(
-                cx = cx,
-                cy = cy,
-                radius = radius,
-                arcFraction = previewArc,
-                phase = phase,
-                trackColor = trackColor,
-                accentA = accentStart,
-                accentB = accentB,
-                progressStroke = stroke * 0.9f,
-                mini = true
-            )
-            ClockStyle.LIQUID_WAVE -> drawLiquidWave(
-                cx = cx,
-                cy = cy,
-                radius = radius,
-                fillFraction = 0.56f,
-                arcFraction = previewArc,
-                phase = phase,
-                trackColor = trackColor,
-                waveA = accentB,
-                waveB = accentStart,
-                progressStroke = stroke * 0.9f,
-                mini = true
-            )
-            ClockStyle.SUNRISE_ARC -> drawSunriseArc(
-                cx = cx,
-                cy = cy,
-                radius = radius,
-                arcFraction = 0.62f,
-                trackColor = trackColor,
-                sunStart = Color(0xFFFBBF24),
-                sunEnd = accentStart,
-                progressStroke = stroke * 0.95f,
-                mini = true
-            )
-            ClockStyle.BREATHING_PULSE -> drawBreathingPulse(
+            ClockStyle.SOFT_HALO -> drawBreathingPulse(
                 cx = cx,
                 cy = cy,
                 radius = radius,
@@ -746,7 +671,8 @@ fun ClockStyleMiniPreview(
                 progressStroke = stroke * 0.9f,
                 mini = true
             )
-            ClockStyle.FLIP_CLOCK -> Unit
+            ClockStyle.FLIP_CARD,
+            ClockStyle.SPLIT_DIGIT -> Unit
         }
     }
 }

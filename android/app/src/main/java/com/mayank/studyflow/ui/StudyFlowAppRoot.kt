@@ -205,6 +205,7 @@ fun StudyFlowAppRoot(
     onWatchDoubleXpAd: () -> Unit = {},
     onReportSaved: () -> Unit = {},
     onSelectEnergyLevel: (EnergyLevel) -> Unit = {},
+    onSelectReflection: (String?, EnergyLevel) -> Unit = { _, _ -> },
     onToggleStrictMode: (Boolean) -> Unit = {},
     onExitStrictEarly: () -> Unit = onResetTimer,
     onToggleExamWeekMode: (Boolean) -> Unit = {},
@@ -544,6 +545,7 @@ fun StudyFlowAppRoot(
                                         competeSheetOpen = true
                                     },
                                     onWatchFreezeAd = onWatchFreezeAd,
+                                    onOpenCalendar = { onSelectTab(StudyTab.CALENDAR) },
                                     onReportSaved = onReportSaved,
                                     onShowToast = { toastMessage = it }
                                 )
@@ -656,7 +658,8 @@ fun StudyFlowAppRoot(
                             skinId = state.personalization.equippedSkinId,
                             userLevel = state.rankInfo.level,
                             isTimerRunning = state.timer.isRunning,
-                            justCompletedSession = state.lastCompletedSession != null
+                            justCompletedSession = state.lastCompletedSession != null,
+                            focusProgress = state.timer.progress
                         )
 
                         // Floating 7-slot pill dock inside the weighted area (never under AdMob banner)
@@ -1103,7 +1106,8 @@ fun StudyFlowAppRoot(
                 onStartBreak = onStartBreakAfterComplete,
                 onDismiss = onDismissSessionComplete,
                 onDoubleXpWithAd = onWatchDoubleXpAd,
-                onScheduleRevision = onScheduleRevision
+                onScheduleRevision = onScheduleRevision,
+                onSelectReflection = onSelectReflection
             )
 
             // Calm Liquid Glass Welcome Back modal after > 15s away during an active Focus sprint

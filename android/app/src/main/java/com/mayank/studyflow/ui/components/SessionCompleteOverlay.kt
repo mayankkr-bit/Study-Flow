@@ -29,6 +29,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Coffee
 import androidx.compose.material.icons.rounded.EmojiEvents
@@ -36,6 +39,7 @@ import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.SentimentSatisfied
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -64,6 +68,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mayank.studyflow.data.EnergyLevel
 import com.mayank.studyflow.data.SessionCompleteSummary
 import com.mayank.studyflow.data.TimerMode
 import com.mayank.studyflow.ui.theme.GlassCard
@@ -99,6 +104,7 @@ fun SessionCompleteOverlay(
     onStartBreak: () -> Unit,
     onDoubleXpWithAd: () -> Unit = {},
     onScheduleRevision: (String) -> Boolean = { false },
+    onSelectReflection: (String?, EnergyLevel) -> Unit = { _, _ -> },
     onDismiss: () -> Unit
 ) {
     val colors = StudyFlowTheme.colors
@@ -323,6 +329,91 @@ fun SessionCompleteOverlay(
                                 tint = Color(0xFFFB923C),
                                 modifier = Modifier.weight(1f)
                             )
+                        }
+
+                        // Clean XP Breakdown Pill (e.g., +50m Focus + 10 Streak = +60 XP)
+                        if (isStudy && data.counted && data.xpEarned > 0) {
+                            val parts = buildList {
+                                add("+${data.baseFocusXp}m Focus")
+                                if (data.streakBonusXp > 0) add("+${data.streakBonusXp} ${strings.xpStreakBonusShort}")
+                                if (data.dailyGoalBonusXp > 0) add("+${data.dailyGoalBonusXp} ${strings.xpDailyGoalShort}")
+                                if (data.deepFocusBonusXp > 0) add("+${data.deepFocusBonusXp} ${strings.xpDeepFocusShort}")
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = colors.warning.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, colors.warning.copy(alpha = 0.38f))
+                            ) {
+                                Text(
+                                    text = "${parts.joinToString(" ")} = +${data.xpEarned} XP",
+                                    color = colors.textPrimary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 2,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+
+                        // Lightweight 2-second Post-Session Check-in (Sharp / Okay / Tired — vector icons only)
+                        if (isStudy && data.counted && data.minutesCompleted >= 10) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(
+                                text = strings.checkinPromptTitle,
+                                color = colors.textSecondary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                val options = listOf(
+                                    Triple(EnergyLevel.FRESH, strings.checkinSharp, Icons.Rounded.Bolt),
+                                    Triple(EnergyLevel.NORMAL, strings.checkinOkay, Icons.Rounded.SentimentSatisfied),
+                                    Triple(EnergyLevel.LOW, strings.checkinTired, Icons.Rounded.Bedtime)
+                                )
+                                options.forEach { (level, label, iconVec) ->
+                                    val selected = data.energyLevel == level
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = if (selected) colors.accentStart.copy(alpha = 0.16f) else colors.pillBg,
+                                        border = BorderStroke(
+                                            width = if (selected) 1.4.dp else 1.dp,
+                                            color = if (selected) colors.accentStart else colors.cardBorder
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .clickable { onSelectReflection(data.sessionLogId, level) }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
+                                            horizontalArrangement = Arrangement.Center,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = iconVec,
+                                                contentDescription = null,
+                                                tint = if (selected) colors.accentStart else colors.textSecondary,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = label,
+                                                color = if (selected) colors.accentStart else colors.textPrimary,
+                                                fontSize = 11.5.sp,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
 
                         // Strict Mode +25 Bonus XP indicator

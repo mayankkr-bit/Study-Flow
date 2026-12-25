@@ -94,8 +94,8 @@ class StudyFlowStateStore(context: Context) {
             .coerceIn(TimerUiState.MIN_FOCUS_MINUTES, TimerUiState.MAX_FOCUS_MINUTES)
         val breakMinutes = root.optInt("breakMinutes", 10)
             .coerceIn(TimerUiState.MIN_BREAK_MINUTES, TimerUiState.MAX_BREAK_MINUTES)
-        val clockStyleKey = root.optString("clockStyle", ClockStyle.CLASSIC_RING.key)
-        val clockStyle = ClockStyle.entries.firstOrNull { it.key == clockStyleKey } ?: ClockStyle.CLASSIC_RING
+        val clockStyleKey = root.optString("clockStyle", ClockStyle.RADIAL_ARC.key)
+        val clockStyle = ClockStyle.fromKey(clockStyleKey)
         val clockFontKey = root.optString("clockFont", ClockFont.SANS.key)
         val clockFont = ClockFont.entries.firstOrNull { it.key == clockFontKey } ?: ClockFont.SANS
         val ambientKey = root.optString("ambientSound", AmbientSound.OFF.key)
@@ -134,7 +134,7 @@ class StudyFlowStateStore(context: Context) {
         val safePaletteId = if (resolvedPalette.isDark == effectiveIsDark) {
             resolvedPalette.id
         } else if (effectiveIsDark) {
-            "midnight_aurora"
+            "obsidian_pro"
         } else {
             "pearl_white_crimson"
         }
@@ -230,9 +230,9 @@ class StudyFlowStateStore(context: Context) {
     }
 
     private fun readPersonalization(root: JSONObject, fallbackDark: Boolean): PersonalizationState {
-        val defaultPalette = if (fallbackDark) "midnight_aurora" else "pearl_white_crimson"
-        val defaultLook = if (fallbackDark) "look_midnight" else "look_crimson_pearl"
-        val defaultWallpaper = if (fallbackDark) "aurora_peaks" else "pearl_blush"
+        val defaultPalette = if (fallbackDark) "obsidian_pro" else "pearl_white_crimson"
+        val defaultLook = if (fallbackDark) "look_obsidian_pro" else "look_crimson_pearl"
+        val defaultWallpaper = if (fallbackDark) "obsidian_pro" else "pearl_blush"
         val pObj = root.optJSONObject("personalization") ?: JSONObject()
         val lookId = pObj.optString("lookId", defaultLook).ifBlank { defaultLook }
         val paletteId = pObj.optString("paletteId", defaultPalette).ifBlank { defaultPalette }
@@ -539,7 +539,7 @@ class StudyFlowStateStore(context: Context) {
         val nextPaletteId = if (currentPalette.isDark == nextDark) {
             currentPalette.id
         } else if (nextDark) {
-            "midnight_aurora"
+            "obsidian_pro"
         } else {
             "pearl_white_crimson"
         }
@@ -848,31 +848,16 @@ class StudyFlowStateStore(context: Context) {
         val strictCompleted = isStudyMode && t.strictModeEnabled && completedNormally
         val strictBonus = 0
 
-        // Realistic XP economy: strictly 1 XP per completed focused minute (2h = 120 XP; < 10m = 0 XP)
-        val xpRaw = if (isStudyMode && minutesCompleted >= TimerUiState.MIN_COUNT_UP_SAVE_MINUTES) {
-            minutesCompleted
-        } else {
-            0
-        }
-        val remainingDailyXp = (prevState.dailyXpCap - prevState.dailyXp).coerceAtLeast(0)
-        val xpEarned = xpRaw.coerceAtMost(remainingDailyXp)
-
-        val newTodayMinutes = if (isStudyMode) prevState.todayMinutes + minutesCompleted else prevState.todayMinutes
-        val newSessionsToday = if (isStudyMode) prevState.sessionsToday + 1 else prevState.sessionsToday
-        val newLifetimeXp = prevState.lifetimeXp + xpEarned
-        val newSpendableXp = prevState.spendableXp + xpEarned
-        val newDailyXp = (prevState.dailyXp + xpEarned).coerceAtMost(prevState.dailyXpCap)
-        val newStrictCount = if (strictCompleted) {
-            prevState.personalization.strictSessionsCompleted + 1
-        } else {
-            prevState.personalization.strictSessionsCompleted
+        val rawStateObj = try {
+            val raw = prefs.getString(KEY_STATE_JSON, null)
+            if (!raw.isNullOrBlank()) JSONObject(raw) else JSONObject()
+        } catch (_: Exception) {
+            JSONObject()
         }
 
         var newStreak = prevState.streakDays
         if (isStudyMode) {
-            val raw = prefs.getString(KEY_STATE_JSON, null)
-            val root = try { if (!raw.isNullOrBlank()) JSONObject(raw) else JSONObject() } catch (_: Exception) { JSONObject() }
-            val lastStudyDate = root.optString("lastStudyDate", "")
+            val lastStudyDate = rawStateObj.optString("lastStudyDate", "")
             val yesterdayKey = relativeDayKey(-1)
             newStreak = when (lastStudyDate) {
                 todayKey -> prevState.streakDays.coerceAtLeast(1)
@@ -880,6 +865,36 @@ class StudyFlowStateStore(context: Context) {
                 else -> 1
             }
         }
+
+        // Centralized balanced XP engine: 1 XP/min (<10m = 0), streak bonus, +30 daily goal, +20 deep focus
+        val remainingDailyXp = (prevState.dailyXpCap - prevState.dailyXp).coerceAtLeast(0)
+        val dailyGoalAlreadyAwarded = rawStateObj.optString("dailyGoalBonusDate", "") == todayKey
+        val deepFocusAlreadyAwarded = rawStateObj.optString("deepFocusBonusDate", "") == todayKey
+        val breakdown = XpCalculator.calculateSessionXp(
+            minutesCompleted = minutesCompleted,
+            isStudyMode = isStudyMode,
+            streakDays = newStreak,
+            previousTodayMinutes = prevState.todayMinutes,
+            dailyGoalMinutes = prevState.dailyGoalMinutes,
+            dailyGoalAlreadyAwardedToday = dailyGoalAlreadyAwarded,
+            deepFocusAlreadyAwardedToday = deepFocusAlreadyAwarded,
+            remainingDailyCap = remainingDailyXp
+        )
+        val xpEarned = breakdown.totalXp
+        val awardedDailyGoalNow = breakdown.dailyGoalBonusXp > 0
+        val awardedDeepFocusNow = breakdown.deepFocusBonusXp > 0
+
+        val newTodayMinutes = if (isStudyMode) prevState.todayMinutes + minutesCompleted else prevState.todayMinutes
+        val newSessionsToday = if (isStudyMode) prevState.sessionsToday + 1 else prevState.sessionsToday
+        val newLifetimeXp = prevState.lifetimeXp + xpEarned
+        val newSpendableXp = prevState.spendableXp + xpEarned
+        val newDailyXp = (prevState.dailyXp + breakdown.baseFocusXp).coerceAtMost(prevState.dailyXpCap)
+        val newStrictCount = if (strictCompleted) {
+            prevState.personalization.strictSessionsCompleted + 1
+        } else {
+            prevState.personalization.strictSessionsCompleted
+        }
+        val sessionLogId = if (isStudyMode) "sess_${UUID.randomUUID().toString().take(8)}" else null
 
         val summary = SessionCompleteSummary(
             mode = t.mode,
@@ -892,7 +907,13 @@ class StudyFlowStateStore(context: Context) {
             isStrictMode = t.strictModeEnabled,
             strictBonusXp = strictBonus,
             revisionSaved = false,
-            energyLevel = t.energyLevel
+            energyLevel = t.energyLevel,
+            baseFocusXp = breakdown.baseFocusXp,
+            streakBonusPercent = breakdown.streakBonusPercent,
+            streakBonusXp = breakdown.streakBonusXp,
+            dailyGoalBonusXp = breakdown.dailyGoalBonusXp,
+            deepFocusBonusXp = breakdown.deepFocusBonusXp,
+            sessionLogId = sessionLogId
         )
 
         timerAnchorElapsedMs = 0L
@@ -943,7 +964,7 @@ class StudyFlowStateStore(context: Context) {
             val nowMs = System.currentTimeMillis()
             val hourOfDay = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
             val newLog = JSONObject().apply {
-                put("id", "sess_${UUID.randomUUID().toString().take(8)}")
+                put("id", sessionLogId ?: "sess_${UUID.randomUUID().toString().take(8)}")
                 put("timestampMs", nowMs)
                 put("dayKey", todayKey)
                 put("hourOfDay", hourOfDay)
@@ -977,6 +998,12 @@ class StudyFlowStateStore(context: Context) {
                 val dailyXpMap = json.optJSONObject("dailyXpByDate") ?: JSONObject()
                 dailyXpMap.put(todayKey, newDailyXp)
                 json.put("dailyXpByDate", dailyXpMap)
+                if (awardedDailyGoalNow) {
+                    json.put("dailyGoalBonusDate", todayKey)
+                }
+                if (awardedDeepFocusNow) {
+                    json.put("deepFocusBonusDate", todayKey)
+                }
 
                 json.put("streak", newStreak)
                 val prevLongest = json.optInt("longestStreak", 0)
@@ -994,6 +1021,44 @@ class StudyFlowStateStore(context: Context) {
                 }
                 json.put("sessionHistory", nextHistory)
                 writePersonalization(json, updatedPersonalization)
+            }
+            refreshInsights()
+        }
+    }
+
+    /**
+     * Updates the 2-second post-session reflection (Sharp / Okay / Tired) on the just-completed session
+     * and persists it inside sessionHistory JSON (auto-synced to Firestore).
+     */
+    fun updateSessionReflection(sessionLogId: String?, level: EnergyLevel) {
+        val current = _uiState.value
+        val activeSummary = current.lastCompletedSession
+        val updatedSummary = activeSummary?.copy(energyLevel = level)
+        val targetId = sessionLogId ?: activeSummary?.sessionLogId
+        val updatedHistory = if (!targetId.isNullOrBlank()) {
+            current.sessionHistory.map { entry ->
+                if (entry.id == targetId) entry.copy(energyLevel = level.key) else entry
+            }
+        } else {
+            current.sessionHistory
+        }
+        _uiState.update { st ->
+            st.copy(
+                lastCompletedSession = updatedSummary,
+                sessionHistory = updatedHistory,
+                timer = st.timer.copy(energyLevel = level)
+            )
+        }
+        if (!targetId.isNullOrBlank()) {
+            mergeJson { json ->
+                val arr = json.optJSONArray("sessionHistory") ?: return@mergeJson
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    if (obj.optString("id") == targetId) {
+                        obj.put("energyLevel", level.key)
+                        break
+                    }
+                }
             }
             refreshInsights()
         }
@@ -2563,7 +2628,7 @@ class StudyFlowStateStore(context: Context) {
         val nextPaletteId = if (currentPalette.isDark == nextDark) {
             currentPalette.id
         } else if (nextDark) {
-            "midnight_aurora"
+            "obsidian_pro"
         } else {
             "pearl_white_crimson"
         }

@@ -138,6 +138,7 @@ fun InsightsScreen(
     onReportSaved: () -> Unit = {},
     onOpenShop: () -> Unit,
     onOpenCompete: () -> Unit = {},
+    onOpenCalendar: () -> Unit = {},
     onShowToast: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -171,6 +172,15 @@ fun InsightsScreen(
                     fontSize = 12.5.sp
                 )
             }
+        }
+
+        // Optional sleek Exam Countdown header card (reads planner targets)
+        item(key = "exam_countdown_header") {
+            ExamCountdownHeaderCard(
+                targets = state.planner.targets,
+                dailyHoursLimit = state.planner.dailyHoursLimit,
+                onClick = onOpenCalendar
+            )
         }
 
         // 1. Focus Score Card
@@ -283,7 +293,26 @@ fun InsightsScreen(
                         "evening" -> strings.energyWindowEvening
                         else -> strings.energyWindowNight
                     }
-                    val headline = if (ei.percentLonger > 0) {
+                    val sharpestHourWindow = remember(state.sessionHistory) {
+                        val sharpSessions = state.sessionHistory.filter { it.energyLevel == com.mayank.studyflow.data.EnergyLevel.FRESH.key }
+                        if (sharpSessions.isEmpty()) {
+                            null
+                        } else {
+                            val counts = sharpSessions.groupingBy { s ->
+                                when (s.hourOfDay) {
+                                    in 5..8 -> "5 AM – 9 AM"
+                                    in 9..11 -> "9 AM – 12 PM"
+                                    in 12..16 -> "12 PM – 5 PM"
+                                    in 17..20 -> "5 PM – 9 PM"
+                                    else -> "9 PM – 12 AM"
+                                }
+                            }.eachCount()
+                            counts.maxByOrNull { it.value }?.key
+                        }
+                    }
+                    val headline = if (sharpestHourWindow != null) {
+                        String.format(strings.insightsSharpestWindowFmt, sharpestHourWindow)
+                    } else if (ei.percentLonger > 0) {
                         strings.energyInsightHeadlineFmt.format(ei.percentLonger, bestName, windowName)
                     } else {
                         strings.energyInsightSteadyFmt.format(bestName, windowName)
@@ -484,6 +513,129 @@ private fun SectionHeaderRow(
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExamCountdownHeaderCard(
+    targets: List<com.mayank.studyflow.data.PlannerTarget>,
+    dailyHoursLimit: Float,
+    onClick: () -> Unit
+) {
+    val colors = StudyFlowTheme.colors
+    val strings = LocalAppStrings.current
+    val nearestExam = remember(targets) {
+        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val todayMs = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        targets.mapNotNull { t ->
+            val targetMs = runCatching { fmt.parse(t.examDateKey)?.time }.getOrNull() ?: return@mapNotNull null
+            val days = ((targetMs - todayMs) / 86_400_000L).toInt()
+            if (days >= 0) t to days else null
+        }.minByOrNull { it.second }
+    }
+
+    GlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(20.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 13.dp)
+    ) {
+        if (nearestExam == null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = strings.examCountdownAddTitle,
+                        color = colors.textPrimary,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = strings.examCountdownAddSub,
+                        color = colors.textSecondary,
+                        fontSize = 11.5.sp
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = colors.accentStart.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, colors.accentStart.copy(alpha = 0.35f))
+                ) {
+                    Text(
+                        text = strings.commonAdd,
+                        color = colors.accentStart,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                    )
+                }
+            }
+        } else {
+            val (exam, daysLeft) = nearestExam
+            val recommendedDaily = if (daysLeft > 0) {
+                (exam.remainingHours / daysLeft.toFloat()).coerceIn(0.5f, dailyHoursLimit.coerceAtLeast(1f))
+            } else {
+                exam.remainingHours.coerceAtLeast(1f)
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = exam.name,
+                        color = colors.textPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = String.format(Locale.US, strings.examCountdownTargetFmt, recommendedDaily),
+                        color = colors.textSecondary,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(exam.colorHex).copy(alpha = 0.16f),
+                    border = BorderStroke(1.dp, Color(exam.colorHex).copy(alpha = 0.42f))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = if (daysLeft == 0) "TODAY" else "$daysLeft",
+                            color = Color(exam.colorHex),
+                            fontSize = if (daysLeft == 0) 11.sp else 18.sp,
+                            fontWeight = FontWeight.Black,
+                            lineHeight = 20.sp
+                        )
+                        if (daysLeft > 0) {
+                            Text(
+                                text = strings.examDaysLeftLabel,
+                                color = colors.textSecondary,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -1289,11 +1441,13 @@ private fun ActivityHeatmapCard(heatmapDays: List<HeatmapDayCell>) {
     val strings = LocalAppStrings.current
     val haptic = LocalHapticFeedback.current
     val safeDays = remember(heatmapDays) {
-        if (heatmapDays.size == 90) {
-            heatmapDays
+        val raw = if (heatmapDays.size >= 84) {
+            heatmapDays.takeLast(84)
         } else {
-            List(90) { HeatmapDayCell("", "${it + 1}", 0, 0, false) }
+            val pad = List(84 - heatmapDays.size) { HeatmapDayCell("", "${it + 1}", 0, 0, false) }
+            pad + heatmapDays
         }
+        raw
     }
     var selectedIdx by remember { mutableIntStateOf(safeDays.lastIndex.coerceAtLeast(0)) }
     val selectedCell = safeDays.getOrElse(selectedIdx) { safeDays.last() }
@@ -1302,7 +1456,7 @@ private fun ActivityHeatmapCard(heatmapDays: List<HeatmapDayCell>) {
     GlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
         SectionHeaderRow(
             icon = Icons.Rounded.GridView,
-            title = strings.insightsHeatmap90,
+            title = strings.insightsHeatmap12Weeks,
             badgeText = if (selectedCell.isFrozen) {
                 strings.insightsProtectedToday
             } else {
@@ -1312,25 +1466,25 @@ private fun ActivityHeatmapCard(heatmapDays: List<HeatmapDayCell>) {
         )
         Spacer(modifier = Modifier.height(12.dp))
 
-        // 15 columns × 6 rows fits phone widths cleanly with crisp tap targets
+        // Crisp 12-Week (84-day) GitHub-style Study Consistency Heatmap: 12 columns x 7 rows
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            for (row in 0 until 6) {
+            for (row in 0 until 7) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    for (col in 0 until 15) {
-                        val idx = row * 15 + col
+                    for (col in 0 until 12) {
+                        val idx = col * 7 + row
                         val cell = safeDays[idx]
                         val isSelected = idx == selectedIdx
                         val shadeColor = when (cell.intensity) {
                             0 -> colors.pillBg
                             1 -> colors.accentStart.copy(alpha = 0.24f)
-                            2 -> colors.accentStart.copy(alpha = 0.45f)
-                            3 -> colors.accentStart.copy(alpha = 0.72f)
+                            2 -> colors.accentStart.copy(alpha = 0.48f)
+                            3 -> colors.accentStart.copy(alpha = 0.74f)
                             else -> colors.accentStart
                         }
                         val borderColor = when {
@@ -1347,7 +1501,7 @@ private fun ActivityHeatmapCard(heatmapDays: List<HeatmapDayCell>) {
                                 .then(
                                     if (borderColor != Color.Transparent) {
                                         Modifier.border(
-                                            width = if (isSelected) 1.5.dp else 1.2.dp,
+                                            width = if (isSelected) 1.6.dp else 1.2.dp,
                                             color = borderColor,
                                             shape = RoundedCornerShape(4.dp)
                                         )
@@ -1544,6 +1698,53 @@ private fun SubjectDonutCard(slices: List<SubjectTimeSlice>) {
                             color = colors.textSecondary,
                             fontSize = 11.sp
                         )
+                    }
+                }
+            }
+        }
+        if (slices.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(14.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                val maxSliceMin = slices.maxOf { it.minutes }.coerceAtLeast(1)
+                slices.take(5).forEach { slice ->
+                    val frac = (slice.minutes.toFloat() / maxSliceMin.toFloat()).coerceIn(0.05f, 1f)
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = slice.label,
+                                color = colors.textPrimary,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "${StudyFlowUiState.formatMinutesCompact(slice.minutes)} (${slice.percentage}%)",
+                                color = colors.textSecondary,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(7.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(colors.pillBg)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(frac * sweepAnim.value)
+                                    .height(7.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color(slice.colorHex))
+                            )
+                        }
                     }
                 }
             }

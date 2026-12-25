@@ -691,6 +691,29 @@ class AppStrings(
     val chartTapHint: String get() = map["chartTapHint"] ?: "Tap any bar to inspect details"
     val tabBlock: String get() = map["tabBlock"] ?: "Block"
     val moreContinueEmail: String get() = map["moreContinueEmail"] ?: "Sign In / Create Account with Email"
+    val clockSplitDigit: String get() = map["clockSplitDigit"] ?: "Studio Split-Digit"
+    val blockAppBlockedTitleFmt: String get() = map["blockAppBlockedTitleFmt"] ?: "%s Blocked"
+    val blockSavesBadgeFmt: String get() = map["blockSavesBadgeFmt"] ?: "%d distractions blocked today • ~%dm saved"
+    val blockFocusRemainingLabel: String get() = map["blockFocusRemainingLabel"] ?: "remaining"
+    val blockMotivation1: String get() = map["blockMotivation1"] ?: "Protect this block. Your future self will thank you."
+    val blockMotivation2: String get() = map["blockMotivation2"] ?: "One scroll steals ten minutes of flow. Stay locked in."
+    val blockMotivation3: String get() = map["blockMotivation3"] ?: "Finish the session first. Every minute compounds."
+    val blockTakeBreakBtn: String get() = map["blockTakeBreakBtn"] ?: "Wait 10s & Take 2m Break"
+    val blockBreakCountdownFmt: String get() = map["blockBreakCountdownFmt"] ?: "Unlocking 2m break in %ds..."
+    val blockStrictLockedHint: String get() = map["blockStrictLockedHint"] ?: "Strict Mode locked — stay focused"
+    val xpStreakBonusShort: String get() = map["xpStreakBonusShort"] ?: "Streak"
+    val xpDailyGoalShort: String get() = map["xpDailyGoalShort"] ?: "Daily Goal"
+    val xpDeepFocusShort: String get() = map["xpDeepFocusShort"] ?: "Deep Focus"
+    val checkinPromptTitle: String get() = map["checkinPromptTitle"] ?: "How sharp did you feel?"
+    val checkinSharp: String get() = map["checkinSharp"] ?: "Sharp"
+    val checkinOkay: String get() = map["checkinOkay"] ?: "Okay"
+    val checkinTired: String get() = map["checkinTired"] ?: "Tired"
+    val examCountdownAddTitle: String get() = map["examCountdownAddTitle"] ?: "Add Exam Countdown"
+    val examCountdownAddSub: String get() = map["examCountdownAddSub"] ?: "Track days left & daily study target"
+    val examCountdownTargetFmt: String get() = map["examCountdownTargetFmt"] ?: "Target: %.1fh / day"
+    val examDaysLeftLabel: String get() = map["examDaysLeftLabel"] ?: "days left"
+    val insightsHeatmap12Weeks: String get() = map["insightsHeatmap12Weeks"] ?: "12-Week Study Consistency"
+    val insightsSharpestWindowFmt: String get() = map["insightsSharpestWindowFmt"] ?: "Your sharpest focus window is %s" 
 
     override fun equals(other: Any?): Boolean =
         this === other || (other is AppStrings && code == other.code)
@@ -748,15 +771,12 @@ class AppStrings(
     }
 
     fun clockStyleLabel(style: ClockStyle): String = when (style) {
-        ClockStyle.CLASSIC_RING -> clockClassic
-        ClockStyle.NEON_GLOW -> clockNeon
-        ClockStyle.MINIMAL_DIAL -> clockMinimal
-        ClockStyle.FLIP_CLOCK -> clockFlip
-        ClockStyle.HOURGLASS -> clockHourglass
-        ClockStyle.PLANET_ORBIT -> clockOrbit
-        ClockStyle.LIQUID_WAVE -> clockWave
-        ClockStyle.SUNRISE_ARC -> clockSunrise
-        ClockStyle.BREATHING_PULSE -> clockPulse
+        ClockStyle.FLIP_CARD -> clockFlip
+        ClockStyle.RADIAL_ARC -> clockClassic
+        ClockStyle.SWISS_BOLD -> clockMinimal
+        ClockStyle.SPLIT_DIGIT -> clockSplitDigit
+        ClockStyle.SOFT_HALO -> clockPulse
+        ClockStyle.NEO_GLASS -> clockNeon
     }
 
     fun monthName(zeroBased: Int): String = calMonths.getOrElse(zeroBased) { calMonths.firstOrNull().orEmpty() }
@@ -765,7 +785,7 @@ class AppStrings(
 }
 
 private fun englishStrings(): AppStrings = AppStrings(
-    map = buildMap(665) {
+    map = buildMap(688) {
         put("code", "en")
         put("commonDone", "Done")
         put("commonCancel", "Cancel")
@@ -1135,15 +1155,15 @@ private fun englishStrings(): AppStrings = AppStrings(
         put("chimeGong", "Warm Gong")
         put("chimeWood", "Crisp Chime")
         put("chimeChord", "Rising Triad")
-        put("clockClassic", "Classic Ring")
-        put("clockNeon", "Neon Glow")
-        put("clockMinimal", "Minimal Dial")
-        put("clockFlip", "Flip Clock")
+        put("clockClassic", "Radial Arc Chrono")
+        put("clockNeon", "Neo-Glass Digital")
+        put("clockMinimal", "Swiss Bold")
+        put("clockFlip", "Minimal Flip-Card")
         put("clockHourglass", "Hourglass")
         put("clockOrbit", "Planet Orbit")
         put("clockWave", "Liquid Wave")
         put("clockSunrise", "Sunrise Arc")
-        put("clockPulse", "Breathing Pulse")
+        put("clockPulse", "Soft Halo Analog")
         put("moreDeleteAccount", "Delete Account")
         put("moreDeleteAccountTitle", "Permanently delete your account and cloud data?")
         put("moreDeleteAccountBody", "This permanently removes your StudyFlow profile, cloud backups, and local progress on this device. This cannot be undone.")
@@ -1431,6 +1451,29 @@ private fun englishStrings(): AppStrings = AppStrings(
         put("chartTapHint", "Tap any bar to inspect details")
         put("tabBlock", "Block")
         put("moreContinueEmail", "Sign In / Create Account with Email")
+        put("clockSplitDigit", "Studio Split-Digit")
+        put("blockAppBlockedTitleFmt", "%s Blocked")
+        put("blockSavesBadgeFmt", "%d distractions blocked today • ~%dm saved")
+        put("blockFocusRemainingLabel", "remaining")
+        put("blockMotivation1", "Protect this block. Your future self will thank you.")
+        put("blockMotivation2", "One scroll steals ten minutes of flow. Stay locked in.")
+        put("blockMotivation3", "Finish the session first. Every minute compounds.")
+        put("blockTakeBreakBtn", "Wait 10s & Take 2m Break")
+        put("blockBreakCountdownFmt", "Unlocking 2m break in %ds...")
+        put("blockStrictLockedHint", "Strict Mode locked — stay focused")
+        put("xpStreakBonusShort", "Streak")
+        put("xpDailyGoalShort", "Daily Goal")
+        put("xpDeepFocusShort", "Deep Focus")
+        put("checkinPromptTitle", "How sharp did you feel?")
+        put("checkinSharp", "Sharp")
+        put("checkinOkay", "Okay")
+        put("checkinTired", "Tired")
+        put("examCountdownAddTitle", "Add Exam Countdown")
+        put("examCountdownAddSub", "Track days left & daily study target")
+        put("examCountdownTargetFmt", "Target: %.1fh / day")
+        put("examDaysLeftLabel", "days left")
+        put("insightsHeatmap12Weeks", "12-Week Study Consistency")
+        put("insightsSharpestWindowFmt", "Your sharpest focus window is %s")
     },
     calMonths = listOf("January","February","March","April","May","June","July","August","September","October","November","December"),
     calWeekdaysShort = listOf("Sun","Mon","Tue","Wed","Thu","Fri","Sat"),
@@ -1438,7 +1481,7 @@ private fun englishStrings(): AppStrings = AppStrings(
 )
 
 private fun hindiStrings(): AppStrings = AppStrings(
-    map = buildMap(665) {
+    map = buildMap(688) {
         put("code", "hi")
         put("commonDone", "हो गया")
         put("commonCancel", "रद्द करें")
@@ -1808,15 +1851,15 @@ private fun hindiStrings(): AppStrings = AppStrings(
         put("chimeGong", "वॉर्म गोंग")
         put("chimeWood", "क्रिस्प चाइम")
         put("chimeChord", "राइज़िंग ट्रायड")
-        put("clockClassic", "क्लासिक रिंग")
-        put("clockNeon", "नियॉन ग्लो")
-        put("clockMinimal", "मिनिमल डायल")
-        put("clockFlip", "फ़्लिप क्लॉक")
+        put("clockClassic", "रेडियल आर्क क्रोनो")
+        put("clockNeon", "नियो-ग्लास डिजिटल")
+        put("clockMinimal", "स्विस बोल्ड")
+        put("clockFlip", "मिनिमल फ़्लिप-कार्ड")
         put("clockHourglass", "ऑवरग्लास")
         put("clockOrbit", "प्लैनेट ऑर्बिट")
         put("clockWave", "लिक्विड वेव")
         put("clockSunrise", "सनराइज़ आर्क")
-        put("clockPulse", "ब्रीदिंग पल्स")
+        put("clockPulse", "सॉफ्ट हेलो एनालॉग")
         put("moreDeleteAccount", "खाता हटाएँ")
         put("moreDeleteAccountTitle", "क्या अपना खाता और क्लाउड डेटा स्थायी रूप से हटाएँ?")
         put("moreDeleteAccountBody", "यह इस डिवाइस पर आपकी StudyFlow प्रोफ़ाइल, क्लाउड बैकअप और स्थानीय प्रगति को स्थायी रूप से हटा देगा।")
@@ -2104,6 +2147,29 @@ private fun hindiStrings(): AppStrings = AppStrings(
         put("chartTapHint", "विवरण देखने के लिए किसी बार पर टैप करें")
         put("tabBlock", "ब्लॉक")
         put("moreContinueEmail", "ईमेल से साइन इन / खाता बनाएं")
+        put("clockSplitDigit", "स्टूडियो स्प्लिट-डिजिट")
+        put("blockAppBlockedTitleFmt", "%s ब्लॉक किया गया")
+        put("blockSavesBadgeFmt", "आज %d रुकावटें रोकीं • ~%dm बचे")
+        put("blockFocusRemainingLabel", "शेष")
+        put("blockMotivation1", "इस सत्र को बचाएं। आपका भविष्य इसके लिए धन्यवाद देगा।")
+        put("blockMotivation2", "एक स्क्रॉल दस मिनट का फ़ोकस छीन लेता है। बने रहें।")
+        put("blockMotivation3", "पहले सत्र पूरा करें। हर मिनट मायने रखता है।")
+        put("blockTakeBreakBtn", "10s रुकें और 2m ब्रेक लें")
+        put("blockBreakCountdownFmt", "%ds में 2m ब्रेक अनलॉक...")
+        put("blockStrictLockedHint", "स्ट्रिक्ट मोड लॉक — फ़ोकस जारी रखें")
+        put("xpStreakBonusShort", "स्ट्रीक")
+        put("xpDailyGoalShort", "दैनिक लक्ष्य")
+        put("xpDeepFocusShort", "डीप फ़ोकस")
+        put("checkinPromptTitle", "आपका फ़ोकस कैसा रहा?")
+        put("checkinSharp", "तेज़")
+        put("checkinOkay", "ठीक")
+        put("checkinTired", "थकान")
+        put("examCountdownAddTitle", "परीक्षा काउंटडाउन जोड़ें")
+        put("examCountdownAddSub", "बचे दिन और दैनिक लक्ष्य ट्रैक करें")
+        put("examCountdownTargetFmt", "लक्ष्य: %.1f घंटे / दिन")
+        put("examDaysLeftLabel", "दिन शेष")
+        put("insightsHeatmap12Weeks", "12-सप्ताह की अध्ययन निरंतरता")
+        put("insightsSharpestWindowFmt", "आपका सबसे तेज़ फ़ोकस समय %s है")
     },
     calMonths = listOf("जनवरी","फ़रवरी","मार्च","अप्रैल","मई","जून","जुलाई","अगस्त","सितंबर","अक्टूबर","नवंबर","दिसंबर"),
     calWeekdaysShort = listOf("रवि","सोम","मंगल","बुध","गुरु","शुक्र","शनि"),
@@ -2111,7 +2177,7 @@ private fun hindiStrings(): AppStrings = AppStrings(
 )
 
 private fun spanishStrings(): AppStrings = AppStrings(
-    map = buildMap(665) {
+    map = buildMap(688) {
         put("code", "es")
         put("commonDone", "Listo")
         put("commonCancel", "Cancelar")
@@ -2481,15 +2547,15 @@ private fun spanishStrings(): AppStrings = AppStrings(
         put("chimeGong", "Gong")
         put("chimeWood", "Madera")
         put("chimeChord", "Acorde")
-        put("clockClassic", "Clásico")
-        put("clockNeon", "Neón")
-        put("clockMinimal", "Mínimo")
-        put("clockFlip", "Flip")
+        put("clockClassic", "Arco Radial Crono")
+        put("clockNeon", "Neo-Glass Digital")
+        put("clockMinimal", "Swiss Bold")
+        put("clockFlip", "Flip-Card Minimal")
         put("clockHourglass", "Arena")
         put("clockOrbit", "Órbita")
         put("clockWave", "Ola")
         put("clockSunrise", "Amanecer")
-        put("clockPulse", "Pulso")
+        put("clockPulse", "Halo Suave Analógico")
         put("moreDeleteAccount", "Eliminar cuenta")
         put("moreDeleteAccountTitle", "¿Eliminar permanentemente tu cuenta y datos en la nube?")
         put("moreDeleteAccountBody", "Esto elimina permanentemente tu perfil de StudyFlow, copias en la nube y progreso local.")
@@ -2777,6 +2843,29 @@ private fun spanishStrings(): AppStrings = AppStrings(
         put("chartTapHint", "Toca cualquier barra para ver detalles")
         put("tabBlock", "Bloq.")
         put("moreContinueEmail", "Iniciar / Crear cuenta con email")
+        put("clockSplitDigit", "Estudio Doble Dígito")
+        put("blockAppBlockedTitleFmt", "%s Bloqueado")
+        put("blockSavesBadgeFmt", "%d distracciones hoy • ~%dm ahorrados")
+        put("blockFocusRemainingLabel", "restantes")
+        put("blockMotivation1", "Protege este bloque. Tu futuro te lo agradecerá.")
+        put("blockMotivation2", "Un scroll roba diez minutos de concentración.")
+        put("blockMotivation3", "Termina la sesión primero. Cada minuto cuenta.")
+        put("blockTakeBreakBtn", "Espera 10s y toma 2m de pausa")
+        put("blockBreakCountdownFmt", "Abriendo pausa de 2m en %ds...")
+        put("blockStrictLockedHint", "Modo estricto activo — sigue enfocado")
+        put("xpStreakBonusShort", "Racha")
+        put("xpDailyGoalShort", "Meta Diaria")
+        put("xpDeepFocusShort", "Enfoque Profundo")
+        put("checkinPromptTitle", "¿Qué tan concentrado estuviste?")
+        put("checkinSharp", "Ágil")
+        put("checkinOkay", "Bien")
+        put("checkinTired", "Cansado")
+        put("examCountdownAddTitle", "Agregar cuenta regresiva")
+        put("examCountdownAddSub", "Controla días restantes y meta diaria")
+        put("examCountdownTargetFmt", "Meta: %.1fh / día")
+        put("examDaysLeftLabel", "días")
+        put("insightsHeatmap12Weeks", "Constancia de 12 semanas")
+        put("insightsSharpestWindowFmt", "Tu mejor horario de enfoque es %s")
     },
     calMonths = listOf("Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"),
     calWeekdaysShort = listOf("Dom","Lun","Mar","Mié","Jue","Vie","Sáb"),
@@ -2784,7 +2873,7 @@ private fun spanishStrings(): AppStrings = AppStrings(
 )
 
 private fun frenchStrings(): AppStrings = AppStrings(
-    map = buildMap(665) {
+    map = buildMap(688) {
         put("code", "fr")
         put("commonDone", "Fait")
         put("commonCancel", "Annuler")
@@ -3154,15 +3243,15 @@ private fun frenchStrings(): AppStrings = AppStrings(
         put("chimeGong", "Gong")
         put("chimeWood", "Bois")
         put("chimeChord", "Accord")
-        put("clockClassic", "Classique")
-        put("clockNeon", "Néon")
-        put("clockMinimal", "Minimal")
-        put("clockFlip", "Flip")
+        put("clockClassic", "Arc Radial Chrono")
+        put("clockNeon", "Neo-Glass Digital")
+        put("clockMinimal", "Swiss Bold")
+        put("clockFlip", "Flip-Card Minimal")
         put("clockHourglass", "Sablier")
         put("clockOrbit", "Orbite")
         put("clockWave", "Vague")
         put("clockSunrise", "Aurore")
-        put("clockPulse", "Pulsation")
+        put("clockPulse", "Halo Doux Analogique")
         put("moreDeleteAccount", "Supprimer le compte")
         put("moreDeleteAccountTitle", "Supprimer définitivement votre compte et vos données cloud ?")
         put("moreDeleteAccountBody", "Cela supprime définitivement votre profil StudyFlow, vos sauvegardes cloud et vos progrès locaux.")
@@ -3450,6 +3539,29 @@ private fun frenchStrings(): AppStrings = AppStrings(
         put("chartTapHint", "Touchez une barre pour voir les détails")
         put("tabBlock", "Bloq.")
         put("moreContinueEmail", "Connexion / Inscription par e-mail")
+        put("clockSplitDigit", "Studio Double-Chiffre")
+        put("blockAppBlockedTitleFmt", "%s Bloqué")
+        put("blockSavesBadgeFmt", "%d distractions bloquées • ~%dm gagnées")
+        put("blockFocusRemainingLabel", "restantes")
+        put("blockMotivation1", "Protège ce bloc. Ton futur toi te remerciera.")
+        put("blockMotivation2", "Un scroll vole dix minutes de concentration.")
+        put("blockMotivation3", "Termine d'abord ta session. Chaque minute compte.")
+        put("blockTakeBreakBtn", "Attendre 10s (pause de 2m)")
+        put("blockBreakCountdownFmt", "Pause de 2m dans %ds...")
+        put("blockStrictLockedHint", "Mode strict verrouillé — reste concentré")
+        put("xpStreakBonusShort", "Série")
+        put("xpDailyGoalShort", "Objectif")
+        put("xpDeepFocusShort", "Focus Profond")
+        put("checkinPromptTitle", "Comment te sentais-tu ?")
+        put("checkinSharp", "Vif")
+        put("checkinOkay", "Correct")
+        put("checkinTired", "Fatigué")
+        put("examCountdownAddTitle", "Ajouter un compte à rebours")
+        put("examCountdownAddSub", "Suivre les jours restants et l'objectif")
+        put("examCountdownTargetFmt", "Objectif : %.1fh / jour")
+        put("examDaysLeftLabel", "jours")
+        put("insightsHeatmap12Weeks", "Régularité sur 12 semaines")
+        put("insightsSharpestWindowFmt", "Ton créneau le plus net est %s")
     },
     calMonths = listOf("Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"),
     calWeekdaysShort = listOf("Dim","Lun","Mar","Mer","Jeu","Ven","Sam"),
@@ -3457,7 +3569,7 @@ private fun frenchStrings(): AppStrings = AppStrings(
 )
 
 private fun germanStrings(): AppStrings = AppStrings(
-    map = buildMap(665) {
+    map = buildMap(688) {
         put("code", "de")
         put("commonDone", "Fertig")
         put("commonCancel", "Abbrechen")
@@ -3827,15 +3939,15 @@ private fun germanStrings(): AppStrings = AppStrings(
         put("chimeGong", "Gong")
         put("chimeWood", "Holz")
         put("chimeChord", "Akkord")
-        put("clockClassic", "Klassisch")
-        put("clockNeon", "Neon")
-        put("clockMinimal", "Minimal")
-        put("clockFlip", "Flip")
+        put("clockClassic", "Radial-Arc Chrono")
+        put("clockNeon", "Neo-Glass Digital")
+        put("clockMinimal", "Swiss Bold")
+        put("clockFlip", "Minimal Flip-Card")
         put("clockHourglass", "Sanduhr")
         put("clockOrbit", "Orbit")
         put("clockWave", "Welle")
         put("clockSunrise", "Morgen")
-        put("clockPulse", "Puls")
+        put("clockPulse", "Soft Halo Analog")
         put("moreDeleteAccount", "Konto löschen")
         put("moreDeleteAccountTitle", "Konto und Cloud-Daten dauerhaft löschen?")
         put("moreDeleteAccountBody", "Dadurch werden dein StudyFlow-Profil, Cloud-Backups und lokale Fortschritte dauerhaft gelöscht.")
@@ -4123,6 +4235,29 @@ private fun germanStrings(): AppStrings = AppStrings(
         put("chartTapHint", "Tippe auf einen Balken für Details")
         put("tabBlock", "Block")
         put("moreContinueEmail", "Mit E-Mail anmelden / registrieren")
+        put("clockSplitDigit", "Studio Split-Digit")
+        put("blockAppBlockedTitleFmt", "%s Blockiert")
+        put("blockSavesBadgeFmt", "%d Ablenkungen heute • ~%dm gespart")
+        put("blockFocusRemainingLabel", "übrig")
+        put("blockMotivation1", "Schütze diesen Block. Dein zukünftiges Ich dankt dir.")
+        put("blockMotivation2", "Ein Scroll kostet zehn Minuten Fokus. Bleib dran.")
+        put("blockMotivation3", "Schließe erst die Sitzung ab. Jede Minute zählt.")
+        put("blockTakeBreakBtn", "10s warten & 2m Pause")
+        put("blockBreakCountdownFmt", "2m-Pause in %ds...")
+        put("blockStrictLockedHint", "Strikter Modus gesperrt — fokussiert bleiben")
+        put("xpStreakBonusShort", "Serie")
+        put("xpDailyGoalShort", "Tagesziel")
+        put("xpDeepFocusShort", "Tiefer Fokus")
+        put("checkinPromptTitle", "Wie wach warst du?")
+        put("checkinSharp", "Klar")
+        put("checkinOkay", "Okay")
+        put("checkinTired", "Müde")
+        put("examCountdownAddTitle", "Prüfungs-Countdown hinzufügen")
+        put("examCountdownAddSub", "Tage bis zur Prüfung & Tagesziel")
+        put("examCountdownTargetFmt", "Ziel: %.1fh / Tag")
+        put("examDaysLeftLabel", "Tage")
+        put("insightsHeatmap12Weeks", "12-Wochen-Konsistenz")
+        put("insightsSharpestWindowFmt", "Dein schärfstes Fokusfenster ist %s")
     },
     calMonths = listOf("Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"),
     calWeekdaysShort = listOf("So","Mo","Di","Mi","Do","Fr","Sa"),
@@ -4130,7 +4265,7 @@ private fun germanStrings(): AppStrings = AppStrings(
 )
 
 private fun portugueseStrings(): AppStrings = AppStrings(
-    map = buildMap(665) {
+    map = buildMap(688) {
         put("code", "pt")
         put("commonDone", "Feito")
         put("commonCancel", "Cancelar")
@@ -4500,15 +4635,15 @@ private fun portugueseStrings(): AppStrings = AppStrings(
         put("chimeGong", "Gongo")
         put("chimeWood", "Madeira")
         put("chimeChord", "Acorde")
-        put("clockClassic", "Clássico")
-        put("clockNeon", "Neon")
-        put("clockMinimal", "Mínimo")
-        put("clockFlip", "Flip")
+        put("clockClassic", "Arco Radial Crono")
+        put("clockNeon", "Neo-Glass Digital")
+        put("clockMinimal", "Swiss Bold")
+        put("clockFlip", "Flip-Card Minimal")
         put("clockHourglass", "Ampulheta")
         put("clockOrbit", "Órbita")
         put("clockWave", "Onda")
         put("clockSunrise", "Amanhecer")
-        put("clockPulse", "Pulso")
+        put("clockPulse", "Halo Suave Analógico")
         put("moreDeleteAccount", "Excluir conta")
         put("moreDeleteAccountTitle", "Excluir permanentemente sua conta e dados na nuvem?")
         put("moreDeleteAccountBody", "Isso remove permanentemente seu perfil StudyFlow, backups na nuvem e progresso local.")
@@ -4796,6 +4931,29 @@ private fun portugueseStrings(): AppStrings = AppStrings(
         put("chartTapHint", "Toque em qualquer barra para ver detalhes")
         put("tabBlock", "Bloq.")
         put("moreContinueEmail", "Entrar / Criar conta com e-mail")
+        put("clockSplitDigit", "Estúdio Duplo Dígito")
+        put("blockAppBlockedTitleFmt", "%s Bloqueado")
+        put("blockSavesBadgeFmt", "%d distrações hoje • ~%dm salvos")
+        put("blockFocusRemainingLabel", "restantes")
+        put("blockMotivation1", "Proteja este bloco. Seu futuro vai agradecer.")
+        put("blockMotivation2", "Um scroll rouba dez minutos de foco. Continue firme.")
+        put("blockMotivation3", "Termine a sessão primeiro. Cada minuto soma.")
+        put("blockTakeBreakBtn", "Esperar 10s e pausa de 2m")
+        put("blockBreakCountdownFmt", "Liberando pausa de 2m em %ds...")
+        put("blockStrictLockedHint", "Modo estrito ativo — mantenha o foco")
+        put("xpStreakBonusShort", "Sequência")
+        put("xpDailyGoalShort", "Meta Diária")
+        put("xpDeepFocusShort", "Foco Profundo")
+        put("checkinPromptTitle", "Como você se sentiu?")
+        put("checkinSharp", "Focado")
+        put("checkinOkay", "Ok")
+        put("checkinTired", "Cansado")
+        put("examCountdownAddTitle", "Adicionar contagem regressiva")
+        put("examCountdownAddSub", "Acompanhe dias restantes e meta diária")
+        put("examCountdownTargetFmt", "Meta: %.1fh / dia")
+        put("examDaysLeftLabel", "dias")
+        put("insightsHeatmap12Weeks", "Consistência de 12 semanas")
+        put("insightsSharpestWindowFmt", "Sua melhor janela de foco é %s")
     },
     calMonths = listOf("Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"),
     calWeekdaysShort = listOf("Dom","Seg","Ter","Qua","Qui","Sex","Sáb"),
