@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mayank.studyflow.data.StudyFlowUiState
+import com.mayank.studyflow.ui.theme.LocalAnimationsActive
 import com.mayank.studyflow.ui.theme.LocalAppStrings
 import com.mayank.studyflow.ui.theme.LocalHapticsHelper
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
@@ -90,17 +92,21 @@ fun SharedTopHeader(
         label = "xpProgress"
     )
 
-    // Subtle alive pulse on active flame streak icon (read only inside graphicsLayer)
-    val flamePulseTransition = rememberInfiniteTransition(label = "flamePulse")
-    val flameScaleState = flamePulseTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = if (state.streakDays > 0) 1.12f else 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1_100, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "flameScale"
-    )
+    // Subtle alive pulse on active flame streak icon (paused in background / Power Saver / zero streak)
+    val flameScaleState = if (LocalAnimationsActive.current && state.streakDays > 0) {
+        val flamePulseTransition = rememberInfiniteTransition(label = "flamePulse")
+        flamePulseTransition.animateFloat(
+            initialValue = 1f,
+            targetValue = 1.12f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1_100, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "flameScale"
+        )
+    } else {
+        rememberUpdatedState(1f)
+    }
 
     Column(
         modifier = modifier

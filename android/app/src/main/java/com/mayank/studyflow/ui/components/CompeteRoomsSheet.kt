@@ -72,6 +72,7 @@ import com.mayank.studyflow.data.StudyFlowUiState
 import com.mayank.studyflow.data.StudyRoom
 import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.GradientPillButton
+import com.mayank.studyflow.ui.theme.LocalAnimationsActive
 import com.mayank.studyflow.ui.theme.LocalAppStrings
 import com.mayank.studyflow.ui.theme.LocalHapticsHelper
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
@@ -316,13 +317,17 @@ fun CompeteRoomsSheet(
 
 @Composable
 private fun LiveStudyingDot() {
-    val pulse = rememberInfiniteTransition(label = "liveDot")
-    val scale by pulse.animateFloat(
-        initialValue = 0.85f,
-        targetValue = 1.2f,
-        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
-        label = "liveDotScale"
-    )
+    val scale = if (LocalAnimationsActive.current) {
+        val pulse = rememberInfiniteTransition(label = "liveDot")
+        pulse.animateFloat(
+            initialValue = 0.85f,
+            targetValue = 1.2f,
+            animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+            label = "liveDotScale"
+        ).value
+    } else {
+        1f
+    }
     Box(
         modifier = Modifier
             .size(8.dp)

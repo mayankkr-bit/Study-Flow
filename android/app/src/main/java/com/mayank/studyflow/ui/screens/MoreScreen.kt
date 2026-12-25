@@ -104,6 +104,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -155,6 +156,7 @@ import com.mayank.studyflow.ui.theme.BadgeSpec
 import com.mayank.studyflow.ui.theme.CompleteLookPreset
 import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.GradientPillButton
+import com.mayank.studyflow.ui.theme.LocalAnimationsActive
 import com.mayank.studyflow.ui.theme.LocalAppStrings
 import com.mayank.studyflow.ui.theme.LocalHapticsHelper
 import com.mayank.studyflow.ui.theme.PersonalizationCatalog
@@ -1142,26 +1144,33 @@ fun MoreScreen(
                     clocksExpanded = !clocksExpanded
                 }
             ) {
-                // Only mount infinite animation while division is expanded (low RAM/CPU)
-                val previewTransition = rememberInfiniteTransition(label = "moreClockPreviews")
-                val previewPhase = previewTransition.animateFloat(
-                    initialValue = 0f,
-                    targetValue = 1f,
-                    animationSpec = infiniteRepeatable(
-                        animation = tween(durationMillis = 4_400, easing = LinearEasing),
-                        repeatMode = RepeatMode.Restart
-                    ),
-                    label = "morePreviewPhase"
-                )
-                val previewPulse = previewTransition.animateFloat(
-                    initialValue = 0f,
-                    targetValue = 1f,
-                    animationSpec = infiniteRepeatable(
-                        animation = tween(durationMillis = 2_400, easing = FastOutSlowInEasing),
-                        repeatMode = RepeatMode.Reverse
-                    ),
-                    label = "morePreviewPulse"
-                )
+                // Only mount infinite animation while division is expanded and animations are active
+                val previewPhase: androidx.compose.runtime.State<Float>
+                val previewPulse: androidx.compose.runtime.State<Float>
+                if (LocalAnimationsActive.current) {
+                    val previewTransition = rememberInfiniteTransition(label = "moreClockPreviews")
+                    previewPhase = previewTransition.animateFloat(
+                        initialValue = 0f,
+                        targetValue = 1f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(durationMillis = 4_400, easing = LinearEasing),
+                            repeatMode = RepeatMode.Restart
+                        ),
+                        label = "morePreviewPhase"
+                    )
+                    previewPulse = previewTransition.animateFloat(
+                        initialValue = 0f,
+                        targetValue = 1f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(durationMillis = 2_400, easing = FastOutSlowInEasing),
+                            repeatMode = RepeatMode.Reverse
+                        ),
+                        label = "morePreviewPulse"
+                    )
+                } else {
+                    previewPhase = rememberUpdatedState(0f)
+                    previewPulse = rememberUpdatedState(0.5f)
+                }
 
                 SubHeading(label = String.format(strings.moreClockStylesSyncedFmt, ClockStyle.entries.size))
                 Spacer(modifier = Modifier.height(8.dp))
@@ -1710,6 +1719,20 @@ fun MoreScreen(
                     }
                 }
                 Spacer(modifier = Modifier.height(10.dp))
+                val rowBadgeShimmer = if (LocalAnimationsActive.current) {
+                    val sharedTransition = rememberInfiniteTransition(label = "badgesRowShimmer")
+                    sharedTransition.animateFloat(
+                        initialValue = -0.6f,
+                        targetValue = 1.6f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(durationMillis = 3_000, delayMillis = 1_000, easing = FastOutSlowInEasing),
+                            repeatMode = RepeatMode.Restart
+                        ),
+                        label = "badgesRowShimmerPos"
+                    ).value
+                } else {
+                    -2f
+                }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(PersonalizationCatalog.BADGES, key = { it.id }) { badge ->
                         val unlocked = unlockedBadgeIds.contains(badge.id)
@@ -1718,6 +1741,7 @@ fun MoreScreen(
                             badge = badge,
                             unlocked = unlocked,
                             claimed = claimed,
+                            shimmerSweep = rowBadgeShimmer,
                             modifier = Modifier.width(114.dp),
                             onClick = {
                                 tapHaptic()
@@ -2648,6 +2672,20 @@ fun MoreScreen(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    val sheetBadgeShimmer = if (LocalAnimationsActive.current) {
+                        val sharedTransition = rememberInfiniteTransition(label = "badgesSheetShimmer")
+                        sharedTransition.animateFloat(
+                            initialValue = -0.6f,
+                            targetValue = 1.6f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(durationMillis = 3_000, delayMillis = 1_000, easing = FastOutSlowInEasing),
+                                repeatMode = RepeatMode.Restart
+                            ),
+                            label = "badgesSheetShimmerPos"
+                        ).value
+                    } else {
+                        -2f
+                    }
                     val rows = remember { PersonalizationCatalog.BADGES.chunked(3) }
                     rows.forEach { rowBadges ->
                         Row(
@@ -2661,6 +2699,7 @@ fun MoreScreen(
                                     badge = badge,
                                     unlocked = unlocked,
                                     claimed = claimed,
+                                    shimmerSweep = sheetBadgeShimmer,
                                     modifier = Modifier.weight(1f),
                                     onClick = {
                                         tapHaptic()
@@ -2704,6 +2743,7 @@ fun MoreScreen(
                                     badge = badge,
                                     unlocked = unlocked,
                                     claimed = claimed,
+                                    shimmerSweep = sheetBadgeShimmer,
                                     modifier = Modifier.weight(1f),
                                     onClick = {
                                         tapHaptic()
@@ -2997,25 +3037,32 @@ fun MoreScreen(
                         }
                     }
                     is PreviewUnlockTarget.Clock -> {
-                        val modalTransition = rememberInfiniteTransition(label = "unlockClockPreview")
-                        val mPhase = modalTransition.animateFloat(
-                            initialValue = 0f,
-                            targetValue = 1f,
-                            animationSpec = infiniteRepeatable(
-                                animation = tween(durationMillis = 4_000, easing = LinearEasing),
-                                repeatMode = RepeatMode.Restart
-                            ),
-                            label = "unlockPhase"
-                        )
-                        val mPulse = modalTransition.animateFloat(
-                            initialValue = 0f,
-                            targetValue = 1f,
-                            animationSpec = infiniteRepeatable(
-                                animation = tween(durationMillis = 2_200, easing = FastOutSlowInEasing),
-                                repeatMode = RepeatMode.Reverse
-                            ),
-                            label = "unlockPulse"
-                        )
+                        val mPhase: androidx.compose.runtime.State<Float>
+                        val mPulse: androidx.compose.runtime.State<Float>
+                        if (LocalAnimationsActive.current) {
+                            val modalTransition = rememberInfiniteTransition(label = "unlockClockPreview")
+                            mPhase = modalTransition.animateFloat(
+                                initialValue = 0f,
+                                targetValue = 1f,
+                                animationSpec = infiniteRepeatable(
+                                    animation = tween(durationMillis = 4_000, easing = LinearEasing),
+                                    repeatMode = RepeatMode.Restart
+                                ),
+                                label = "unlockPhase"
+                            )
+                            mPulse = modalTransition.animateFloat(
+                                initialValue = 0f,
+                                targetValue = 1f,
+                                animationSpec = infiniteRepeatable(
+                                    animation = tween(durationMillis = 2_200, easing = FastOutSlowInEasing),
+                                    repeatMode = RepeatMode.Reverse
+                                ),
+                                label = "unlockPulse"
+                            )
+                        } else {
+                            mPhase = rememberUpdatedState(0f)
+                            mPulse = rememberUpdatedState(0.5f)
+                        }
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -3749,27 +3796,12 @@ fun BadgeTile(
     unlocked: Boolean,
     claimed: Boolean,
     modifier: Modifier = Modifier,
+    shimmerSweep: Float = -2f,
     onClick: () -> Unit
 ) {
     val colors = StudyFlowTheme.colors
     val strings = LocalAppStrings.current
     val badgeAccent = Color(badge.accentHex)
-
-    // Smooth FocusLab-style diagonal metallic shimmer sweep on unlocked badges
-    val shimmerSweep = if (unlocked) {
-        val shimmerTransition = rememberInfiniteTransition(label = "badgeShimmer_${badge.id}")
-        shimmerTransition.animateFloat(
-            initialValue = -0.6f,
-            targetValue = 1.6f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 2_800, delayMillis = 900, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "badgeShimmerPos"
-        ).value
-    } else {
-        -2f
-    }
 
     Surface(
         modifier = modifier
@@ -3946,6 +3978,20 @@ fun BadgesShowcaseModalSheet(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                val modalBadgeShimmer = if (LocalAnimationsActive.current) {
+                    val sharedTransition = rememberInfiniteTransition(label = "badgesModalShimmer")
+                    sharedTransition.animateFloat(
+                        initialValue = -0.6f,
+                        targetValue = 1.6f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(durationMillis = 3_000, delayMillis = 1_000, easing = FastOutSlowInEasing),
+                            repeatMode = RepeatMode.Restart
+                        ),
+                        label = "badgesModalShimmerPos"
+                    ).value
+                } else {
+                    -2f
+                }
                 val rows = remember { PersonalizationCatalog.BADGES.chunked(3) }
                 rows.forEach { rowBadges ->
                     Row(
@@ -3959,6 +4005,7 @@ fun BadgesShowcaseModalSheet(
                                 badge = badge,
                                 unlocked = unlocked,
                                 claimed = claimed,
+                                shimmerSweep = modalBadgeShimmer,
                                 modifier = Modifier.weight(1f),
                                 onClick = {
                                     haptics.tap()
@@ -4000,6 +4047,7 @@ fun BadgesShowcaseModalSheet(
                                 badge = badge,
                                 unlocked = unlocked,
                                 claimed = claimed,
+                                shimmerSweep = modalBadgeShimmer,
                                 modifier = Modifier.weight(1f),
                                 onClick = {
                                     haptics.tap()

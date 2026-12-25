@@ -61,6 +61,7 @@ import com.mayank.studyflow.data.ClockFont
 import com.mayank.studyflow.data.ClockStyle
 import com.mayank.studyflow.data.TimerMode
 import com.mayank.studyflow.data.TimerUiState
+import com.mayank.studyflow.ui.theme.LocalAnimationsActive
 import com.mayank.studyflow.ui.theme.LocalAppStrings
 import com.mayank.studyflow.ui.theme.LocalHapticsHelper
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
@@ -102,29 +103,38 @@ fun InteractiveTimerDial(
     var lastHapticMin by remember { mutableIntStateOf(timer.activeTargetMinutes) }
 
     // Shared continuous low-cost animation clock read STRICTLY inside Canvas draw scope
-    val needsLoop = timer.isRunning ||
-        timer.clockStyle == ClockStyle.SOFT_HALO ||
-        timer.clockStyle == ClockStyle.NEO_GLASS
+    val needsLoop = LocalAnimationsActive.current && (
+        timer.isRunning ||
+            timer.clockStyle == ClockStyle.SOFT_HALO ||
+            timer.clockStyle == ClockStyle.NEO_GLASS
+        )
 
-    val infiniteTransition = rememberInfiniteTransition(label = "dialAnim")
-    val animPhaseState = infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 4_400, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "dialPhase"
-    )
-    val pulseState = infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2_600, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "dialPulse"
-    )
+    val animPhaseState: androidx.compose.runtime.State<Float>
+    val pulseState: androidx.compose.runtime.State<Float>
+    if (needsLoop) {
+        val infiniteTransition = rememberInfiniteTransition(label = "dialAnim")
+        animPhaseState = infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 4_400, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "dialPhase"
+        )
+        pulseState = infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2_600, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "dialPulse"
+        )
+    } else {
+        animPhaseState = rememberUpdatedState(0f)
+        pulseState = rememberUpdatedState(0.5f)
+    }
 
     // Angle representing either elapsed progress (running/paused/count-up) or selected duration (idle drag)
     val arcFraction = if (timer.isRunning || timer.isPaused || timer.mode == TimerMode.COUNT_UP) {

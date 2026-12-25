@@ -35,6 +35,10 @@ class StudyFlowBlockerService : AccessibilityService() {
         val (focusRunning, remainingMin) = BlockerStore.getFocusTimerStatus(this)
         val scheduleActive = BlockerStore.isAnyScheduleActiveNow(settings)
         val blockingActiveNow = focusRunning || scheduleActive
+        val hasDailyLimits = settings.dailyLimitsMinutes.values.any { it > 0 }
+        val shortsAlwaysActive = settings.anyShortsEnabled && settings.shortsBlockMode == ShortsBlockMode.ALWAYS
+        if (!blockingActiveNow && !hasDailyLimits && !shortsAlwaysActive) return
+
         val isStrictActive = BlockerStore.isStrictFocusActive(this) || settings.strictLockLimits
 
         // Respect temporary 2-minute break ONLY when Strict Mode is off

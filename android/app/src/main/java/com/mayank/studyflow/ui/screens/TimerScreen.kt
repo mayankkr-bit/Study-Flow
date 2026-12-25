@@ -69,6 +69,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,6 +95,7 @@ import com.mayank.studyflow.ui.components.InteractiveTimerDial
 import com.mayank.studyflow.ui.components.SoundAndChimeSheet
 import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.GradientPillButton
+import com.mayank.studyflow.ui.theme.LocalAnimationsActive
 import com.mayank.studyflow.ui.theme.LocalAppStrings
 import com.mayank.studyflow.ui.theme.LocalHapticsHelper
 import com.mayank.studyflow.ui.theme.PersonalizationCatalog
@@ -1614,25 +1616,32 @@ private fun ClockStyleAndFontSheet(
                         }
                     }
 
-                    val previewTransition = rememberInfiniteTransition(label = "sheetClockPreviews")
-                    val previewPhase = previewTransition.animateFloat(
-                        initialValue = 0f,
-                        targetValue = 1f,
-                        animationSpec = infiniteRepeatable(
-                            animation = tween(durationMillis = 4_400, easing = LinearEasing),
-                            repeatMode = RepeatMode.Restart
-                        ),
-                        label = "sheetPreviewPhase"
-                    )
-                    val previewPulse = previewTransition.animateFloat(
-                        initialValue = 0f,
-                        targetValue = 1f,
-                        animationSpec = infiniteRepeatable(
-                            animation = tween(durationMillis = 2_400, easing = FastOutSlowInEasing),
-                            repeatMode = RepeatMode.Reverse
-                        ),
-                        label = "sheetPreviewPulse"
-                    )
+                    val previewPhase: androidx.compose.runtime.State<Float>
+                    val previewPulse: androidx.compose.runtime.State<Float>
+                    if (LocalAnimationsActive.current) {
+                        val previewTransition = rememberInfiniteTransition(label = "sheetClockPreviews")
+                        previewPhase = previewTransition.animateFloat(
+                            initialValue = 0f,
+                            targetValue = 1f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(durationMillis = 4_400, easing = LinearEasing),
+                                repeatMode = RepeatMode.Restart
+                            ),
+                            label = "sheetPreviewPhase"
+                        )
+                        previewPulse = previewTransition.animateFloat(
+                            initialValue = 0f,
+                            targetValue = 1f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(durationMillis = 2_400, easing = FastOutSlowInEasing),
+                                repeatMode = RepeatMode.Reverse
+                            ),
+                            label = "sheetPreviewPulse"
+                        )
+                    } else {
+                        previewPhase = rememberUpdatedState(0f)
+                        previewPulse = rememberUpdatedState(0.5f)
+                    }
 
                     Text(
                         text = strings.timerClockStylesPreview,

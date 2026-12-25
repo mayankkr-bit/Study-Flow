@@ -345,7 +345,7 @@ fun PermissionsSetupScreen(
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Battery Optimization",
+                                    text = "Keep Timer & Blocker Alive",
                                     color = colors.textPrimary,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
@@ -354,9 +354,9 @@ fun PermissionsSetupScreen(
                                 )
                                 Text(
                                     text = if (batteryUnrestricted) {
-                                        "Unrestricted — timers & blocker stay reliable."
+                                        "Unrestricted — timers & blocker stay alive on Vivo, Xiaomi, Realme & Samsung."
                                     } else {
-                                        "Allow unrestricted background use so Vivo, Xiaomi, or Samsung never kills Focus Blocker."
+                                        "Allow unrestricted background use so Vivo, Xiaomi, Realme, or Samsung never kills your timer or Focus Blocker."
                                     },
                                     color = colors.textSecondary,
                                     fontSize = 11.5.sp,
@@ -375,7 +375,7 @@ fun PermissionsSetupScreen(
                                         }
                                 ) {
                                     Text(
-                                        text = "Fix",
+                                        text = "Allow",
                                         color = Color(0xFF0F172A),
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.ExtraBold,

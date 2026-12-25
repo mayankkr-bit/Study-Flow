@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -37,6 +38,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -74,9 +76,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mayank.studyflow.data.AmbientSound
@@ -116,7 +120,38 @@ fun FullscreenFocusOverlay(
     var audioSheetOpen by remember { mutableStateOf(false) }
     var endConfirmOpen by remember { mutableStateOf(false) }
     var strictExitOpen by remember { mutableStateOf(false) }
+    var oledSaverEnabled by remember { mutableStateOf(false) }
+    var burnInStep by remember { mutableIntStateOf(0) }
     val strictLocked = timer.strictModeEnabled && timer.isRunning && timer.mode != TimerMode.BREAK
+
+    LaunchedEffect(visible) {
+        if (!visible) {
+            oledSaverEnabled = false
+            burnInStep = 0
+        }
+    }
+
+    LaunchedEffect(visible, oledSaverEnabled) {
+        if (visible && oledSaverEnabled) {
+            while (true) {
+                delay(60_000L)
+                burnInStep = (burnInStep + 1) % 6
+            }
+        } else {
+            burnInStep = 0
+        }
+    }
+
+    val burnInShiftDp = remember(burnInStep) {
+        when (burnInStep % 6) {
+            1 -> 9 to -6
+            2 -> -8 to -9
+            3 -> 10 to 7
+            4 -> -9 to 6
+            5 -> 0 to 10
+            else -> 0 to 0
+        }
+    }
 
     // Intercept Android Back inside fullscreen so stray taps never accidentally stop the clock
     BackHandler(enabled = visible) {
@@ -165,8 +200,9 @@ fun FullscreenFocusOverlay(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xFF050811))
+                .background(if (oledSaverEnabled) Color.Black else Color(0xFF050811))
                 .drawBehind {
+                    if (oledSaverEnabled) return@drawBehind
                     val radius = size.minDimension * 0.78f
                     if (radius <= 0f) return@drawBehind
                     val center = Offset(size.width * 0.5f, size.height * 0.44f)
@@ -188,19 +224,25 @@ fun FullscreenFocusOverlay(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(2.5.dp)
+                    .height(if (oledSaverEnabled) 1.5.dp else 2.5.dp)
                     .align(Alignment.TopCenter)
-                    .background(Color.White.copy(alpha = 0.08f))
+                    .background(Color.White.copy(alpha = if (oledSaverEnabled) 0.04f else 0.08f))
             ) {
                 if (topProgress > 0.002f) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(topProgress)
-                            .height(2.5.dp)
+                            .height(if (oledSaverEnabled) 1.5.dp else 2.5.dp)
                             .background(
-                                Brush.horizontalGradient(
-                                    colors = listOf(accent.copy(alpha = 0.65f), accent, Color.White.copy(alpha = 0.9f))
-                                )
+                                if (oledSaverEnabled) {
+                                    Brush.horizontalGradient(
+                                        colors = listOf(accent.copy(alpha = 0.35f), accent.copy(alpha = 0.55f))
+                                    )
+                                } else {
+                                    Brush.horizontalGradient(
+                                        colors = listOf(accent.copy(alpha = 0.65f), accent, Color.White.copy(alpha = 0.9f))
+                                    )
+                                }
                             )
                     )
                 }
@@ -264,25 +306,57 @@ fun FullscreenFocusOverlay(
                             }
                         }
 
-                        // Subtle ambient soundscape picker icon (Minimize button intentionally removed)
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.08f))
-                                .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
-                                .clickable {
-                                    haptics.tick()
-                                    audioSheetOpen = true
-                                },
-                            contentAlignment = Alignment.Center
+                        // Top-right quick controls: 1-tap OLED Battery Saver + ambient soundscape picker
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.GraphicEq,
-                                contentDescription = strings.moreAmbientHeading,
-                                tint = if (!timer.soundMuted && timer.ambientSound != AmbientSound.OFF) accent else Color(0xFFCBD5E1),
-                                modifier = Modifier.size(18.dp)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (oledSaverEnabled) accent.copy(alpha = 0.22f)
+                                        else Color.White.copy(alpha = 0.08f)
+                                    )
+                                    .border(
+                                        1.dp,
+                                        if (oledSaverEnabled) accent.copy(alpha = 0.55f)
+                                        else Color.White.copy(alpha = 0.16f),
+                                        CircleShape
+                                    )
+                                    .clickable {
+                                        haptics.tick()
+                                        oledSaverEnabled = !oledSaverEnabled
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DarkMode,
+                                    contentDescription = "OLED Battery Saver",
+                                    tint = if (oledSaverEnabled) accent else Color(0xFFCBD5E1),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.08f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                                    .clickable {
+                                        haptics.tick()
+                                        audioSheetOpen = true
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.GraphicEq,
+                                    contentDescription = strings.moreAmbientHeading,
+                                    tint = if (!timer.soundMuted && timer.ambientSound != AmbientSound.OFF) accent else Color(0xFFCBD5E1),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
 
@@ -300,67 +374,118 @@ fun FullscreenFocusOverlay(
                     )
                 }
 
-                // Center enlarged bold glowing 60-120fps clock + calm focused Study Buddy & rotating quote
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    InteractiveTimerDial(
-                        timer = timer,
-                        subjectName = if (!timer.selectedTaskTitle.isNullOrBlank()) subjectName else null,
-                        subjectColor = accent,
-                        onDragDurationChange = { _, _ -> },
-                        dialSize = 312.dp,
-                        isFullscreen = true
-                    )
-
-                    // Calm Study Buddy + rotating motivational study quote
-                    val focusQuotes = remember(strings.code) {
-                        listOf(
-                            strings.buddyQuote1,
-                            strings.buddyQuote2,
-                            strings.buddyQuote3,
-                            strings.buddyQuote4
+                // Center clock: pure-black dimmed 1Hz OLED Saver vs bold animated InteractiveTimerDial
+                if (oledSaverEnabled) {
+                    Column(
+                        modifier = Modifier.offset {
+                            IntOffset(
+                                x = burnInShiftDp.first.dp.roundToPx(),
+                                y = burnInShiftDp.second.dp.roundToPx()
+                            )
+                        },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = timer.formattedClock,
+                            style = TextStyle(
+                                fontSize = 68.sp,
+                                fontWeight = FontWeight.Light,
+                                letterSpacing = 1.5.sp,
+                                fontFeatureSettings = "tnum",
+                                color = Color.White.copy(alpha = 0.72f)
+                            ),
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(180.dp)
+                                .height(2.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(Color.White.copy(alpha = 0.12f))
+                        ) {
+                            val p = timer.progress.coerceIn(0f, 1f)
+                            if (p > 0.002f) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(p)
+                                        .height(2.dp)
+                                        .background(accent.copy(alpha = 0.58f))
+                                )
+                            }
+                        }
+                        Text(
+                            text = "OLED Saver",
+                            color = Color.White.copy(alpha = 0.42f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            letterSpacing = 0.8.sp,
+                            maxLines = 1
                         )
                     }
-                    var quoteIdx by remember { mutableIntStateOf(0) }
-                    LaunchedEffect(timer.isRunning) {
-                        while (true) {
-                            delay(18_000L)
-                            quoteIdx = (quoteIdx + 1) % focusQuotes.size
-                        }
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = Color.White.copy(alpha = 0.06f),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
-                        modifier = Modifier.padding(horizontal = 6.dp)
+                } else {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            BuddyRobotAvatar(
-                                skinId = "classic",
-                                level = 3,
-                                mood = if (timer.isPaused) BuddyMood.SLEEPY else BuddyMood.FOCUSED,
-                                modifier = Modifier.size(34.dp)
+                        InteractiveTimerDial(
+                            timer = timer,
+                            subjectName = if (!timer.selectedTaskTitle.isNullOrBlank()) subjectName else null,
+                            subjectColor = accent,
+                            onDragDurationChange = { _, _ -> },
+                            dialSize = 312.dp,
+                            isFullscreen = true
+                        )
+
+                        // Calm Study Buddy + rotating motivational study quote
+                        val focusQuotes = remember(strings.code) {
+                            listOf(
+                                strings.buddyQuote1,
+                                strings.buddyQuote2,
+                                strings.buddyQuote3,
+                                strings.buddyQuote4
                             )
-                            AnimatedContent(
-                                targetState = focusQuotes[quoteIdx % focusQuotes.size],
-                                transitionSpec = { fadeIn(tween(420)) togetherWith fadeOut(tween(300)) },
-                                label = "fsBuddyQuote"
-                            ) { quote ->
-                                Text(
-                                    text = quote,
-                                    color = Color(0xFFE2E8F0),
-                                    fontSize = 11.5.sp,
-                                    lineHeight = 15.5.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
+                        }
+                        var quoteIdx by remember { mutableIntStateOf(0) }
+                        LaunchedEffect(timer.isRunning) {
+                            while (true) {
+                                delay(18_000L)
+                                quoteIdx = (quoteIdx + 1) % focusQuotes.size
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = Color.White.copy(alpha = 0.06f),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+                            modifier = Modifier.padding(horizontal = 6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                BuddyRobotAvatar(
+                                    skinId = "classic",
+                                    level = 3,
+                                    mood = if (timer.isPaused) BuddyMood.SLEEPY else BuddyMood.FOCUSED,
+                                    modifier = Modifier.size(34.dp)
                                 )
+                                AnimatedContent(
+                                    targetState = focusQuotes[quoteIdx % focusQuotes.size],
+                                    transitionSpec = { fadeIn(tween(420)) togetherWith fadeOut(tween(300)) },
+                                    label = "fsBuddyQuote"
+                                ) { quote ->
+                                    Text(
+                                        text = quote,
+                                        color = Color(0xFFE2E8F0),
+                                        fontSize = 11.5.sp,
+                                        lineHeight = 15.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }

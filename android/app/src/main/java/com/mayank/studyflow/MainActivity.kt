@@ -8,6 +8,7 @@ import android.content.IntentFilter
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -301,7 +302,8 @@ class MainActivity : ComponentActivity() {
                         handleCompletedSessionSideEffects(fireNotification = false)
                         break
                     }
-                    delay(250L)
+                    val waitMs = (1_000L - (SystemClock.elapsedRealtime() % 1_000L)).coerceIn(250L, 1_000L)
+                    delay(waitMs)
                 }
             }
 

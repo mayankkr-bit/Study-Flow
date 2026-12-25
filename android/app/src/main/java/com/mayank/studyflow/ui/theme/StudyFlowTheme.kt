@@ -38,6 +38,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -156,6 +157,7 @@ fun contrastTextSecondaryFor(surfaceBg: Color): Color =
     if (surfaceBg.relativeLuminance() > 0.42f) Color(0xFF475569) else Color(0xFFCBD5E1)
 
 val LocalStudyFlowColors = staticCompositionLocalOf { CleanLightGlassColors }
+val LocalAnimationsActive = staticCompositionLocalOf { true }
 
 object StudyFlowTheme {
     val colors: StudyFlowColors
@@ -385,20 +387,26 @@ fun StudyFlowTheme(
 @Composable
 fun AuroraBackdrop(
     modifier: Modifier = Modifier,
-    wallpaperId: String = "pearl_blush"
+    wallpaperId: String = "pearl_blush",
+    animated: Boolean = true
 ) {
     val colors = StudyFlowTheme.colors
+    val animationsActive = LocalAnimationsActive.current && animated
     val wallpaper = remember(wallpaperId) { PersonalizationCatalog.wallpaperById(wallpaperId) }
-    val infiniteTransition = rememberInfiniteTransition(label = "aurora")
-    val phaseState = infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (Math.PI * 2.0).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 20_000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "auroraPhase"
-    )
+    val phaseState = if (animationsActive) {
+        val infiniteTransition = rememberInfiniteTransition(label = "aurora")
+        infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = (Math.PI * 2.0).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 20_000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "auroraPhase"
+        )
+    } else {
+        rememberUpdatedState(0f)
+    }
 
     Spacer(
         modifier = modifier

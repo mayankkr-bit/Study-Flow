@@ -82,6 +82,7 @@ import com.mayank.studyflow.ui.components.MinimalEmptyStateArt
 import com.mayank.studyflow.ui.components.StudyFlowIntelligenceChip
 import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.GradientPillButton
+import com.mayank.studyflow.ui.theme.LocalAnimationsActive
 import com.mayank.studyflow.ui.theme.LocalAppStrings
 import com.mayank.studyflow.ui.theme.LocalHapticsHelper
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
@@ -351,16 +352,20 @@ fun PlanScreen(
                 item(key = "plan_live_now_marker") {
                     val calNow = Calendar.getInstance()
                     val nowText = "%02d:%02d".format(calNow.get(Calendar.HOUR_OF_DAY), calNow.get(Calendar.MINUTE))
-                    val pulse = androidx.compose.animation.core.rememberInfiniteTransition(label = "planNowPulse")
-                    val dotScale by pulse.animateFloat(
-                        initialValue = 0.85f,
-                        targetValue = 1.25f,
-                        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                            animation = androidx.compose.animation.core.tween(950),
-                            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
-                        ),
-                        label = "nowDotScale"
-                    )
+                    val dotScale = if (LocalAnimationsActive.current) {
+                        val pulse = androidx.compose.animation.core.rememberInfiniteTransition(label = "planNowPulse")
+                        pulse.animateFloat(
+                            initialValue = 0.85f,
+                            targetValue = 1.25f,
+                            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                                animation = androidx.compose.animation.core.tween(950),
+                                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+                            ),
+                            label = "nowDotScale"
+                        ).value
+                    } else {
+                        1f
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

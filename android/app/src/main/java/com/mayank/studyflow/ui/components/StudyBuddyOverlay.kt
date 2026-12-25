@@ -85,6 +85,7 @@ import com.mayank.studyflow.data.TaskPriority
 import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.GradientPillButton
 import com.mayank.studyflow.ui.theme.LiquidModalBackdrop
+import com.mayank.studyflow.ui.theme.LocalAnimationsActive
 import com.mayank.studyflow.ui.theme.LocalAppStrings
 import com.mayank.studyflow.ui.theme.LocalHapticsHelper
 import com.mayank.studyflow.ui.theme.PersonalizationCatalog
@@ -145,25 +146,32 @@ fun StudyBuddyOverlay(
         }
     }
 
-    val floatTransition = rememberInfiniteTransition(label = "buddyFloat")
-    val idleFloatY = floatTransition.animateFloat(
-        initialValue = -3.8f,
-        targetValue = 3.8f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2_400, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "buddyFloatY"
-    )
-    val auraPulse = floatTransition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 0.72f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2_100, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "buddyAuraPulse"
-    )
+    val idleFloatY: androidx.compose.runtime.State<Float>
+    val auraPulse: androidx.compose.runtime.State<Float>
+    if (LocalAnimationsActive.current) {
+        val floatTransition = rememberInfiniteTransition(label = "buddyFloat")
+        idleFloatY = floatTransition.animateFloat(
+            initialValue = -3.8f,
+            targetValue = 3.8f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2_400, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "buddyFloatY"
+        )
+        auraPulse = floatTransition.animateFloat(
+            initialValue = 0.25f,
+            targetValue = 0.72f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2_100, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "buddyAuraPulse"
+        )
+    } else {
+        idleFloatY = rememberUpdatedState(0f)
+        auraPulse = rememberUpdatedState(0.45f)
+    }
 
     val happyBounce by animateFloatAsState(
         targetValue = if (isBubbleOpen && !isCollapsed) 1.12f else 1f,
@@ -319,43 +327,54 @@ fun BuddyRobotAvatar(
     val smileColor = Color(skin.smileHex)
     val auraColor = Color(skin.auraHex)
 
-    val transition = rememberInfiniteTransition(label = "flowCompanionAnim")
-    val blinkScaleY by transition.animateFloat(
-        initialValue = 1f,
-        targetValue = 0.14f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 160, delayMillis = 3_200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "companionBlink"
-    )
-    val breathPulse by transition.animateFloat(
-        initialValue = 0.96f,
-        targetValue = 1.04f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2_400, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "companionBreath"
-    )
-    val ripplePhase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1_600, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "companionRipple"
-    )
-    val glowPulse by transition.animateFloat(
-        initialValue = 0.50f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1_900, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "companionGlow"
-    )
+    val blinkScaleY: Float
+    val breathPulse: Float
+    val ripplePhase: Float
+    val glowPulse: Float
+    if (LocalAnimationsActive.current) {
+        val transition = rememberInfiniteTransition(label = "flowCompanionAnim")
+        blinkScaleY = transition.animateFloat(
+            initialValue = 1f,
+            targetValue = 0.14f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 160, delayMillis = 3_200, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "companionBlink"
+        ).value
+        breathPulse = transition.animateFloat(
+            initialValue = 0.96f,
+            targetValue = 1.04f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2_400, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "companionBreath"
+        ).value
+        ripplePhase = transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1_600, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "companionRipple"
+        ).value
+        glowPulse = transition.animateFloat(
+            initialValue = 0.50f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1_900, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "companionGlow"
+        ).value
+    } else {
+        blinkScaleY = 1f
+        breathPulse = 1f
+        ripplePhase = 0.35f
+        glowPulse = 0.72f
+    }
 
     Canvas(modifier = modifier) {
         val w = size.width

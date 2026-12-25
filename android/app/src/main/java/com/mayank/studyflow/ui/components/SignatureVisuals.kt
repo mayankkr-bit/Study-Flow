@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mayank.studyflow.ui.theme.LocalAnimationsActive
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
 import java.util.Calendar
 import kotlin.math.roundToInt
@@ -76,25 +77,33 @@ fun TimeOfDayAmbientGlow(
         }
     }
 
-    val infinite = rememberInfiniteTransition(label = "ambientGlow")
-    val breathe by infinite.animateFloat(
-        initialValue = 0.86f,
-        targetValue = 1.12f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 7200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "ambientBreathe"
-    )
-    val driftX by infinite.animateFloat(
-        initialValue = -0.08f,
-        targetValue = 0.08f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 11000, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "ambientDrift"
-    )
+    val animationsActive = LocalAnimationsActive.current
+    val breathe: Float
+    val driftX: Float
+    if (animationsActive) {
+        val infinite = rememberInfiniteTransition(label = "ambientGlow")
+        breathe = infinite.animateFloat(
+            initialValue = 0.86f,
+            targetValue = 1.12f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 7200, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "ambientBreathe"
+        ).value
+        driftX = infinite.animateFloat(
+            initialValue = -0.08f,
+            targetValue = 0.08f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 11000, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "ambientDrift"
+        ).value
+    } else {
+        breathe = 1f
+        driftX = 0f
+    }
 
     val baseAlpha = if (c.isLight) 0.10f else 0.19f
 
@@ -146,16 +155,20 @@ fun MinimalEmptyStateArt(
     modifier: Modifier = Modifier
 ) {
     val c = StudyFlowTheme.colors
-    val infinite = rememberInfiniteTransition(label = "emptyFloat")
-    val bob by infinite.animateFloat(
-        initialValue = -3f,
-        targetValue = 3f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "emptyBob"
-    )
+    val bob = if (LocalAnimationsActive.current) {
+        val infinite = rememberInfiniteTransition(label = "emptyFloat")
+        infinite.animateFloat(
+            initialValue = -3f,
+            targetValue = 3f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(2800, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "emptyBob"
+        ).value
+    } else {
+        0f
+    }
 
     Column(
         modifier = modifier
@@ -288,16 +301,20 @@ fun MetallicShimmerSweep(
     periodMs: Int = 4600,
     alpha: Float = 0.22f
 ) {
-    val infinite = rememberInfiniteTransition(label = "metallicSweep")
-    val progress by infinite.animateFloat(
-        initialValue = -0.5f,
-        targetValue = 2.4f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = periodMs, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "sweepPos"
-    )
+    val progress = if (LocalAnimationsActive.current) {
+        val infinite = rememberInfiniteTransition(label = "metallicSweep")
+        infinite.animateFloat(
+            initialValue = -0.5f,
+            targetValue = 2.4f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = periodMs, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "sweepPos"
+        ).value
+    } else {
+        -1f
+    }
 
     Canvas(modifier = modifier) {
         if (progress in -0.4f..1.4f) {

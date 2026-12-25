@@ -97,6 +97,7 @@ import com.mayank.studyflow.data.ShortsBlockMode
 import com.mayank.studyflow.ui.theme.AuroraBackdrop
 import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.GradientPillButton
+import com.mayank.studyflow.ui.theme.LocalAnimationsActive
 import com.mayank.studyflow.ui.theme.LocalAppStrings
 import com.mayank.studyflow.ui.theme.LocalHapticsHelper
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
@@ -233,16 +234,20 @@ fun BlockerScreen(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         val shieldActive = settings.activeRuleCount > 0
-                        val shieldPulse = androidx.compose.animation.core.rememberInfiniteTransition(label = "shieldPulse")
-                        val pulseScale by shieldPulse.animateFloat(
-                            initialValue = 1f,
-                            targetValue = if (shieldActive) 1.08f else 1f,
-                            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                                animation = androidx.compose.animation.core.tween(1600),
-                                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
-                            ),
-                            label = "shieldScale"
-                        )
+                        val pulseScale = if (LocalAnimationsActive.current && shieldActive) {
+                            val shieldPulse = androidx.compose.animation.core.rememberInfiniteTransition(label = "shieldPulse")
+                            shieldPulse.animateFloat(
+                                initialValue = 1f,
+                                targetValue = 1.08f,
+                                animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                                    animation = androidx.compose.animation.core.tween(1600),
+                                    repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+                                ),
+                                label = "shieldScale"
+                            ).value
+                        } else {
+                            1f
+                        }
                         Box(
                             modifier = Modifier
                                 .size(38.dp)
@@ -396,15 +401,24 @@ fun BlockerScreen(
                                 tint = Color(0xFFF59E0B),
                                 modifier = Modifier.size(18.dp)
                             )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Keep Timer & Blocker Alive",
+                                    color = colors.textPrimary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "Exclude from battery optimization so Vivo, Xiaomi, Realme & Samsung don't stop it.",
+                                    color = colors.textSecondary,
+                                    fontSize = 11.sp,
+                                    lineHeight = 14.5.sp
+                                )
+                            }
                             Text(
-                                text = "Disable battery limits so Blocker never stops in background.",
-                                color = colors.textPrimary,
-                                fontSize = 11.5.sp,
-                                lineHeight = 15.sp,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                text = "Fix",
+                                text = "Allow",
                                 color = Color(0xFFF59E0B),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.ExtraBold,

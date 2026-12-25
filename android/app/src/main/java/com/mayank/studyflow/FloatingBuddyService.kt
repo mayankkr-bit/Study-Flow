@@ -62,6 +62,12 @@ class FloatingBuddyService : Service() {
 
     private val tickRunnable = object : Runnable {
         override fun run() {
+            if (!isCountUp && endEpochMs > 0L && System.currentTimeMillis() >= endEpochMs) {
+                isRunning = false
+                removeOverlay()
+                stopSelf()
+                return
+            }
             updateTimeLabels()
             if (isRunning) {
                 handler.postDelayed(this, 1_000L)
@@ -85,6 +91,12 @@ class FloatingBuddyService : Service() {
                     return START_NOT_STICKY
                 }
                 isRunning = intent.getBooleanExtra(EXTRA_IS_RUNNING, true)
+                if (!isRunning) {
+                    handler.removeCallbacks(tickRunnable)
+                    removeOverlay()
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
                 isCountUp = intent.getBooleanExtra(EXTRA_IS_COUNT_UP, false)
                 strictModeEnabled = intent.getBooleanExtra(EXTRA_STRICT_MODE, false)
                 totalSeconds = intent.getIntExtra(EXTRA_TOTAL_SECONDS, 1500).coerceAtLeast(60)
@@ -102,11 +114,7 @@ class FloatingBuddyService : Service() {
                     updateTimeLabels()
                 }
                 handler.removeCallbacks(tickRunnable)
-                if (isRunning) {
-                    handler.post(tickRunnable)
-                } else {
-                    updateTimeLabels()
-                }
+                handler.post(tickRunnable)
             }
         }
         return START_NOT_STICKY

@@ -1,7 +1,11 @@
 package com.mayank.studyflow.ui
 
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.Uri
+import android.os.PowerManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -42,12 +46,17 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -102,6 +111,7 @@ import com.mayank.studyflow.ui.theme.CompleteLookPreset
 import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.GradientPillButton
 import com.mayank.studyflow.ui.theme.LiquidModalBackdrop
+import com.mayank.studyflow.ui.theme.LocalAnimationsActive
 import com.mayank.studyflow.ui.theme.LocalAppStrings
 import com.mayank.studyflow.ui.theme.LocalHapticsHelper
 import com.mayank.studyflow.ui.theme.PersonalizationCatalog
@@ -259,9 +269,62 @@ fun StudyFlowAppRoot(
         enabled = state.personalization.hapticsEnabled,
         onClickSound = clickSoundCallback
     )
+    val rootContext = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val powerManager = remember(rootContext) {
+        rootContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
+    }
+    var isLifecycleStarted by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+    }
+    var isPowerSaveMode by remember(powerManager) {
+        mutableStateOf(powerManager?.isPowerSaveMode == true)
+    }
+    DisposableEffect(lifecycleOwner, rootContext, powerManager) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> {
+                    isLifecycleStarted = true
+                    isPowerSaveMode = powerManager?.isPowerSaveMode == true
+                }
+                Lifecycle.Event.ON_RESUME -> {
+                    isPowerSaveMode = powerManager?.isPowerSaveMode == true
+                }
+                Lifecycle.Event.ON_STOP -> {
+                    isLifecycleStarted = false
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        val powerSaveReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action == PowerManager.ACTION_POWER_SAVE_MODE_CHANGED) {
+                    isPowerSaveMode = powerManager?.isPowerSaveMode == true
+                }
+            }
+        }
+        val registered = runCatching {
+            ContextCompat.registerReceiver(
+                rootContext,
+                powerSaveReceiver,
+                IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED),
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            true
+        }.getOrDefault(false)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            if (registered) {
+                runCatching { rootContext.unregisterReceiver(powerSaveReceiver) }
+            }
+        }
+    }
+    val animationsActive = isLifecycleStarted && !isPowerSaveMode
     CompositionLocalProvider(
         LocalAppStrings provides appStrings,
         LocalHapticsHelper provides hapticsHelper,
+        LocalAnimationsActive provides animationsActive,
         LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
     ) {
     StudyFlowTheme(
@@ -434,13 +497,16 @@ fun StudyFlowAppRoot(
                 ) {
                     AuroraBackdrop(
                         modifier = Modifier.fillMaxSize(),
-                        wallpaperId = state.personalization.wallpaperId
+                        wallpaperId = state.personalization.wallpaperId,
+                        animated = !state.timer.isFullscreen
                     )
 
-                    TimeOfDayAmbientGlow(
-                        modifier = Modifier.align(Alignment.TopCenter),
-                        height = 220.dp
-                    )
+                    if (!state.timer.isFullscreen) {
+                        TimeOfDayAmbientGlow(
+                            modifier = Modifier.align(Alignment.TopCenter),
+                            height = 220.dp
+                        )
+                    }
 
                     Column(modifier = Modifier.fillMaxSize()) {
                         val headerUnlockedBadgesCount = remember(
