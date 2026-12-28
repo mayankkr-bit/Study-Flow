@@ -120,6 +120,7 @@ fun BlockerScreen(
     isStrictFocusRunning: Boolean,
     studyFlowTodayMinutes: Int = 0,
     onOpenPermissionsHub: () -> Unit,
+    onEnableFocusBlocker: () -> Unit = {},
     onClose: () -> Unit
 ) {
     AnimatedVisibility(
@@ -145,6 +146,7 @@ fun BlockerScreen(
         var showAllApps by remember { mutableStateOf(false) }
 
         var disclosureOpen by remember { mutableStateOf(false) }
+        var blockerSetupOpen by remember { mutableStateOf(false) }
         var pendingMindfulAction by remember { mutableStateOf<(() -> Unit)?>(null) }
         var pendingMindfulTitle by remember { mutableStateOf("") }
         var customLimitTargetPkg by remember { mutableStateOf<String?>(null) }
@@ -517,8 +519,9 @@ fun BlockerScreen(
                         }
                     }
 
-                    // Accessibility service prompt banner (triggers mandatory Prominent Disclosure)
-                    if (!permStatus.accessibility) {
+                    // Unified Distraction Lock Setup banner (Accessibility + Overlay + Battery in one card)
+                    val readyPermCount = listOf(permStatus.accessibility, permStatus.overlay, batteryUnrestricted).count { it }
+                    if (!permStatus.accessibility || !permStatus.overlay) {
                         GlassCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -538,13 +541,17 @@ fun BlockerScreen(
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Column {
                                         Text(
-                                            text = strings.permA11yTitle,
+                                            text = "Enable Distraction Lock ($readyPermCount/3)",
                                             color = colors.textPrimary,
                                             fontSize = 13.5.sp,
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(
-                                            text = strings.blockerEnableServiceHint,
+                                            text = if (!permStatus.accessibility) {
+                                                "Complete quick setup so StudyFlow can block apps & Reels."
+                                            } else {
+                                                "Turn on Overlay for instant distraction blocking."
+                                            },
                                             color = colors.textSecondary,
                                             fontSize = 11.5.sp,
                                             lineHeight = 15.sp
@@ -559,11 +566,11 @@ fun BlockerScreen(
                                         .clip(RoundedCornerShape(50))
                                         .clickable {
                                             haptics.tap()
-                                            disclosureOpen = true
+                                            blockerSetupOpen = true
                                         }
                                 ) {
                                     Text(
-                                        text = strings.permEnableBtn,
+                                        text = "Set Up",
                                         color = Color.White,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
@@ -1182,6 +1189,32 @@ fun BlockerScreen(
                 }
             }
 
+            if (blockerSetupOpen) {
+                DistractionLockSetupDialog(
+                    accessibilityGranted = permStatus.accessibility,
+                    overlayGranted = permStatus.overlay,
+                    batteryUnrestricted = batteryUnrestricted,
+                    onRequestAccessibility = {
+                        haptics.tap()
+                        disclosureOpen = true
+                    },
+                    onRequestOverlay = {
+                        haptics.tap()
+                        PermissionsHelper.openOverlaySettings(context)
+                    },
+                    onRequestBattery = {
+                        haptics.tap()
+                        PermissionsHelper.openBatteryOptimizationSettings(context)
+                    },
+                    onEnableLock = {
+                        haptics.tap()
+                        onEnableFocusBlocker()
+                        blockerSetupOpen = false
+                    },
+                    onDismiss = { blockerSetupOpen = false }
+                )
+            }
+
             if (disclosureOpen) {
                 AccessibilityDisclosureDialog(
                     onAgreeAndOpen = {
@@ -1549,6 +1582,218 @@ private fun MindfulPauseDialog(
                 }
                 TextButton(onClick = onCancel) {
                     Text(strings.commonCancel, color = colors.textSecondary, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DistractionLockSetupDialog(
+    accessibilityGranted: Boolean,
+    overlayGranted: Boolean,
+    batteryUnrestricted: Boolean,
+    onRequestAccessibility: () -> Unit,
+    onRequestOverlay: () -> Unit,
+    onRequestBattery: () -> Unit,
+    onEnableLock: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = StudyFlowTheme.colors
+    Dialog(onDismissRequest = onDismiss) {
+        GlassCard(
+            modifier = Modifier.fillMaxWidth(),
+            elevated = true,
+            contentPadding = PaddingValues(20.dp)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFF10B981).copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Security,
+                            contentDescription = null,
+                            tint = Color(0xFF10B981),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Enable Distraction Lock",
+                            color = colors.textPrimary,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = "Complete these quick steps so blocking works reliably:",
+                            color = colors.textSecondary,
+                            fontSize = 11.5.sp,
+                            lineHeight = 15.sp
+                        )
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BlockerPermChecklistRow(
+                        title = "1. App & Reels Detection (Accessibility)",
+                        description = "Opens Settings — turn ON StudyFlow.",
+                        granted = accessibilityGranted,
+                        onTurnOn = onRequestAccessibility
+                    )
+                    BlockerPermChecklistRow(
+                        title = "2. Focus Screen Overlay",
+                        description = "Blocks distracting apps the instant they open.",
+                        granted = overlayGranted,
+                        onTurnOn = onRequestOverlay
+                    )
+                    BlockerPermChecklistRow(
+                        title = "3. Background Running (Battery)",
+                        description = "Stops Android from killing the blocker mid-session.",
+                        granted = batteryUnrestricted,
+                        onTurnOn = onRequestBattery
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(2.dp))
+                GradientPillButton(
+                    onClick = { if (accessibilityGranted) onEnableLock() },
+                    enabled = accessibilityGranted,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (accessibilityGranted) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        Text(
+                            text = if (accessibilityGranted) "Enable Lock" else "Complete the steps above first",
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text(
+                            text = "Later",
+                            color = colors.textSecondary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BlockerPermChecklistRow(
+    title: String,
+    description: String,
+    granted: Boolean,
+    onTurnOn: () -> Unit
+) {
+    val colors = StudyFlowTheme.colors
+    val green = Color(0xFF10B981)
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (granted) green.copy(alpha = 0.10f) else colors.cardSurfaceElevated,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (granted) green.copy(alpha = 0.42f) else colors.cardBorder
+        ),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = colors.textPrimary,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    lineHeight = 16.sp
+                )
+                Text(
+                    text = description,
+                    color = colors.textSecondary,
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp
+                )
+            }
+            if (granted) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = green.copy(alpha = 0.18f)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            tint = green,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = "On",
+                            color = green,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            } else {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = colors.accentStart,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .clickable { onTurnOn() }
+                ) {
+                    Text(
+                        text = "Turn On",
+                        color = Color.White,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                    )
                 }
             }
         }

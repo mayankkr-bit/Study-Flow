@@ -1675,6 +1675,7 @@ fun StudyFlowAppRoot(
                     state.timer.strictModeEnabled,
                 studyFlowTodayMinutes = state.todayMinutes,
                 onOpenPermissionsHub = { permissionsHubOpen = true },
+                onEnableFocusBlocker = { onToggleFocusBlocker(true) },
                 onClose = { blockerOpen = false }
             )
 
