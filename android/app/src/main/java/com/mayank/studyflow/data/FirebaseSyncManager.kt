@@ -1879,7 +1879,7 @@ class FirebaseSyncManager(context: Context) {
      * Returns null silently when disabled, already dismissed, missing, offline, or unconfigured.
      */
     suspend fun fetchRemoteAnnouncement(): RemoteAnnouncement? {
-        if (!isConfigured()) return null
+        if (!hasFirebaseApp()) return null
         val db = firestoreDb() ?: return null
         return try {
             val snap = withContext(Dispatchers.IO) {
