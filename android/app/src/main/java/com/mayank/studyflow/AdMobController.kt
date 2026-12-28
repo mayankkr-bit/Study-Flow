@@ -111,12 +111,19 @@ class AdMobController(private val activity: Activity) {
             return
         }
 
-        var earned = false
+        var pendingRewardEarned = false
+        var rewardDelivered = false
+        var dismissed = false
         rewardedAd = null
         currentAd.fullScreenContentCallback = object : FullScreenContentCallback() {
             override fun onAdDismissedFullScreenContent() {
+                dismissed = true
                 preloadRewardedAd()
-                if (!earned) {
+                if (pendingRewardEarned && !rewardDelivered) {
+                    pendingRewardEarned = false
+                    rewardDelivered = true
+                    onEarned(rewardKey)
+                } else if (!rewardDelivered) {
                     onFailed("Watch the full ad to unlock this item.")
                 }
             }
@@ -129,8 +136,12 @@ class AdMobController(private val activity: Activity) {
 
         try {
             currentAd.show(activity) {
-                earned = true
-                onEarned(rewardKey)
+                pendingRewardEarned = true
+                if (dismissed && !rewardDelivered) {
+                    pendingRewardEarned = false
+                    rewardDelivered = true
+                    onEarned(rewardKey)
+                }
             }
         } catch (_: Throwable) {
             onFailed("Could not display ad right now. Please try again.")

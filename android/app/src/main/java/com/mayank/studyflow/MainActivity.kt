@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.google.android.gms.auth.api.signin.GoogleSignIn
@@ -651,6 +652,17 @@ class MainActivity : ComponentActivity() {
         } catch (_: Throwable) {
         }
 
+        // Prompt once for Android 13+ notification permission after first frame settles (~800ms)
+        lifecycleScope.launch {
+            try {
+                delay(800L)
+                maybeRequestNotificationPermissionOnStartup()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+            }
+        }
+
         // Silent background cold-launch update check (Play Store FLEXIBLE + itch.io version.json)
         lifecycleScope.launch {
             try {
@@ -671,6 +683,21 @@ class MainActivity : ComponentActivity() {
         }
         } catch (t: Throwable) {
             CrashDiagnostic.recordNonFatal(this, "MainActivity.onCreate", t)
+        }
+    }
+
+    private fun maybeRequestNotificationPermissionOnStartup() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (isFinishing || isDestroyed || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+        val prefs = getSharedPreferences("studyflow_prefs", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("sf_notif_prompted", false)) return
+        try {
+            if (!NotificationHelper.hasNotificationPermission(this)) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        } catch (_: Throwable) {
+        } finally {
+            prefs.edit().putBoolean("sf_notif_prompted", true).apply()
         }
     }
 

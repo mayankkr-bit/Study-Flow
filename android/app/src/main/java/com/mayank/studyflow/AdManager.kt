@@ -424,12 +424,14 @@ class AdManager(private val activity: Activity) {
         onEarned: () -> Unit,
         onNotCompleted: () -> Unit
     ) {
-        val earned = AtomicBoolean(false)
+        val pendingRewardEarned = AtomicBoolean(false)
+        val rewardDelivered = AtomicBoolean(false)
+        val dismissed = AtomicBoolean(false)
         val notCompletedPosted = AtomicBoolean(false)
         var pendingNotCompleted: Runnable? = null
 
         fun deliverEarned() {
-            if (!earned.compareAndSet(false, true)) return
+            if (!rewardDelivered.compareAndSet(false, true)) return
             pendingNotCompleted?.let { handler.removeCallbacks(it) }
             pendingNotCompleted = null
             if (!isDestroyed) {
@@ -443,16 +445,18 @@ class AdManager(private val activity: Activity) {
         }
 
         fun scheduleNotCompletedIfUnrewarded(immediate: Boolean) {
-            if (earned.get() || !notCompletedPosted.compareAndSet(false, true)) return
+            if (pendingRewardEarned.get() || rewardDelivered.get() || !notCompletedPosted.compareAndSet(false, true)) return
             if (immediate) {
                 handler.post {
-                    if (!earned.get() && !isDestroyed) onNotCompleted()
+                    if (!pendingRewardEarned.get() && !rewardDelivered.get() && !isDestroyed) {
+                        onNotCompleted()
+                    }
                 }
                 return
             }
             val runnable = Runnable {
                 pendingNotCompleted = null
-                if (!earned.get() && !isDestroyed) {
+                if (!pendingRewardEarned.get() && !rewardDelivered.get() && !isDestroyed) {
                     onNotCompleted()
                 }
             }
@@ -472,8 +476,13 @@ class AdManager(private val activity: Activity) {
             override fun onAdDismissedFullScreenContent() {
                 isShowingFullScreenAd = false
                 showingAdStartedElapsedMs = 0L
+                dismissed.set(true)
                 preloadRewarded()
-                scheduleNotCompletedIfUnrewarded(immediate = false)
+                if (pendingRewardEarned.compareAndSet(true, false)) {
+                    deliverEarned()
+                } else {
+                    scheduleNotCompletedIfUnrewarded(immediate = false)
+                }
             }
 
             override fun onAdFailedToShowFullScreenContent(adError: AdError) {
@@ -485,7 +494,11 @@ class AdManager(private val activity: Activity) {
         }
         try {
             ad.show(activity) {
-                deliverEarned()
+                pendingRewardEarned.set(true)
+                if (dismissed.get()) {
+                    pendingRewardEarned.set(false)
+                    deliverEarned()
+                }
             }
         } catch (_: Throwable) {
             isShowingFullScreenAd = false
@@ -500,12 +513,14 @@ class AdManager(private val activity: Activity) {
         onEarned: () -> Unit,
         onNotCompleted: () -> Unit
     ) {
-        val earned = AtomicBoolean(false)
+        val pendingRewardEarned = AtomicBoolean(false)
+        val rewardDelivered = AtomicBoolean(false)
+        val dismissed = AtomicBoolean(false)
         val notCompletedPosted = AtomicBoolean(false)
         var pendingNotCompleted: Runnable? = null
 
         fun deliverEarned() {
-            if (!earned.compareAndSet(false, true)) return
+            if (!rewardDelivered.compareAndSet(false, true)) return
             pendingNotCompleted?.let { handler.removeCallbacks(it) }
             pendingNotCompleted = null
             if (!isDestroyed) {
@@ -519,16 +534,18 @@ class AdManager(private val activity: Activity) {
         }
 
         fun scheduleNotCompletedIfUnrewarded(immediate: Boolean) {
-            if (earned.get() || !notCompletedPosted.compareAndSet(false, true)) return
+            if (pendingRewardEarned.get() || rewardDelivered.get() || !notCompletedPosted.compareAndSet(false, true)) return
             if (immediate) {
                 handler.post {
-                    if (!earned.get() && !isDestroyed) onNotCompleted()
+                    if (!pendingRewardEarned.get() && !rewardDelivered.get() && !isDestroyed) {
+                        onNotCompleted()
+                    }
                 }
                 return
             }
             val runnable = Runnable {
                 pendingNotCompleted = null
-                if (!earned.get() && !isDestroyed) {
+                if (!pendingRewardEarned.get() && !rewardDelivered.get() && !isDestroyed) {
                     onNotCompleted()
                 }
             }
@@ -548,8 +565,13 @@ class AdManager(private val activity: Activity) {
             override fun onAdDismissedFullScreenContent() {
                 isShowingFullScreenAd = false
                 showingAdStartedElapsedMs = 0L
+                dismissed.set(true)
                 preloadRewardedInterstitial()
-                scheduleNotCompletedIfUnrewarded(immediate = false)
+                if (pendingRewardEarned.compareAndSet(true, false)) {
+                    deliverEarned()
+                } else {
+                    scheduleNotCompletedIfUnrewarded(immediate = false)
+                }
             }
 
             override fun onAdFailedToShowFullScreenContent(adError: AdError) {
@@ -561,7 +583,11 @@ class AdManager(private val activity: Activity) {
         }
         try {
             ad.show(activity) {
-                deliverEarned()
+                pendingRewardEarned.set(true)
+                if (dismissed.get()) {
+                    pendingRewardEarned.set(false)
+                    deliverEarned()
+                }
             }
         } catch (_: Throwable) {
             isShowingFullScreenAd = false
