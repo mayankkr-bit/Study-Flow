@@ -847,8 +847,9 @@ class AppStrings(
         ClockStyle.SPLIT_DIGIT -> clockSplitDigit
         ClockStyle.SOFT_HALO -> clockPulse
         ClockStyle.NEO_GLASS -> clockNeon
-        ClockStyle.FROST_CHRONO -> "Frost Chrono"
-        ClockStyle.ORBITAL_HORIZON -> "Orbital Horizon"
+        ClockStyle.HOURGLASS_SAND -> "Sand Hourglass"
+        ClockStyle.LIQUID_MONOLITH -> "Liquid Monolith"
+        ClockStyle.SOLAR_HORIZON -> "Solar Horizon"
     }
 
     fun monthName(zeroBased: Int): String = calMonths.getOrElse(zeroBased) { calMonths.firstOrNull().orEmpty() }

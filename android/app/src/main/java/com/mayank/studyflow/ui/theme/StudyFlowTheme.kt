@@ -271,7 +271,16 @@ fun StudyFlowTheme(
     accentId: String = "crimson_rose_coral",
     content: @Composable () -> Unit
 ) {
-    val paletteSpec = remember(paletteId) { PersonalizationCatalog.paletteById(paletteId) }
+    val paletteSpec = remember(paletteId, isDarkTheme) {
+        val raw = PersonalizationCatalog.paletteById(paletteId)
+        when {
+            raw.id == PersonalizationCatalog.NEW_YEAR_2027_THEME_ID && !isDarkTheme ->
+                PersonalizationCatalog.paletteById(PersonalizationCatalog.NEW_YEAR_2027_LIGHT_THEME_ID)
+            raw.id == PersonalizationCatalog.NEW_YEAR_2027_LIGHT_THEME_ID && isDarkTheme ->
+                PersonalizationCatalog.paletteById(PersonalizationCatalog.NEW_YEAR_2027_THEME_ID)
+            else -> raw
+        }
+    }
     val accentSpec = remember(accentId) { PersonalizationCatalog.accentById(accentId) }
     val baseTarget = if (isDarkTheme) MidnightAuroraDarkColors else CleanLightGlassColors
     val usePalette = paletteSpec.isDark == isDarkTheme
@@ -291,9 +300,10 @@ fun StudyFlowTheme(
             )
         }
     } else {
-        when (paletteId) {
+        when (paletteSpec.id) {
             "warm_paper" -> Color(0xFFE7DAC6)
             "cobalt_clean" -> Color(0xFFD6E4FA)
+            PersonalizationCatalog.NEW_YEAR_2027_LIGHT_THEME_ID -> Color(0xFFD4E2F6)
             else -> Color(0xFFFCD9DF)
         }
     }
@@ -392,7 +402,16 @@ fun AuroraBackdrop(
 ) {
     val colors = StudyFlowTheme.colors
     val animationsActive = LocalAnimationsActive.current && animated
-    val wallpaper = remember(wallpaperId) { PersonalizationCatalog.wallpaperById(wallpaperId) }
+    val wallpaper = remember(wallpaperId, colors.isDark) {
+        val raw = PersonalizationCatalog.wallpaperById(wallpaperId)
+        when {
+            raw.id == PersonalizationCatalog.NEW_YEAR_2027_THEME_ID && !colors.isDark ->
+                PersonalizationCatalog.wallpaperById(PersonalizationCatalog.NEW_YEAR_2027_LIGHT_THEME_ID)
+            raw.id == PersonalizationCatalog.NEW_YEAR_2027_LIGHT_THEME_ID && colors.isDark ->
+                PersonalizationCatalog.wallpaperById(PersonalizationCatalog.NEW_YEAR_2027_THEME_ID)
+            else -> raw
+        }
+    }
     val phaseState = if (animationsActive) {
         val infiniteTransition = rememberInfiniteTransition(label = "aurora")
         infiniteTransition.animateFloat(
@@ -500,10 +519,10 @@ fun AuroraBackdrop(
                         )
                     }
                     WallpaperMotif.WINTER_FROST -> {
-                        // Deep arctic frost glows + warm gold shimmer
+                        // Arctic frost & warm champagne gold glows adapted for both Dark and Light modes
                         drawCircle(
                             brush = Brush.radialGradient(
-                                colors = listOf(glowB.copy(alpha = 0.24f), Color.Transparent),
+                                colors = listOf(glowB.copy(alpha = if (colors.isDark) 0.24f else 0.16f), Color.Transparent),
                                 center = Offset(w * 0.20f, h * 0.14f),
                                 radius = w * 0.85f
                             ),
@@ -512,14 +531,25 @@ fun AuroraBackdrop(
                         )
                         drawCircle(
                             brush = Brush.radialGradient(
-                                colors = listOf(glowA.copy(alpha = 0.20f), Color.Transparent),
+                                colors = listOf(glowA.copy(alpha = if (colors.isDark) 0.20f else 0.15f), Color.Transparent),
                                 center = Offset(w * 0.82f, h * 0.72f),
                                 radius = w * 0.78f
                             ),
                             radius = w * 0.78f,
                             center = Offset(w * 0.82f, h * 0.72f)
                         )
-                        // Lightweight GPU snowfall dots (p freezes automatically when LocalAnimationsActive is false)
+                        if (!colors.isDark) {
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(Color.White.copy(alpha = 0.52f), Color.Transparent),
+                                    center = Offset(w * 0.50f, h * 0.12f),
+                                    radius = w * 0.85f
+                                ),
+                                radius = w * 0.85f,
+                                center = Offset(w * 0.50f, h * 0.12f)
+                            )
+                        }
+                        // Lightweight GPU snowfall/frost dots (p freezes automatically when LocalAnimationsActive is false)
                         val progress01 = (p / (Math.PI * 2.0)).toFloat().coerceIn(0f, 1f)
                         for (i in 0 until 26) {
                             val baseX = ((i * 53 + 17) % 100) / 100f
@@ -528,9 +558,19 @@ fun AuroraBackdrop(
                             val fallSpeed = 1f + (i % 2)
                             val fy = (((i * 37 % 100) / 100f + progress01 * fallSpeed) % 1f) * h
                             val r = (1.1f + (i % 3) * 0.7f).dp.toPx()
-                            val dotColor = if (i % 5 == 0) Color(0xFFFDE68A) else Color(0xFFE0F2FE)
+                            val dotColor = if (colors.isDark) {
+                                if (i % 5 == 0) Color(0xFFFDE68A) else Color(0xFFE0F2FE)
+                            } else {
+                                if (i % 4 == 0) Color(0xFFD97706) else Color(0xFF0284C7)
+                            }
                             drawCircle(
-                                color = dotColor.copy(alpha = if (i % 5 == 0) 0.42f else 0.28f),
+                                color = dotColor.copy(
+                                    alpha = if (colors.isDark) {
+                                        if (i % 5 == 0) 0.42f else 0.28f
+                                    } else {
+                                        if (i % 4 == 0) 0.30f else 0.22f
+                                    }
+                                ),
                                 radius = r,
                                 center = Offset(fx, fy)
                             )

@@ -44,10 +44,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -103,10 +105,17 @@ fun InteractiveTimerDial(
     var lastHapticMin by remember { mutableIntStateOf(timer.activeTargetMinutes) }
 
     // Shared continuous low-cost animation clock read STRICTLY inside Canvas draw scope
+    val isNonCircleClock = timer.clockStyle == ClockStyle.FLIP_CARD ||
+        timer.clockStyle == ClockStyle.SPLIT_DIGIT ||
+        timer.clockStyle == ClockStyle.HOURGLASS_SAND ||
+        timer.clockStyle == ClockStyle.LIQUID_MONOLITH ||
+        timer.clockStyle == ClockStyle.SOLAR_HORIZON
+
     val needsLoop = LocalAnimationsActive.current && (
         timer.isRunning ||
             timer.clockStyle == ClockStyle.SOFT_HALO ||
-            timer.clockStyle == ClockStyle.NEO_GLASS
+            timer.clockStyle == ClockStyle.NEO_GLASS ||
+            timer.clockStyle == ClockStyle.LIQUID_MONOLITH
         )
 
     val animPhaseState: androidx.compose.runtime.State<Float>
@@ -146,8 +155,9 @@ fun InteractiveTimerDial(
     val accentA = subjectColor ?: colors.accentStart
     val accentB = when (timer.clockStyle) {
         ClockStyle.NEO_GLASS -> Color(0xFF38BDF8)
-        ClockStyle.FROST_CHRONO -> Color(0xFF7DD3FC)
-        ClockStyle.ORBITAL_HORIZON -> Color(0xFFF59E0B)
+        ClockStyle.HOURGLASS_SAND -> Color(0xFFF59E0B)
+        ClockStyle.LIQUID_MONOLITH -> Color(0xFF22D3EE)
+        ClockStyle.SOLAR_HORIZON -> Color(0xFFFB923C)
         ClockStyle.SOFT_HALO -> colors.accentMid
         ClockStyle.SWISS_BOLD -> colors.accentStart
         else -> colors.accentEnd
@@ -164,15 +174,29 @@ fun InteractiveTimerDial(
         else -> strings.dialHintIdle
     }
 
+    val latestClockStyle by rememberUpdatedState(timer.clockStyle)
     val latestTargetMinutes by rememberUpdatedState(timer.activeTargetMinutes)
     val dragModifier = Modifier
         .pointerInput(Unit) {
             var prevAngleDeg = 0f
             var accumulatedDeg = 0f
-            var wasAtStop = false
             detectDragGestures(
                 onDragStart = { offset ->
                     if (!latestCanDrag) return@detectDragGestures
+                    val style = latestClockStyle
+                    if (style == ClockStyle.SOLAR_HORIZON) {
+                        val frac = ((offset.x / size.width.toFloat())).coerceIn(0f, 1f)
+                        val mins = (frac * latestMaxMinutes).roundToInt().coerceIn(minMinutes, latestMaxMinutes)
+                        lastHapticMin = mins
+                        latestOnChange(mins, false)
+                        return@detectDragGestures
+                    } else if (style == ClockStyle.LIQUID_MONOLITH || style == ClockStyle.HOURGLASS_SAND) {
+                        val frac = (1f - (offset.y / size.height.toFloat())).coerceIn(0f, 1f)
+                        val mins = (frac * latestMaxMinutes).roundToInt().coerceIn(minMinutes, latestMaxMinutes)
+                        lastHapticMin = mins
+                        latestOnChange(mins, false)
+                        return@detectDragGestures
+                    }
                     val cx = size.width / 2f
                     val cy = size.height / 2f
                     val touchDeg = offsetToAngleDeg(offset, cx, cy)
@@ -182,7 +206,6 @@ fun InteractiveTimerDial(
                     accumulatedDeg = if (curDeg > 330f && touchDeg < 30f) 360f
                     else if (curDeg < 30f && touchDeg > 330f) 0f
                     else touchDeg.coerceIn(0f, 360f)
-                    wasAtStop = false
                     val mins = angleDegToMinutes(accumulatedDeg, minMinutes, latestMaxMinutes)
                     lastHapticMin = mins
                     latestOnChange(mins, false)
@@ -198,6 +221,24 @@ fun InteractiveTimerDial(
                 onDrag = { change, _ ->
                     if (!latestCanDrag) return@detectDragGestures
                     change.consume()
+                    val style = latestClockStyle
+                    if (style == ClockStyle.SOLAR_HORIZON) {
+                        val frac = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+                        val mins = (frac * latestMaxMinutes).roundToInt().coerceIn(minMinutes, latestMaxMinutes)
+                        if (mins != lastHapticMin) {
+                            lastHapticMin = mins
+                            latestOnChange(mins, false)
+                        }
+                        return@detectDragGestures
+                    } else if (style == ClockStyle.LIQUID_MONOLITH || style == ClockStyle.HOURGLASS_SAND) {
+                        val frac = (1f - (change.position.y / size.height.toFloat())).coerceIn(0f, 1f)
+                        val mins = (frac * latestMaxMinutes).roundToInt().coerceIn(minMinutes, latestMaxMinutes)
+                        if (mins != lastHapticMin) {
+                            lastHapticMin = mins
+                            latestOnChange(mins, false)
+                        }
+                        return@detectDragGestures
+                    }
                     val cx = size.width / 2f
                     val cy = size.height / 2f
                     val currAngleDeg = offsetToAngleDeg(change.position, cx, cy)
@@ -221,6 +262,22 @@ fun InteractiveTimerDial(
         .pointerInput(Unit) {
             detectTapGestures { offset ->
                 if (!latestCanDrag) return@detectTapGestures
+                val style = latestClockStyle
+                if (style == ClockStyle.SOLAR_HORIZON) {
+                    val frac = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                    val mins = (frac * latestMaxMinutes).roundToInt().coerceIn(minMinutes, latestMaxMinutes)
+                    lastHapticMin = mins
+                    haptics.tick()
+                    latestOnChange(mins, true)
+                    return@detectTapGestures
+                } else if (style == ClockStyle.LIQUID_MONOLITH || style == ClockStyle.HOURGLASS_SAND) {
+                    val frac = (1f - (offset.y / size.height.toFloat())).coerceIn(0f, 1f)
+                    val mins = (frac * latestMaxMinutes).roundToInt().coerceIn(minMinutes, latestMaxMinutes)
+                    lastHapticMin = mins
+                    haptics.tick()
+                    latestOnChange(mins, true)
+                    return@detectTapGestures
+                }
                 val cx = size.width / 2f
                 val cy = size.height / 2f
                 val dx = offset.x - cx
@@ -257,8 +314,8 @@ fun InteractiveTimerDial(
             .then(if (canDrag) dragModifier else Modifier),
         contentAlignment = Alignment.Center
     ) {
-        // Living sound-synced halo wave & 25% / 50% / 75% milestone sparks around outer ring
-        if (timer.isRunning || (timer.isPaused && timer.progress > 0f)) {
+        // Living sound-synced halo wave & 25% / 50% / 75% milestone sparks around outer circular ring
+        if (!isNonCircleClock && (timer.isRunning || (timer.isPaused && timer.progress > 0f))) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
@@ -328,18 +385,61 @@ fun InteractiveTimerDial(
                 }
             }
         }
-        if (timer.clockStyle == ClockStyle.FLIP_CARD || timer.clockStyle == ClockStyle.SPLIT_DIGIT) {
-            FlipClockStyleView(
-                timer = timer,
-                accentA = accentA,
-                accentB = accentB,
-                arcFraction = arcFraction,
-                statusText = statusText,
-                subjectName = subjectName,
-                isFullscreen = isFullscreen,
-                isStudioSplit = timer.clockStyle == ClockStyle.SPLIT_DIGIT
-            )
-        } else {
+        when (timer.clockStyle) {
+            ClockStyle.FLIP_CARD, ClockStyle.SPLIT_DIGIT -> {
+                FlipClockStyleView(
+                    timer = timer,
+                    accentA = accentA,
+                    accentB = accentB,
+                    arcFraction = arcFraction,
+                    statusText = statusText,
+                    subjectName = subjectName,
+                    isFullscreen = isFullscreen,
+                    isStudioSplit = timer.clockStyle == ClockStyle.SPLIT_DIGIT
+                )
+            }
+            ClockStyle.HOURGLASS_SAND -> {
+                HourglassSandClockView(
+                    timer = timer,
+                    accentA = accentA,
+                    accentB = accentB,
+                    arcFraction = arcFraction,
+                    statusText = statusText,
+                    subjectName = subjectName,
+                    dialSize = dialSize,
+                    isFullscreen = isFullscreen,
+                    phaseState = animPhaseState,
+                    pulseState = pulseState
+                )
+            }
+            ClockStyle.LIQUID_MONOLITH -> {
+                LiquidMonolithClockView(
+                    timer = timer,
+                    accentA = accentA,
+                    accentB = accentB,
+                    arcFraction = arcFraction,
+                    statusText = statusText,
+                    subjectName = subjectName,
+                    dialSize = dialSize,
+                    isFullscreen = isFullscreen,
+                    phaseState = animPhaseState,
+                    pulseState = pulseState
+                )
+            }
+            ClockStyle.SOLAR_HORIZON -> {
+                SolarHorizonClockView(
+                    timer = timer,
+                    accentA = accentA,
+                    accentB = accentB,
+                    arcFraction = arcFraction,
+                    statusText = statusText,
+                    subjectName = subjectName,
+                    dialSize = dialSize,
+                    isFullscreen = isFullscreen,
+                    pulseState = pulseState
+                )
+            }
+            else -> {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
@@ -350,7 +450,7 @@ fun InteractiveTimerDial(
 
                 val trackStroke = if (isFullscreen) 12.dp.toPx() else 10.dp.toPx()
                 val progressStroke = if (isFullscreen) 12.dp.toPx() else 10.dp.toPx()
-                val themeTrackColor = if (isFullscreen || colors.isDark) {
+                val themeTrackColor = if (colors.isDark) {
                     Color.White.copy(alpha = 0.16f)
                 } else {
                     Color(0xFF0F172A).copy(alpha = 0.11f)
@@ -416,36 +516,11 @@ fun InteractiveTimerDial(
                         )
                     }
 
-                    ClockStyle.FROST_CHRONO -> {
-                        drawFrostChronoRing(
-                            cx = cx,
-                            cy = cy,
-                            radius = radius,
-                            arcFraction = arcFraction,
-                            trackColor = themeTrackColor,
-                            accentA = accentB,
-                            accentB = Color(0xFFFDE68A),
-                            progressStroke = progressStroke,
-                            showKnob = canDrag || timer.isRunning
-                        )
-                    }
-
-                    ClockStyle.ORBITAL_HORIZON -> {
-                        drawOrbitalHorizonRing(
-                            cx = cx,
-                            cy = cy,
-                            radius = radius,
-                            arcFraction = arcFraction,
-                            trackColor = themeTrackColor,
-                            accentA = accentA,
-                            accentB = accentB,
-                            progressStroke = progressStroke,
-                            pulse = pulse
-                        )
-                    }
-
                     ClockStyle.FLIP_CARD,
-                    ClockStyle.SPLIT_DIGIT -> Unit
+                    ClockStyle.SPLIT_DIGIT,
+                    ClockStyle.HOURGLASS_SAND,
+                    ClockStyle.LIQUID_MONOLITH,
+                    ClockStyle.SOLAR_HORIZON -> Unit
                 }
             }
 
@@ -472,7 +547,7 @@ fun InteractiveTimerDial(
                     text = timer.formattedClock,
                     style = timer.clockFont.toClockTextStyle(
                         fontSize = if (isFullscreen) 60.sp else if (isBoldDial) 52.sp else 48.sp,
-                        color = if (isFullscreen) Color.White else colors.textPrimary
+                        color = colors.textPrimary
                     ).copy(
                         fontWeight = if (isBoldDial) FontWeight.Black else FontWeight.Bold
                     ),
@@ -483,11 +558,12 @@ fun InteractiveTimerDial(
 
                 Text(
                     text = statusText,
-                    color = if (isFullscreen) Color(0xFF94A3B8) else colors.textSecondary,
+                    color = colors.textSecondary,
                     fontSize = if (isFullscreen) 13.sp else 11.5.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1
                 )
+            }
             }
         }
     }
@@ -505,7 +581,7 @@ private fun FlipClockStyleView(
     isStudioSplit: Boolean = false
 ) {
     val colors = StudyFlowTheme.colors
-    val isDarkSurface = isFullscreen || colors.isDark
+    val isDarkSurface = colors.isDark
     val display = timer.formattedClock
     val parts = display.split(":")
     val cardBgTop = when {
@@ -525,7 +601,7 @@ private fun FlipClockStyleView(
         isDarkSurface -> Color.White.copy(alpha = 0.24f)
         else -> colors.cardBorder
     }
-    val textColor = if (isFullscreen) Color.White else colors.textPrimary
+    val textColor = colors.textPrimary
     val tileSize = if (isFullscreen) 84.dp else 70.dp
 
     Column(
@@ -642,7 +718,7 @@ private fun FlipClockStyleView(
         Spacer(modifier = Modifier.height(10.dp))
         Text(
             text = statusText,
-            color = if (isFullscreen) Color(0xFFCBD5E1) else colors.textSecondary,
+            color = colors.textSecondary,
             fontSize = if (isFullscreen) 13.sp else 11.5.sp,
             fontWeight = FontWeight.Medium
         )
@@ -666,8 +742,9 @@ fun ClockStyleMiniPreview(
     val trackColor = if (colors.isDark) Color.White.copy(alpha = 0.18f) else Color(0xFF0F172A).copy(alpha = 0.16f)
     val accentB = when (style) {
         ClockStyle.NEO_GLASS -> Color(0xFF38BDF8)
-        ClockStyle.FROST_CHRONO -> Color(0xFF7DD3FC)
-        ClockStyle.ORBITAL_HORIZON -> Color(0xFFF59E0B)
+        ClockStyle.HOURGLASS_SAND -> Color(0xFFF59E0B)
+        ClockStyle.LIQUID_MONOLITH -> Color(0xFF22D3EE)
+        ClockStyle.SOLAR_HORIZON -> Color(0xFFFB923C)
         ClockStyle.SOFT_HALO -> accentEnd
         else -> accentEnd
     }
@@ -798,28 +875,38 @@ fun ClockStyleMiniPreview(
                 progressStroke = stroke * 0.9f,
                 mini = true
             )
-            ClockStyle.FROST_CHRONO -> drawFrostChronoRing(
-                cx = cx,
-                cy = cy,
-                radius = radius,
-                arcFraction = previewArc,
-                trackColor = trackColor,
-                accentA = accentB,
-                accentB = Color(0xFFFDE68A),
-                progressStroke = stroke * 0.92f,
-                showKnob = true,
+            ClockStyle.HOURGLASS_SAND -> drawHourglassSand(
+                w = size.width,
+                h = size.height,
+                topFill = 0.42f,
+                bottomFill = 0.58f,
+                isRunning = true,
+                phase = phase,
+                glassBorder = if (colors.isDark) Color.White.copy(alpha = 0.34f) else Color(0xFF0F172A).copy(alpha = 0.28f),
+                capColor = if (colors.isDark) Color(0xFFCBD5E1) else Color(0xFF334155),
+                sandTop = accentB,
+                sandBottom = accentStart,
                 mini = true
             )
-            ClockStyle.ORBITAL_HORIZON -> drawOrbitalHorizonRing(
-                cx = cx,
-                cy = cy,
-                radius = radius,
-                arcFraction = previewArc,
-                trackColor = trackColor,
+            ClockStyle.LIQUID_MONOLITH -> drawLiquidMonolith(
+                w = size.width,
+                h = size.height,
+                fillFraction = 0.62f,
+                phase = phase,
+                pulse = pulse,
+                isDark = colors.isDark,
                 accentA = accentStart,
                 accentB = accentB,
-                progressStroke = stroke * 0.88f,
+                mini = true
+            )
+            ClockStyle.SOLAR_HORIZON -> drawSolarHorizonScene(
+                w = size.width,
+                h = size.height,
+                progress = 0.60f,
                 pulse = pulse,
+                isDark = colors.isDark,
+                accentA = accentStart,
+                accentB = accentB,
                 mini = true
             )
             ClockStyle.FLIP_CARD,
@@ -828,105 +915,776 @@ fun ClockStyleMiniPreview(
     }
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFrostChronoRing(
-    cx: Float,
-    cy: Float,
-    radius: Float,
-    arcFraction: Float,
-    trackColor: Color,
+/**
+ * Unique non-circle clock 1: Sculpted architectural glass Sand Hourglass (850 XP).
+ */
+@Composable
+private fun HourglassSandClockView(
+    timer: TimerUiState,
     accentA: Color,
     accentB: Color,
-    progressStroke: Float,
-    showKnob: Boolean,
-    mini: Boolean = false
+    arcFraction: Float,
+    statusText: String,
+    subjectName: String?,
+    dialSize: Dp,
+    isFullscreen: Boolean,
+    phaseState: androidx.compose.runtime.State<Float>,
+    pulseState: androidx.compose.runtime.State<Float>
 ) {
-    // Frosted glass outer bezel + crisp crystal ticks
-    drawCircle(
-        color = accentA.copy(alpha = if (mini) 0.14f else 0.10f),
-        radius = radius * 1.07f,
-        center = Offset(cx, cy),
-        style = Stroke(width = (if (mini) 1.dp else 2.dp).toPx())
-    )
-    drawCircle(
-        color = trackColor,
-        radius = radius,
-        center = Offset(cx, cy),
-        style = Stroke(width = progressStroke)
-    )
-    val tickCount = if (mini) 12 else 24
-    for (i in 0 until tickCount) {
-        val major = i % (tickCount / 4) == 0
-        val angle = (-90.0 + (i * 360.0 / tickCount)) * (PI / 180.0)
-        val innerR = radius * if (major) 0.80f else 0.86f
-        val outerR = radius * 0.92f
-        drawLine(
-            color = if (major) accentB.copy(alpha = 0.78f) else accentA.copy(alpha = 0.34f),
-            start = Offset(cx + cos(angle).toFloat() * innerR, cy + sin(angle).toFloat() * innerR),
-            end = Offset(cx + cos(angle).toFloat() * outerR, cy + sin(angle).toFloat() * outerR),
-            strokeWidth = (if (major && !mini) 2.dp else 1.dp).toPx(),
-            cap = StrokeCap.Round
+    val colors = StudyFlowTheme.colors
+    val isActiveRun = timer.isRunning || timer.isPaused || timer.mode == TimerMode.COUNT_UP
+    val topFill = if (isActiveRun) (1f - arcFraction).coerceIn(0f, 1f) else arcFraction.coerceIn(0.06f, 1f)
+    val bottomFill = if (isActiveRun) arcFraction.coerceIn(0f, 1f) else (1f - arcFraction).coerceIn(0f, 0.94f)
+    val glassBorder = if (colors.isDark) Color.White.copy(alpha = 0.34f) else Color(0xFF0F172A).copy(alpha = 0.28f)
+    val capColor = if (colors.isDark) Color(0xFFE2E8F0) else Color(0xFF1E293B)
+
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        if (!subjectName.isNullOrBlank()) {
+            Text(
+                text = subjectName,
+                color = accentA,
+                fontSize = if (isFullscreen) 13.sp else 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+        }
+
+        Canvas(
+            modifier = Modifier.size(
+                width = dialSize * 0.56f,
+                height = dialSize * if (isFullscreen) 0.58f else 0.54f
+            )
+        ) {
+            drawHourglassSand(
+                w = size.width,
+                h = size.height,
+                topFill = topFill,
+                bottomFill = bottomFill,
+                isRunning = timer.isRunning,
+                phase = phaseState.value,
+                glassBorder = glassBorder,
+                capColor = capColor,
+                sandTop = accentB,
+                sandBottom = accentA,
+                mini = false
+            )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Text(
+            text = timer.formattedClock,
+            style = timer.clockFont.toClockTextStyle(
+                fontSize = if (isFullscreen) 48.sp else 40.sp,
+                color = colors.textPrimary
+            ).copy(fontWeight = FontWeight.ExtraBold),
+            maxLines = 1
         )
-    }
-    val sweep = (arcFraction.coerceIn(0f, 1f) * 360f).coerceAtLeast(2f)
-    drawArc(
-        brush = Brush.sweepGradient(listOf(accentA, accentB, accentA), Offset(cx, cy)),
-        startAngle = -90f,
-        sweepAngle = sweep,
-        useCenter = false,
-        topLeft = Offset(cx - radius, cy - radius),
-        size = Size(radius * 2f, radius * 2f),
-        style = Stroke(width = progressStroke * 0.96f, cap = StrokeCap.Round)
-    )
-    if (showKnob) {
-        drawDialKnob(cx, cy, radius, arcFraction, accentB, mini = mini)
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = statusText,
+            color = colors.textSecondary,
+            fontSize = if (isFullscreen) 12.5.sp else 11.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1
+        )
     }
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawOrbitalHorizonRing(
-    cx: Float,
-    cy: Float,
-    radius: Float,
-    arcFraction: Float,
-    trackColor: Color,
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawHourglassSand(
+    w: Float,
+    h: Float,
+    topFill: Float,
+    bottomFill: Float,
+    isRunning: Boolean,
+    phase: Float,
+    glassBorder: Color,
+    capColor: Color,
+    sandTop: Color,
+    sandBottom: Color,
+    mini: Boolean
+) {
+    val cx = w / 2f
+    val capH = if (mini) h * 0.085f else h * 0.072f
+    val capW = w * 0.82f
+    val bodyTop = capH * 1.15f
+    val bodyBottom = h - capH * 1.15f
+    val bodyH = (bodyBottom - bodyTop).coerceAtLeast(10f)
+    val midY = bodyTop + bodyH / 2f
+    val bulbHalfW = w * 0.34f
+    val neckHalfW = (if (mini) w * 0.055f else w * 0.048f).coerceAtLeast(1.8f)
+
+    // Side structural pillars
+    val pillarXOffset = capW * 0.44f
+    val pillarW = if (mini) 1.3.dp.toPx() else 2.2.dp.toPx()
+    drawLine(
+        color = capColor.copy(alpha = 0.28f),
+        start = Offset(cx - pillarXOffset, bodyTop),
+        end = Offset(cx - pillarXOffset, bodyBottom),
+        strokeWidth = pillarW,
+        cap = StrokeCap.Round
+    )
+    drawLine(
+        color = capColor.copy(alpha = 0.28f),
+        start = Offset(cx + pillarXOffset, bodyTop),
+        end = Offset(cx + pillarXOffset, bodyBottom),
+        strokeWidth = pillarW,
+        cap = StrokeCap.Round
+    )
+
+    // Sculpted top & bottom glass bulb paths
+    val topBulb = Path().apply {
+        moveTo(cx - bulbHalfW, bodyTop)
+        lineTo(cx + bulbHalfW, bodyTop)
+        cubicTo(
+            cx + bulbHalfW, midY - bodyH * 0.16f,
+            cx + neckHalfW * 1.6f, midY - bodyH * 0.08f,
+            cx + neckHalfW, midY
+        )
+        lineTo(cx - neckHalfW, midY)
+        cubicTo(
+            cx - neckHalfW * 1.6f, midY - bodyH * 0.08f,
+            cx - bulbHalfW, midY - bodyH * 0.16f,
+            cx - bulbHalfW, bodyTop
+        )
+        close()
+    }
+    val bottomBulb = Path().apply {
+        moveTo(cx - neckHalfW, midY)
+        lineTo(cx + neckHalfW, midY)
+        cubicTo(
+            cx + neckHalfW * 1.6f, midY + bodyH * 0.08f,
+            cx + bulbHalfW, midY + bodyH * 0.16f,
+            cx + bulbHalfW, bodyBottom
+        )
+        lineTo(cx - bulbHalfW, bodyBottom)
+        cubicTo(
+            cx - bulbHalfW, midY + bodyH * 0.16f,
+            cx - neckHalfW * 1.6f, midY + bodyH * 0.08f,
+            cx - neckHalfW, midY
+        )
+        close()
+    }
+
+    // Subtle glass tint fill
+    drawPath(topBulb, color = glassBorder.copy(alpha = 0.16f))
+    drawPath(bottomBulb, color = glassBorder.copy(alpha = 0.16f))
+
+    // Top sand draining toward the neck
+    val tf = topFill.coerceIn(0f, 1f)
+    if (tf > 0.01f) {
+        clipPath(topBulb) {
+            val topSandSurface = midY - (bodyH * 0.46f * tf)
+            val dip = if (isRunning) bodyH * 0.028f * tf else 0f
+            val sandPath = Path().apply {
+                moveTo(cx - bulbHalfW - 4f, topSandSurface)
+                quadraticTo(cx, topSandSurface + dip, cx + bulbHalfW + 4f, topSandSurface)
+                lineTo(cx + bulbHalfW + 4f, midY + 2f)
+                lineTo(cx - bulbHalfW - 4f, midY + 2f)
+                close()
+            }
+            drawPath(
+                sandPath,
+                brush = Brush.verticalGradient(
+                    colors = listOf(sandTop.copy(alpha = 0.96f), sandBottom.copy(alpha = 0.92f)),
+                    startY = topSandSurface,
+                    endY = midY
+                )
+            )
+        }
+    }
+
+    // Bottom accumulating sand mound
+    val bf = bottomFill.coerceIn(0f, 1f)
+    if (bf > 0.01f) {
+        clipPath(bottomBulb) {
+            val flatTop = bodyBottom - (bodyH * 0.45f * bf)
+            val peakH = if (bf < 0.96f) bodyH * 0.075f * kotlin.math.sin(bf * PI.toFloat()) else 0f
+            val pilePath = Path().apply {
+                moveTo(cx - bulbHalfW - 4f, bodyBottom + 2f)
+                lineTo(cx - bulbHalfW - 4f, flatTop + peakH * 0.35f)
+                quadraticTo(cx, flatTop - peakH, cx + bulbHalfW + 4f, flatTop + peakH * 0.35f)
+                lineTo(cx + bulbHalfW + 4f, bodyBottom + 2f)
+                close()
+            }
+            drawPath(
+                pilePath,
+                brush = Brush.verticalGradient(
+                    colors = listOf(sandBottom.copy(alpha = 0.95f), sandTop.copy(alpha = 0.88f)),
+                    startY = flatTop - peakH,
+                    endY = bodyBottom
+                )
+            )
+        }
+    }
+
+    // Delicate falling sand stream while active
+    if (isRunning && tf > 0.01f) {
+        val streamEnd = (bodyBottom - (bodyH * 0.44f * bf)).coerceAtLeast(midY + 4f)
+        val streamW = if (mini) 1.2.dp.toPx() else 2.2.dp.toPx()
+        drawLine(
+            brush = Brush.verticalGradient(listOf(sandTop, sandBottom), startY = midY, endY = streamEnd),
+            start = Offset(cx, midY),
+            end = Offset(cx, streamEnd),
+            strokeWidth = streamW,
+            cap = StrokeCap.Round
+        )
+        if (!mini) {
+            for (i in 0 until 4) {
+                val p = (phase * 2.2f + i * 0.25f) % 1f
+                val gy = midY + (streamEnd - midY) * p
+                val gx = cx + sin((i * 1.9f + p * 6f).toDouble()).toFloat() * 3.dp.toPx()
+                drawCircle(color = sandTop.copy(alpha = 0.72f * (1f - p * 0.5f)), radius = 1.6.dp.toPx(), center = Offset(gx, gy))
+            }
+        }
+    }
+
+    // Crisp outer glass outlines & specular sheen
+    val glassStroke = Stroke(width = if (mini) 1.2.dp.toPx() else 2.2.dp.toPx())
+    drawPath(topBulb, color = glassBorder, style = glassStroke)
+    drawPath(bottomBulb, color = glassBorder, style = glassStroke)
+    if (!mini) {
+        val sheen = Path().apply {
+            moveTo(cx - bulbHalfW * 0.76f, bodyTop + bodyH * 0.07f)
+            quadraticTo(cx - bulbHalfW * 0.66f, bodyTop + bodyH * 0.28f, cx - neckHalfW * 2.2f, midY - bodyH * 0.07f)
+        }
+        drawPath(sheen, color = Color.White.copy(alpha = 0.42f), style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round))
+    }
+
+    // Brushed top & bottom architectural caps
+    val capRadius = CornerRadius(capH * 0.46f, capH * 0.46f)
+    drawRoundRect(
+        brush = Brush.horizontalGradient(listOf(capColor.copy(alpha = 0.75f), capColor, capColor.copy(alpha = 0.75f))),
+        topLeft = Offset(cx - capW / 2f, 0f),
+        size = Size(capW, capH),
+        cornerRadius = capRadius
+    )
+    drawRoundRect(
+        brush = Brush.horizontalGradient(listOf(capColor.copy(alpha = 0.75f), capColor, capColor.copy(alpha = 0.75f))),
+        topLeft = Offset(cx - capW / 2f, h - capH),
+        size = Size(capW, capH),
+        cornerRadius = capRadius
+    )
+}
+
+/**
+ * Unique non-circle clock 2: Tall architectural glass Liquid Monolith capsule (1150 XP).
+ */
+@Composable
+private fun LiquidMonolithClockView(
+    timer: TimerUiState,
     accentA: Color,
     accentB: Color,
-    progressStroke: Float,
-    pulse: Float,
-    mini: Boolean = false
+    arcFraction: Float,
+    statusText: String,
+    subjectName: String?,
+    dialSize: Dp,
+    isFullscreen: Boolean,
+    phaseState: androidx.compose.runtime.State<Float>,
+    pulseState: androidx.compose.runtime.State<Float>
 ) {
-    // Inner celestial orbit track + outer phase arc + luminous orbiting marker
-    drawCircle(
-        color = trackColor,
-        radius = radius * 0.84f,
-        center = Offset(cx, cy),
-        style = Stroke(width = (if (mini) 1.dp else 1.8.dp).toPx())
+    val colors = StudyFlowTheme.colors
+    val pct = (arcFraction * 100f).roundToInt().coerceIn(0, 100)
+    val tankW = dialSize * if (isFullscreen) 0.60f else 0.62f
+    val tankH = dialSize * if (isFullscreen) 0.84f else 0.82f
+
+    Box(
+        modifier = Modifier.size(width = tankW, height = tankH),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawLiquidMonolith(
+                w = size.width,
+                h = size.height,
+                fillFraction = arcFraction.coerceIn(0.05f, 1f),
+                phase = phaseState.value,
+                pulse = pulseState.value,
+                isDark = colors.isDark,
+                accentA = accentA,
+                accentB = accentB,
+                mini = false
+            )
+        }
+
+        // Top mini % level chip inside tank
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 14.dp)
+                .clip(RoundedCornerShape(50))
+                .background(if (colors.isDark) Color.Black.copy(alpha = 0.34f) else Color.White.copy(alpha = 0.72f))
+                .padding(horizontal = 10.dp, vertical = 3.dp)
+        ) {
+            Text(
+                text = "$pct%",
+                color = colors.textPrimary,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+        }
+
+        // Frosted high-contrast editorial readout floating inside the monolith
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .padding(horizontal = 10.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(
+                    if (colors.isDark) Color(0xFF0A0F1C).copy(alpha = 0.56f)
+                    else Color.White.copy(alpha = 0.78f)
+                )
+                .border(
+                    1.dp,
+                    if (colors.isDark) Color.White.copy(alpha = 0.16f) else Color(0xFF0F172A).copy(alpha = 0.10f),
+                    RoundedCornerShape(18.dp)
+                )
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+        ) {
+            if (!subjectName.isNullOrBlank()) {
+                Text(
+                    text = subjectName,
+                    color = accentA,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+            }
+            Text(
+                text = timer.formattedClock,
+                style = timer.clockFont.toClockTextStyle(
+                    fontSize = if (isFullscreen) 42.sp else 35.sp,
+                    color = colors.textPrimary
+                ).copy(fontWeight = FontWeight.Black),
+                maxLines = 1
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = statusText,
+                color = colors.textSecondary,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLiquidMonolith(
+    w: Float,
+    h: Float,
+    fillFraction: Float,
+    phase: Float,
+    pulse: Float,
+    isDark: Boolean,
+    accentA: Color,
+    accentB: Color,
+    mini: Boolean
+) {
+    val pad = if (mini) w * 0.18f else 2.dp.toPx()
+    val tankLeft = pad
+    val tankTop = if (mini) h * 0.06f else 2.dp.toPx()
+    val tankW = (w - pad * 2f).coerceAtLeast(10f)
+    val tankH = (h - tankTop * 2f).coerceAtLeast(10f)
+    val corner = if (mini) tankW * 0.36f else 32.dp.toPx()
+
+    val tankPath = Path().apply {
+        addRoundRect(
+            androidx.compose.ui.geometry.RoundRect(
+                left = tankLeft,
+                top = tankTop,
+                right = tankLeft + tankW,
+                bottom = tankTop + tankH,
+                cornerRadius = CornerRadius(corner, corner)
+            )
+        )
+    }
+
+    // Translucent glass vessel backdrop
+    drawPath(
+        tankPath,
+        brush = Brush.verticalGradient(
+            if (isDark) listOf(Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.03f))
+            else listOf(Color(0xFF0F172A).copy(alpha = 0.06f), Color(0xFF0F172A).copy(alpha = 0.02f))
+        )
     )
-    drawCircle(
-        color = accentA.copy(alpha = 0.16f + 0.08f * pulse),
-        radius = radius * 1.03f,
-        center = Offset(cx, cy),
-        style = Stroke(width = (if (mini) 1.dp else 1.6.dp).toPx())
-    )
-    val sweep = (arcFraction.coerceIn(0f, 1f) * 360f).coerceAtLeast(2f)
-    drawArc(
-        brush = Brush.linearGradient(
-            listOf(accentA, accentB),
-            start = Offset(cx - radius, cy + radius),
-            end = Offset(cx + radius, cy - radius)
+
+    clipPath(tankPath) {
+        val levelY = tankTop + tankH * (1f - fillFraction.coerceIn(0f, 1f))
+        val amp = if (mini) 2.2.dp.toPx() else 6.5.dp.toPx()
+        val shift = phase * 2f * PI.toFloat()
+        val step = if (mini) 3f else 8f
+
+        // Rear translucent wave
+        val backWave = Path().apply {
+            moveTo(tankLeft, tankTop + tankH + 2f)
+            lineTo(tankLeft, levelY)
+            var x = tankLeft
+            while (x <= tankLeft + tankW + step) {
+                val t = ((x - tankLeft) / tankW) * 2f * PI.toFloat()
+                lineTo(x, levelY + sin(t + shift + 1.5f) * amp)
+                x += step
+            }
+            lineTo(tankLeft + tankW, tankTop + tankH + 2f)
+            close()
+        }
+        drawPath(backWave, color = accentB.copy(alpha = 0.38f))
+
+        // Front vibrant liquid body
+        val frontWave = Path().apply {
+            moveTo(tankLeft, tankTop + tankH + 2f)
+            lineTo(tankLeft, levelY)
+            var x = tankLeft
+            while (x <= tankLeft + tankW + step) {
+                val t = ((x - tankLeft) / tankW) * 2f * PI.toFloat()
+                lineTo(x, levelY + sin(t * 1.1f - shift) * (amp * 0.78f))
+                x += step
+            }
+            lineTo(tankLeft + tankW, tankTop + tankH + 2f)
+            close()
+        }
+        drawPath(
+            frontWave,
+            brush = Brush.verticalGradient(
+                colors = listOf(accentA.copy(alpha = 0.86f), accentB.copy(alpha = 0.72f)),
+                startY = levelY,
+                endY = tankTop + tankH
+            )
+        )
+
+        // Bright meniscus crest line along liquid surface
+        val crest = Path().apply {
+            var x = tankLeft
+            var first = true
+            while (x <= tankLeft + tankW + step) {
+                val t = ((x - tankLeft) / tankW) * 2f * PI.toFloat()
+                val y = levelY + sin(t * 1.1f - shift) * (amp * 0.78f)
+                if (first) {
+                    moveTo(x, y)
+                    first = false
+                } else {
+                    lineTo(x, y)
+                }
+                x += step
+            }
+        }
+        drawPath(
+            crest,
+            color = Color.White.copy(alpha = 0.55f + 0.15f * pulse),
+            style = Stroke(width = if (mini) 1.dp.toPx() else 2.2.dp.toPx(), cap = StrokeCap.Round)
+        )
+
+        // Subtle rising micro-bubbles inside tank
+        val count = if (mini) 2 else 6
+        for (i in 0 until count) {
+            val bp = (phase * (0.65f + (i % 3) * 0.15f) + i * 0.21f) % 1f
+            val bx = tankLeft + tankW * (0.18f + ((i * 37) % 64) / 100f)
+            val by = (tankTop + tankH) - (tankH * fillFraction * bp)
+            if (by > levelY + 4f) {
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.36f * (1f - bp * 0.45f)),
+                    radius = (if (mini) 1.3.dp else (1.8f + (i % 3) * 1.1f).dp).toPx(),
+                    center = Offset(bx, by)
+                )
+            }
+        }
+
+        // Precision measurement ticks on the left inner edge
+        val ticks = if (mini) 3 else 7
+        for (i in 1..ticks) {
+            val frac = i.toFloat() / (ticks + 1).toFloat()
+            val ty = tankTop + tankH * (1f - frac)
+            val isMajor = !mini && (i == 2 || i == 4 || i == 6)
+            drawLine(
+                color = if (isDark) Color.White.copy(alpha = if (isMajor) 0.55f else 0.24f)
+                else Color(0xFF0F172A).copy(alpha = if (isMajor) 0.45f else 0.18f),
+                start = Offset(tankLeft + if (mini) 2.dp.toPx() else 7.dp.toPx(), ty),
+                end = Offset(tankLeft + if (mini) 5.dp.toPx() else if (isMajor) 20.dp.toPx() else 13.dp.toPx(), ty),
+                strokeWidth = if (isMajor) 1.8.dp.toPx() else 1.1.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+        }
+
+        // Vertical specular glass streak
+        drawRoundRect(
+            brush = Brush.verticalGradient(listOf(Color.White.copy(alpha = if (isDark) 0.22f else 0.48f), Color.Transparent)),
+            topLeft = Offset(tankLeft + tankW * 0.78f, tankTop + tankH * 0.08f),
+            size = Size(if (mini) 2.dp.toPx() else 6.dp.toPx(), tankH * 0.52f),
+            cornerRadius = CornerRadius(6f, 6f)
+        )
+    }
+
+    // Crisp outer monolith frame
+    drawPath(
+        tankPath,
+        brush = Brush.verticalGradient(
+            listOf(
+                if (isDark) Color.White.copy(alpha = 0.40f) else Color(0xFF0F172A).copy(alpha = 0.24f),
+                accentA.copy(alpha = 0.55f)
+            )
         ),
-        startAngle = -90f,
-        sweepAngle = sweep,
-        useCenter = false,
-        topLeft = Offset(cx - radius, cy - radius),
-        size = Size(radius * 2f, radius * 2f),
-        style = Stroke(width = progressStroke, cap = StrokeCap.Round)
+        style = Stroke(width = if (mini) 1.3.dp.toPx() else 2.2.dp.toPx())
     )
-    val satAngle = (-90.0 + arcFraction.coerceIn(0f, 1f) * 360.0) * (PI / 180.0)
-    val sx = cx + cos(satAngle).toFloat() * (radius * 0.84f)
-    val sy = cy + sin(satAngle).toFloat() * (radius * 0.84f)
-    drawCircle(color = accentB.copy(alpha = 0.35f), radius = (if (mini) 3.6.dp else 7.dp).toPx(), center = Offset(sx, sy))
-    drawCircle(color = Color.White, radius = (if (mini) 1.8.dp else 3.2.dp).toPx(), center = Offset(sx, sy))
-    drawDialKnob(cx, cy, radius, arcFraction, accentA, mini = mini)
+}
+
+/**
+ * Unique non-circle clock 3: Panoramic Solar Horizon card with moving sun arc & layered ridges (1450 XP).
+ */
+@Composable
+private fun SolarHorizonClockView(
+    timer: TimerUiState,
+    accentA: Color,
+    accentB: Color,
+    arcFraction: Float,
+    statusText: String,
+    subjectName: String?,
+    dialSize: Dp,
+    isFullscreen: Boolean,
+    pulseState: androidx.compose.runtime.State<Float>
+) {
+    val colors = StudyFlowTheme.colors
+    val cardW = dialSize * 0.98f
+    val cardH = dialSize * if (isFullscreen) 0.78f else 0.78f
+    val shape = RoundedCornerShape(26.dp)
+
+    Column(
+        modifier = Modifier
+            .size(width = cardW, height = cardH)
+            .clip(shape)
+            .background(
+                if (colors.isDark) Color(0xFF0B1221).copy(alpha = 0.86f)
+                else Color.White.copy(alpha = 0.88f)
+            )
+            .border(
+                1.4.dp,
+                if (colors.isDark) accentB.copy(alpha = 0.34f) else Color(0xFF0F172A).copy(alpha = 0.14f),
+                shape
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        // Panoramic sky + sun arc + layered mountain ridges
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(0.56f)
+        ) {
+            drawSolarHorizonScene(
+                w = size.width,
+                h = size.height,
+                progress = arcFraction.coerceIn(0f, 1f),
+                pulse = pulseState.value,
+                isDark = colors.isDark,
+                accentA = accentA,
+                accentB = accentB,
+                mini = false
+            )
+        }
+
+        // Crisp lower chamber with oversized editorial readout + horizontal progress ruler
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(0.44f)
+                .padding(horizontal = 18.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = subjectName?.takeIf { it.isNotBlank() } ?: statusText,
+                    color = accentA,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${(arcFraction * 100f).roundToInt().coerceIn(0, 100)}%",
+                    color = colors.textSecondary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+
+            Text(
+                text = timer.formattedClock,
+                style = timer.clockFont.toClockTextStyle(
+                    fontSize = if (isFullscreen) 48.sp else 40.sp,
+                    color = colors.textPrimary
+                ).copy(fontWeight = FontWeight.Black),
+                maxLines = 1
+            )
+
+            // Graduated horizontal progress ruler
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(14.dp)
+            ) {
+                val y = size.height / 2f
+                val trackColor = if (colors.isDark) Color.White.copy(alpha = 0.16f) else Color(0xFF0F172A).copy(alpha = 0.12f)
+                drawLine(
+                    color = trackColor,
+                    start = Offset(0f, y),
+                    end = Offset(size.width, y),
+                    strokeWidth = 4.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+                val fillW = (size.width * arcFraction.coerceIn(0f, 1f)).coerceAtLeast(4f)
+                drawLine(
+                    brush = Brush.horizontalGradient(listOf(accentA, accentB)),
+                    start = Offset(0f, y),
+                    end = Offset(fillW, y),
+                    strokeWidth = 4.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+                for (i in 0..4) {
+                    val tx = size.width * (i / 4f)
+                    drawLine(
+                        color = trackColor.copy(alpha = 0.7f),
+                        start = Offset(tx, y - 5.dp.toPx()),
+                        end = Offset(tx, y + 5.dp.toPx()),
+                        strokeWidth = 1.dp.toPx()
+                    )
+                }
+                drawCircle(color = accentB.copy(alpha = 0.35f), radius = 7.dp.toPx(), center = Offset(fillW, y))
+                drawCircle(color = Color.White, radius = 3.2.dp.toPx(), center = Offset(fillW, y))
+            }
+        }
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSolarHorizonScene(
+    w: Float,
+    h: Float,
+    progress: Float,
+    pulse: Float,
+    isDark: Boolean,
+    accentA: Color,
+    accentB: Color,
+    mini: Boolean
+) {
+    // Atmospheric sky gradient
+    drawRect(
+        brush = Brush.verticalGradient(
+            if (isDark) listOf(Color(0xFF0F172A), Color(0xFF1E293B), accentB.copy(alpha = 0.34f))
+            else listOf(Color(0xFFDBEAFE), Color(0xFFFEF3C7), accentB.copy(alpha = 0.35f))
+        ),
+        size = Size(w, h)
+    )
+
+    // Delicate stars on dark themes
+    if (isDark && !mini) {
+        val stars = listOf(0.14f to 0.22f, 0.28f to 0.14f, 0.74f to 0.18f, 0.86f to 0.28f, 0.50f to 0.12f)
+        stars.forEach { (sx, sy) ->
+            drawCircle(
+                color = Color.White.copy(alpha = 0.42f + 0.25f * pulse),
+                radius = 1.5.dp.toPx(),
+                center = Offset(w * sx, h * sy)
+            )
+        }
+    }
+
+    // Arched solar trajectory across sky
+    val horizonY = h * 0.76f
+    val arcMarginX = w * 0.12f
+    val arcSpan = w - arcMarginX * 2f
+    val peakRise = h * 0.52f
+    val dashPath = Path().apply {
+        moveTo(arcMarginX, horizonY)
+        quadraticTo(w / 2f, horizonY - peakRise * 1.42f, arcMarginX + arcSpan, horizonY)
+    }
+    drawPath(
+        dashPath,
+        color = if (isDark) Color.White.copy(alpha = 0.24f) else Color(0xFF0F172A).copy(alpha = 0.18f),
+        style = Stroke(
+            width = if (mini) 1.dp.toPx() else 1.6.dp.toPx(),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(if (mini) 4f else 10f, if (mini) 3f else 8f))
+        )
+    )
+
+    // Sun position along quadratic Bézier orbit curve
+    val t = progress.coerceIn(0f, 1f)
+    val oneMinusT = 1f - t
+    val p0x = arcMarginX
+    val p0y = horizonY
+    val p1x = w / 2f
+    val p1y = horizonY - peakRise * 1.42f
+    val p2x = arcMarginX + arcSpan
+    val p2y = horizonY
+    val sunX = oneMinusT * oneMinusT * p0x + 2f * oneMinusT * t * p1x + t * t * p2x
+    val sunY = oneMinusT * oneMinusT * p0y + 2f * oneMinusT * t * p1y + t * t * p2y
+
+    drawCircle(
+        brush = Brush.radialGradient(
+            listOf(Color(0xFFFDE68A).copy(alpha = 0.65f), accentB.copy(alpha = 0.20f), Color.Transparent),
+            center = Offset(sunX, sunY),
+            radius = if (mini) h * 0.34f else 28.dp.toPx() + 6.dp.toPx() * pulse
+        ),
+        radius = if (mini) h * 0.34f else 28.dp.toPx() + 6.dp.toPx() * pulse,
+        center = Offset(sunX, sunY)
+    )
+    drawCircle(
+        color = Color(0xFFFDE68A),
+        radius = if (mini) 4.dp.toPx() else 9.dp.toPx(),
+        center = Offset(sunX, sunY)
+    )
+    drawCircle(
+        color = Color.White,
+        radius = if (mini) 2.dp.toPx() else 4.2.dp.toPx(),
+        center = Offset(sunX, sunY)
+    )
+
+    // Layered architectural mountain ridges
+    val backRidge = Path().apply {
+        moveTo(0f, h)
+        lineTo(0f, horizonY + h * 0.04f)
+        lineTo(w * 0.22f, horizonY - h * 0.14f)
+        lineTo(w * 0.44f, horizonY + h * 0.02f)
+        lineTo(w * 0.68f, horizonY - h * 0.20f)
+        lineTo(w * 0.88f, horizonY + h * 0.01f)
+        lineTo(w, horizonY - h * 0.06f)
+        lineTo(w, h)
+        close()
+    }
+    drawPath(
+        backRidge,
+        color = if (isDark) Color(0xFF1E293B).copy(alpha = 0.90f) else accentA.copy(alpha = 0.26f)
+    )
+
+    val frontRidge = Path().apply {
+        moveTo(0f, h)
+        lineTo(0f, horizonY + h * 0.08f)
+        lineTo(w * 0.32f, horizonY - h * 0.06f)
+        lineTo(w * 0.56f, horizonY + h * 0.10f)
+        lineTo(w * 0.82f, horizonY - h * 0.04f)
+        lineTo(w, horizonY + h * 0.12f)
+        lineTo(w, h)
+        close()
+    }
+    drawPath(
+        frontRidge,
+        color = if (isDark) Color(0xFF0F172A) else accentA.copy(alpha = 0.46f)
+    )
+
+    // Warm horizon rim hairline
+    drawLine(
+        brush = Brush.horizontalGradient(listOf(Color.Transparent, accentB.copy(alpha = 0.72f), Color.Transparent)),
+        start = Offset(0f, h - 1f),
+        end = Offset(w, h - 1f),
+        strokeWidth = if (mini) 1.dp.toPx() else 1.8.dp.toPx()
+    )
 }
 
 private fun offsetToAngleDeg(offset: Offset, cx: Float, cy: Float): Float {

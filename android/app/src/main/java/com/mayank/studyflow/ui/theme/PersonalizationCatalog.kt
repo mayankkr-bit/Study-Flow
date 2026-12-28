@@ -146,8 +146,9 @@ object PersonalizationCatalog {
 
     const val NEW_YEAR_2027_BUNDLE_ID = "ny_2027_bundle"
     const val NEW_YEAR_2027_THEME_ID = "midnight_gold_2027"
+    const val NEW_YEAR_2027_LIGHT_THEME_ID = "frost_gold_light_2027"
     const val NEW_YEAR_2027_ACCENT_ID = "champagne_gold_2027"
-    const val NEW_YEAR_2027_CLOCK_STYLE_KEY = "frost_chrono"
+    const val NEW_YEAR_2027_CLOCK_STYLE_KEY = "solar_horizon"
     // 2027-01-10T23:59:59+05:30
     const val NEW_YEAR_2027_DEADLINE_MS = 1799605799000L
     const val NEW_YEAR_2027_COST_XP = 1200
@@ -166,8 +167,9 @@ object PersonalizationCatalog {
         SurfacePaletteSpec("obsidian_pro", "Obsidian Pro", true, 0xFF0A0A0CL, 0xFF141114L, 0xDF16161AL, 0xEE1F1F26L, 0xFF0C0C0FL, 0),
         SurfacePaletteSpec("aurora_slate", "Aurora Slate", true, 0xFF0B1220L, 0xFF101D33L, 0xDC142238L, 0xEC1B2C47L, 0xFF0D1626L, 950),
         SurfacePaletteSpec("midnight_forest", "Midnight Forest", true, 0xFF071310L, 0xFF0E231DL, 0xDC112922L, 0xEC17362DL, 0xFF091814L, 1250),
-        // Limited Edition New Year 2027: Midnight Frost 2027
-        SurfacePaletteSpec(NEW_YEAR_2027_THEME_ID, "Midnight Frost 2027", true, 0xFF060B16L, 0xFF0D1628L, 0xD9131F36L, 0xEC1A2945L, 0xFF091120L, NEW_YEAR_2027_COST_XP)
+        // Limited Edition New Year 2027: Dark (Midnight Frost) + Light (Frost Gold)
+        SurfacePaletteSpec(NEW_YEAR_2027_THEME_ID, "Midnight Frost 2027", true, 0xFF060B16L, 0xFF0D1628L, 0xD9131F36L, 0xEC1A2945L, 0xFF091120L, NEW_YEAR_2027_COST_XP),
+        SurfacePaletteSpec(NEW_YEAR_2027_LIGHT_THEME_ID, "Frost Gold Light 2027", false, 0xFFF4F8FFL, 0xFFE9F1FCL, 0xF2FFFFFFL, 0xFFFFFFFFL, 0xFFECF3FDL, NEW_YEAR_2027_COST_XP)
     )
 
     // Curated High-Contrast Multi-Stop Gradient Accents matching the flagship themes
@@ -199,7 +201,8 @@ object PersonalizationCatalog {
         WallpaperSpec("aurora_slate", "Aurora Slate", WallpaperMotif.AURORA_PEAKS, 0xFF09101DL, 0xFF10243AL, 0xFF080E18L, 0xFF14B8A6L, 0xFF6366F1L, true, false, 950),
         WallpaperSpec("celestial_peak", "Celestial Peak", WallpaperMotif.STARFIELD, 0xFF09081AL, 0xFF17133BL, 0xFF060612L, 0xFFA78BFAL, 0xFF38BDF8L, true, false, 1150),
         WallpaperSpec("midnight_forest", "Midnight Forest", WallpaperMotif.AURORA_PEAKS, 0xFF06110EL, 0xFF0D2820L, 0xFF050E0BL, 0xFF10B981L, 0xFF059669L, true, false, 1250),
-        WallpaperSpec(NEW_YEAR_2027_THEME_ID, "Midnight Frost 2027", WallpaperMotif.WINTER_FROST, 0xFF060B16L, 0xFF0D1628L, 0xFF050A14L, 0xFFF59E0BL, 0xFF7DD3FCL, true, false, NEW_YEAR_2027_COST_XP)
+        WallpaperSpec(NEW_YEAR_2027_THEME_ID, "Midnight Frost 2027", WallpaperMotif.WINTER_FROST, 0xFF060B16L, 0xFF0D1628L, 0xFF050A14L, 0xFFF59E0BL, 0xFF7DD3FCL, true, false, NEW_YEAR_2027_COST_XP),
+        WallpaperSpec(NEW_YEAR_2027_LIGHT_THEME_ID, "Frost Gold Light 2027", WallpaperMotif.WINTER_FROST, 0xFFF6FAFFL, 0xFFE8F1FDL, 0xFFFFF8EBL, 0xFFD97706L, 0xFF0284C7L, true, true, NEW_YEAR_2027_COST_XP)
     )
 
     // Cohesive Complete Looks (Default fresh-install = Crimson Editorial LIGHT mode!)
@@ -218,7 +221,11 @@ object PersonalizationCatalog {
         BuddyDesignSpec("classic_bot", "Classic Bot", "Rounded visor companion", 0),
         BuddyDesignSpec("winter_scarf", "Winter Scarf", "Cozy knit scarf & frost beanie", 0),
         BuddyDesignSpec("academic_owl", "Academic Owl", "Wise tufts & scholar frame", 0),
-        BuddyDesignSpec("minimal_orb", "Minimal Orb", "Pure floating focus core", 0)
+        BuddyDesignSpec("minimal_orb", "Minimal Orb", "Pure floating focus core", 0),
+        BuddyDesignSpec("samurai_helm", "Ronin Bot", "Crescent crest & shogun visor", 0),
+        BuddyDesignSpec("astronaut_helm", "Astro Buddy", "Domed helmet & space antenna", 0),
+        BuddyDesignSpec("wizard_hat", "Scholar Mage", "Starry pointed hat & gold band", 0),
+        BuddyDesignSpec("cat_ears", "Focus Neko", "Pointed ears & collar bell", 0)
     )
 
     // Crisp Cohesive Study Buddy Color Skins (independent of design silhouette)
@@ -439,17 +446,20 @@ object PersonalizationCatalog {
         if (isNewYearSetAvailable(p, nowMs)) COMPLETE_LOOKS
         else COMPLETE_LOOKS.filterNot { it.id == NEW_YEAR_2027_BUNDLE_ID }
 
+    fun isNewYearThemeId(id: String): Boolean =
+        id == NEW_YEAR_2027_THEME_ID || id == NEW_YEAR_2027_LIGHT_THEME_ID
+
     fun availablePalettesFor(p: PersonalizationState, nowMs: Long = System.currentTimeMillis()): List<SurfacePaletteSpec> =
-        if (isNewYearSetAvailable(p, nowMs) || p.unlockedPalettes.contains(NEW_YEAR_2027_THEME_ID)) PALETTES
-        else PALETTES.filterNot { it.id == NEW_YEAR_2027_THEME_ID }
+        if (isNewYearSetAvailable(p, nowMs) || p.unlockedPalettes.contains(NEW_YEAR_2027_THEME_ID) || p.unlockedPalettes.contains(NEW_YEAR_2027_LIGHT_THEME_ID)) PALETTES
+        else PALETTES.filterNot { isNewYearThemeId(it.id) }
 
     fun availableAccentsFor(p: PersonalizationState, nowMs: Long = System.currentTimeMillis()): List<AccentSwatchSpec> =
         if (isNewYearSetAvailable(p, nowMs) || p.unlockedAccents.contains(NEW_YEAR_2027_ACCENT_ID)) ACCENTS
         else ACCENTS.filterNot { it.id == NEW_YEAR_2027_ACCENT_ID }
 
     fun availableWallpapersFor(p: PersonalizationState, nowMs: Long = System.currentTimeMillis()): List<WallpaperSpec> =
-        if (isNewYearSetAvailable(p, nowMs) || p.unlockedWallpapers.contains(NEW_YEAR_2027_THEME_ID)) WALLPAPERS
-        else WALLPAPERS.filterNot { it.id == NEW_YEAR_2027_THEME_ID }
+        if (isNewYearSetAvailable(p, nowMs) || p.unlockedWallpapers.contains(NEW_YEAR_2027_THEME_ID) || p.unlockedWallpapers.contains(NEW_YEAR_2027_LIGHT_THEME_ID)) WALLPAPERS
+        else WALLPAPERS.filterNot { isNewYearThemeId(it.id) }
 
     fun availableBuddySkinsFor(p: PersonalizationState, nowMs: Long = System.currentTimeMillis()): List<BuddySkinSpec> =
         if (isNewYearSetAvailable(p, nowMs) || p.unlockedSkins.contains(NEW_YEAR_2027_THEME_ID)) BUDDY_SKINS

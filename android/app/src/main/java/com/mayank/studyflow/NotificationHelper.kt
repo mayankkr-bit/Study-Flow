@@ -20,6 +20,7 @@ object NotificationHelper {
     private const val PREFS_NAME = "studyflow_reminders_prefs"
     private const val KEY_REMINDERS_JSON = "reminders_json"
     private const val KEY_SCHEDULED_IDS = "scheduled_request_codes"
+    const val EXTRA_ACTION_ROUTE = "sf_action_route"
 
     fun hasNotificationPermission(context: Context): Boolean {
         return try {
@@ -41,7 +42,8 @@ object NotificationHelper {
         title: String,
         body: String,
         tag: String = "",
-        channelId: String = StudyFlowApp.CHANNEL_ALERTS
+        channelId: String = StudyFlowApp.CHANNEL_ALERTS,
+        actionRoute: String = ""
     ) {
         if (!hasNotificationPermission(context)) return
 
@@ -50,10 +52,14 @@ object NotificationHelper {
 
         val launchIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            if (actionRoute.isNotBlank()) {
+                putExtra(EXTRA_ACTION_ROUTE, actionRoute.trim())
+            }
         }
+        val requestCode = if (actionRoute.isNotBlank()) actionRoute.hashCode() else 0
         val contentIntent = PendingIntent.getActivity(
             context,
-            0,
+            requestCode,
             launchIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )

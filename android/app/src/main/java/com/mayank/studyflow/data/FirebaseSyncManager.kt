@@ -90,6 +90,15 @@ data class RemoteProfilePayload(
     val updatedAtMs: Long
 )
 
+@Immutable
+data class RemoteAnnouncement(
+    val id: String,
+    val title: String,
+    val message: String,
+    val ctaText: String? = null,
+    val actionRoute: String? = null
+)
+
 class LegacyGoogleSignInRequiredException(
     message: String,
     cause: Throwable? = null
@@ -1843,6 +1852,66 @@ class FirebaseSyncManager(context: Context) {
         }
     }
 
+    private fun announcementPrefs() =
+        appContext.getSharedPreferences(ANNOUNCEMENT_PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun getDismissedAnnouncementId(): String? = runCatching {
+        announcementPrefs().getString(KEY_DISMISSED_ANNOUNCEMENT_ID, null)?.takeIf { it.isNotBlank() }
+    }.getOrNull()
+
+    fun isAnnouncementDismissed(id: String): Boolean {
+        if (id.isBlank()) return true
+        return getDismissedAnnouncementId() == id
+    }
+
+    fun dismissAnnouncement(id: String) {
+        if (id.isBlank()) return
+        runCatching {
+            announcementPrefs()
+                .edit()
+                .putString(KEY_DISMISSED_ANNOUNCEMENT_ID, id.trim())
+                .apply()
+        }
+    }
+
+    /**
+     * Lightweight single-document read for live remote announcements (`app_config/announcement`).
+     * Returns null silently when disabled, already dismissed, missing, offline, or unconfigured.
+     */
+    suspend fun fetchRemoteAnnouncement(): RemoteAnnouncement? {
+        if (!isConfigured()) return null
+        val db = firestoreDb() ?: return null
+        return try {
+            val snap = withContext(Dispatchers.IO) {
+                db.collection(APP_CONFIG_COLLECTION)
+                    .document(ANNOUNCEMENT_DOC_ID)
+                    .get()
+                    .awaitTask()
+            }
+            if (!snap.exists()) return null
+            val enabled = snap.getBoolean("enabled") ?: false
+            if (!enabled) return null
+            val id = snap.getString("id")?.trim().orEmpty()
+            if (id.isBlank() || isAnnouncementDismissed(id)) return null
+            val title = snap.getString("title")?.trim().orEmpty().take(120)
+            val message = snap.getString("message")?.trim().orEmpty().take(360)
+            if (title.isBlank() && message.isBlank()) return null
+            val ctaText = snap.getString("ctaText")?.trim()?.takeIf { it.isNotBlank() }?.take(32)
+            val actionRoute = snap.getString("actionRoute")?.trim()?.takeIf { it.isNotBlank() }?.take(48)
+            RemoteAnnouncement(
+                id = id,
+                title = title.ifBlank { "Announcement" },
+                message = message,
+                ctaText = ctaText,
+                actionRoute = actionRoute
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
     /**
      * Dependency-free coroutine adapter for Google Play Services `Task<T>`.
      */
@@ -1860,6 +1929,10 @@ class FirebaseSyncManager(context: Context) {
 
     companion object {
         private const val SYNC_PREFS_NAME = "studyflow_cloud_sync_prefs"
+        private const val ANNOUNCEMENT_PREFS_NAME = "studyflow_announcements_prefs"
+        private const val KEY_DISMISSED_ANNOUNCEMENT_ID = "dismissed_announcement_id"
+        private const val APP_CONFIG_COLLECTION = "app_config"
+        private const val ANNOUNCEMENT_DOC_ID = "announcement"
         private const val KEY_LAST_SYNCED_PREFIX = "last_synced_ms_"
         private const val KEY_LAST_SIGNED_IN_UID = "last_signed_in_uid"
         private const val KEY_DIRTY_UID = "dirty_for_uid"

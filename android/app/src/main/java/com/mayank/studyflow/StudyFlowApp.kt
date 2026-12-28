@@ -9,6 +9,7 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreSettings
 import com.google.firebase.firestore.PersistentCacheSettings
+import com.google.firebase.messaging.FirebaseMessaging
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -32,6 +33,9 @@ class StudyFlowApp : Application() {
                     .setLocalCacheSettings(PersistentCacheSettings.newBuilder().build())
                     .build()
                 FirebaseFirestore.getInstance().firestoreSettings = settings
+                runCatching {
+                    FirebaseMessaging.getInstance().subscribeToTopic(TOPIC_ALL_USERS)
+                }
             }
         } catch (_: Throwable) {
             // Stay safely in offline mode if google-services.json is missing or Firestore already started
@@ -75,9 +79,20 @@ class StudyFlowApp : Application() {
                 lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
             }
 
+            val announcementsChannel = NotificationChannel(
+                CHANNEL_ANNOUNCEMENTS,
+                "Announcements",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Live updates, events, and announcements from StudyFlow."
+                enableVibration(true)
+                setShowBadge(true)
+            }
+
             manager.createNotificationChannel(remindersChannel)
             manager.createNotificationChannel(alertsChannel)
             manager.createNotificationChannel(timerChannel)
+            manager.createNotificationChannel(announcementsChannel)
         } catch (_: Throwable) {
             // Never crash cold launch due to notification channel OEM quirks
         }
@@ -87,6 +102,8 @@ class StudyFlowApp : Application() {
         const val CHANNEL_REMINDERS = "studyflow_reminders"
         const val CHANNEL_ALERTS = "studyflow_alerts"
         const val CHANNEL_TIMER = "studyflow_timer"
+        const val CHANNEL_ANNOUNCEMENTS = "studyflow_announcements"
+        const val TOPIC_ALL_USERS = "all_users"
     }
 }
 

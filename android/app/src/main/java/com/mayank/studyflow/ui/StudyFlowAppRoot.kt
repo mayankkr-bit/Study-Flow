@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Event
@@ -69,6 +70,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -81,6 +83,7 @@ import com.mayank.studyflow.data.ClockFont
 import com.mayank.studyflow.data.ClockStyle
 import com.mayank.studyflow.data.EnergyLevel
 import com.mayank.studyflow.data.FocusTaskOption
+import com.mayank.studyflow.data.RemoteAnnouncement
 import com.mayank.studyflow.data.StudyBlock
 import com.mayank.studyflow.data.StudyFlowUiState
 import com.mayank.studyflow.data.StudyTab
@@ -265,6 +268,10 @@ fun StudyFlowAppRoot(
     onConfirmLanguageSelection: (String) -> Unit = onSelectLanguage,
     onTogglePinTop3Task: (String) -> Boolean = { false },
     quickAddFocusTrigger: Int = 0,
+    remoteAnnouncement: RemoteAnnouncement? = null,
+    onDismissRemoteAnnouncement: (String) -> Unit = {},
+    pendingActionRoute: String? = null,
+    onConsumePendingActionRoute: () -> Unit = {},
     bannerContent: @Composable () -> Unit
 ) {
     val appStrings = remember(state.personalization.languageCode) {
@@ -363,6 +370,49 @@ fun StudyFlowAppRoot(
         var xpRulesDialogOpen by remember { mutableStateOf(false) }
         var nyBundleDialogOpen by remember { mutableStateOf(false) }
         var nyBundleNotice by remember { mutableStateOf<String?>(null) }
+        var requestedMoreSection by remember { mutableStateOf<String?>(null) }
+        val handleActionRoute: (String?) -> Unit = { rawRoute ->
+            when (rawRoute?.trim()?.lowercase()) {
+                "shop", "quests", "store" -> {
+                    requestedMoreSection = "shop"
+                    onSelectTab(StudyTab.MORE)
+                }
+                "themes", "appearance", "look", "looks" -> {
+                    requestedMoreSection = "themes"
+                    onSelectTab(StudyTab.MORE)
+                }
+                "clocks", "clock" -> {
+                    requestedMoreSection = "clocks"
+                    onSelectTab(StudyTab.MORE)
+                }
+                "sound", "audio", "chime" -> {
+                    requestedMoreSection = "sound"
+                    onSelectTab(StudyTab.MORE)
+                }
+                "settings", "language" -> {
+                    requestedMoreSection = "settings"
+                    onSelectTab(StudyTab.MORE)
+                }
+                "account", "sync", "profile" -> {
+                    requestedMoreSection = "account"
+                    onSelectTab(StudyTab.MORE)
+                }
+                "more" -> onSelectTab(StudyTab.MORE)
+                "timer", "focus" -> onSelectTab(StudyTab.TIMER)
+                "tasks", "task" -> onSelectTab(StudyTab.TASKS)
+                "plan", "planner" -> onSelectTab(StudyTab.PLAN)
+                "insights", "stats" -> onSelectTab(StudyTab.INSIGHTS)
+                "calendar", "exams" -> onSelectTab(StudyTab.CALENDAR)
+                else -> Unit
+            }
+        }
+        LaunchedEffect(pendingActionRoute) {
+            if (!pendingActionRoute.isNullOrBlank()) {
+                handleActionRoute(pendingActionRoute)
+                onConsumePendingActionRoute()
+            }
+        }
+        val remoteBannerVisible = remoteAnnouncement != null && !state.timer.isFullscreen
         val nyBannerVisible = PersonalizationCatalog.isNewYearBannerActive(state.personalization) &&
             !state.timer.isFullscreen
         val upcomingExamAlert = remember(state.planner.targets, state.todayMinutes, state.insights.thisWeekReport.dateRangeLabel) {
@@ -589,6 +639,120 @@ fun StudyFlowAppRoot(
                                             tint = colors.textSecondary,
                                             modifier = Modifier.size(16.dp)
                                         )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Live remote announcement banner (Firestore: app_config/announcement)
+                        androidx.compose.animation.AnimatedVisibility(visible = remoteBannerVisible) {
+                            remoteAnnouncement?.let { ann ->
+                                val hasCta = !ann.ctaText.isNullOrBlank()
+                                val hasRoute = !ann.actionRoute.isNullOrBlank()
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = if (colors.isLight) Color(0xFFFFFFFF).copy(alpha = 0.94f) else colors.cardSurface.copy(alpha = 0.94f),
+                                    border = BorderStroke(1.dp, colors.accentStart.copy(alpha = 0.55f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .then(
+                                            if (hasRoute) {
+                                                Modifier.clickable {
+                                                    hapticsHelper.tap()
+                                                    handleActionRoute(ann.actionRoute)
+                                                }
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(28.dp)
+                                                .clip(RoundedCornerShape(9.dp))
+                                                .background(colors.accentStart.copy(alpha = 0.16f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Campaign,
+                                                contentDescription = null,
+                                                tint = colors.accentStart,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(1.dp)
+                                        ) {
+                                            if (ann.title.isNotBlank()) {
+                                                Text(
+                                                    text = ann.title,
+                                                    color = colors.textPrimary,
+                                                    fontSize = 11.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    lineHeight = 14.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            if (ann.message.isNotBlank()) {
+                                                Text(
+                                                    text = ann.message,
+                                                    color = colors.textSecondary,
+                                                    fontSize = 10.5.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    lineHeight = 13.5.sp,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                        if (hasCta) {
+                                            Surface(
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = colors.accentStart,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .clickable {
+                                                        hapticsHelper.tap()
+                                                        handleActionRoute(ann.actionRoute)
+                                                    }
+                                            ) {
+                                                Text(
+                                                    text = ann.ctaText.orEmpty(),
+                                                    color = Color.White,
+                                                    fontSize = 10.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                                )
+                                            }
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .size(26.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .clickable {
+                                                    hapticsHelper.tap()
+                                                    onDismissRemoteAnnouncement(ann.id)
+                                                },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Close,
+                                                contentDescription = strings.commonClose,
+                                                tint = colors.textSecondary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -869,6 +1033,8 @@ fun StudyFlowAppRoot(
                                     onCheckForUpdates = onCheckForUpdates,
                                     onResetAllData = onResetAllData,
                                     onWatchXpAd = onWatchXpAd,
+                                    requestedSection = requestedMoreSection,
+                                    onConsumeRequestedSection = { requestedMoreSection = null },
                                     onShowToast = { toastMessage = it }
                                 )
                             }
@@ -1328,6 +1494,10 @@ fun StudyFlowAppRoot(
                 timer = state.timer,
                 subjectName = activeSubject?.name,
                 subjectColor = activeSubjectColor,
+                wallpaperId = state.personalization.wallpaperId,
+                buddySkinId = state.personalization.equippedSkinId,
+                buddyDesignId = state.personalization.buddyDesignId,
+                userLevel = state.rankInfo.level,
                 onStartOrResume = onStartOrResumeTimer,
                 onPause = onPauseTimer,
                 onReset = onResetTimer,

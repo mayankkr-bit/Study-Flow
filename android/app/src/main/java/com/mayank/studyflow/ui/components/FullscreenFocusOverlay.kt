@@ -87,6 +87,7 @@ import com.mayank.studyflow.data.AmbientSound
 import com.mayank.studyflow.data.ChimeTone
 import com.mayank.studyflow.data.TimerMode
 import com.mayank.studyflow.data.TimerUiState
+import com.mayank.studyflow.ui.theme.AuroraBackdrop
 import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.GradientPillButton
 import com.mayank.studyflow.ui.theme.LocalAppStrings
@@ -104,6 +105,10 @@ fun FullscreenFocusOverlay(
     timer: TimerUiState,
     subjectName: String?,
     subjectColor: Color?,
+    wallpaperId: String = "obsidian_pro",
+    buddySkinId: String = "classic",
+    buddyDesignId: String = "classic_bot",
+    userLevel: Int = 1,
     onStartOrResume: () -> Unit,
     onPause: () -> Unit,
     onReset: () -> Unit,
@@ -172,7 +177,19 @@ fun FullscreenFocusOverlay(
             scaleOut(targetScale = 0.96f, animationSpec = tween(190, easing = FastOutSlowInEasing)),
         modifier = Modifier.fillMaxSize()
     ) {
-        val accent = subjectColor ?: StudyFlowTheme.colors.accentStart
+        val colors = StudyFlowTheme.colors
+        val accent = subjectColor ?: colors.accentStart
+        val isLightFs = !oledSaverEnabled && colors.isLight
+        val onFsPrimary = if (isLightFs) Color(0xFF0F172A) else Color.White
+        val onFsSecondary = if (isLightFs) Color(0xFF334155) else Color(0xFFCBD5E1)
+        val onFsMuted = if (isLightFs) Color(0xFF475569) else Color(0xFF94A3B8)
+        val onFsQuote = if (isLightFs) Color(0xFF1E293B) else Color(0xFFE2E8F0)
+        val fsGlassFill = if (isLightFs) Color.White.copy(alpha = 0.62f) else Color.White.copy(alpha = 0.08f)
+        val fsGlassBorder = if (isLightFs) Color(0xFF0F172A).copy(alpha = 0.14f) else Color.White.copy(alpha = 0.16f)
+        val fsDangerTint = if (isLightFs) Color(0xFFBE123C) else Color(0xFFFDA4AF)
+        val fsDangerText = if (isLightFs) Color(0xFF9F1239) else Color(0xFFFFE4E6)
+        val fsDangerFill = if (isLightFs) Color(0xFFE11D48).copy(alpha = 0.13f) else Color(0xFFE11D48).copy(alpha = 0.20f)
+        val fsDangerBorder = if (isLightFs) Color(0xFFE11D48).copy(alpha = 0.42f) else Color(0xFFFB7185).copy(alpha = 0.55f)
         val strings = LocalAppStrings.current
         val phaseLabel = when (timer.mode) {
             TimerMode.BREAK -> strings.fsPhaseBreak
@@ -200,25 +217,37 @@ fun FullscreenFocusOverlay(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(if (oledSaverEnabled) Color.Black else Color(0xFF050811))
-                .drawBehind {
-                    if (oledSaverEnabled) return@drawBehind
-                    val radius = size.minDimension * 0.78f
-                    if (radius <= 0f) return@drawBehind
-                    val center = Offset(size.width * 0.5f, size.height * 0.44f)
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(accent.copy(alpha = 0.17f), Color.Transparent),
-                            center = center,
-                            radius = radius
-                        ),
-                        radius = radius,
-                        center = center
-                    )
-                }
-                .statusBarsPadding()
-                .navigationBarsPadding()
+                .background(if (oledSaverEnabled) Color.Black else colors.bgPrimary)
         ) {
+            if (!oledSaverEnabled) {
+                AuroraBackdrop(
+                    modifier = Modifier.fillMaxSize(),
+                    wallpaperId = wallpaperId,
+                    animated = false
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawBehind {
+                        if (oledSaverEnabled) return@drawBehind
+                        val radius = size.minDimension * 0.78f
+                        if (radius <= 0f) return@drawBehind
+                        val center = Offset(size.width * 0.5f, size.height * 0.44f)
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(accent.copy(alpha = if (isLightFs) 0.11f else 0.16f), Color.Transparent),
+                                center = center,
+                                radius = radius
+                            ),
+                            radius = radius,
+                            center = center
+                        )
+                    }
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+            ) {
             // Razor-thin glowing hairline progress bar across the very top edge
             val topProgress = timer.progress.coerceIn(0f, 1f)
             Box(
@@ -226,7 +255,10 @@ fun FullscreenFocusOverlay(
                     .fillMaxWidth()
                     .height(if (oledSaverEnabled) 1.5.dp else 2.5.dp)
                     .align(Alignment.TopCenter)
-                    .background(Color.White.copy(alpha = if (oledSaverEnabled) 0.04f else 0.08f))
+                    .background(
+                        if (isLightFs) Color(0xFF0F172A).copy(alpha = 0.09f)
+                        else Color.White.copy(alpha = if (oledSaverEnabled) 0.04f else 0.08f)
+                    )
             ) {
                 if (topProgress > 0.002f) {
                     Box(
@@ -240,7 +272,7 @@ fun FullscreenFocusOverlay(
                                     )
                                 } else {
                                     Brush.horizontalGradient(
-                                        colors = listOf(accent.copy(alpha = 0.65f), accent, Color.White.copy(alpha = 0.9f))
+                                        colors = listOf(accent.copy(alpha = 0.65f), accent, onFsPrimary.copy(alpha = if (isLightFs) 0.35f else 0.9f))
                                     )
                                 }
                             )
@@ -289,7 +321,7 @@ fun FullscreenFocusOverlay(
                                     )
                                     Text(
                                         text = phaseLabel,
-                                        color = Color.White,
+                                        color = onFsPrimary,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.ExtraBold,
                                         letterSpacing = 1.1.sp
@@ -298,7 +330,7 @@ fun FullscreenFocusOverlay(
                                         Icon(
                                             imageVector = Icons.Rounded.Lock,
                                             contentDescription = strings.strictModeLabel,
-                                            tint = Color(0xFFFDA4AF),
+                                            tint = fsDangerTint,
                                             modifier = Modifier.size(12.dp)
                                         )
                                     }
@@ -317,12 +349,12 @@ fun FullscreenFocusOverlay(
                                     .clip(CircleShape)
                                     .background(
                                         if (oledSaverEnabled) accent.copy(alpha = 0.22f)
-                                        else Color.White.copy(alpha = 0.08f)
+                                        else fsGlassFill
                                     )
                                     .border(
                                         1.dp,
                                         if (oledSaverEnabled) accent.copy(alpha = 0.55f)
-                                        else Color.White.copy(alpha = 0.16f),
+                                        else fsGlassBorder,
                                         CircleShape
                                     )
                                     .clickable {
@@ -334,7 +366,7 @@ fun FullscreenFocusOverlay(
                                 Icon(
                                     imageVector = Icons.Rounded.DarkMode,
                                     contentDescription = "OLED Battery Saver",
-                                    tint = if (oledSaverEnabled) accent else Color(0xFFCBD5E1),
+                                    tint = if (oledSaverEnabled) accent else onFsSecondary,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -342,8 +374,8 @@ fun FullscreenFocusOverlay(
                                 modifier = Modifier
                                     .size(38.dp)
                                     .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.08f))
-                                    .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                                    .background(fsGlassFill)
+                                    .border(1.dp, fsGlassBorder, CircleShape)
                                     .clickable {
                                         haptics.tick()
                                         audioSheetOpen = true
@@ -353,7 +385,7 @@ fun FullscreenFocusOverlay(
                                 Icon(
                                     imageVector = Icons.Rounded.GraphicEq,
                                     contentDescription = strings.moreAmbientHeading,
-                                    tint = if (!timer.soundMuted && timer.ambientSound != AmbientSound.OFF) accent else Color(0xFFCBD5E1),
+                                    tint = if (!timer.soundMuted && timer.ambientSound != AmbientSound.OFF) accent else onFsSecondary,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -365,7 +397,7 @@ fun FullscreenFocusOverlay(
                     // Active task / session title
                     Text(
                         text = activeTitle,
-                        color = Color.White,
+                        color = onFsPrimary,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -456,8 +488,8 @@ fun FullscreenFocusOverlay(
                         }
                         Surface(
                             shape = RoundedCornerShape(18.dp),
-                            color = Color.White.copy(alpha = 0.06f),
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+                            color = fsGlassFill,
+                            border = BorderStroke(1.dp, fsGlassBorder),
                             modifier = Modifier.padding(horizontal = 6.dp)
                         ) {
                             Row(
@@ -466,8 +498,9 @@ fun FullscreenFocusOverlay(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 BuddyRobotAvatar(
-                                    skinId = "classic",
-                                    level = 3,
+                                    skinId = buddySkinId,
+                                    designId = buddyDesignId,
+                                    level = userLevel,
                                     mood = if (timer.isPaused) BuddyMood.SLEEPY else BuddyMood.FOCUSED,
                                     modifier = Modifier.size(34.dp)
                                 )
@@ -478,7 +511,7 @@ fun FullscreenFocusOverlay(
                                 ) { quote ->
                                     Text(
                                         text = quote,
-                                        color = Color(0xFFE2E8F0),
+                                        color = onFsQuote,
                                         fontSize = 11.5.sp,
                                         lineHeight = 15.5.sp,
                                         fontWeight = FontWeight.Medium,
@@ -503,7 +536,7 @@ fun FullscreenFocusOverlay(
                             timer.ambientSound != AmbientSound.OFF -> "${strings.fsSoundscapePrefix}: ${strings.ambientLabel(timer.ambientSound)}"
                             else -> "${strings.fsChimePrefix}: ${strings.chimeLabel(timer.chimeTone)}"
                         },
-                        color = Color(0xFF94A3B8),
+                        color = onFsMuted,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium
                     )
@@ -517,7 +550,7 @@ fun FullscreenFocusOverlay(
                             // Locked indicator pill
                             Surface(
                                 shape = RoundedCornerShape(50),
-                                color = Color.White.copy(alpha = 0.08f),
+                                color = fsGlassFill,
                                 border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
                                 modifier = Modifier.widthIn(min = 156.dp)
                             ) {
@@ -534,7 +567,7 @@ fun FullscreenFocusOverlay(
                                     )
                                     Text(
                                         text = strings.strictLockedBadge,
-                                        color = Color.White,
+                                        color = onFsPrimary,
                                         fontSize = 13.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1
@@ -548,12 +581,12 @@ fun FullscreenFocusOverlay(
                                     .size(48.dp)
                                     .clip(CircleShape)
                                     .background(
-                                        if (timer.soundMuted) Color.White.copy(alpha = 0.08f)
+                                        if (timer.soundMuted) fsGlassFill
                                         else accent.copy(alpha = 0.22f)
                                     )
                                     .border(
                                         1.dp,
-                                        if (timer.soundMuted) Color.White.copy(alpha = 0.18f)
+                                        if (timer.soundMuted) fsGlassBorder
                                         else accent.copy(alpha = 0.52f),
                                         CircleShape
                                     )
@@ -566,7 +599,7 @@ fun FullscreenFocusOverlay(
                                 Icon(
                                     imageVector = if (timer.soundMuted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
                                     contentDescription = if (timer.soundMuted) strings.fsMuted else strings.fsSoundOn,
-                                    tint = if (timer.soundMuted) Color(0xFF94A3B8) else Color.White,
+                                    tint = if (timer.soundMuted) onFsMuted else if (isLightFs) accent else Color.White,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -575,8 +608,8 @@ fun FullscreenFocusOverlay(
                             if (inGraceCancel) {
                                 Surface(
                                     shape = RoundedCornerShape(50),
-                                    color = Color.White.copy(alpha = 0.12f),
-                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.32f)),
+                                    color = fsGlassFill,
+                                    border = BorderStroke(1.dp, fsGlassBorder),
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(50))
                                         .clickable {
@@ -587,7 +620,7 @@ fun FullscreenFocusOverlay(
                                 ) {
                                     Text(
                                         text = String.format(strings.fsCancelGraceFmt, graceSecondsLeft),
-                                        color = Color.White,
+                                        color = onFsPrimary,
                                         fontSize = 12.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
@@ -598,8 +631,8 @@ fun FullscreenFocusOverlay(
                             } else {
                                 Surface(
                                     shape = RoundedCornerShape(50),
-                                    color = Color(0xFFE11D48).copy(alpha = 0.16f),
-                                    border = BorderStroke(1.dp, Color(0xFFFB7185).copy(alpha = 0.48f)),
+                                    color = fsDangerFill,
+                                    border = BorderStroke(1.dp, fsDangerBorder),
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(50))
                                         .clickable {
@@ -609,7 +642,7 @@ fun FullscreenFocusOverlay(
                                 ) {
                                     Text(
                                         text = strings.strictEmergencyExitBtn,
-                                        color = Color(0xFFFDA4AF),
+                                        color = fsDangerTint,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
@@ -662,12 +695,12 @@ fun FullscreenFocusOverlay(
                                     .size(48.dp)
                                     .clip(CircleShape)
                                     .background(
-                                        if (timer.soundMuted) Color.White.copy(alpha = 0.08f)
+                                        if (timer.soundMuted) fsGlassFill
                                         else accent.copy(alpha = 0.22f)
                                     )
                                     .border(
                                         1.dp,
-                                        if (timer.soundMuted) Color.White.copy(alpha = 0.18f)
+                                        if (timer.soundMuted) fsGlassBorder
                                         else accent.copy(alpha = 0.52f),
                                         CircleShape
                                     )
@@ -680,7 +713,7 @@ fun FullscreenFocusOverlay(
                                 Icon(
                                     imageVector = if (timer.soundMuted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
                                     contentDescription = if (timer.soundMuted) strings.fsMuted else strings.fsSoundOn,
-                                    tint = if (timer.soundMuted) Color(0xFF94A3B8) else Color.White,
+                                    tint = if (timer.soundMuted) onFsMuted else if (isLightFs) accent else Color.White,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -689,8 +722,8 @@ fun FullscreenFocusOverlay(
                             if (inGraceCancel) {
                                 Surface(
                                     shape = RoundedCornerShape(50),
-                                    color = Color.White.copy(alpha = 0.12f),
-                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.34f)),
+                                    color = fsGlassFill,
+                                    border = BorderStroke(1.dp, fsGlassBorder),
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(50))
                                         .clickable {
@@ -707,12 +740,12 @@ fun FullscreenFocusOverlay(
                                         Icon(
                                             imageVector = Icons.Rounded.Close,
                                             contentDescription = strings.commonCancel,
-                                            tint = Color.White,
+                                            tint = onFsPrimary,
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Text(
                                             text = String.format(strings.fsCancelGraceFmt, graceSecondsLeft),
-                                            color = Color.White,
+                                            color = onFsPrimary,
                                             fontSize = 12.5.sp,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
@@ -723,8 +756,8 @@ fun FullscreenFocusOverlay(
                             } else {
                                 Surface(
                                     shape = RoundedCornerShape(50),
-                                    color = Color(0xFFE11D48).copy(alpha = 0.20f),
-                                    border = BorderStroke(1.dp, Color(0xFFFB7185).copy(alpha = 0.55f)),
+                                    color = fsDangerFill,
+                                    border = BorderStroke(1.dp, fsDangerBorder),
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(50))
                                         .clickable {
@@ -740,12 +773,12 @@ fun FullscreenFocusOverlay(
                                         Icon(
                                             imageVector = Icons.Rounded.Stop,
                                             contentDescription = strings.fsEndSession,
-                                            tint = Color(0xFFFDA4AF),
+                                            tint = fsDangerTint,
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Text(
                                             text = strings.fsEndSession,
-                                            color = Color(0xFFFFE4E6),
+                                            color = fsDangerText,
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
@@ -771,7 +804,7 @@ fun FullscreenFocusOverlay(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.74f))
+                        .background(Color.Black.copy(alpha = if (isLightFs) 0.42f else 0.72f))
                         .clickable { endConfirmOpen = false },
                     contentAlignment = Alignment.Center
                 ) {
@@ -920,6 +953,7 @@ fun FullscreenFocusOverlay(
                 onPreviewChime = onPreviewChime,
                 onDismiss = { audioSheetOpen = false }
             )
+            }
         }
     }
 }

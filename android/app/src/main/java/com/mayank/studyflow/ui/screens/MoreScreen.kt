@@ -282,6 +282,8 @@ fun MoreScreen(
     onToggleFocusBlocker: (Boolean) -> Unit = {},
     onCheckForUpdates: () -> Unit,
     onResetAllData: () -> Unit,
+    requestedSection: String? = null,
+    onConsumeRequestedSection: () -> Unit = {},
     onShowToast: (String) -> Unit
 ) {
     val colors = StudyFlowTheme.colors
@@ -299,6 +301,36 @@ fun MoreScreen(
     var languageExpanded by remember { mutableStateOf(false) }
     var languagePickerOpen by remember { mutableStateOf(false) }
     var accountExpanded by remember { mutableStateOf(false) }
+    LaunchedEffect(requestedSection) {
+        when (requestedSection?.trim()?.lowercase()) {
+            "themes", "appearance" -> {
+                appearanceExpanded = true
+                onConsumeRequestedSection()
+            }
+            "shop", "quests" -> {
+                questsShopExpanded = true
+                onConsumeRequestedSection()
+            }
+            "clocks" -> {
+                clocksExpanded = true
+                onConsumeRequestedSection()
+            }
+            "sound" -> {
+                soundExpanded = true
+                onConsumeRequestedSection()
+            }
+            "settings" -> {
+                soundExpanded = true
+                languageExpanded = true
+                onConsumeRequestedSection()
+            }
+            "account" -> {
+                accountExpanded = true
+                onConsumeRequestedSection()
+            }
+            else -> Unit
+        }
+    }
     var deleteAccountDialogOpen by remember { mutableStateOf(false) }
     var deleteAccountConfirmStep by remember { mutableStateOf(1) }
     var editProfileDialogOpen by remember { mutableStateOf(false) }
@@ -2000,7 +2032,7 @@ fun MoreScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             pair.forEach { skin ->
-                                val unlocked = p.unlockedSkins.contains(skin.id) || skin.costXp <= 0
+                                val unlocked = p.proUnlocked || p.unlockedSkins.contains(skin.id) || skin.costXp <= 0
                                 val equipped = p.equippedSkinId == skin.id
                                 val borderColor by animateColorAsState(
                                     targetValue = if (equipped) Color(skin.accentHex) else colors.cardBorder,
@@ -4318,7 +4350,7 @@ private fun MiniWallpaperPreview(
             WallpaperMotif.WINTER_FROST -> {
                 drawCircle(
                     brush = Brush.radialGradient(
-                        listOf(glowB.copy(alpha = 0.45f), Color.Transparent),
+                        listOf(glowB.copy(alpha = if (wp.isLight) 0.28f else 0.45f), Color.Transparent),
                         center = Offset(w * 0.25f, h * 0.22f),
                         radius = w * 0.7f
                     ),
@@ -4328,8 +4360,12 @@ private fun MiniWallpaperPreview(
                 for (i in 0..8) {
                     val sx = ((i * 41 + 9) % 94) / 100f * w
                     val sy = ((i * 59 + 11) % 88) / 100f * h
-                    val dotC = if (i % 3 == 0) Color(0xFFFDE68A) else Color(0xFFE0F2FE)
-                    drawCircle(color = dotC.copy(alpha = 0.72f), radius = 1.7f, center = Offset(sx, sy))
+                    val dotC = if (wp.isLight) {
+                        if (i % 3 == 0) Color(0xFFD97706) else Color(0xFF0284C7)
+                    } else {
+                        if (i % 3 == 0) Color(0xFFFDE68A) else Color(0xFFE0F2FE)
+                    }
+                    drawCircle(color = dotC.copy(alpha = if (wp.isLight) 0.56f else 0.72f), radius = 1.7f, center = Offset(sx, sy))
                 }
             }
             WallpaperMotif.NATURE_VALLEY -> {

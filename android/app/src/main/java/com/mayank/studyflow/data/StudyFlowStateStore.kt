@@ -562,19 +562,36 @@ class StudyFlowStateStore(context: Context) {
     fun toggleTheme() {
         val current = _uiState.value
         val nextDark = !current.isDarkTheme
-        val currentPalette = PersonalizationCatalog.paletteById(current.personalization.paletteId)
-        val nextPaletteId = if (currentPalette.isDark == nextDark) {
-            currentPalette.id
-        } else if (nextDark) {
-            "obsidian_pro"
+        val p = current.personalization
+        val isNyTheme = PersonalizationCatalog.isNewYearThemeId(p.paletteId) ||
+            PersonalizationCatalog.isNewYearThemeId(p.wallpaperId)
+        val nextPaletteId = if (isNyTheme) {
+            if (nextDark) PersonalizationCatalog.NEW_YEAR_2027_THEME_ID
+            else PersonalizationCatalog.NEW_YEAR_2027_LIGHT_THEME_ID
         } else {
-            "pearl_white_crimson"
+            val currentPalette = PersonalizationCatalog.paletteById(p.paletteId)
+            if (currentPalette.isDark == nextDark) {
+                currentPalette.id
+            } else if (nextDark) {
+                "obsidian_pro"
+            } else {
+                "pearl_white_crimson"
+            }
+        }
+        val nextWallpaperId = if (isNyTheme) {
+            if (nextDark) PersonalizationCatalog.NEW_YEAR_2027_THEME_ID
+            else PersonalizationCatalog.NEW_YEAR_2027_LIGHT_THEME_ID
+        } else {
+            p.wallpaperId
         }
         updateStateAndPersist(
             transform = {
                 it.copy(
                     isDarkTheme = nextDark,
-                    personalization = it.personalization.copy(paletteId = nextPaletteId)
+                    personalization = it.personalization.copy(
+                        paletteId = nextPaletteId,
+                        wallpaperId = nextWallpaperId
+                    )
                 )
             },
             persist = { json, st ->
@@ -2987,7 +3004,9 @@ class StudyFlowStateStore(context: Context) {
     fun buyOrEquipBuddySkin(skinId: String, costXp: Int): String {
         val skin = PersonalizationCatalog.buddySkinById(skinId)
         val current = _uiState.value
-        val alreadyUnlocked = current.personalization.unlockedSkins.contains(skin.id) || skin.costXp <= 0
+        val alreadyUnlocked = current.personalization.proUnlocked ||
+            current.personalization.unlockedSkins.contains(skin.id) ||
+            skin.costXp <= 0
         if (!alreadyUnlocked &&
             skin.id == PersonalizationCatalog.NEW_YEAR_2027_THEME_ID &&
             !PersonalizationCatalog.isNewYearSetAvailable(current.personalization)
@@ -3180,7 +3199,30 @@ class StudyFlowStateStore(context: Context) {
     fun unlockAllLooks() {
         updateStateAndPersist(
             transform = { st ->
-                st.copy(personalization = st.personalization.copy(allLooksUnlocked = true))
+                val p = st.personalization
+                st.copy(
+                    personalization = p.copy(
+                        allLooksUnlocked = true,
+                        unlockedLooks = p.unlockedLooks +
+                            PersonalizationCatalog.COMPLETE_LOOKS.map { it.id } +
+                            PersonalizationCatalog.NEW_YEAR_2027_BUNDLE_ID,
+                        unlockedPalettes = p.unlockedPalettes +
+                            PersonalizationCatalog.PALETTES.map { it.id },
+                        unlockedAccents = p.unlockedAccents +
+                            PersonalizationCatalog.ACCENTS.map { it.id },
+                        unlockedWallpapers = p.unlockedWallpapers +
+                            PersonalizationCatalog.WALLPAPERS.map { it.id },
+                        unlockedClockStyles = p.unlockedClockStyles +
+                            ClockStyle.entries.map { it.key },
+                        unlockedSounds = p.unlockedSounds +
+                            AmbientSound.entries.map { it.key },
+                        unlockedChimes = p.unlockedChimes +
+                            ChimeTone.entries.map { it.key },
+                        unlockedSkins = p.unlockedSkins +
+                            PersonalizationCatalog.BUDDY_SKINS.map { it.id },
+                        unlockedPromoBadges = p.unlockedPromoBadges + "vip_supporter"
+                    )
+                )
             },
             persist = { json, st -> writePersonalization(json, st.personalization) }
         )
@@ -3205,7 +3247,7 @@ class StudyFlowStateStore(context: Context) {
         val p = current.personalization
         val isNy2027Bundle = category == "look" && itemId == PersonalizationCatalog.NEW_YEAR_2027_BUNDLE_ID
         val isNy2027Item = isNy2027Bundle ||
-            itemId == PersonalizationCatalog.NEW_YEAR_2027_THEME_ID ||
+            PersonalizationCatalog.isNewYearThemeId(itemId) ||
             itemId == PersonalizationCatalog.NEW_YEAR_2027_ACCENT_ID
         val already = when (category) {
             "look" -> p.proUnlocked || p.unlockedLooks.contains(itemId)
@@ -3230,9 +3272,9 @@ class StudyFlowStateStore(context: Context) {
         val nextP = when {
             isNy2027Bundle -> p.copy(
                 unlockedLooks = p.unlockedLooks + PersonalizationCatalog.NEW_YEAR_2027_BUNDLE_ID,
-                unlockedPalettes = p.unlockedPalettes + PersonalizationCatalog.NEW_YEAR_2027_THEME_ID,
+                unlockedPalettes = p.unlockedPalettes + PersonalizationCatalog.NEW_YEAR_2027_THEME_ID + PersonalizationCatalog.NEW_YEAR_2027_LIGHT_THEME_ID,
                 unlockedAccents = p.unlockedAccents + PersonalizationCatalog.NEW_YEAR_2027_ACCENT_ID,
-                unlockedWallpapers = p.unlockedWallpapers + PersonalizationCatalog.NEW_YEAR_2027_THEME_ID,
+                unlockedWallpapers = p.unlockedWallpapers + PersonalizationCatalog.NEW_YEAR_2027_THEME_ID + PersonalizationCatalog.NEW_YEAR_2027_LIGHT_THEME_ID,
                 unlockedClockStyles = p.unlockedClockStyles + PersonalizationCatalog.NEW_YEAR_2027_CLOCK_STYLE_KEY,
                 unlockedSkins = p.unlockedSkins + PersonalizationCatalog.NEW_YEAR_2027_THEME_ID,
                 equippedSkinId = PersonalizationCatalog.NEW_YEAR_2027_THEME_ID
@@ -3282,18 +3324,28 @@ class StudyFlowStateStore(context: Context) {
     }
 
     fun equipNewYearBundle() {
-        val p = _uiState.value.personalization
+        val current = _uiState.value
+        val p = current.personalization
         if (!PersonalizationCatalog.isNewYearSetUnlocked(p)) return
-        val look = PersonalizationCatalog.COMPLETE_LOOKS.firstOrNull {
+        val baseLook = PersonalizationCatalog.COMPLETE_LOOKS.firstOrNull {
             it.id == PersonalizationCatalog.NEW_YEAR_2027_BUNDLE_ID
         } ?: return
+        val useLightVariant = !current.isDarkTheme
+        val look = if (useLightVariant) {
+            baseLook.copy(
+                paletteId = PersonalizationCatalog.NEW_YEAR_2027_LIGHT_THEME_ID,
+                wallpaperId = PersonalizationCatalog.NEW_YEAR_2027_LIGHT_THEME_ID
+            )
+        } else {
+            baseLook
+        }
         updateStateAndPersist(
             transform = { st ->
                 st.copy(
                     personalization = st.personalization.copy(
-                        unlockedPalettes = st.personalization.unlockedPalettes + PersonalizationCatalog.NEW_YEAR_2027_THEME_ID,
+                        unlockedPalettes = st.personalization.unlockedPalettes + PersonalizationCatalog.NEW_YEAR_2027_THEME_ID + PersonalizationCatalog.NEW_YEAR_2027_LIGHT_THEME_ID,
                         unlockedAccents = st.personalization.unlockedAccents + PersonalizationCatalog.NEW_YEAR_2027_ACCENT_ID,
-                        unlockedWallpapers = st.personalization.unlockedWallpapers + PersonalizationCatalog.NEW_YEAR_2027_THEME_ID,
+                        unlockedWallpapers = st.personalization.unlockedWallpapers + PersonalizationCatalog.NEW_YEAR_2027_THEME_ID + PersonalizationCatalog.NEW_YEAR_2027_LIGHT_THEME_ID,
                         unlockedClockStyles = st.personalization.unlockedClockStyles + PersonalizationCatalog.NEW_YEAR_2027_CLOCK_STYLE_KEY,
                         unlockedSkins = st.personalization.unlockedSkins + PersonalizationCatalog.NEW_YEAR_2027_THEME_ID,
                         equippedSkinId = PersonalizationCatalog.NEW_YEAR_2027_THEME_ID

@@ -39,6 +39,7 @@ import com.mayank.studyflow.data.BlockerStore
 import com.mayank.studyflow.data.CloudSyncStatus
 import com.mayank.studyflow.data.FirebaseSyncManager
 import com.mayank.studyflow.data.LegacyGoogleSignInRequiredException
+import com.mayank.studyflow.data.RemoteAnnouncement
 import com.mayank.studyflow.data.StudyFlowStateStore
 import com.mayank.studyflow.data.StudyTab
 import com.mayank.studyflow.data.TimerMode
@@ -86,6 +87,9 @@ class MainActivity : ComponentActivity() {
     private var leftAppAtMs: Long = 0L
     private var quickAddFocusTrigger by mutableIntStateOf(0)
     private var pendingShortcutAction: String? = null
+    private var remoteAnnouncement by mutableStateOf<RemoteAnnouncement?>(null)
+    private var pendingActionRoute by mutableStateOf<String?>(null)
+    private var lastAnnouncementFetchMs: Long = 0L
     private var floatingBuddyReceiverRegistered = false
 
     private val floatingBuddyPauseReceiver = object : BroadcastReceiver() {
@@ -245,6 +249,9 @@ class MainActivity : ComponentActivity() {
         pendingShortcutAction = intent?.action?.takeIf {
             it == ACTION_SHORTCUT_START_25M || it == ACTION_SHORTCUT_QUICK_ADD_TASK
         }
+        pendingActionRoute = intent?.getStringExtra(NotificationHelper.EXTRA_ACTION_ROUTE)
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
 
         // Auto-push local mutations to Firestore with a 3.5-second debounce strictly scoped to signed-in UID
         stateStore.onLocalDataMutated = {
@@ -323,10 +330,10 @@ class MainActivity : ComponentActivity() {
                 BlockerStore.setStrictFocusActive(this@MainActivity, strictActive)
             }
 
-            // Keep system status/navigation bar icons legible across Dark & Light mode (and dark fullscreen)
-            DisposableEffect(uiState.isDarkTheme, uiState.timer.isFullscreen) {
+            // Keep system status/navigation bar icons legible across Dark & Light mode wallpapers
+            DisposableEffect(uiState.isDarkTheme) {
                 try {
-                    val forceLightIcons = uiState.isDarkTheme || uiState.timer.isFullscreen
+                    val forceLightIcons = uiState.isDarkTheme
                     WindowInsetsControllerCompat(window, window.decorView).apply {
                         isAppearanceLightStatusBars = !forceLightIcons
                         isAppearanceLightNavigationBars = !forceLightIcons
@@ -665,6 +672,15 @@ class MainActivity : ComponentActivity() {
                 onToggleFloatingBuddy = { enabled -> stateStore.setFloatingBuddyEnabled(enabled) },
                 onToggleFocusBlocker = { enabled -> stateStore.setFocusBlockerEnabled(enabled) },
                 quickAddFocusTrigger = quickAddFocusTrigger,
+                remoteAnnouncement = remoteAnnouncement,
+                onDismissRemoteAnnouncement = { dismissedId ->
+                    syncManager.dismissAnnouncement(dismissedId)
+                    if (remoteAnnouncement?.id == dismissedId) {
+                        remoteAnnouncement = null
+                    }
+                },
+                pendingActionRoute = pendingActionRoute,
+                onConsumePendingActionRoute = { pendingActionRoute = null },
                 bannerContent = {
                     AdMobAdaptiveBanner(adsInitialized = adsReady)
                 }
@@ -1488,6 +1504,12 @@ class MainActivity : ComponentActivity() {
                 pendingShortcutAction = action
             }
         }
+        val route = intent.getStringExtra(NotificationHelper.EXTRA_ACTION_ROUTE)
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+        if (route != null) {
+            pendingActionRoute = route
+        }
     }
 
     private fun executeShortcutAction(action: String) {
@@ -1667,6 +1689,7 @@ class MainActivity : ComponentActivity() {
             if (syncManager.currentUid() != null) {
                 triggerAutoCloudSync(reason = "onStart")
             }
+            refreshRemoteAnnouncement()
         }
         if (::stateStore.isInitialized && leftAppAtMs > 0L) {
             val awayMs = System.currentTimeMillis() - leftAppAtMs
@@ -1675,6 +1698,22 @@ class MainActivity : ComponentActivity() {
             val strictLocked = t.strictModeEnabled && t.isRunning && t.mode != TimerMode.BREAK
             if (awayMs >= 15_000L && t.isRunning && t.mode != TimerMode.BREAK && !strictLocked) {
                 stateStore.setWelcomeBackPrompt(true)
+            }
+        }
+    }
+
+    private fun refreshRemoteAnnouncement() {
+        val now = SystemClock.elapsedRealtime()
+        if (lastAnnouncementFetchMs != 0L && now - lastAnnouncementFetchMs < 60_000L) return
+        lastAnnouncementFetchMs = now
+        lifecycleScope.launch {
+            try {
+                val ann = syncManager.fetchRemoteAnnouncement()
+                remoteAnnouncement = ann?.takeUnless { syncManager.isAnnouncementDismissed(it.id) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // Silent offline/error fallback
             }
         }
     }

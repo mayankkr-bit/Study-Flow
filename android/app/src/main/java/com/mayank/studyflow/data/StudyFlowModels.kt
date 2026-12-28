@@ -59,15 +59,18 @@ enum class ClockStyle(val key: String, val label: String, val shortHint: String,
     SPLIT_DIGIT("split_digit", "Studio Split-Digit", "Editorial dual-card clock", 350),
     SOFT_HALO("pulse", "Soft Halo Analog", "Warm analog halo sweep", 600),
     NEO_GLASS("neon", "Neo-Glass Digital", "Frosted luminous ring", 900),
-    FROST_CHRONO("frost_chrono", "Frost Chrono", "Frosted ring & crystal ticks", 1100),
-    ORBITAL_HORIZON("orbital_horizon", "Orbital Horizon", "Celestial phase orbit arc", 1400);
+    HOURGLASS_SAND("hourglass_sand", "Sand Hourglass", "Sculpted draining sand vessel", 850),
+    LIQUID_MONOLITH("liquid_monolith", "Liquid Monolith", "Capsule tank with live tide", 1150),
+    SOLAR_HORIZON("solar_horizon", "Solar Horizon", "Sun arc over layered ridges", 1450);
 
     companion object {
         fun fromKey(raw: String?): ClockStyle {
             entries.firstOrNull { it.key == raw }?.let { return it }
             return when (raw) {
                 "sunrise", "wave" -> SOFT_HALO
-                "hourglass", "orbit" -> ORBITAL_HORIZON
+                "frost_chrono", "hourglass" -> HOURGLASS_SAND
+                "liquid" -> LIQUID_MONOLITH
+                "orbital_horizon", "orbit" -> SOLAR_HORIZON
                 else -> RADIAL_ARC
             }
         }

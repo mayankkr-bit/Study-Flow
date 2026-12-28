@@ -179,6 +179,7 @@ dependencies {
     implementation("com.google.firebase:firebase-analytics-ktx")
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")
+    implementation("com.google.firebase:firebase-messaging")
 
     // Android Credential Manager + Google Identity (Google Sign-In)
     implementation("androidx.credentials:credentials:1.5.0")

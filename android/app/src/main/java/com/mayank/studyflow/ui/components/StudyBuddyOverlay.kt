@@ -443,22 +443,111 @@ fun BuddyRobotAvatar(
         )
 
         // Design silhouette accents drawn around/over the chassis (independent of color skin)
-        if (designId == "academic_owl") {
-            // Pointed wise scholar ear tufts
-            val leftTuft = Path().apply {
-                moveTo(cx - orbR * 0.72f, cy - orbR * 0.52f)
-                lineTo(cx - orbR * 0.94f, cy - orbR * 1.12f)
-                lineTo(cx - orbR * 0.28f, cy - orbR * 0.80f)
-                close()
+        when (designId) {
+            "academic_owl" -> {
+                // Pointed wise scholar ear tufts
+                val leftTuft = Path().apply {
+                    moveTo(cx - orbR * 0.72f, cy - orbR * 0.52f)
+                    lineTo(cx - orbR * 0.94f, cy - orbR * 1.12f)
+                    lineTo(cx - orbR * 0.28f, cy - orbR * 0.80f)
+                    close()
+                }
+                val rightTuft = Path().apply {
+                    moveTo(cx + orbR * 0.72f, cy - orbR * 0.52f)
+                    lineTo(cx + orbR * 0.94f, cy - orbR * 1.12f)
+                    lineTo(cx + orbR * 0.28f, cy - orbR * 0.80f)
+                    close()
+                }
+                drawPath(leftTuft, brush = Brush.verticalGradient(listOf(accentColor, skinBottom)))
+                drawPath(rightTuft, brush = Brush.verticalGradient(listOf(accentColor, skinBottom)))
             }
-            val rightTuft = Path().apply {
-                moveTo(cx + orbR * 0.72f, cy - orbR * 0.52f)
-                lineTo(cx + orbR * 0.94f, cy - orbR * 1.12f)
-                lineTo(cx + orbR * 0.28f, cy - orbR * 0.80f)
-                close()
+            "cat_ears" -> {
+                // Sleek pointed neko ears with tinted inner ear triangles
+                val leftEar = Path().apply {
+                    moveTo(cx - orbR * 0.84f, cy - orbR * 0.36f)
+                    lineTo(cx - orbR * 0.86f, cy - orbR * 1.18f)
+                    lineTo(cx - orbR * 0.24f, cy - orbR * 0.74f)
+                    close()
+                }
+                val rightEar = Path().apply {
+                    moveTo(cx + orbR * 0.84f, cy - orbR * 0.36f)
+                    lineTo(cx + orbR * 0.86f, cy - orbR * 1.18f)
+                    lineTo(cx + orbR * 0.24f, cy - orbR * 0.74f)
+                    close()
+                }
+                drawPath(leftEar, brush = Brush.verticalGradient(listOf(skinTop, skinBottom)))
+                drawPath(rightEar, brush = Brush.verticalGradient(listOf(skinTop, skinBottom)))
+                val earStroke = Stroke(width = (w * 0.028f).coerceAtLeast(1.1f))
+                drawPath(leftEar, color = accentColor.copy(alpha = 0.80f), style = earStroke)
+                drawPath(rightEar, color = accentColor.copy(alpha = 0.80f), style = earStroke)
+                val leftInner = Path().apply {
+                    moveTo(cx - orbR * 0.72f, cy - orbR * 0.50f)
+                    lineTo(cx - orbR * 0.75f, cy - orbR * 0.98f)
+                    lineTo(cx - orbR * 0.38f, cy - orbR * 0.70f)
+                    close()
+                }
+                val rightInner = Path().apply {
+                    moveTo(cx + orbR * 0.72f, cy - orbR * 0.50f)
+                    lineTo(cx + orbR * 0.75f, cy - orbR * 0.98f)
+                    lineTo(cx + orbR * 0.38f, cy - orbR * 0.70f)
+                    close()
+                }
+                drawPath(leftInner, color = eyeColor.copy(alpha = 0.55f))
+                drawPath(rightInner, color = eyeColor.copy(alpha = 0.55f))
             }
-            drawPath(leftTuft, brush = Brush.verticalGradient(listOf(accentColor, skinBottom)))
-            drawPath(rightTuft, brush = Brush.verticalGradient(listOf(accentColor, skinBottom)))
+            "samurai_helm" -> {
+                // Wide kabuto flared side neck-guards behind head
+                val leftFlare = Path().apply {
+                    moveTo(cx - orbR * 0.90f, cy - orbR * 0.22f)
+                    lineTo(cx - orbR * 1.32f, cy + orbR * 0.42f)
+                    lineTo(cx - orbR * 1.12f, cy + orbR * 0.68f)
+                    lineTo(cx - orbR * 0.76f, cy + orbR * 0.36f)
+                    close()
+                }
+                val rightFlare = Path().apply {
+                    moveTo(cx + orbR * 0.90f, cy - orbR * 0.22f)
+                    lineTo(cx + orbR * 1.32f, cy + orbR * 0.42f)
+                    lineTo(cx + orbR * 1.12f, cy + orbR * 0.68f)
+                    lineTo(cx + orbR * 0.76f, cy + orbR * 0.36f)
+                    close()
+                }
+                drawPath(leftFlare, color = visorColor)
+                drawPath(rightFlare, color = visorColor)
+                drawPath(leftFlare, color = Color(0xFFF59E0B).copy(alpha = 0.75f), style = Stroke(width = (w * 0.024f).coerceAtLeast(1f)))
+                drawPath(rightFlare, color = Color(0xFFF59E0B).copy(alpha = 0.75f), style = Stroke(width = (w * 0.024f).coerceAtLeast(1f)))
+            }
+            "astronaut_helm" -> {
+                // Side ear-comm pods & sleek angled comms antenna with glowing beacon
+                drawRoundRect(
+                    color = accentColor.copy(alpha = 0.88f),
+                    topLeft = Offset(cx - orbR * 1.24f, cy - orbR * 0.26f),
+                    size = Size(orbR * 0.28f, orbR * 0.56f),
+                    cornerRadius = CornerRadius(orbR * 0.14f, orbR * 0.14f)
+                )
+                drawRoundRect(
+                    color = accentColor.copy(alpha = 0.88f),
+                    topLeft = Offset(cx + orbR * 0.96f, cy - orbR * 0.26f),
+                    size = Size(orbR * 0.28f, orbR * 0.56f),
+                    cornerRadius = CornerRadius(orbR * 0.14f, orbR * 0.14f)
+                )
+                drawLine(
+                    color = accentColor,
+                    start = Offset(cx + orbR * 0.72f, cy - orbR * 0.66f),
+                    end = Offset(cx + orbR * 0.98f, cy - orbR * 1.26f),
+                    strokeWidth = (w * 0.032f).coerceAtLeast(1.3f),
+                    cap = StrokeCap.Round
+                )
+                drawCircle(
+                    color = eyeColor.copy(alpha = 0.35f * glowPulse),
+                    radius = (w * 0.09f).coerceAtLeast(3f),
+                    center = Offset(cx + orbR * 0.98f, cy - orbR * 1.26f)
+                )
+                drawCircle(
+                    color = eyeColor,
+                    radius = (w * 0.048f).coerceAtLeast(1.8f),
+                    center = Offset(cx + orbR * 0.98f, cy - orbR * 1.26f)
+                )
+            }
         }
 
         val isMinimalOrb = designId == "minimal_orb"
@@ -520,6 +609,81 @@ fun BuddyRobotAvatar(
                 radius = (w * 0.062f).coerceAtLeast(2.2f),
                 center = Offset(cx, capTop - (w * 0.02f))
             )
+        } else if (designId == "samurai_helm") {
+            // Iconic golden crescent horn crest (kuwagata) + crown jewel
+            val crownY = headTop + headH * 0.04f
+            val crestLeft = Path().apply {
+                moveTo(cx, crownY)
+                quadraticTo(cx - headW * 0.24f, crownY - headH * 0.42f, cx - headW * 0.54f, crownY - headH * 0.28f)
+                quadraticTo(cx - headW * 0.26f, crownY - headH * 0.16f, cx - headW * 0.06f, crownY + headH * 0.06f)
+                close()
+            }
+            val crestRight = Path().apply {
+                moveTo(cx, crownY)
+                quadraticTo(cx + headW * 0.24f, crownY - headH * 0.42f, cx + headW * 0.54f, crownY - headH * 0.28f)
+                quadraticTo(cx + headW * 0.26f, crownY - headH * 0.16f, cx + headW * 0.06f, crownY + headH * 0.06f)
+                close()
+            }
+            val goldBrush = Brush.linearGradient(listOf(Color(0xFFFDE68A), Color(0xFFF59E0B), Color(0xFFB45309)))
+            drawPath(crestLeft, brush = goldBrush)
+            drawPath(crestRight, brush = goldBrush)
+            drawCircle(
+                color = accentColor,
+                radius = (w * 0.060f).coerceAtLeast(2f),
+                center = Offset(cx, crownY - headH * 0.04f)
+            )
+            drawCircle(
+                color = Color(0xFFFDE68A),
+                radius = (w * 0.060f).coerceAtLeast(2f),
+                center = Offset(cx, crownY - headH * 0.04f),
+                style = Stroke(width = (w * 0.018f).coerceAtLeast(0.8f))
+            )
+        } else if (designId == "wizard_hat") {
+            // Pointed starry scholar mage hat with wide brim & gold ribbon
+            val brimY = headTop + headH * 0.10f
+            val hatCone = Path().apply {
+                moveTo(cx - headW * 0.44f, brimY)
+                quadraticTo(cx - headW * 0.06f, headTop - headH * 0.62f, cx + headW * 0.24f, headTop - headH * 0.58f)
+                quadraticTo(cx + headW * 0.18f, headTop - headH * 0.26f, cx + headW * 0.44f, brimY)
+                close()
+            }
+            drawPath(
+                hatCone,
+                brush = Brush.verticalGradient(listOf(Color(0xFF4338CA), Color(0xFF1E1B4B)))
+            )
+            drawOval(
+                color = Color(0xFF312E81),
+                topLeft = Offset(cx - headW * 0.62f, brimY - headH * 0.10f),
+                size = Size(headW * 1.24f, headH * 0.20f)
+            )
+            drawOval(
+                color = Color(0xFFFDE68A).copy(alpha = 0.72f),
+                topLeft = Offset(cx - headW * 0.62f, brimY - headH * 0.10f),
+                size = Size(headW * 1.24f, headH * 0.20f),
+                style = Stroke(width = (w * 0.020f).coerceAtLeast(0.9f))
+            )
+            drawRoundRect(
+                color = Color(0xFFF59E0B),
+                topLeft = Offset(cx - headW * 0.34f, brimY - headH * 0.13f),
+                size = Size(headW * 0.68f, headH * 0.09f),
+                cornerRadius = CornerRadius(4f, 4f)
+            )
+            // Tiny 4-point star emblem on hat
+            val sx = cx - headW * 0.02f
+            val sy = headTop - headH * 0.24f
+            val sr = (w * 0.068f).coerceAtLeast(2.2f)
+            val star = Path().apply {
+                moveTo(sx, sy - sr)
+                lineTo(sx + sr * 0.28f, sy - sr * 0.28f)
+                lineTo(sx + sr, sy)
+                lineTo(sx + sr * 0.28f, sy + sr * 0.28f)
+                lineTo(sx, sy + sr)
+                lineTo(sx - sr * 0.28f, sy + sr * 0.28f)
+                lineTo(sx - sr, sy)
+                lineTo(sx - sr * 0.28f, sy - sr * 0.28f)
+                close()
+            }
+            drawPath(star, color = Color(0xFFFDE68A))
         }
 
         // Sleek dark curved visor window centered on breathing orb
@@ -656,39 +820,92 @@ fun BuddyRobotAvatar(
             )
         }
 
-        // Foreground design accents: winter scarf wrap or academic owl spectacles
-        if (designId == "winter_scarf") {
-            val scarfY = headTop + headH * 0.82f
-            drawRoundRect(
-                color = Color(0xFF0284C7),
-                topLeft = Offset(headLeft + headW * 0.08f, scarfY),
-                size = Size(headW * 0.84f, headH * 0.20f),
-                cornerRadius = CornerRadius(headH * 0.12f, headH * 0.12f)
-            )
-            // Hanging scarf tail with warm gold stripe
-            drawRoundRect(
-                color = Color(0xFF0EA5E9),
-                topLeft = Offset(cx + headW * 0.12f, scarfY + headH * 0.08f),
-                size = Size(headW * 0.18f, headH * 0.30f),
-                cornerRadius = CornerRadius(headH * 0.07f, headH * 0.07f)
-            )
-            drawLine(
-                color = Color(0xFFFDE68A),
-                start = Offset(cx + headW * 0.12f, scarfY + headH * 0.28f),
-                end = Offset(cx + headW * 0.30f, scarfY + headH * 0.28f),
-                strokeWidth = (w * 0.025f).coerceAtLeast(1.1f)
-            )
-        } else if (designId == "academic_owl") {
-            val gR = exR * 1.65f
-            val gStroke = Stroke(width = (w * 0.026f).coerceAtLeast(1.1f))
-            drawCircle(color = Color(0xFFFDE68A).copy(alpha = 0.85f), radius = gR, center = Offset(lx, ey), style = gStroke)
-            drawCircle(color = Color(0xFFFDE68A).copy(alpha = 0.85f), radius = gR, center = Offset(rx, ey), style = gStroke)
-            drawLine(
-                color = Color(0xFFFDE68A).copy(alpha = 0.85f),
-                start = Offset(lx + gR, ey),
-                end = Offset(rx - gR, ey),
-                strokeWidth = (w * 0.024f).coerceAtLeast(1.1f)
-            )
+        // Foreground design accents: winter scarf, owl spectacles, astronaut glass dome, or neko whiskers + bell
+        when (designId) {
+            "winter_scarf" -> {
+                val scarfY = headTop + headH * 0.82f
+                drawRoundRect(
+                    color = Color(0xFF0284C7),
+                    topLeft = Offset(headLeft + headW * 0.08f, scarfY),
+                    size = Size(headW * 0.84f, headH * 0.20f),
+                    cornerRadius = CornerRadius(headH * 0.12f, headH * 0.12f)
+                )
+                drawRoundRect(
+                    color = Color(0xFF0EA5E9),
+                    topLeft = Offset(cx + headW * 0.12f, scarfY + headH * 0.08f),
+                    size = Size(headW * 0.18f, headH * 0.30f),
+                    cornerRadius = CornerRadius(headH * 0.07f, headH * 0.07f)
+                )
+                drawLine(
+                    color = Color(0xFFFDE68A),
+                    start = Offset(cx + headW * 0.12f, scarfY + headH * 0.28f),
+                    end = Offset(cx + headW * 0.30f, scarfY + headH * 0.28f),
+                    strokeWidth = (w * 0.025f).coerceAtLeast(1.1f)
+                )
+            }
+            "academic_owl" -> {
+                val gR = exR * 1.65f
+                val gStroke = Stroke(width = (w * 0.026f).coerceAtLeast(1.1f))
+                drawCircle(color = Color(0xFFFDE68A).copy(alpha = 0.85f), radius = gR, center = Offset(lx, ey), style = gStroke)
+                drawCircle(color = Color(0xFFFDE68A).copy(alpha = 0.85f), radius = gR, center = Offset(rx, ey), style = gStroke)
+                drawLine(
+                    color = Color(0xFFFDE68A).copy(alpha = 0.85f),
+                    start = Offset(lx + gR, ey),
+                    end = Offset(rx - gR, ey),
+                    strokeWidth = (w * 0.024f).coerceAtLeast(1.1f)
+                )
+            }
+            "astronaut_helm" -> {
+                // Curved outer transparent helmet bubble & suit collar ring
+                drawCircle(
+                    color = Color(0xFFBAE6FD).copy(alpha = 0.62f),
+                    radius = orbR * 1.12f,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = (w * 0.030f).coerceAtLeast(1.3f))
+                )
+                drawArc(
+                    color = Color.White.copy(alpha = 0.72f),
+                    startAngle = 205f,
+                    sweepAngle = 62f,
+                    useCenter = false,
+                    topLeft = Offset(cx - orbR * 1.02f, cy - orbR * 1.02f),
+                    size = Size(orbR * 2.04f, orbR * 2.04f),
+                    style = Stroke(width = (w * 0.032f).coerceAtLeast(1.2f), cap = StrokeCap.Round)
+                )
+                drawRoundRect(
+                    color = Color(0xFFE2E8F0),
+                    topLeft = Offset(cx - headW * 0.42f, headTop + headH * 0.90f),
+                    size = Size(headW * 0.84f, headH * 0.16f),
+                    cornerRadius = CornerRadius(headH * 0.08f, headH * 0.08f)
+                )
+            }
+            "cat_ears" -> {
+                // Sleek whiskers + golden collar bell beneath chin
+                val wsStroke = (w * 0.020f).coerceAtLeast(0.9f)
+                val wsColor = accentColor.copy(alpha = 0.75f)
+                drawLine(wsColor, Offset(headLeft - w * 0.06f, ey + h * 0.03f), Offset(headLeft + w * 0.08f, ey + h * 0.05f), strokeWidth = wsStroke, cap = StrokeCap.Round)
+                drawLine(wsColor, Offset(headLeft - w * 0.05f, ey + h * 0.11f), Offset(headLeft + w * 0.08f, ey + h * 0.09f), strokeWidth = wsStroke, cap = StrokeCap.Round)
+                drawLine(wsColor, Offset(headLeft + headW + w * 0.06f, ey + h * 0.03f), Offset(headLeft + headW - w * 0.08f, ey + h * 0.05f), strokeWidth = wsStroke, cap = StrokeCap.Round)
+                drawLine(wsColor, Offset(headLeft + headW + w * 0.05f, ey + h * 0.11f), Offset(headLeft + headW - w * 0.08f, ey + h * 0.09f), strokeWidth = wsStroke, cap = StrokeCap.Round)
+                // Collar + gold bell
+                val collarY = headTop + headH * 0.89f
+                drawRoundRect(
+                    color = accentColor,
+                    topLeft = Offset(cx - headW * 0.34f, collarY),
+                    size = Size(headW * 0.68f, headH * 0.12f),
+                    cornerRadius = CornerRadius(headH * 0.06f, headH * 0.06f)
+                )
+                drawCircle(
+                    color = Color(0xFFFDE68A),
+                    radius = (w * 0.068f).coerceAtLeast(2.2f),
+                    center = Offset(cx, collarY + headH * 0.13f)
+                )
+                drawCircle(
+                    color = Color(0xFFB45309),
+                    radius = (w * 0.022f).coerceAtLeast(1f),
+                    center = Offset(cx, collarY + headH * 0.14f)
+                )
+            }
         }
     }
 }

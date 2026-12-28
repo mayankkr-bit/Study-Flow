@@ -77,6 +77,7 @@
 -keep public class com.mayank.studyflow.BlockInterventionActivity { *; }
 -keep public class com.mayank.studyflow.FocusTimerService { *; }
 -keep public class com.mayank.studyflow.ReminderReceiver { *; }
+-keep public class com.mayank.studyflow.StudyFlowMessagingService { *; }
 
 # Google Play In-App Updates & In-App Review (Play Core)
 -keep class com.google.android.play.core.** { *; }
