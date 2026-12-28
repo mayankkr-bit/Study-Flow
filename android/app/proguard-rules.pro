@@ -1,96 +1,111 @@
-# Preserve readable stack traces & reflection/generic metadata in Release builds
+# =============================================================================
+# StudyFlow R8 Optimization, Shrinking & Safe Obfuscation Rules
+# Replaces blanket -keep rules so Play Console DEX obfuscation exceeds threshold
+# while keeping crash stack traces readable and all serialization/SDKs safe.
+# =============================================================================
+
+# Preserve readable stack traces & hide local source paths (paired with mapping.txt / ReTrace)
 -keepattributes SourceFile,LineNumberTable
--keepattributes *Annotation*
--keepattributes Signature
--keepattributes InnerClasses,EnclosingMethod,Exceptions
+-renamesourcefileattribute SourceFile
+
+# Preserve reflection, generics, annotations, and nested class metadata
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,Exceptions
 -keepattributes RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations,AnnotationDefault
 
-# Keep BuildConfig and dynamically looked-up R resources
+# Keep BuildConfig and R resources accessed dynamically via resources.getIdentifier(...)
 -keep class com.mayank.studyflow.BuildConfig { *; }
 -keep class com.mayank.studyflow.R$* {
     public static <fields>;
 }
 
-# Keep all StudyFlow app classes, models, state, cloud sync, audio, and ad wrappers
--keep class com.mayank.studyflow.** { *; }
--keepclassmembers class com.mayank.studyflow.** {
-    <init>(...);
-    <fields>;
-    <methods>;
+# AndroidManifest entry points (Application, Activities, Services, BroadcastReceiver)
+-keep public class com.mayank.studyflow.StudyFlowApp { *; }
+-keep public class com.mayank.studyflow.MainActivity { *; }
+-keep public class com.mayank.studyflow.BlockInterventionActivity { *; }
+-keep public class com.mayank.studyflow.FocusTimerService { *; }
+-keep public class com.mayank.studyflow.FloatingBuddyService { *; }
+-keep public class com.mayank.studyflow.StudyFlowBlockerService { *; }
+-keep public class com.mayank.studyflow.StudyFlowTileService { *; }
+-keep public class com.mayank.studyflow.StudyFlowMessagingService { *; }
+-keep public class com.mayank.studyflow.ReminderReceiver { *; }
+
+# Keep @Keep annotated classes and members
+-keep @androidx.annotation.Keep class * { *; }
+-keepclassmembers class * {
+    @androidx.annotation.Keep *;
 }
 
-# Kotlin Enums (prevent values()/valueOf() stripping or renaming)
+# Keep Gson / Firestore field-mapped properties if ever used via reflection
+-keepclassmembers class * {
+    @com.google.gson.annotations.SerializedName <fields>;
+}
+-keepclassmembers class * {
+    @com.google.firebase.firestore.PropertyName <fields>;
+    @com.google.firebase.firestore.PropertyName <methods>;
+}
+
+# Keep StudyFlow data model / cloud-sync / local-storage POJOs (NOT UI, state stores, or helpers)
+-keep class com.mayank.studyflow.data.EnergyInsight { *; }
+-keep class com.mayank.studyflow.data.LeaderboardEntry { *; }
+-keep class com.mayank.studyflow.data.StudyRoomMember { *; }
+-keep class com.mayank.studyflow.data.StudyRoom { *; }
+-keep class com.mayank.studyflow.data.CuratedFocusRoomSpec { *; }
+-keep class com.mayank.studyflow.data.IncomingNudge { *; }
+-keep class com.mayank.studyflow.data.StudySubject { *; }
+-keep class com.mayank.studyflow.data.PlannerTarget { *; }
+-keep class com.mayank.studyflow.data.DailyReminderState { *; }
+-keep class com.mayank.studyflow.data.PersonalizationState { *; }
+-keep class com.mayank.studyflow.data.StudyBlock { *; }
+-keep class com.mayank.studyflow.data.PlannerUiState { *; }
+-keep class com.mayank.studyflow.data.FocusTaskOption { *; }
+-keep class com.mayank.studyflow.data.SessionCompleteSummary { *; }
+-keep class com.mayank.studyflow.data.RankInfo { *; }
+-keep class com.mayank.studyflow.data.TimerUiState { *; }
+-keep class com.mayank.studyflow.data.StudySessionLog { *; }
+-keep class com.mayank.studyflow.data.WeeklyDayComparison { *; }
+-keep class com.mayank.studyflow.data.HeatmapDayCell { *; }
+-keep class com.mayank.studyflow.data.SubjectTimeSlice { *; }
+-keep class com.mayank.studyflow.data.PeakHourBucket { *; }
+-keep class com.mayank.studyflow.data.DailyTaskCount { *; }
+-keep class com.mayank.studyflow.data.WeeklyReportData { *; }
+-keep class com.mayank.studyflow.data.InsightsUiState { *; }
+-keep class com.mayank.studyflow.data.StudyFlowUiState { *; }
+-keep class com.mayank.studyflow.data.SessionXpBreakdown { *; }
+-keep class com.mayank.studyflow.data.AutoBlockSchedule { *; }
+-keep class com.mayank.studyflow.data.BlockerSettings { *; }
+-keep class com.mayank.studyflow.data.InstalledAppItem { *; }
+-keep class com.mayank.studyflow.data.AppUsageRow { *; }
+-keep class com.mayank.studyflow.data.ScreenTimeSummary { *; }
+-keep class com.mayank.studyflow.data.CloudAccountState { *; }
+-keep class com.mayank.studyflow.data.RemoteSyncPayload { *; }
+-keep class com.mayank.studyflow.data.RemoteProfilePayload { *; }
+-keep class com.mayank.studyflow.data.RemoteAnnouncement { *; }
+
+# Kotlin enums (preserve values() / valueOf() for safe lookup & serialization)
 -keepclassmembers enum * {
     public static **[] values();
     public static ** valueOf(java.lang.String);
 }
 
-# Kotlinx / Coroutines / org.json / Compose runtime
--keep class org.json.** { *; }
--dontwarn org.json.**
--keep class kotlin.Metadata { *; }
--keep class kotlinx.coroutines.** { *; }
--dontwarn kotlinx.coroutines.**
--keep class kotlinx.serialization.** { *; }
--dontwarn kotlinx.serialization.**
--keep class androidx.compose.runtime.** { *; }
--dontwarn androidx.compose.**
-
-# Google Mobile Ads SDK & Play Services base/tasks
+# Google Mobile Ads (AdMob) SDK public API
 -keep public class com.google.android.gms.ads.** { public *; }
 -keep public class com.google.ads.** { public *; }
--keep class com.google.android.gms.common.** { *; }
--keep class com.google.android.gms.tasks.** { *; }
 -keep class com.google.android.gms.ads.identifier.** { *; }
--dontwarn com.google.android.gms.**
 
-# Firebase Auth, Firestore, Analytics & Play Services integrations
--keep class com.google.firebase.** { *; }
--keepclassmembers class com.google.firebase.** { *; }
--keep class com.google.firestore.** { *; }
--keep class io.grpc.** { *; }
+# Keep Kotlin Metadata interface (required by reflection-aware libraries; does not block obfuscation)
+-keep class kotlin.Metadata { *; }
+
+# Suppress warnings from optional transitive annotations/dependencies
+# (Firebase, Firestore, gRPC, Credential Manager, Compose, Coroutines, and Play Core
+#  all ship their own targeted consumer ProGuard rules inside their AARs.)
+-dontwarn com.google.android.gms.**
 -dontwarn com.google.firebase.**
 -dontwarn com.google.firestore.**
 -dontwarn io.grpc.**
-
-# Android Credential Manager + Google Identity (Google Sign-In)
--keep class androidx.credentials.** { *; }
--keep class com.google.android.libraries.identity.googleid.** { *; }
 -dontwarn androidx.credentials.**
 -dontwarn com.google.android.libraries.identity.googleid.**
-
-# @Keep annotated models/classes & Gson reflection safety
--keep @androidx.annotation.Keep class * { *; }
--keepclassmembers class * {
-    @androidx.annotation.Keep *;
-}
--keep class com.google.gson.** { *; }
--keepattributes EnclosingMethod
--dontwarn com.google.gson.**
--keep class com.google.android.gms.auth.** { *; }
--dontwarn com.google.android.gms.auth.**
-
-# Focus Blocker, Floating Study Buddy & Quick Settings Tile services/overlay
--keep public class com.mayank.studyflow.StudyFlowBlockerService { *; }
--keep public class com.mayank.studyflow.FloatingBuddyService { *; }
--keep public class com.mayank.studyflow.StudyFlowTileService { *; }
--keep public class com.mayank.studyflow.BlockInterventionActivity { *; }
--keep public class com.mayank.studyflow.FocusTimerService { *; }
--keep public class com.mayank.studyflow.ReminderReceiver { *; }
--keep public class com.mayank.studyflow.StudyFlowMessagingService { *; }
-
-# Google Play In-App Updates & In-App Review (Play Core)
--keep class com.google.android.play.core.** { *; }
--keep class com.google.android.play.core.review.** { *; }
--keep class com.google.android.play.core.appupdate.** { *; }
 -dontwarn com.google.android.play.core.**
-
-# Media3 / ExoPlayer & optional transitive references
--keep class androidx.media3.** { *; }
--keepclassmembers class androidx.media3.** { *; }
--dontwarn androidx.media3.**
--dontwarn com.google.android.exoplayer2.**
--dontwarn com.google.common.util.concurrent.**
+-dontwarn com.google.gson.**
 -dontwarn org.checkerframework.**
 -dontwarn com.google.j2objc.annotations.**
 -dontwarn com.google.errorprone.annotations.**

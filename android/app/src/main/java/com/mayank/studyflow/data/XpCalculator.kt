@@ -35,12 +35,12 @@ data class SessionXpBreakdown(
 
 /**
  * Centralized, balanced XP & Progression Engine for StudyFlow.
- * - Deep Focus Study: +10 XP per 10 minutes (60 XP/hr), counting toward 360 XP daily cap.
+ * - Deep Focus Study: +10 XP per 10 minutes (60 XP/hr), counting toward the dynamic daily cap.
  * - Completed 25-min Pomodoro session: +15 bonus XP (up to 6/day).
  * - Daily Streak Milestone: +30 XP once per day when hitting 3d / 7d / 14d / 30d+ milestones.
  * - Tasks & Weekly Quests: +25 to +75 XP.
  * - Rewarded Video Ads: +30 XP per ad, max 3 ads per calendar day (resets 12:00 AM local).
- * - Daily Cap: 360 XP/day focus cap (resets 12:00 AM local).
+ * - Daily Cap: Adapts to daily goal at 60 XP/hr (min 360 XP/day, up to 1200 XP/day at 20h).
  */
 object XpCalculator {
     const val FOCUS_XP_PER_MINUTE = 1
@@ -53,9 +53,21 @@ object XpCalculator {
     const val DEEP_FOCUS_BONUS_XP = 20
     const val DEEP_FOCUS_MIN_MINUTES = 50
     const val DAILY_XP_CAP = 360
+    const val MAX_DAILY_GOAL_HOURS = 20
+    const val MAX_DAILY_GOAL_MINUTES = MAX_DAILY_GOAL_HOURS * 60
     const val REWARDED_AD_XP = 30
     const val REWARDED_AD_MAX_PER_WINDOW = 3
     const val REWARDED_AD_WINDOW_MS = 24L * 60L * 60L * 1_000L
+
+    /**
+     * Scales the daily focus XP cap with the user's daily goal at 60 XP/hr,
+     * with a 360 XP/day floor (6h) up to 1200 XP/day (20h).
+     */
+    fun dailyXpCapForGoal(dailyGoalMinutes: Int): Int {
+        val safeMins = dailyGoalMinutes.coerceIn(60, MAX_DAILY_GOAL_MINUTES)
+        val goalBasedCap = safeMins * FOCUS_XP_PER_MINUTE
+        return goalBasedCap.coerceAtLeast(DAILY_XP_CAP)
+    }
 
     // Smooth, balanced progression curve: Lv 1–5 feel crisp & quick; higher ranks reward consistency.
     private val LEVEL_THRESHOLDS: List<Pair<Int, String>> = listOf(

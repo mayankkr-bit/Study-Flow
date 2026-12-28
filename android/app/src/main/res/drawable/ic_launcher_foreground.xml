@@ -1,76 +1,131 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Unified StudyFlow adaptive icon foreground: crisp white stopwatch + crimson #F43F5E accents -->
-    <!-- Centered inside the 66dp safe zone (21..87) -->
-    <!-- Red stopwatch crown stem & top button -->
+
+    <!-- StudyFlow flagship adaptive icon foreground (centered inside 66dp safe zone 21..87) -->
+
+    <!-- Soft drop shadow / outer focus ring halo -->
     <path
-        android:fillColor="#DE082C"
-        android:pathData="M51,26h6v7h-6z" />
+        android:fillColor="#26F43F5E"
+        android:pathData="M54,28.5a28.5,28.5 0 1,0 0,57a28.5,28.5 0 1,0 0,-57z" />
+
+    <!-- Crown stem -->
     <path
         android:fillColor="#F43F5E"
-        android:pathData="M46,23h16a2,2 0 0,1 2,2v2a2,2 0 0,1 -2,2h-16a2,2 0 0,1 -2,-2v-2a2,2 0 0,1 2,-2z" />
+        android:pathData="M50.5,25h7v7.5h-7z" />
 
-    <!-- Dark inner dial face -->
+    <!-- Sculpted top crown pusher button (gradient crimson -> warm coral) -->
+    <path android:pathData="M45,21.5h18a2.5,2.5 0 0,1 2.5,2.5v2a2.5,2.5 0 0,1 -2.5,2.5h-18a2.5,2.5 0 0,1 -2.5,-2.5v-2a2.5,2.5 0 0,1 2.5,-2.5z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="43"
+                android:startY="22"
+                android:endX="65"
+                android:endY="28">
+                <item android:color="#FB7185" android:offset="0.0" />
+                <item android:color="#E11D48" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Angled right-side quick-start stopwatch pusher -->
     <path
-        android:fillColor="#14151B"
-        android:pathData="M54,32a24,24 0 1,0 0,48a24,24 0 1,0 0,-48z" />
+        android:fillColor="#FBBF24"
+        android:pathData="M71.5,31.2l4.2,4.2a1.6,1.6 0 0,1 0,2.2l-2.1,2.1l-6.4,-6.4l2.1,-2.1a1.6,1.6 0 0,1 2.2,0z" />
 
-    <!-- Crisp white outer stopwatch ring -->
+    <!-- Deep obsidian glass dial face -->
+    <path android:pathData="M54,32a25,25 0 1,0 0,50a25,25 0 1,0 0,-50z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="34"
+                android:startY="32"
+                android:endX="74"
+                android:endY="82">
+                <item android:color="#1E1B2E" android:offset="0.0" />
+                <item android:color="#11131F" android:offset="0.55" />
+                <item android:color="#080A12" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Subtle upper-half glass reflection arc -->
+    <path
+        android:fillColor="#18FFFFFF"
+        android:pathData="M34.5,51.5C36.8,41.2 44.8,34 54,34C63.2,34 71.2,41.2 73.5,51.5C67,47.5 60.5,45.8 54,45.8C47.5,45.8 41,47.5 34.5,51.5z" />
+
+    <!-- Crisp subtle dark outer bezel track -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#33FFFFFF"
+        android:strokeWidth="4.6"
+        android:pathData="M54,32a25,25 0 1,0 0,50a25,25 0 1,0 0,-50z" />
+
+    <!-- Bold white stopwatch bezel frame -->
     <path
         android:fillColor="#00000000"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="4.4"
-        android:pathData="M54,32a24,24 0 1,0 0,48a24,24 0 1,0 0,-48z" />
+        android:strokeWidth="3.6"
+        android:pathData="M54,32a25,25 0 1,0 0,50a25,25 0 1,0 0,-50z" />
 
-    <!-- Crimson progress arc accent on upper-right quadrant -->
+    <!-- Inner high-energy focus progress arc (240deg sweep, crimson -> rose -> warm gold) -->
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#F43F5E"
-        android:strokeWidth="3.2"
-        android:strokeLineCap="butt"
-        android:pathData="M56,36.2 A20,20 0 0,1 74,56" />
+        android:strokeWidth="4.2"
+        android:strokeLineCap="round"
+        android:pathData="M54,37.8 A19.2,19.2 0 1,1 37.4,66.6">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="54"
+                android:startY="36"
+                android:endX="38"
+                android:endY="70">
+                <item android:color="#FBBF24" android:offset="0.0" />
+                <item android:color="#FB7185" android:offset="0.45" />
+                <item android:color="#E11D48" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
 
-    <!-- Cardinal white tick marks -->
+    <!-- Minimal crisp cardinal ticks (readable at small 48dp launcher sizes) -->
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#FFFFFF"
+        android:strokeColor="#E6FFFFFF"
         android:strokeWidth="2.4"
         android:strokeLineCap="round"
-        android:pathData="M54,37v4.2 M54,70.8v4.2 M35,56h4.2 M68.8,56h4.2" />
+        android:pathData="M54,40.5v3.2 M54,70.3v3.2 M37.5,57h3.2 M67.3,57h3.2" />
 
-    <!-- Hour ticks (8 intermediate) -->
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#D9FFFFFF"
-        android:strokeWidth="1.5"
-        android:strokeLineCap="round"
-        android:pathData="M63.5,39.5l-1.6,2.8 M70.5,46.5l-2.8,1.6 M70.5,65.5l-2.8,-1.6 M63.5,72.5l-1.6,-2.8 M44.5,72.5l1.6,-2.8 M37.5,65.5l2.8,-1.6 M37.5,46.5l2.8,1.6 M44.5,39.5l1.6,2.8" />
-
-    <!-- White hour & minute hands -->
+    <!-- Primary minute & hour hands (crisp white, dynamic 10:10-style angle) -->
     <path
         android:fillColor="#00000000"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="2.8"
+        android:strokeWidth="3.2"
         android:strokeLineCap="round"
-        android:pathData="M54,56 L45,50 M54,56 L64.5,45.5" />
-
-    <!-- Crimson needle -->
+        android:pathData="M54,57 L45.5,50.5" />
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#F43F5E"
-        android:strokeWidth="1.8"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.2"
         android:strokeLineCap="round"
-        android:pathData="M54,56 L45,67" />
+        android:pathData="M54,57 L64.5,46" />
 
-    <!-- Center pivot cap -->
+    <!-- Glowing coral-gold focus indicator dot at tip of the minute sweep -->
+    <path
+        android:fillColor="#FBBF24"
+        android:pathData="M37.4,64.2a2.4,2.4 0 1,0 0,4.8a2.4,2.4 0 1,0 0,-4.8z" />
+
+    <!-- Center jewel pivot -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M54,52.8a3.2,3.2 0 1,0 0,6.4a3.2,3.2 0 1,0 0,-6.4z" />
+        android:pathData="M54,53a4,4 0 1,0 0,8a4,4 0 1,0 0,-8z" />
     <path
-        android:fillColor="#0B0B0F"
-        android:pathData="M54,54.6a1.4,1.4 0 1,0 0,2.8a1.4,1.4 0 1,0 0,-2.8z" />
+        android:fillColor="#E11D48"
+        android:pathData="M54,55a2,2 0 1,0 0,4a2,2 0 1,0 0,-4z" />
+
 </vector>

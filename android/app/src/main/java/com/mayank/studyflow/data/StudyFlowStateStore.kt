@@ -76,7 +76,7 @@ class StudyFlowStateStore(context: Context) {
         val todayKey = currentDayKey()
         val todayMinutes = readTodayMinutes(root, todayKey)
         val sessionsToday = readTodaySessions(root, todayKey)
-        val dailyGoalMinutes = root.optInt("dailyGoalMinutes", 180).coerceIn(15, 720)
+        val rawDailyGoalMinutes = root.optInt("dailyGoalMinutes", 180).coerceIn(15, XpCalculator.MAX_DAILY_GOAL_MINUTES)
         val themeStr = root.optString("theme", "light").lowercase(Locale.ROOT)
         val isDark = themeStr == "dark"
         val streakDays = root.optInt("streak", root.optInt("streakDays", 0)).coerceAtLeast(0)
@@ -114,7 +114,19 @@ class StudyFlowStateStore(context: Context) {
         val reminderCount = readReminderCount()
 
         val dailyGoalTitle = root.optString("dailyGoalTitle", "Daily Study Goal").ifBlank { "Daily Study Goal" }
-        val plannerDailyHours = root.optDouble("plannerDailyHours", 4.0).toFloat().coerceIn(1f, 12f)
+        val plannerDailyHours = if (root.has("plannerDailyHours")) {
+            root.optDouble("plannerDailyHours", rawDailyGoalMinutes / 60.0)
+                .toFloat()
+                .coerceIn(1f, XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat())
+        } else {
+            (rawDailyGoalMinutes / 60f).coerceIn(1f, XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat())
+        }
+        val dailyGoalMinutes = if (root.has("plannerDailyHours")) {
+            (plannerDailyHours * 60f).toInt().coerceIn(15, XpCalculator.MAX_DAILY_GOAL_MINUTES)
+        } else {
+            rawDailyGoalMinutes
+        }
+        val dynamicDailyXpCap = XpCalculator.dailyXpCapForGoal(dailyGoalMinutes)
         val plannerRestDays = readPlannerRestDays(root)
         val plannerTargets = readPlannerTargets(root)
         val plannerBlocks = generateAdaptiveStudyBlocks(
@@ -190,7 +202,7 @@ class StudyFlowStateStore(context: Context) {
             streakDays = streakDays,
             lifetimeXp = lifetimeXp,
             dailyXp = dailyXp,
-            dailyXpCap = 360,
+            dailyXpCap = dynamicDailyXpCap,
             dailyBonusXp = dailyBonusXp,
             dailyBonusXpCap = 100,
             spendableXp = spendableXp,
@@ -1232,13 +1244,22 @@ class StudyFlowStateStore(context: Context) {
         val cleanName = displayName.trim().take(48)
         val cleanUser = username.trim().removePrefix("@").lowercase(Locale.ROOT)
         val cleanTrack = studyTrack.trim().take(24)
-        val safeHours = dailyGoalHours.coerceIn(1, 12)
-        val safeGoalMinutes = (safeHours * 60).coerceIn(60, 720)
+        val safeHours = dailyGoalHours.coerceIn(1, XpCalculator.MAX_DAILY_GOAL_HOURS)
+        val safeGoalMinutes = (safeHours * 60).coerceIn(60, XpCalculator.MAX_DAILY_GOAL_MINUTES)
+        val nextCap = XpCalculator.dailyXpCapForGoal(safeGoalMinutes)
         updateStateAndPersist(
             transform = { st ->
                 st.copy(
                     dailyGoalMinutes = safeGoalMinutes,
-                    planner = st.planner.copy(dailyHoursLimit = safeHours.toFloat()),
+                    dailyXpCap = nextCap,
+                    planner = st.planner.copy(
+                        dailyHoursLimit = safeHours.toFloat(),
+                        generatedBlocks = generateAdaptiveStudyBlocks(
+                            dailyHoursLimit = safeHours.toFloat(),
+                            restDays = st.planner.restDays,
+                            targets = st.planner.targets
+                        )
+                    ),
                     personalization = st.personalization.copy(
                         displayName = cleanName,
                         username = cleanUser,
@@ -1256,6 +1277,7 @@ class StudyFlowStateStore(context: Context) {
                 writePersonalization(json, st.personalization)
             }
         )
+        refreshInsights()
     }
 
     fun updateProfileDetails(
@@ -1803,7 +1825,9 @@ class StudyFlowStateStore(context: Context) {
     // --- Adaptive Study Planner ---
 
     fun setPlannerDailyHours(hours: Float, persistNow: Boolean = true) {
-        val snapped = (Math.round(hours * 2f) / 2f).coerceIn(1f, 12f)
+        val snapped = (Math.round(hours * 2f) / 2f).coerceIn(1f, XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat())
+        val syncedGoalMinutes = (snapped * 60f).toInt().coerceIn(60, XpCalculator.MAX_DAILY_GOAL_MINUTES)
+        val nextDailyXpCap = XpCalculator.dailyXpCapForGoal(syncedGoalMinutes)
         _uiState.update { st ->
             val blocks = generateAdaptiveStudyBlocks(
                 dailyHoursLimit = snapped,
@@ -1811,6 +1835,8 @@ class StudyFlowStateStore(context: Context) {
                 targets = st.planner.targets
             )
             st.copy(
+                dailyGoalMinutes = syncedGoalMinutes,
+                dailyXpCap = nextDailyXpCap,
                 planner = st.planner.copy(
                     dailyHoursLimit = snapped,
                     generatedBlocks = blocks
@@ -1818,7 +1844,11 @@ class StudyFlowStateStore(context: Context) {
             )
         }
         if (persistNow) {
-            mergeJson { json -> json.put("plannerDailyHours", snapped.toDouble()) }
+            mergeJson { json ->
+                json.put("plannerDailyHours", snapped.toDouble())
+                json.put("dailyGoalMinutes", syncedGoalMinutes)
+            }
+            refreshInsights()
         }
     }
 
@@ -2144,7 +2174,9 @@ class StudyFlowStateStore(context: Context) {
      */
     fun applySmartSchedule(availableHours: Int, smartBlocks: List<StudyBlock>) {
         if (smartBlocks.isEmpty()) return
-        val snappedHours = availableHours.toFloat().coerceIn(1f, 12f)
+        val snappedHours = availableHours.toFloat().coerceIn(1f, XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat())
+        val syncedGoalMinutes = (snappedHours * 60f).toInt().coerceIn(60, XpCalculator.MAX_DAILY_GOAL_MINUTES)
+        val nextDailyXpCap = XpCalculator.dailyXpCapForGoal(syncedGoalMinutes)
         val todayKey = currentDayKey()
 
         _uiState.update { st ->
@@ -2153,13 +2185,19 @@ class StudyFlowStateStore(context: Context) {
             }
             val mergedBlocks = smartBlocks + keptBlocks
             st.copy(
+                dailyGoalMinutes = syncedGoalMinutes,
+                dailyXpCap = nextDailyXpCap,
                 planner = st.planner.copy(
                     dailyHoursLimit = snappedHours,
                     generatedBlocks = mergedBlocks
                 )
             )
         }
-        mergeJson { json -> json.put("plannerDailyHours", snappedHours.toDouble()) }
+        mergeJson { json ->
+            json.put("plannerDailyHours", snappedHours.toDouble())
+            json.put("dailyGoalMinutes", syncedGoalMinutes)
+        }
+        refreshInsights()
 
         // Add lightweight Calendar/Tasks entries for each unique block subject (avoid duplicates)
         val existingTitlesLower = _uiState.value.tasks
@@ -2199,7 +2237,7 @@ class StudyFlowStateStore(context: Context) {
         if (targets.isEmpty()) return emptyList()
         val dayFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val labelFmt = SimpleDateFormat("EEE, MMM d", Locale.US)
-        val dailyBudgetMin = (dailyHoursLimit.coerceIn(1f, 12f) * 60f).toInt()
+        val dailyBudgetMin = (dailyHoursLimit.coerceIn(1f, XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat()) * 60f).toInt()
 
         val remainingByTarget = targets
             .filter { it.remainingHours > 0.05f }
@@ -3407,7 +3445,7 @@ class StudyFlowStateStore(context: Context) {
     }
 
     fun completeOnboardingSetup(dailyHours: Int, focusTags: List<String>) {
-        val safeHours = dailyHours.coerceIn(1, 12).toFloat()
+        val safeHours = dailyHours.coerceIn(1, XpCalculator.MAX_DAILY_GOAL_HOURS).toFloat()
         setPlannerDailyHours(safeHours, persistNow = true)
         val palette = listOf(0xFFE11D48L, 0xFF38BDF8L, 0xFF34D399L, 0xFFF59E0BL, 0xFFA855F7L)
         focusTags.forEachIndexed { idx, tag ->
@@ -3483,7 +3521,7 @@ class StudyFlowStateStore(context: Context) {
                 streakDays = 0,
                 lifetimeXp = 0,
                 dailyXp = 0,
-                dailyXpCap = 360,
+                dailyXpCap = XpCalculator.dailyXpCapForGoal(180),
                 dailyBonusXp = 0,
                 dailyBonusXpCap = 100,
                 spendableXp = 0,
@@ -3813,13 +3851,29 @@ class StudyFlowStateStore(context: Context) {
         val nextUser = profile.username.ifBlank { cur.username }
         val nextGender = profile.gender.ifBlank { cur.gender }
         val nextTrack = profile.studyTrack.ifBlank { cur.studyTrack }
-        val nextGoalMins = (profile.dailyGoalHours.coerceIn(1, 12)) * 60
+        val hasValidGoal = profile.dailyGoalHours in 1..XpCalculator.MAX_DAILY_GOAL_HOURS
+        val safeHours = profile.dailyGoalHours.coerceIn(1, XpCalculator.MAX_DAILY_GOAL_HOURS)
+        val nextGoalMins = safeHours * 60
         suppressAutoSync = true
         try {
             updateStateAndPersist(
                 transform = { st ->
+                    val effectiveGoalMins = if (hasValidGoal) nextGoalMins else st.dailyGoalMinutes
                     st.copy(
-                        dailyGoalMinutes = if (profile.dailyGoalHours in 1..12) nextGoalMins else st.dailyGoalMinutes,
+                        dailyGoalMinutes = effectiveGoalMins,
+                        dailyXpCap = XpCalculator.dailyXpCapForGoal(effectiveGoalMins),
+                        planner = if (hasValidGoal) {
+                            st.planner.copy(
+                                dailyHoursLimit = safeHours.toFloat(),
+                                generatedBlocks = generateAdaptiveStudyBlocks(
+                                    dailyHoursLimit = safeHours.toFloat(),
+                                    restDays = st.planner.restDays,
+                                    targets = st.planner.targets
+                                )
+                            )
+                        } else {
+                            st.planner
+                        },
                         personalization = st.personalization.copy(
                             displayName = nextDisplay,
                             username = nextUser,
@@ -3830,12 +3884,14 @@ class StudyFlowStateStore(context: Context) {
                     )
                 },
                 persist = { json, st ->
-                    if (profile.dailyGoalHours in 1..12) {
+                    if (hasValidGoal) {
                         json.put("dailyGoalMinutes", st.dailyGoalMinutes)
+                        json.put("plannerDailyHours", safeHours.toDouble())
                     }
                     writePersonalization(json, st.personalization)
                 }
             )
+            refreshInsights()
             flushSave()
         } finally {
             suppressAutoSync = false

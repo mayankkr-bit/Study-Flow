@@ -120,7 +120,8 @@ class MainActivity : ComponentActivity() {
                     endEpochMs = stateStore.getPersistedTimerEndEpochMs(),
                     startEpochMs = stateStore.getPersistedTimerStartEpochMs(),
                     skinId = updated.personalization.equippedSkinId,
-                    isDark = updated.isDarkTheme
+                    isDark = updated.isDarkTheme,
+                    keepWhenPaused = true
                 )
             }
         }
@@ -1721,6 +1722,9 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         FloatingBuddyService.stop(this)
+        if (::adManager.isInitialized) {
+            adManager.ensurePreloaded()
+        }
         if (::stateStore.isInitialized) {
             stateStore.ensureTodayBucket()
             stateStore.refreshReminderCount()

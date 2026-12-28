@@ -293,9 +293,8 @@ fun MoreScreen(
     val p = state.personalization
     val strings = LocalAppStrings.current
 
-    // 6 clean collapsible divisions (only Appearance & Themes expanded by default for low RAM & clean scanning)
+    // 5 clean collapsible divisions (Appearance & Themes includes Looks, Palettes, Accents, Wallpapers, Clocks & Fonts)
     var appearanceExpanded by remember { mutableStateOf(true) }
-    var clocksExpanded by remember { mutableStateOf(false) }
     var soundExpanded by remember { mutableStateOf(false) }
     var questsShopExpanded by remember { mutableStateOf(false) }
     var languageExpanded by remember { mutableStateOf(false) }
@@ -303,16 +302,12 @@ fun MoreScreen(
     var accountExpanded by remember { mutableStateOf(false) }
     LaunchedEffect(requestedSection) {
         when (requestedSection?.trim()?.lowercase()) {
-            "themes", "appearance" -> {
+            "themes", "appearance", "clocks", "clock", "buddy", "skins" -> {
                 appearanceExpanded = true
                 onConsumeRequestedSection()
             }
             "shop", "quests" -> {
                 questsShopExpanded = true
-                onConsumeRequestedSection()
-            }
-            "clocks" -> {
-                clocksExpanded = true
                 onConsumeRequestedSection()
             }
             "sound" -> {
@@ -763,7 +758,7 @@ fun MoreScreen(
                 gradientEnd = Color(0xFF8B5CF6),
                 title = strings.moreDivAppearanceTitle,
                 subtitle = strings.moreDivAppearanceSub,
-                statusText = if (p.proUnlocked) strings.moreAllPro else "$unlockedLookCount/20",
+                statusText = if (p.proUnlocked) strings.moreAllPro else "$unlockedLookCount/20 · $unlockedClockCount/${ClockStyle.entries.size}",
                 expanded = appearanceExpanded,
                 onToggle = {
                     tapHaptic()
@@ -1167,25 +1162,17 @@ fun MoreScreen(
                         }
                     }
                 }
-            }
-        }
 
-        // DIVISION 2: CLOCKS & TYPOGRAPHY (#22D3EE -> #3B82F6)
-        item(key = "div_clocks") {
-            CollapsibleDivisionCard(
-                icon = Icons.Rounded.Schedule,
-                gradientStart = Color(0xFF22D3EE),
-                gradientEnd = Color(0xFF3B82F6),
-                title = strings.moreDivClocksTitle,
-                subtitle = strings.moreDivClocksSub,
-                statusText = "$unlockedClockCount/9",
-                expanded = clocksExpanded,
-                onToggle = {
-                    tapHaptic()
-                    clocksExpanded = !clocksExpanded
-                }
-            ) {
-                // Only mount infinite animation while division is expanded and animations are active
+                Spacer(modifier = Modifier.height(16.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(colors.cardBorder.copy(alpha = 0.7f))
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Timer Counter / Clock Styles & Typography merged right under Appearance & Themes
                 val previewPhase: androidx.compose.runtime.State<Float>
                 val previewPulse: androidx.compose.runtime.State<Float>
                 if (LocalAnimationsActive.current) {
@@ -1347,6 +1334,153 @@ fun MoreScreen(
                                     maxLines = 1,
                                     softWrap = false
                                 )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(colors.cardBorder.copy(alpha = 0.7f))
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Study Buddy Designs & Color Skins merged under Appearance & Themes
+                SubHeading(label = "Buddy Design")
+                Spacer(modifier = Modifier.height(8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(PersonalizationCatalog.BUDDY_DESIGNS, key = { it.id }) { design ->
+                        val isDesignSelected = p.buddyDesignId == design.id
+                        Surface(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable {
+                                    tapHaptic()
+                                    onSelectBuddyDesign(design.id)
+                                    onShowToast(String.format(strings.moreAppliedFmt, design.name))
+                                },
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isDesignSelected) colors.accentStart.copy(alpha = 0.14f) else colors.pillBg,
+                            border = BorderStroke(if (isDesignSelected) 1.5.dp else 1.dp, if (isDesignSelected) colors.accentStart else colors.cardBorder)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                BuddyRobotAvatar(
+                                    skinId = p.equippedSkinId,
+                                    designId = design.id,
+                                    level = state.rankInfo.level,
+                                    modifier = Modifier.size(30.dp)
+                                )
+                                Text(
+                                    text = design.name,
+                                    color = if (isDesignSelected) colors.accentStart else colors.textPrimary,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+                SubHeading(label = String.format(strings.moreBuddySkinsFmt, visibleBuddySkins.size))
+                Spacer(modifier = Modifier.height(8.dp))
+
+                val skinRows = remember(visibleBuddySkins) { visibleBuddySkins.chunked(2) }
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    skinRows.forEach { pair ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            pair.forEach { skin ->
+                                val unlocked = p.proUnlocked || p.unlockedSkins.contains(skin.id) || skin.costXp <= 0
+                                val equipped = p.equippedSkinId == skin.id
+                                val borderColor by animateColorAsState(
+                                    targetValue = if (equipped) Color(skin.accentHex) else colors.cardBorder,
+                                    animationSpec = tween(220),
+                                    label = "skinBorder_${skin.id}"
+                                )
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .clickable {
+                                            tapHaptic()
+                                            when (onBuyOrEquipSkin(skin.id, skin.costXp)) {
+                                                "purchased" -> onShowToast("${skin.name} · ${strings.commonEquipped}")
+                                                "equipped" -> onShowToast(String.format(strings.moreAppliedFmt, skin.name))
+                                                else -> onShowToast(String.format(strings.moreNeedXpFmt, skin.costXp))
+                                            }
+                                        },
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = colors.pillBg,
+                                    border = BorderStroke(if (equipped) 2.dp else 1.dp, borderColor)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(10.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        BuddyRobotAvatar(
+                                            skinId = skin.id,
+                                            designId = p.buddyDesignId,
+                                            level = state.rankInfo.level,
+                                            modifier = Modifier.size(48.dp)
+                                        )
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Text(
+                                            text = skin.name,
+                                            color = colors.textPrimary,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = skin.tagline,
+                                            color = colors.textSecondary,
+                                            fontSize = 10.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(modifier = Modifier.height(7.dp))
+                                        Surface(
+                                            shape = RoundedCornerShape(50),
+                                            color = when {
+                                                equipped -> Color(skin.accentHex)
+                                                unlocked -> colors.cardSurfaceElevated
+                                                else -> colors.warning.copy(alpha = 0.16f)
+                                            },
+                                            border = if (unlocked && !equipped) BorderStroke(1.dp, colors.cardBorder) else null
+                                        ) {
+                                            Text(
+                                                text = when {
+                                                    equipped -> strings.commonEquipped
+                                                    unlocked -> strings.commonEquip
+                                                    else -> "${skin.costXp} XP"
+                                                },
+                                                color = when {
+                                                    equipped -> Color.White
+                                                    unlocked -> colors.textPrimary
+                                                    else -> colors.warning
+                                                },
+                                                fontSize = 10.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -1974,144 +2108,6 @@ fun MoreScreen(
                                 softWrap = false,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                             )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-                SubHeading(label = "Buddy Design")
-                Spacer(modifier = Modifier.height(8.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(PersonalizationCatalog.BUDDY_DESIGNS, key = { it.id }) { design ->
-                        val isDesignSelected = p.buddyDesignId == design.id
-                        Surface(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(14.dp))
-                                .clickable {
-                                    tapHaptic()
-                                    onSelectBuddyDesign(design.id)
-                                    onShowToast(String.format(strings.moreAppliedFmt, design.name))
-                                },
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (isDesignSelected) colors.accentStart.copy(alpha = 0.14f) else colors.pillBg,
-                            border = BorderStroke(if (isDesignSelected) 1.5.dp else 1.dp, if (isDesignSelected) colors.accentStart else colors.cardBorder)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(7.dp)
-                            ) {
-                                BuddyRobotAvatar(
-                                    skinId = p.equippedSkinId,
-                                    designId = design.id,
-                                    level = state.rankInfo.level,
-                                    modifier = Modifier.size(30.dp)
-                                )
-                                Text(
-                                    text = design.name,
-                                    color = if (isDesignSelected) colors.accentStart else colors.textPrimary,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-                SubHeading(label = String.format(strings.moreBuddySkinsFmt, visibleBuddySkins.size))
-                Spacer(modifier = Modifier.height(8.dp))
-
-                val skinRows = remember(visibleBuddySkins) { visibleBuddySkins.chunked(2) }
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    skinRows.forEach { pair ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            pair.forEach { skin ->
-                                val unlocked = p.proUnlocked || p.unlockedSkins.contains(skin.id) || skin.costXp <= 0
-                                val equipped = p.equippedSkinId == skin.id
-                                val borderColor by animateColorAsState(
-                                    targetValue = if (equipped) Color(skin.accentHex) else colors.cardBorder,
-                                    animationSpec = tween(220),
-                                    label = "skinBorder_${skin.id}"
-                                )
-                                Surface(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .clickable {
-                                            tapHaptic()
-                                            when (onBuyOrEquipSkin(skin.id, skin.costXp)) {
-                                                "purchased" -> onShowToast("${skin.name} · ${strings.commonEquipped}")
-                                                "equipped" -> onShowToast(String.format(strings.moreAppliedFmt, skin.name))
-                                                else -> onShowToast(String.format(strings.moreNeedXpFmt, skin.costXp))
-                                            }
-                                        },
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = colors.pillBg,
-                                    border = BorderStroke(if (equipped) 2.dp else 1.dp, borderColor)
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(10.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally
-                                    ) {
-                                        BuddyRobotAvatar(
-                                            skinId = skin.id,
-                                            designId = p.buddyDesignId,
-                                            level = state.rankInfo.level,
-                                            modifier = Modifier.size(48.dp)
-                                        )
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        Text(
-                                            text = skin.name,
-                                            color = colors.textPrimary,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = skin.tagline,
-                                            color = colors.textSecondary,
-                                            fontSize = 10.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Spacer(modifier = Modifier.height(7.dp))
-                                        Surface(
-                                            shape = RoundedCornerShape(50),
-                                            color = when {
-                                                equipped -> Color(skin.accentHex)
-                                                unlocked -> colors.cardSurfaceElevated
-                                                else -> colors.warning.copy(alpha = 0.16f)
-                                            },
-                                            border = if (unlocked && !equipped) BorderStroke(1.dp, colors.cardBorder) else null
-                                        ) {
-                                            Text(
-                                                text = when {
-                                                    equipped -> strings.commonEquipped
-                                                    unlocked -> strings.commonEquip
-                                                    else -> "${skin.costXp} XP"
-                                                },
-                                                color = when {
-                                                    equipped -> Color.White
-                                                    unlocked -> colors.textPrimary
-                                                    else -> colors.warning
-                                                },
-                                                fontSize = 10.5.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
-                                                softWrap = false,
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
                         }
                     }
                 }

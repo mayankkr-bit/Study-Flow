@@ -218,7 +218,7 @@ object StudyFlowIntelligenceEngine {
         state: StudyFlowUiState,
         availableHours: Int
     ): List<SmartScheduleBlockItem> {
-        val totalMinutes = (availableHours.coerceIn(1, 12)) * 60
+        val totalMinutes = (availableHours.coerceIn(1, 20)) * 60
         val nowCal = Calendar.getInstance()
         val todayKey = DAY_KEY_FMT.format(nowCal.time)
         val todayLabel = "Today · ${LABEL_FMT.format(nowCal.time)}"
@@ -722,7 +722,7 @@ fun StudyFlowIntelligenceChip(
         state.sessionHistory
     ) { StudyFlowIntelligenceEngine.computeBrief(state) }
 
-    val defaultHrs = state.planner.dailyHoursLimit.roundToInt().coerceIn(2, 8)
+    val defaultHrs = state.planner.dailyHoursLimit.roundToInt().coerceIn(1, 20)
 
     Surface(
         shape = RoundedCornerShape(18.dp),

@@ -619,8 +619,8 @@ private fun PlannerSettingsCard(
                 val snapped = (sliderValue * 2f).roundToInt() / 2f
                 onDailyHoursChange(snapped, true)
             },
-            valueRange = 1f..12f,
-            steps = 21,
+            valueRange = 1f..20f,
+            steps = 37,
             colors = SliderDefaults.colors(
                 thumbColor = colors.accentStart,
                 activeTrackColor = colors.accentStart,

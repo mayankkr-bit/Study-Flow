@@ -30,9 +30,10 @@ import kotlin.math.abs
  * Lightweight draggable edge-docked Floating Study Buddy hover timer overlay.
  * - Requires optional SYSTEM_ALERT_WINDOW permission (safely no-ops if revoked/denied).
  * - Displays the glossy Study Buddy mascot with a live countdown/count-up pill.
- * - Tapping expands a compact Liquid Glass mini-card showing studied/remaining time,
- *   Pause/Resume (hidden in Strict Mode), Back to StudyFlow, and Close/Hide.
- * - Automatically removed when returning to StudyFlow or ending the session.
+ * - Clicking Pause freezes the timer cleanly WITHOUT dismissing the Study Buddy.
+ * - Dragging downward reveals a circular bottom `×` dismiss zone to remove it from the screen.
+ * - Tapping expands a compact Liquid Glass mini-card with Studied/Remaining, Pause/Resume
+ *   (hidden in Strict Mode), Back to StudyFlow, and Close.
  */
 class FloatingBuddyService : Service() {
 
@@ -41,9 +42,16 @@ class FloatingBuddyService : Service() {
     private var layoutParams: WindowManager.LayoutParams? = null
     private var expandedCard: LinearLayout? = null
     private var pillTimeText: TextView? = null
+    private var pillBgDrawable: GradientDrawable? = null
     private var cardStudiedText: TextView? = null
     private var cardRemainingText: TextView? = null
     private var pauseResumeButton: TextView? = null
+
+    // Messenger-style bottom circular "×" dismiss target shown only while dragging
+    private var dismissZoneView: FrameLayout? = null
+    private var dismissCircleView: FrameLayout? = null
+    private var dismissCircleBg: GradientDrawable? = null
+    private var dismissHighlighted = false
 
     private val handler = Handler(Looper.getMainLooper())
     private var isExpanded = false
@@ -62,7 +70,7 @@ class FloatingBuddyService : Service() {
 
     private val tickRunnable = object : Runnable {
         override fun run() {
-            if (!isCountUp && endEpochMs > 0L && System.currentTimeMillis() >= endEpochMs) {
+            if (isRunning && !isCountUp && endEpochMs > 0L && System.currentTimeMillis() >= endEpochMs) {
                 isRunning = false
                 removeOverlay()
                 stopSelf()
@@ -90,20 +98,23 @@ class FloatingBuddyService : Service() {
                     stopSelf()
                     return START_NOT_STICKY
                 }
-                isRunning = intent.getBooleanExtra(EXTRA_IS_RUNNING, true)
-                if (!isRunning) {
+                val incomingRunning = intent.getBooleanExtra(EXTRA_IS_RUNNING, true)
+                val keepWhenPaused = intent.getBooleanExtra(EXTRA_KEEP_WHEN_PAUSED, rootView != null)
+                if (!incomingRunning && !keepWhenPaused && rootView == null) {
                     handler.removeCallbacks(tickRunnable)
                     removeOverlay()
                     stopSelf()
                     return START_NOT_STICKY
                 }
+
+                isRunning = incomingRunning
                 isCountUp = intent.getBooleanExtra(EXTRA_IS_COUNT_UP, false)
                 strictModeEnabled = intent.getBooleanExtra(EXTRA_STRICT_MODE, false)
                 totalSeconds = intent.getIntExtra(EXTRA_TOTAL_SECONDS, 1500).coerceAtLeast(60)
                 anchorRemainingSeconds = intent.getIntExtra(EXTRA_REMAINING_SECONDS, totalSeconds).coerceAtLeast(0)
                 anchorElapsedSeconds = intent.getIntExtra(EXTRA_ELAPSED_SECONDS, 0).coerceAtLeast(0)
-                endEpochMs = intent.getLongExtra(EXTRA_END_EPOCH_MS, 0L)
-                startEpochMs = intent.getLongExtra(EXTRA_START_EPOCH_MS, 0L)
+                endEpochMs = if (isRunning) intent.getLongExtra(EXTRA_END_EPOCH_MS, 0L) else 0L
+                startEpochMs = if (isRunning) intent.getLongExtra(EXTRA_START_EPOCH_MS, 0L) else 0L
                 skinId = intent.getStringExtra(EXTRA_SKIN_ID).orEmpty().ifBlank { "classic" }
                 isDark = intent.getBooleanExtra(EXTRA_IS_DARK, false)
 
@@ -114,10 +125,19 @@ class FloatingBuddyService : Service() {
                     updateTimeLabels()
                 }
                 handler.removeCallbacks(tickRunnable)
-                handler.post(tickRunnable)
+                if (isRunning) {
+                    handler.post(tickRunnable)
+                }
             }
         }
         return START_NOT_STICKY
+    }
+
+    private fun overlayWindowType(): Int = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+    } else {
+        @Suppress("DEPRECATION")
+        WindowManager.LayoutParams.TYPE_PHONE
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -129,17 +149,10 @@ class FloatingBuddyService : Service() {
             val screenWidth = dm.widthPixels
             val screenHeight = dm.heightPixels
 
-            val overlayType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            } else {
-                @Suppress("DEPRECATION")
-                WindowManager.LayoutParams.TYPE_PHONE
-            }
-
             val params = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.WRAP_CONTENT,
-                overlayType,
+                overlayWindowType(),
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT
@@ -153,7 +166,7 @@ class FloatingBuddyService : Service() {
             val container = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                alpha = 0.88f
+                alpha = 0.90f
             }
 
             // Expanded compact Liquid Glass mini-card
@@ -162,7 +175,7 @@ class FloatingBuddyService : Service() {
             }
             expandedCard = card
 
-            // Floating Study Buddy bubble + tiny live countdown pill
+            // Floating Study Buddy bubble + live countdown pill
             val bubbleCol = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
@@ -190,6 +203,7 @@ class FloatingBuddyService : Service() {
                 setColor(Color.parseColor("#E11D48"))
                 setStroke(dp(1), Color.parseColor("#80FFFFFF"))
             }
+            pillBgDrawable = pillBg
             val pill = TextView(this).apply {
                 background = pillBg
                 setTextColor(Color.WHITE)
@@ -207,7 +221,7 @@ class FloatingBuddyService : Service() {
             pillTimeText = pill
             bubbleCol.addView(pill)
 
-            // Drag vertically / horizontally & snap to nearest edge; tap toggles mini-card
+            // Drag freely, show bottom "×" dismiss target while dragging, drop to remove
             var downRawX = 0f
             var downRawY = 0f
             var startX = 0
@@ -217,7 +231,7 @@ class FloatingBuddyService : Service() {
 
             bubbleCol.setOnTouchListener { _, event ->
                 val p = layoutParams ?: return@setOnTouchListener false
-                when (event.action) {
+                when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
                         downRawX = event.rawX
                         downRawY = event.rawY
@@ -230,17 +244,35 @@ class FloatingBuddyService : Service() {
                     MotionEvent.ACTION_MOVE -> {
                         val dx = (event.rawX - downRawX).toInt()
                         val dy = (event.rawY - downRawY).toInt()
-                        if (abs(dx) > touchSlop || abs(dy) > touchSlop) {
+                        if (!moved && (abs(dx) > touchSlop || abs(dy) > touchSlop)) {
                             moved = true
+                            showDismissZone()
                         }
                         if (moved) {
-                            p.x = (startX + dx).coerceIn(0, (screenWidth - dp(72)).coerceAtLeast(0))
-                            p.y = (startY + dy).coerceIn(dp(48), (screenHeight - dp(120)).coerceAtLeast(dp(48)))
-                            runCatching { wm.updateViewLayout(container, p) }
+                            val maxW = (screenWidth - dp(72)).coerceAtLeast(0)
+                            val maxH = (screenHeight - dp(84)).coerceAtLeast(dp(48))
+                            p.x = (startX + dx).coerceIn(0, maxW)
+                            p.y = (startY + dy).coerceIn(dp(40), maxH)
+                            runCatching {
+                                if (container.isAttachedToWindow) {
+                                    wm.updateViewLayout(container, p)
+                                }
+                            }
+                            val overDismiss = isOverDismissZone(event.rawX, event.rawY, screenWidth, screenHeight)
+                            updateDismissHighlight(overDismiss)
                         }
                         true
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        val dropToDismiss = moved &&
+                            event.actionMasked == MotionEvent.ACTION_UP &&
+                            isOverDismissZone(event.rawX, event.rawY, screenWidth, screenHeight)
+                        hideDismissZone()
+                        if (dropToDismiss) {
+                            removeOverlay()
+                            stopSelf()
+                            return@setOnTouchListener true
+                        }
                         if (!moved) {
                             toggleExpanded()
                         } else {
@@ -248,10 +280,14 @@ class FloatingBuddyService : Service() {
                             dockedRight = (p.x + dp(30)) >= midX
                             if (!isExpanded) {
                                 p.x = if (dockedRight) (screenWidth - dp(74)).coerceAtLeast(0) else dp(4)
-                                runCatching { wm.updateViewLayout(container, p) }
+                                runCatching {
+                                    if (container.isAttachedToWindow) {
+                                        wm.updateViewLayout(container, p)
+                                    }
+                                }
                             }
                         }
-                        container.alpha = if (isExpanded) 1f else 0.88f
+                        container.alpha = if (isExpanded) 1f else 0.90f
                         true
                     }
                     else -> false
@@ -268,6 +304,129 @@ class FloatingBuddyService : Service() {
         } catch (_: Throwable) {
             removeOverlay()
             stopSelf()
+        }
+    }
+
+    private fun isOverDismissZone(rawX: Float, rawY: Float, screenWidth: Int, screenHeight: Int): Boolean {
+        val centerX = screenWidth / 2f
+        val zoneTop = screenHeight - dp(156).toFloat()
+        val dx = abs(rawX - centerX)
+        return rawY >= zoneTop && dx <= dp(96).toFloat()
+    }
+
+    private fun showDismissZone() {
+        val wm = windowManager ?: return
+        if (dismissZoneView != null) {
+            dismissZoneView?.visibility = View.VISIBLE
+            return
+        }
+        runCatching {
+            val zoneRoot = FrameLayout(this)
+            val circleSize = dp(60)
+            val circleBg = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#CC0F172A"))
+                setStroke(dp(2), Color.parseColor("#99FFFFFF"))
+            }
+            dismissCircleBg = circleBg
+            val circle = FrameLayout(this).apply {
+                background = circleBg
+                elevation = dp(10).toFloat()
+                layoutParams = FrameLayout.LayoutParams(circleSize, circleSize, Gravity.CENTER)
+            }
+            val closeIcon = TextView(this).apply {
+                text = "×"
+                setTextColor(Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
+                typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            }
+            circle.addView(closeIcon)
+            dismissCircleView = circle
+
+            val label = TextView(this).apply {
+                text = "Remove"
+                setTextColor(Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                setShadowLayer(dp(4).toFloat(), 0f, dp(1).toFloat(), Color.parseColor("#B0000000"))
+                gravity = Gravity.CENTER_HORIZONTAL
+            }
+
+            val wrapper = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                addView(circle)
+                addView(
+                    label,
+                    LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = dp(6) }
+                )
+            }
+            zoneRoot.addView(
+                wrapper,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.CENTER
+                )
+            )
+
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                overlayWindowType(),
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                y = dp(42)
+            }
+            dismissZoneView = zoneRoot
+            dismissHighlighted = false
+            wm.addView(zoneRoot, params)
+        }
+    }
+
+    private fun updateDismissHighlight(highlight: Boolean) {
+        if (highlight == dismissHighlighted) return
+        dismissHighlighted = highlight
+        val circle = dismissCircleView ?: return
+        val bg = dismissCircleBg ?: return
+        runCatching {
+            if (highlight) {
+                bg.setColor(Color.parseColor("#E6E11D48"))
+                bg.setStroke(dp(2), Color.WHITE)
+                circle.animate().scaleX(1.22f).scaleY(1.22f).setDuration(120L).start()
+            } else {
+                bg.setColor(Color.parseColor("#CC0F172A"))
+                bg.setStroke(dp(2), Color.parseColor("#99FFFFFF"))
+                circle.animate().scaleX(1f).scaleY(1f).setDuration(120L).start()
+            }
+        }
+    }
+
+    private fun hideDismissZone() {
+        val zone = dismissZoneView
+        dismissZoneView = null
+        dismissCircleView = null
+        dismissCircleBg = null
+        dismissHighlighted = false
+        if (zone != null) {
+            runCatching {
+                if (zone.isAttachedToWindow) {
+                    windowManager?.removeViewImmediate(zone)
+                }
+            }
         }
     }
 
@@ -342,7 +501,7 @@ class FloatingBuddyService : Service() {
         metrics.addView(remainingTv)
         card.addView(metrics)
 
-        // Pause / Resume button (AUTOMATICALLY HIDDEN in Strict Mode!)
+        // Pause / Resume button (AUTOMATICALLY HIDDEN in Strict Mode; NEVER hides the Study Buddy!)
         val pauseBg = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dp(50).toFloat()
@@ -364,11 +523,13 @@ class FloatingBuddyService : Service() {
             }
             setOnClickListener {
                 if (strictModeEnabled) return@setOnClickListener
-                sendBroadcast(
-                    Intent(ACTION_TOGGLE_PAUSE).apply {
-                        setPackage(packageName)
-                    }
-                )
+                runCatching {
+                    sendBroadcast(
+                        Intent(ACTION_TOGGLE_PAUSE).apply {
+                            setPackage(packageName)
+                        }
+                    )
+                }
             }
         }
         pauseResumeButton = pauseBtn
@@ -416,7 +577,7 @@ class FloatingBuddyService : Service() {
         val wm = windowManager ?: return
         isExpanded = !isExpanded
         card.visibility = if (isExpanded) View.VISIBLE else View.GONE
-        container.alpha = if (isExpanded) 1f else 0.88f
+        container.alpha = if (isExpanded) 1f else 0.90f
         val dm = resources.displayMetrics
         if (isExpanded) {
             p.x = (dm.widthPixels - dp(292)).coerceAtLeast(dp(8))
@@ -425,7 +586,11 @@ class FloatingBuddyService : Service() {
         }
         refreshPauseButton()
         updateTimeLabels()
-        runCatching { wm.updateViewLayout(container, p) }
+        runCatching {
+            if (container.isAttachedToWindow) {
+                wm.updateViewLayout(container, p)
+            }
+        }
     }
 
     private fun refreshPauseButton() {
@@ -436,6 +601,9 @@ class FloatingBuddyService : Service() {
             btn.visibility = View.VISIBLE
             btn.text = if (isRunning) "Pause" else "Resume"
         }
+        pillBgDrawable?.setColor(
+            if (isRunning) Color.parseColor("#E11D48") else Color.parseColor("#64748B")
+        )
     }
 
     private fun updateTimeLabels() {
@@ -460,9 +628,13 @@ class FloatingBuddyService : Service() {
 
         val minsStudied = elapsedSecs / 60
         val formatted = formatSeconds(displaySecs)
-        pillTimeText?.text = formatted
+        pillTimeText?.text = if (isRunning) formatted else "|| $formatted"
         cardStudiedText?.text = "Studied: ${minsStudied}m"
-        cardRemainingText?.text = if (isCountUp) "Elapsed · $formatted" else "Remaining · $formatted"
+        cardRemainingText?.text = when {
+            !isRunning -> "Paused · $formatted"
+            isCountUp -> "Elapsed · $formatted"
+            else -> "Remaining · $formatted"
+        }
     }
 
     private fun formatSeconds(secs: Int): String {
@@ -482,16 +654,22 @@ class FloatingBuddyService : Service() {
 
     private fun removeOverlay() {
         handler.removeCallbacks(tickRunnable)
+        hideDismissZone()
         val view = rootView
         rootView = null
         expandedCard = null
         pillTimeText = null
+        pillBgDrawable = null
         cardStudiedText = null
         cardRemainingText = null
         pauseResumeButton = null
         isExpanded = false
         if (view != null) {
-            runCatching { windowManager?.removeViewImmediate(view) }
+            runCatching {
+                if (view.isAttachedToWindow) {
+                    windowManager?.removeViewImmediate(view)
+                }
+            }
         }
     }
 
@@ -600,6 +778,7 @@ class FloatingBuddyService : Service() {
         const val ACTION_TOGGLE_PAUSE = "com.mayank.studyflow.ACTION_FLOATING_BUDDY_TOGGLE_PAUSE"
 
         const val EXTRA_IS_RUNNING = "extra_fb_running"
+        const val EXTRA_KEEP_WHEN_PAUSED = "extra_fb_keep_when_paused"
         const val EXTRA_IS_COUNT_UP = "extra_fb_count_up"
         const val EXTRA_STRICT_MODE = "extra_fb_strict"
         const val EXTRA_TOTAL_SECONDS = "extra_fb_total_seconds"
@@ -621,12 +800,14 @@ class FloatingBuddyService : Service() {
             endEpochMs: Long,
             startEpochMs: Long,
             skinId: String,
-            isDark: Boolean
+            isDark: Boolean,
+            keepWhenPaused: Boolean = false
         ) {
             if (!PermissionsHelper.hasOverlay(context)) return
             val intent = Intent(context, FloatingBuddyService::class.java).apply {
                 action = ACTION_START
                 putExtra(EXTRA_IS_RUNNING, isRunning)
+                putExtra(EXTRA_KEEP_WHEN_PAUSED, keepWhenPaused)
                 putExtra(EXTRA_IS_COUNT_UP, isCountUp)
                 putExtra(EXTRA_STRICT_MODE, strictModeEnabled)
                 putExtra(EXTRA_TOTAL_SECONDS, totalSeconds)

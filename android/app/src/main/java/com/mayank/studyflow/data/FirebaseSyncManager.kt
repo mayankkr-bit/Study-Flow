@@ -954,7 +954,7 @@ class FirebaseSyncManager(context: Context) {
                     username = primarySnap.getString("username").orEmpty(),
                     gender = primarySnap.getString("gender").orEmpty(),
                     studyTrack = primarySnap.getString("studyTrack").orEmpty(),
-                    dailyGoalHours = (primarySnap.getLong("dailyGoalHours") ?: 3L).toInt().coerceIn(1, 12),
+                    dailyGoalHours = (primarySnap.getLong("dailyGoalHours") ?: 3L).toInt().coerceIn(1, 20),
                     profileCompleted = primarySnap.getBoolean("profileCompleted") ?: true,
                     updatedAtMs = primarySnap.getLong("updatedAtMs") ?: 0L
                 )
@@ -1229,7 +1229,7 @@ class FirebaseSyncManager(context: Context) {
                             "username" to cleanUser,
                             "gender" to gender,
                             "studyTrack" to studyTrack,
-                            "dailyGoalHours" to dailyGoalHours.coerceIn(1, 12),
+                            "dailyGoalHours" to dailyGoalHours.coerceIn(1, 20),
                             "profileCompleted" to true,
                             "updatedAtMs" to nowMs
                         ),

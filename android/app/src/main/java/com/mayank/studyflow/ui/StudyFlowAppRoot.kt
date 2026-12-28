@@ -1636,7 +1636,7 @@ fun StudyFlowAppRoot(
                                 lineHeight = 16.sp
                             )
                             val xpRules = listOf(
-                                Triple("Deep Focus Study", "+10 XP / 10 min", "60 XP/hr, counts toward 360 XP daily cap"),
+                                Triple("Deep Focus Study", "+10 XP / 10 min", "60 XP/hr · cap scales with daily goal (${state.dailyXpCap} XP)"),
                                 Triple("25-min Pomodoro Bonus", "+15 XP", "Completed 25m+ sessions (up to 6/day)"),
                                 Triple("Daily Streak Milestone", "+30 XP", "3d, 7d, 14d, 21d & 30d+ streaks"),
                                 Triple("Tasks & Weekly Quests", "+25 to +75 XP", "Bonus XP for completing plans & goals"),
@@ -1681,7 +1681,7 @@ fun StudyFlowAppRoot(
                                 }
                             }
                             Text(
-                                text = "Daily Focus Cap: ${state.dailyXpCap} XP/day · Resets 12:00 AM",
+                                text = "Daily Focus Cap: ${state.dailyXpCap} XP/day (${StudyFlowUiState.formatMinutesCompact(state.dailyGoalMinutes)} goal) · Resets 12:00 AM",
                                 color = colors.textSecondary,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium
@@ -1977,7 +1977,7 @@ fun StudyFlowAppRoot(
                 initialGender = state.personalization.gender,
                 initialStudyTrack = state.personalization.studyTrack
                     .ifBlank { state.personalization.examTag },
-                initialDailyGoalHours = (state.dailyGoalMinutes / 60).coerceIn(1, 4),
+                initialDailyGoalHours = (state.dailyGoalMinutes / 60).coerceIn(1, 20),
                 wallpaperId = state.personalization.wallpaperId,
                 onCheckUsernameAvailability = onCheckUsernameAvailability,
                 onCompleteSetup = onCompleteUserProfile

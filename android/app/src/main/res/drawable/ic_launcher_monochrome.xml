@@ -4,23 +4,37 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Clean monochrome silhouette for Android 13+ themed launcher icons -->
+
+    <!-- Clean high-contrast Android 13+ Material You monochrome silhouette -->
+    <!-- Top crown + stem -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M46,23h16a2,2 0 0,1 2,2v2a2,2 0 0,1 -2,2h-5v3.2a24,24 0 1,1 -6,0v-3.2h-5a2,2 0 0,1 -2,-2v-2a2,2 0 0,1 2,-2z M54,36.4a19.6,19.6 0 1,0 0,39.2a19.6,19.6 0 1,0 0,-39.2z" />
+        android:pathData="M45,21.5h18a2.5,2.5 0 0,1 2.5,2.5v2a2.5,2.5 0 0,1 -2.5,2.5h-5.5v3.8a25,25 0 1,1 -7,0v-3.8h-5.5a2.5,2.5 0 0,1 -2.5,-2.5v-2a2.5,2.5 0 0,1 2.5,-2.5z M54,35.6a21.4,21.4 0 1,0 0,42.8a21.4,21.4 0 1,0 0,-42.8z" />
+
+    <!-- Right side pusher -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M71.5,31.2l4.2,4.2a1.6,1.6 0 0,1 0,2.2l-2.1,2.1l-6.4,-6.4l2.1,-2.1a1.6,1.6 0 0,1 2.2,0z" />
+
+    <!-- Crisp progress arc -->
     <path
         android:fillColor="#00000000"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="2.8"
+        android:strokeWidth="3.6"
         android:strokeLineCap="round"
-        android:pathData="M54,56 L45,50 M54,56 L64.5,45.5" />
+        android:pathData="M54,39.5 A17.5,17.5 0 1,1 38.8,65.7" />
+
+    <!-- Clock hands -->
     <path
         android:fillColor="#00000000"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="1.9"
+        android:strokeWidth="3.2"
         android:strokeLineCap="round"
-        android:pathData="M54,56 L45,67" />
+        android:pathData="M54,57 L45.5,50.5 M54,57 L64.5,46" />
+
+    <!-- Center pivot -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M54,52.8a3.2,3.2 0 1,0 0,6.4a3.2,3.2 0 1,0 0,-6.4z" />
+        android:pathData="M54,53.2a3.8,3.8 0 1,0 0,7.6a3.8,3.8 0 1,0 0,-7.6z" />
+
 </vector>

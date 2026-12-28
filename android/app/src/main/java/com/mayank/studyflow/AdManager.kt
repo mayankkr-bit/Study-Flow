@@ -1,10 +1,10 @@
 package com.mayank.studyflow
 
 import android.app.Activity
-import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.util.Log
 import com.google.android.gms.ads.AdError
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.FullScreenContentCallback
@@ -35,11 +35,6 @@ class AdManager(private val activity: Activity) {
 
     private val handler = Handler(Looper.getMainLooper())
     private val launchElapsedMs = SystemClock.elapsedRealtime()
-    private val adPrefs = activity.applicationContext.getSharedPreferences(
-        AD_PREFS_NAME,
-        Context.MODE_PRIVATE
-    )
-    private val firstInstallEpochMs: Long = resolveOrPersistFirstInstallEpochMs()
 
     private var initialized = false
     private var isDestroyed = false
@@ -68,27 +63,6 @@ class AdManager(private val activity: Activity) {
     private var tabSwitchCounter = 0
     private var isShowingFullScreenAd = false
     private var showingAdStartedElapsedMs = 0L
-
-    private fun resolveOrPersistFirstInstallEpochMs(): Long {
-        return try {
-            val saved = adPrefs.getLong(KEY_FIRST_INSTALL_EPOCH_MS, 0L)
-            if (saved > 0L) {
-                saved
-            } else {
-                val now = System.currentTimeMillis()
-                adPrefs.edit().putLong(KEY_FIRST_INSTALL_EPOCH_MS, now).apply()
-                now
-            }
-        } catch (_: Throwable) {
-            System.currentTimeMillis()
-        }
-    }
-
-    private fun isWithinDayOneGrace(completedSessionsCount: Int): Boolean {
-        if (completedSessionsCount < MIN_COMPLETED_SESSIONS_FOR_INTERSTITIAL) return true
-        val elapsedSinceInstallMs = (System.currentTimeMillis() - firstInstallEpochMs).coerceAtLeast(0L)
-        return elapsedSinceInstallMs < DAY_ONE_GRACE_MS
-    }
 
     private fun isAdFresh(loadedAtMs: Long): Boolean {
         if (loadedAtMs <= 0L) return false
@@ -126,8 +100,24 @@ class AdManager(private val activity: Activity) {
                 } catch (_: Throwable) {
                 }
             }
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            if (BuildConfig.DEBUG) Log.w(TAG, "MobileAds.initialize failed: ${t.message}")
             initialized = false
+        }
+    }
+
+    /**
+     * Safely nudges preloading on resume if initialization already succeeded and an ad is missing.
+     */
+    fun ensurePreloaded() {
+        if (!initialized || isDestroyed) return
+        if (interstitialAd != null && !isAdFresh(interstitialLoadedAtMs)) {
+            interstitialAd = null
+            interstitialLoadedAtMs = 0L
+        }
+        if (interstitialAd == null && !loadingInterstitial) {
+            interstitialRetryStep = 0
+            preloadInterstitial()
         }
     }
 
@@ -149,7 +139,11 @@ class AdManager(private val activity: Activity) {
 
     private fun preloadInterstitial() {
         val unitId = try { BuildConfig.INTERSTITIAL_AD_UNIT_ID.trim() } catch (_: Throwable) { return }
-        if (!isValidAdUnitId(unitId) || loadingInterstitial || interstitialAd != null || isDestroyed) return
+        if (!isValidAdUnitId(unitId)) {
+            if (BuildConfig.DEBUG) Log.w(TAG, "Interstitial skipped: invalid/empty unit ID")
+            return
+        }
+        if (loadingInterstitial || interstitialAd != null || isDestroyed) return
         loadingInterstitial = true
 
         try {
@@ -164,22 +158,31 @@ class AdManager(private val activity: Activity) {
                         if (isDestroyed) return
                         interstitialAd = ad
                         interstitialLoadedAtMs = SystemClock.elapsedRealtime()
+                        if (BuildConfig.DEBUG) Log.d(TAG, "Interstitial loaded successfully")
                     }
 
                     override fun onAdFailedToLoad(error: LoadAdError) {
                         loadingInterstitial = false
                         interstitialAd = null
                         interstitialLoadedAtMs = 0L
+                        if (BuildConfig.DEBUG) {
+                            Log.w(TAG, "Interstitial failed to load (code=${error.code}): ${error.message}")
+                        }
                         if (isDestroyed) return
                         val delay = retryDelayMs(interstitialRetryStep++)
                         handler.postDelayed({ preloadInterstitial() }, delay)
                     }
                 }
             )
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
             loadingInterstitial = false
             interstitialAd = null
             interstitialLoadedAtMs = 0L
+            if (BuildConfig.DEBUG) Log.w(TAG, "Interstitial load threw: ${t.message}")
+            if (!isDestroyed) {
+                val delay = retryDelayMs(interstitialRetryStep++)
+                handler.postDelayed({ preloadInterstitial() }, delay)
+            }
         }
     }
 
@@ -260,52 +263,65 @@ class AdManager(private val activity: Activity) {
     // region Interstitials (strictly gated natural break points)
 
     /**
-     * Tracks intentional bottom-dock tab switches; shows an interstitial only on every 4th switch
-     * if all anti-irritation caps and preloaded state pass.
+     * Tracks intentional bottom-dock tab switches; shows an interstitial once at least
+     * [TAB_SWITCH_INTERVAL] switches occur and all anti-irritation caps and preload state pass.
+     * Resets the counter only after an interstitial is actually shown so cooldown/grace periods
+     * do not silently skip the trigger forever.
      */
     fun onTabSwitched(
         isTimerRunning: Boolean,
         isFullscreen: Boolean,
-        completedSessionsCount: Int = 0
+        @Suppress("UNUSED_PARAMETER") completedSessionsCount: Int = 0
     ): Boolean {
         if (isTimerRunning || isFullscreen) return false
-        if (isWithinDayOneGrace(completedSessionsCount)) return false
         tabSwitchCounter++
-        if (tabSwitchCounter % TAB_SWITCH_INTERVAL != 0) return false
-        return maybeShowBreakInterstitial(
+        if (tabSwitchCounter < TAB_SWITCH_INTERVAL) return false
+        val shown = maybeShowBreakInterstitial(
             isTimerRunning = false,
             isFullscreen = false,
             completedSessionsCount = completedSessionsCount
         )
+        if (shown) {
+            tabSwitchCounter = 0
+        }
+        return shown
     }
 
     /**
      * Shows a preloaded interstitial at natural break points (session complete dismissal,
      * after saving a Report Card PNG, or every 4th tab switch).
-     * Never blocks waiting for a load and skips automatically during Day-1 retention grace.
+     * Never blocks waiting for a load.
      */
     fun maybeShowBreakInterstitial(
         isTimerRunning: Boolean,
         isFullscreen: Boolean,
-        completedSessionsCount: Int = 0
+        @Suppress("UNUSED_PARAMETER") completedSessionsCount: Int = 0
     ): Boolean {
         checkStuckFullScreenFlag()
         if (isDestroyed || isShowingFullScreenAd || isTimerRunning || isFullscreen) return false
-        if (isWithinDayOneGrace(completedSessionsCount)) return false
         if (interstitialAd != null && !isAdFresh(interstitialLoadedAtMs)) {
             interstitialAd = null
             interstitialLoadedAtMs = 0L
         }
         val ad = interstitialAd ?: run {
+            if (BuildConfig.DEBUG) Log.d(TAG, "Interstitial not ready yet; triggering preload")
             preloadInterstitial()
             return false
         }
         val nowMs = SystemClock.elapsedRealtime()
-        if (nowMs - launchElapsedMs < LAUNCH_GRACE_MS) return false
-        if (interstitialsShownThisSession >= MAX_INTERSTITIALS_PER_SESSION) return false
+        val launchGraceMs = if (BuildConfig.DEBUG) DEBUG_LAUNCH_GRACE_MS else LAUNCH_GRACE_MS
+        if (nowMs - launchElapsedMs < launchGraceMs) {
+            if (BuildConfig.DEBUG) Log.d(TAG, "Interstitial gated by launch grace")
+            return false
+        }
+        if (interstitialsShownThisSession >= MAX_INTERSTITIALS_PER_SESSION) {
+            if (BuildConfig.DEBUG) Log.d(TAG, "Interstitial gated by session cap")
+            return false
+        }
         if (lastInterstitialShownElapsedMs > 0L &&
             nowMs - lastInterstitialShownElapsedMs < INTERSTITIAL_COOLDOWN_MS
         ) {
+            if (BuildConfig.DEBUG) Log.d(TAG, "Interstitial gated by cooldown")
             return false
         }
 
@@ -326,6 +342,9 @@ class AdManager(private val activity: Activity) {
             }
 
             override fun onAdFailedToShowFullScreenContent(adError: AdError) {
+                if (BuildConfig.DEBUG) {
+                    Log.w(TAG, "Interstitial failed to show (code=${adError.code}): ${adError.message}")
+                }
                 isShowingFullScreenAd = false
                 showingAdStartedElapsedMs = 0L
                 preloadInterstitial()
@@ -334,7 +353,8 @@ class AdManager(private val activity: Activity) {
         return try {
             ad.show(activity)
             true
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            if (BuildConfig.DEBUG) Log.w(TAG, "Interstitial show threw: ${t.message}")
             isShowingFullScreenAd = false
             showingAdStartedElapsedMs = 0L
             false
@@ -610,7 +630,9 @@ class AdManager(private val activity: Activity) {
     }
 
     companion object {
+        private const val TAG = "StudyFlowAdManager"
         const val LAUNCH_GRACE_MS = 45_000L
+        private const val DEBUG_LAUNCH_GRACE_MS = 10_000L
         const val INTERSTITIAL_COOLDOWN_MS = 120_000L
         const val MAX_INTERSTITIALS_PER_SESSION = 6
         const val TAB_SWITCH_INTERVAL = 4
@@ -620,11 +642,6 @@ class AdManager(private val activity: Activity) {
         const val XP_AD_WINDOW_MS = 24L * 60L * 60L * 1_000L
         // Alias retained for callers
         const val MAX_XP_ADS_PER_DAY = MAX_XP_ADS_PER_WINDOW
-
-        private const val AD_PREFS_NAME = "studyflow_ad_prefs"
-        private const val KEY_FIRST_INSTALL_EPOCH_MS = "firstInstallEpochMs"
-        const val DAY_ONE_GRACE_MS = 24L * 60L * 60L * 1_000L
-        const val MIN_COMPLETED_SESSIONS_FOR_INTERSTITIAL = 2
 
         private const val REWARD_DISMISS_GRACE_MS = 450L
         private const val AD_EXPIRY_MS = 50L * 60L * 1_000L
