@@ -3479,7 +3479,7 @@ class StudyFlowStateStore(context: Context) {
                 studyRoom = null,
                 incomingNudge = null,
                 lastCompletedSession = null,
-                showWelcomeBackPrompt = false,
+                welcomeBackPrompt = false,
                 xpAdsWatchedToday = 0,
                 xpAdTimestamps = emptyList(),
                 freezeAdWatchedToday = false,
@@ -3579,7 +3579,7 @@ class StudyFlowStateStore(context: Context) {
                 studyRoom = null,
                 incomingNudge = null,
                 lastCompletedSession = null,
-                showWelcomeBackPrompt = false
+                welcomeBackPrompt = false
             )
             val root = JSONObject().apply {
                 writePersonalization(this, cleanPersonalization)
@@ -3623,7 +3623,7 @@ class StudyFlowStateStore(context: Context) {
                 studyRoom = null,
                 incomingNudge = null,
                 lastCompletedSession = null,
-                showWelcomeBackPrompt = false
+                welcomeBackPrompt = false
             )
             val root = JSONObject().apply {
                 writePersonalization(this, cleanPersonalization)
@@ -3737,7 +3737,7 @@ class StudyFlowStateStore(context: Context) {
                     studyRoom = if (strictReplace) null else _uiState.value.studyRoom,
                     incomingNudge = if (strictReplace) null else _uiState.value.incomingNudge,
                     lastCompletedSession = if (strictReplace) null else _uiState.value.lastCompletedSession,
-                    showWelcomeBackPrompt = if (strictReplace) false else _uiState.value.showWelcomeBackPrompt
+                    welcomeBackPrompt = if (strictReplace) false else _uiState.value.welcomeBackPrompt
                 )
                 refreshInsights()
                 syncAllReminders()
