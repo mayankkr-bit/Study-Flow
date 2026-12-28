@@ -124,6 +124,7 @@ fun StudyBuddyOverlay(
     onVerticalOffsetChange: (Float, Boolean) -> Unit,
     modifier: Modifier = Modifier,
     skinId: String = "classic",
+    designId: String = "classic_bot",
     userLevel: Int = 1,
     isTimerRunning: Boolean = false,
     justCompletedSession: Boolean = false,
@@ -229,6 +230,7 @@ fun StudyBuddyOverlay(
                     Box(contentAlignment = Alignment.Center) {
                         BuddyRobotAvatar(
                             skinId = skin.id,
+                            designId = designId,
                             level = userLevel,
                             mood = mood,
                             modifier = Modifier.size(32.dp)
@@ -291,6 +293,7 @@ fun StudyBuddyOverlay(
                         }
                         BuddyRobotAvatar(
                             skinId = skin.id,
+                            designId = designId,
                             level = userLevel,
                             mood = mood,
                             focusProgress = if (isTimerRunning) focusProgress else 0f,
@@ -316,7 +319,8 @@ fun BuddyRobotAvatar(
     isExcited: Boolean = false,
     level: Int = 1,
     mood: BuddyMood = if (isExcited) BuddyMood.HAPPY else BuddyMood.IDLE,
-    focusProgress: Float = 0f
+    focusProgress: Float = 0f,
+    designId: String = "classic_bot"
 ) {
     val skin = remember(skinId) { PersonalizationCatalog.buddySkinById(skinId) }
     val skinTop = Color(skin.chassisTopHex)
@@ -438,12 +442,31 @@ fun BuddyRobotAvatar(
             size = Size(orbR * 1.30f, h * 0.09f)
         )
 
-        // Minimalist glowing capsule/orb body
-        val headLeft = cx - orbR * 1.02f
-        val headTop = cy - orbR * 0.90f
-        val headW = orbR * 2.04f
-        val headH = orbR * 1.80f
-        val headRadius = CornerRadius(orbR * 0.92f, orbR * 0.92f)
+        // Design silhouette accents drawn around/over the chassis (independent of color skin)
+        if (designId == "academic_owl") {
+            // Pointed wise scholar ear tufts
+            val leftTuft = Path().apply {
+                moveTo(cx - orbR * 0.72f, cy - orbR * 0.52f)
+                lineTo(cx - orbR * 0.94f, cy - orbR * 1.12f)
+                lineTo(cx - orbR * 0.28f, cy - orbR * 0.80f)
+                close()
+            }
+            val rightTuft = Path().apply {
+                moveTo(cx + orbR * 0.72f, cy - orbR * 0.52f)
+                lineTo(cx + orbR * 0.94f, cy - orbR * 1.12f)
+                lineTo(cx + orbR * 0.28f, cy - orbR * 0.80f)
+                close()
+            }
+            drawPath(leftTuft, brush = Brush.verticalGradient(listOf(accentColor, skinBottom)))
+            drawPath(rightTuft, brush = Brush.verticalGradient(listOf(accentColor, skinBottom)))
+        }
+
+        val isMinimalOrb = designId == "minimal_orb"
+        val headLeft = if (isMinimalOrb) cx - orbR * 0.94f else cx - orbR * 1.02f
+        val headTop = if (isMinimalOrb) cy - orbR * 0.94f else cy - orbR * 0.90f
+        val headW = if (isMinimalOrb) orbR * 1.88f else orbR * 2.04f
+        val headH = if (isMinimalOrb) orbR * 1.88f else orbR * 1.80f
+        val headRadius = if (isMinimalOrb) CornerRadius(orbR, orbR) else CornerRadius(orbR * 0.92f, orbR * 0.92f)
         drawRoundRect(
             brush = Brush.verticalGradient(listOf(skinTop, skinBottom)),
             topLeft = Offset(headLeft, headTop),
@@ -465,6 +488,39 @@ fun BuddyRobotAvatar(
             cornerRadius = headRadius,
             style = Stroke(width = (w * 0.036f).coerceAtLeast(1.4f))
         )
+
+        if (isMinimalOrb) {
+            // Sleek meridian orbit halo for Minimal Orb design
+            drawOval(
+                color = accentColor.copy(alpha = 0.45f),
+                topLeft = Offset(cx - orbR * 1.18f, cy - orbR * 0.28f),
+                size = Size(orbR * 2.36f, orbR * 0.56f),
+                style = Stroke(width = (w * 0.025f).coerceAtLeast(1.1f))
+            )
+        } else if (designId == "winter_scarf") {
+            // Cozy frost beanie cap with warm gold pom-pom
+            val capW = headW * 0.78f
+            val capH = headH * 0.30f
+            val capLeft = cx - capW / 2f
+            val capTop = headTop - capH * 0.52f
+            drawRoundRect(
+                color = Color(0xFF0EA5E9),
+                topLeft = Offset(capLeft, capTop),
+                size = Size(capW, capH),
+                cornerRadius = CornerRadius(capH * 0.55f, capH * 0.55f)
+            )
+            drawRoundRect(
+                color = Color(0xFFE0F2FE),
+                topLeft = Offset(capLeft - headW * 0.03f, capTop + capH * 0.62f),
+                size = Size(capW + headW * 0.06f, capH * 0.36f),
+                cornerRadius = CornerRadius(capH * 0.25f, capH * 0.25f)
+            )
+            drawCircle(
+                color = Color(0xFFFDE68A),
+                radius = (w * 0.062f).coerceAtLeast(2.2f),
+                center = Offset(cx, capTop - (w * 0.02f))
+            )
+        }
 
         // Sleek dark curved visor window centered on breathing orb
         val visorLeft = headLeft + headW * 0.11f
@@ -597,6 +653,41 @@ fun BuddyRobotAvatar(
                 end = Offset(w * 0.56f, h * 0.64f),
                 strokeWidth = (w * 0.032f).coerceAtLeast(1.2f),
                 cap = StrokeCap.Round
+            )
+        }
+
+        // Foreground design accents: winter scarf wrap or academic owl spectacles
+        if (designId == "winter_scarf") {
+            val scarfY = headTop + headH * 0.82f
+            drawRoundRect(
+                color = Color(0xFF0284C7),
+                topLeft = Offset(headLeft + headW * 0.08f, scarfY),
+                size = Size(headW * 0.84f, headH * 0.20f),
+                cornerRadius = CornerRadius(headH * 0.12f, headH * 0.12f)
+            )
+            // Hanging scarf tail with warm gold stripe
+            drawRoundRect(
+                color = Color(0xFF0EA5E9),
+                topLeft = Offset(cx + headW * 0.12f, scarfY + headH * 0.08f),
+                size = Size(headW * 0.18f, headH * 0.30f),
+                cornerRadius = CornerRadius(headH * 0.07f, headH * 0.07f)
+            )
+            drawLine(
+                color = Color(0xFFFDE68A),
+                start = Offset(cx + headW * 0.12f, scarfY + headH * 0.28f),
+                end = Offset(cx + headW * 0.30f, scarfY + headH * 0.28f),
+                strokeWidth = (w * 0.025f).coerceAtLeast(1.1f)
+            )
+        } else if (designId == "academic_owl") {
+            val gR = exR * 1.65f
+            val gStroke = Stroke(width = (w * 0.026f).coerceAtLeast(1.1f))
+            drawCircle(color = Color(0xFFFDE68A).copy(alpha = 0.85f), radius = gR, center = Offset(lx, ey), style = gStroke)
+            drawCircle(color = Color(0xFFFDE68A).copy(alpha = 0.85f), radius = gR, center = Offset(rx, ey), style = gStroke)
+            drawLine(
+                color = Color(0xFFFDE68A).copy(alpha = 0.85f),
+                start = Offset(lx + gR, ey),
+                end = Offset(rx - gR, ey),
+                strokeWidth = (w * 0.024f).coerceAtLeast(1.1f)
             )
         }
     }

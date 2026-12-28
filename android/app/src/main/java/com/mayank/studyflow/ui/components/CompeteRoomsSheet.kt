@@ -284,10 +284,10 @@ fun CompeteRoomsSheet(
                         } else {
                             when (activeTab) {
                                 0 -> LeaderboardSection(
-                                    entries = state.leaderboardEntries,
+                                    room = state.studyRoom,
                                     myUid = state.cloudAccount.uid.orEmpty(),
-                                    myExamTag = state.personalization.examTag,
-                                    onRefresh = onRefreshLeaderboard
+                                    onRefresh = onRefreshRoom,
+                                    onSwitchToRooms = { activeTab = 1 }
                                 )
                                 1 -> StudyCircleSection(
                                     room = state.studyRoom,
@@ -342,53 +342,101 @@ private fun LiveStudyingDot() {
 
 @Composable
 private fun LeaderboardSection(
-    entries: List<LeaderboardEntry>,
+    room: StudyRoom?,
     myUid: String,
-    myExamTag: String,
-    onRefresh: () -> Unit
+    onRefresh: () -> Unit,
+    onSwitchToRooms: () -> Unit
 ) {
     val colors = StudyFlowTheme.colors
     val strings = LocalAppStrings.current
     val haptics = LocalHapticsHelper.current
-    var showToday by remember { mutableStateOf(false) }
-    var filterByExam by remember { mutableStateOf(false) }
+    var showToday by remember { mutableStateOf(true) }
 
-    val filtered = remember(entries, showToday, filterByExam, myExamTag) {
-        val base = if (filterByExam && myExamTag.isNotBlank()) {
-            entries.filter { it.examTag.equals(myExamTag, ignoreCase = true) }
-        } else {
-            entries
+    if (room == null) {
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = colors.pillBg,
+            border = BorderStroke(1.dp, colors.cardBorder),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Group,
+                    contentDescription = null,
+                    tint = colors.accentStart,
+                    modifier = Modifier.size(32.dp)
+                )
+                Text(
+                    text = "Per-Room Leaderboard",
+                    color = colors.textPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    text = "Join or create a Study Room to compete live with your room members for Today and This Week rankings.",
+                    color = colors.textSecondary,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    textAlign = TextAlign.Center
+                )
+                GradientPillButton(
+                    onClick = {
+                        haptics.tap()
+                        onSwitchToRooms()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Browse Study Rooms",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
         }
-        if (showToday) base.sortedByDescending { it.todayMinutes }
-        else base.sortedByDescending { it.weekMinutes }
+        return
     }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+    val filtered = remember(room.members, showToday) {
+        if (showToday) room.members.sortedByDescending { it.todayMinutes }
+        else room.members.sortedByDescending { it.weekMinutes }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = colors.cardSurfaceElevated,
+        border = BorderStroke(1.dp, colors.cardBorder),
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChipPill(
-                label = strings.socialFilterToday,
-                selected = showToday,
-                onClick = { showToday = true }
-            )
-            FilterChipPill(
-                label = strings.socialFilterWeek,
-                selected = !showToday,
-                onClick = { showToday = false }
-            )
-        }
         Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (myExamTag.isNotBlank()) {
-                FilterChipPill(
-                    label = if (filterByExam) myExamTag else strings.socialFilterGlobal,
-                    selected = filterByExam,
-                    onClick = { filterByExam = !filterByExam }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = room.name,
+                    color = colors.textPrimary,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                val focusingNow = room.members.count { it.isStudying }
+                Text(
+                    text = "Room ${room.code} · $focusingNow studying · ${room.members.size} members",
+                    color = colors.accentStart,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             Box(
@@ -410,6 +458,23 @@ private fun LeaderboardSection(
                 )
             }
         }
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        FilterChipPill(
+            label = strings.socialFilterToday,
+            selected = showToday,
+            onClick = { showToday = true }
+        )
+        FilterChipPill(
+            label = strings.socialFilterWeek,
+            selected = !showToday,
+            onClick = { showToday = false }
+        )
     }
 
     val myRankIndex = filtered.indexOfFirst { it.uid == myUid }
@@ -519,14 +584,6 @@ private fun LeaderboardSection(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            if (entry.examTag.isNotBlank()) {
-                                Text(
-                                    text = entry.examTag,
-                                    color = colors.accentStart,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
                             if (entry.streakDays > 0) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(
@@ -635,45 +692,83 @@ private fun StudyCircleSection(
                 CuratedFocusRooms.ALL.forEach { spec ->
                     val counts = publicRoomCounts[spec.code] ?: (0 to 0)
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = colors.cardSurfaceElevated,
                         border = BorderStroke(1.dp, colors.cardBorder),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(16.dp))
                             .clickable {
                                 haptics.confirm()
                                 statusError = null
                                 onJoinPublicRoom(spec) { err -> statusError = err }
                             }
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                .padding(horizontal = 13.dp, vertical = 11.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                    modifier = Modifier.weight(1f)
                                 ) {
                                     Text(
                                         text = spec.name,
                                         color = colors.textPrimary,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    if (counts.second > 0) {
-                                        LiveStudyingDot()
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = colors.accentStart.copy(alpha = 0.12f)
+                                    ) {
+                                        Text(
+                                            text = spec.tag,
+                                            color = colors.accentStart,
+                                            fontSize = 9.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
                                     }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = colors.accentStart.copy(alpha = 0.14f),
+                                    border = BorderStroke(1.dp, colors.accentStart.copy(alpha = 0.38f))
+                                ) {
+                                    Text(
+                                        text = strings.socialJoinBtn,
+                                        color = colors.accentStart,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (counts.second > 0) {
+                                    LiveStudyingDot()
                                 }
                                 Text(
                                     text = if (counts.first > 0) {
-                                        String.format(Locale.US, strings.focusRoomCountsFmt, counts.second, counts.first)
+                                        "${counts.second} studying live · ${counts.first} in room"
                                     } else {
                                         spec.subtitle
                                     },
@@ -681,21 +776,6 @@ private fun StudyCircleSection(
                                     fontSize = 11.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = colors.accentStart.copy(alpha = 0.14f),
-                                border = BorderStroke(1.dp, colors.accentStart.copy(alpha = 0.38f))
-                            ) {
-                                Text(
-                                    text = strings.socialJoinBtn,
-                                    color = colors.accentStart,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
-                                    maxLines = 1,
-                                    softWrap = false
                                 )
                             }
                         }

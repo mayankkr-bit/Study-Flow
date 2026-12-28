@@ -162,9 +162,7 @@ class StudyFlowStateStore(context: Context) {
             }
         }
         val activeAdTimestamps = loadedAdTimestamps.sorted().takeLast(StudyFlowUiState.XP_AD_MAX_PER_WINDOW)
-        val xpAdsWatchedToday = if (activeAdTimestamps.isNotEmpty()) {
-            activeAdTimestamps.size
-        } else if (adRewardsDate == todayKey) {
+        val xpAdsWatchedToday = if (adRewardsDate == todayKey) {
             root.optInt("xpAdsWatchedToday", 0).coerceIn(0, StudyFlowUiState.XP_AD_MAX_PER_WINDOW)
         } else {
             0
@@ -173,6 +171,12 @@ class StudyFlowStateStore(context: Context) {
         val dailyBonusXpDate = root.optString("dailyBonusXpDate", "")
         val dailyBonusXp = if (dailyBonusXpDate == todayKey) {
             root.optInt("dailyBonusXp", 0).coerceAtLeast(0)
+        } else {
+            0
+        }
+        val pomodoroBonusDate = root.optString("dailyPomodoroBonusDate", "")
+        val dailyPomodoroBonusCount = if (pomodoroBonusDate == todayKey) {
+            root.optInt("dailyPomodoroBonusCount", 0).coerceIn(0, XpCalculator.POMODORO_BONUS_MAX_PER_DAY)
         } else {
             0
         }
@@ -226,7 +230,8 @@ class StudyFlowStateStore(context: Context) {
             personalization = syncedPersonalization,
             xpAdsWatchedToday = xpAdsWatchedToday,
             xpAdTimestamps = activeAdTimestamps,
-            freezeAdWatchedToday = freezeAdWatchedToday
+            freezeAdWatchedToday = freezeAdWatchedToday,
+            dailyPomodoroBonusCount = dailyPomodoroBonusCount
         )
     }
 
@@ -261,14 +266,18 @@ class StudyFlowStateStore(context: Context) {
         val hasSelectedLanguage = pObj.optBoolean("hasSelectedLanguage", hasSeenOnboarding)
         val pinnedTop3TaskIds = readStringSet(pObj, "pinnedTop3TaskIds")
         val nyBannerDismissed = pObj.optBoolean("nyBannerDismissed", false)
+        val guestId = pObj.optString("guestId", "").trim()
         val unlockedSkins = readStringSet(pObj, "unlockedSkins").toMutableSet().apply { add("classic") }
         val unlockedLooks = readStringSet(pObj, "unlockedLooks")
         val unlockedPalettes = readStringSet(pObj, "unlockedPalettes")
         val unlockedAccents = readStringSet(pObj, "unlockedAccents")
         val unlockedWallpapers = readStringSet(pObj, "unlockedWallpapers")
         val unlockedClockStyles = readStringSet(pObj, "unlockedClockStyles")
+        val unlockedSounds = readStringSet(pObj, "unlockedSounds")
+        val unlockedChimes = readStringSet(pObj, "unlockedChimes")
         val rawEquipped = pObj.optString("equippedSkinId", "classic").ifBlank { "classic" }
         val equippedSkinId = if (unlockedSkins.contains(rawEquipped)) rawEquipped else "classic"
+        val buddyDesignId = pObj.optString("buddyDesignId", "classic_bot").ifBlank { "classic_bot" }
         val claimedQuestIds = readStringSet(pObj, "claimedQuestIds")
         val claimedBadgeIds = readStringSet(pObj, "claimedBadgeIds")
         return PersonalizationState(
@@ -285,7 +294,10 @@ class StudyFlowStateStore(context: Context) {
             unlockedAccents = unlockedAccents,
             unlockedWallpapers = unlockedWallpapers,
             unlockedClockStyles = unlockedClockStyles,
+            unlockedSounds = unlockedSounds,
+            unlockedChimes = unlockedChimes,
             equippedSkinId = equippedSkinId,
+            buddyDesignId = buddyDesignId,
             claimedQuestIds = claimedQuestIds,
             claimedBadgeIds = claimedBadgeIds,
             hasSeenOnboarding = hasSeenOnboarding,
@@ -306,7 +318,8 @@ class StudyFlowStateStore(context: Context) {
             focusBlockerEnabled = focusBlockerEnabled,
             hasSelectedLanguage = hasSelectedLanguage,
             pinnedTop3TaskIds = pinnedTop3TaskIds,
-            nyBannerDismissed = nyBannerDismissed
+            nyBannerDismissed = nyBannerDismissed,
+            guestId = guestId
         )
     }
 
@@ -880,10 +893,16 @@ class StudyFlowStateStore(context: Context) {
             }
         }
 
-        // Centralized balanced XP engine: 1 XP/min (<10m = 0), streak bonus, +30 daily goal, +20 deep focus
+        // Centralized balanced XP engine: +10/10m focus (360/day cap), +15 Pomodoro 25m (max 6/day), +30 streak milestone
         val remainingDailyXp = (prevState.dailyXpCap - prevState.dailyXp).coerceAtLeast(0)
         val dailyGoalAlreadyAwarded = rawStateObj.optString("dailyGoalBonusDate", "") == todayKey
         val deepFocusAlreadyAwarded = rawStateObj.optString("deepFocusBonusDate", "") == todayKey
+        val streakMilestoneAlreadyAwarded = rawStateObj.optString("streakMilestoneBonusDate", "") == todayKey
+        val pomodoroBonusCountToday = if (rawStateObj.optString("dailyPomodoroBonusDate", "") == todayKey) {
+            rawStateObj.optInt("dailyPomodoroBonusCount", 0).coerceIn(0, XpCalculator.POMODORO_BONUS_MAX_PER_DAY)
+        } else {
+            0
+        }
         val breakdown = XpCalculator.calculateSessionXp(
             minutesCompleted = minutesCompleted,
             isStudyMode = isStudyMode,
@@ -892,11 +911,20 @@ class StudyFlowStateStore(context: Context) {
             dailyGoalMinutes = prevState.dailyGoalMinutes,
             dailyGoalAlreadyAwardedToday = dailyGoalAlreadyAwarded,
             deepFocusAlreadyAwardedToday = deepFocusAlreadyAwarded,
-            remainingDailyCap = remainingDailyXp
+            remainingDailyCap = remainingDailyXp,
+            pomodoroBonusCountToday = pomodoroBonusCountToday,
+            streakMilestoneAlreadyAwardedToday = streakMilestoneAlreadyAwarded
         )
         val xpEarned = breakdown.totalXp
         val awardedDailyGoalNow = breakdown.dailyGoalBonusXp > 0
         val awardedDeepFocusNow = breakdown.deepFocusBonusXp > 0
+        val awardedPomodoroNow = breakdown.pomodoroBonusXp > 0
+        val awardedStreakMilestoneNow = breakdown.streakMilestoneBonusXp > 0
+        val nextPomodoroBonusCount = if (awardedPomodoroNow) {
+            (pomodoroBonusCountToday + 1).coerceAtMost(XpCalculator.POMODORO_BONUS_MAX_PER_DAY)
+        } else {
+            pomodoroBonusCountToday
+        }
 
         val newTodayMinutes = if (isStudyMode) prevState.todayMinutes + minutesCompleted else prevState.todayMinutes
         val newSessionsToday = if (isStudyMode) prevState.sessionsToday + 1 else prevState.sessionsToday
@@ -959,6 +987,7 @@ class StudyFlowStateStore(context: Context) {
                 lifetimeXp = newLifetimeXp,
                 spendableXp = newSpendableXp,
                 dailyXp = newDailyXp,
+                dailyPomodoroBonusCount = nextPomodoroBonusCount,
                 lastCompletedSession = summary,
                 welcomeBackPrompt = false,
                 personalization = updatedPersonalization,
@@ -1020,6 +1049,11 @@ class StudyFlowStateStore(context: Context) {
                 if (awardedDeepFocusNow) {
                     json.put("deepFocusBonusDate", todayKey)
                 }
+                if (awardedStreakMilestoneNow) {
+                    json.put("streakMilestoneBonusDate", todayKey)
+                }
+                json.put("dailyPomodoroBonusCount", nextPomodoroBonusCount)
+                json.put("dailyPomodoroBonusDate", todayKey)
 
                 json.put("streak", newStreak)
                 val prevLongest = json.optInt("longestStreak", 0)
@@ -2291,6 +2325,17 @@ class StudyFlowStateStore(context: Context) {
         }
         val adDate = root.optString("adRewardsDate", "")
         val persistedFreezeAdWatched = adDate == todayKey && root.optBoolean("freezeAdWatchedToday", false)
+        val persistedXpAdsToday = if (adDate == todayKey) {
+            root.optInt("xpAdsWatchedToday", 0).coerceIn(0, StudyFlowUiState.XP_AD_MAX_PER_WINDOW)
+        } else {
+            0
+        }
+        val pomodoroDate = root.optString("dailyPomodoroBonusDate", "")
+        val persistedPomodoroCount = if (pomodoroDate == todayKey) {
+            root.optInt("dailyPomodoroBonusCount", 0).coerceIn(0, XpCalculator.POMODORO_BONUS_MAX_PER_DAY)
+        } else {
+            0
+        }
 
         if (dayRolledOver || needsBucket) {
             root.put("lastActiveDay", todayKey)
@@ -2304,9 +2349,12 @@ class StudyFlowStateStore(context: Context) {
                 root.put("dailyXpDate", todayKey)
                 root.put("dailyBonusXp", persistedDailyBonusXp)
                 root.put("dailyBonusXpDate", todayKey)
+                root.put("dailyPomodoroBonusCount", persistedPomodoroCount)
+                root.put("dailyPomodoroBonusDate", todayKey)
                 if (adDate != todayKey) {
                     root.put("adRewardsDate", todayKey)
                     root.put("xpAdsWatchedToday", 0)
+                    root.put("xpAdTimestamps", JSONArray())
                     root.put("freezeAdWatchedToday", false)
                 }
             }
@@ -2329,15 +2377,15 @@ class StudyFlowStateStore(context: Context) {
             subjects = st.subjects
         )
         val refreshedSessions = readSessionHistory(root, todayKey)
-        val cutoff = System.currentTimeMillis() - StudyFlowUiState.XP_AD_ROLLING_WINDOW_MS
-        val activeAdTimestamps = st.xpAdTimestamps.filter { it > cutoff }
+        val activeAdTimestamps = if (adDate == todayKey) st.xpAdTimestamps else emptyList()
         _uiState.update {
             it.copy(
                 todayMinutes = persistedTodayMinutes,
                 sessionsToday = persistedSessionsToday,
                 dailyXp = persistedDailyXp,
                 dailyBonusXp = persistedDailyBonusXp,
-                xpAdsWatchedToday = activeAdTimestamps.size,
+                dailyPomodoroBonusCount = persistedPomodoroCount,
+                xpAdsWatchedToday = persistedXpAdsToday,
                 xpAdTimestamps = activeAdTimestamps,
                 freezeAdWatchedToday = persistedFreezeAdWatched,
                 insights = updatedInsights,
@@ -2576,7 +2624,7 @@ class StudyFlowStateStore(context: Context) {
             emptyList()
         }
 
-        // Peak study hours (Morning 5-11, Afternoon 12-16, Evening 17-21, Late Night 22-4)
+        // Peak study hours: Morning (5-11 AM), Afternoon (12-4 PM), Evening (5-8 PM), Night (9 PM-4 AM)
         var morning = 0
         var afternoon = 0
         var evening = 0
@@ -2585,15 +2633,15 @@ class StudyFlowStateStore(context: Context) {
             when (sess.hourOfDay) {
                 in 5..11 -> morning += sess.durationMinutes
                 in 12..16 -> afternoon += sess.durationMinutes
-                in 17..21 -> evening += sess.durationMinutes
+                in 17..20 -> evening += sess.durationMinutes
                 else -> lateNight += sess.durationMinutes
             }
         }
         val peakHourBuckets = listOf(
-            PeakHourBucket("Morning", "5a–12p", morning),
-            PeakHourBucket("Afternoon", "12p–5p", afternoon),
-            PeakHourBucket("Evening", "5p–10p", evening),
-            PeakHourBucket("Late Night", "10p–5a", lateNight)
+            PeakHourBucket("Morning", "5–11 AM", morning),
+            PeakHourBucket("Afternoon", "12–4 PM", afternoon),
+            PeakHourBucket("Evening", "5–8 PM", evening),
+            PeakHourBucket("Night", "9 PM–4 AM", lateNight)
         )
         val peakMax = peakHourBuckets.maxOfOrNull { it.minutes } ?: 0
         val peakHourIndex = if (peakMax > 0) peakHourBuckets.indexOfFirst { it.minutes == peakMax } else -1
@@ -2998,15 +3046,13 @@ class StudyFlowStateStore(context: Context) {
     }
 
     /**
-     * Grants +XP from a completed opt-in rewarded ad (max 5 ads per 12-hour rolling window).
-     * Always grants the full +25 XP while slots remain in the 12-hour window.
+     * Grants +XP from a completed opt-in rewarded ad (default +30 XP, max 3 ads per calendar day, resets 12:00 AM local).
      */
-    fun grantRewardedAdXp(amount: Int = 25): Int {
+    fun grantRewardedAdXp(amount: Int = XpCalculator.REWARDED_AD_XP): Int {
         if (amount <= 0) return 0
         val current = _uiState.value
         val todayKey = currentDayKey()
         val nowMs = System.currentTimeMillis()
-        val cutoff = nowMs - StudyFlowUiState.XP_AD_ROLLING_WINDOW_MS
 
         val rawObj = try {
             val raw = safeGetString(prefs, KEY_STATE_JSON)
@@ -3016,23 +3062,19 @@ class StudyFlowStateStore(context: Context) {
         val storedDate = rawObj.optString("adRewardsDate", "")
         val sameDay = storedDate == todayKey
         val effectiveFreezeToday = if (sameDay) current.freezeAdWatchedToday else false
-
-        val recentTimestamps = mutableListOf<Long>()
-        val tsArr = rawObj.optJSONArray("xpAdTimestamps")
-        if (tsArr != null) {
-            for (i in 0 until tsArr.length()) {
-                val ts = tsArr.optLong(i, 0L)
-                if (ts > cutoff) recentTimestamps.add(ts)
-            }
+        val watchedToday = if (sameDay) {
+            rawObj.optInt("xpAdsWatchedToday", current.xpAdsWatchedToday).coerceAtLeast(0)
+        } else {
+            0
         }
-        if (recentTimestamps.isEmpty()) {
-            recentTimestamps.addAll(current.xpAdTimestamps.filter { it > cutoff })
-        }
-        if (recentTimestamps.size >= StudyFlowUiState.XP_AD_MAX_PER_WINDOW) return 0
+        if (watchedToday >= StudyFlowUiState.XP_AD_MAX_PER_WINDOW) return 0
 
-        recentTimestamps.add(nowMs)
-        val nextTimestamps = recentTimestamps.sorted().takeLast(StudyFlowUiState.XP_AD_MAX_PER_WINDOW)
-        val nextCount = nextTimestamps.size
+        val nextCount = watchedToday + 1
+        val nextTimestamps = if (sameDay) {
+            (current.xpAdTimestamps + nowMs).sorted().takeLast(StudyFlowUiState.XP_AD_MAX_PER_WINDOW)
+        } else {
+            listOf(nowMs)
+        }
         val granted = amount
 
         val storedBonusDate = rawObj.optString("dailyBonusXpDate", "")
@@ -3148,6 +3190,16 @@ class StudyFlowStateStore(context: Context) {
      * Unlocks an individual Look, Palette, Accent, Wallpaper, or Clock Style using spendable XP,
      * persists it, and immediately applies it.
      */
+    fun setBuddyDesign(designId: String) {
+        val valid = PersonalizationCatalog.buddyDesignById(designId).id
+        updateStateAndPersist(
+            transform = { st ->
+                st.copy(personalization = st.personalization.copy(buddyDesignId = valid))
+            },
+            persist = { json, st -> writePersonalization(json, st.personalization) }
+        )
+    }
+
     fun unlockCustomization(category: String, itemId: String, costXp: Int): String {
         val current = _uiState.value
         val p = current.personalization
@@ -3161,10 +3213,15 @@ class StudyFlowStateStore(context: Context) {
             "accent" -> p.proUnlocked || p.unlockedAccents.contains(itemId)
             "wallpaper" -> p.proUnlocked || p.unlockedWallpapers.contains(itemId)
             "clock" -> p.proUnlocked || p.unlockedClockStyles.contains(itemId)
+            "sound" -> p.proUnlocked || p.unlockedSounds.contains(itemId)
+            "chime" -> p.proUnlocked || p.unlockedChimes.contains(itemId)
             else -> false
         }
         if (!already && isNy2027Item && !PersonalizationCatalog.isNewYearSetAvailable(p)) {
             return "expired"
+        }
+        if (!already && isNy2027Bundle && !PersonalizationCatalog.newYearRequirementStatus(current).allMet) {
+            return "requirements_not_met"
         }
         if (!already && current.spendableXp < costXp) {
             return "insufficient_xp"
@@ -3185,6 +3242,8 @@ class StudyFlowStateStore(context: Context) {
             category == "accent" -> p.copy(unlockedAccents = p.unlockedAccents + itemId)
             category == "wallpaper" -> p.copy(unlockedWallpapers = p.unlockedWallpapers + itemId)
             category == "clock" -> p.copy(unlockedClockStyles = p.unlockedClockStyles + itemId)
+            category == "sound" -> p.copy(unlockedSounds = p.unlockedSounds + itemId)
+            category == "chime" -> p.copy(unlockedChimes = p.unlockedChimes + itemId)
             else -> p
         }
         updateStateAndPersist(
@@ -3206,6 +3265,8 @@ class StudyFlowStateStore(context: Context) {
             category == "accent" -> setAccent(itemId)
             category == "wallpaper" -> setWallpaper(itemId)
             category == "clock" -> ClockStyle.entries.firstOrNull { it.key == itemId }?.let { setClockStyle(it) }
+            category == "sound" -> AmbientSound.entries.firstOrNull { it.key == itemId }?.let { setAmbientSound(it) }
+            category == "chime" -> ChimeTone.entries.firstOrNull { it.key == itemId }?.let { setChimeTone(it) }
         }
         return if (already) "already_unlocked" else "unlocked"
     }
@@ -3306,41 +3367,270 @@ class StudyFlowStateStore(context: Context) {
         markOnboardingSeen()
     }
 
-    fun resetAllAppData() {
-        timerAnchorElapsedMs = 0L
-        timerAnchorSeconds = 0
-        prefs.edit().clear().apply()
-        reminderPrefs.edit().clear().apply()
-        runCatching { NotificationHelper.syncReminders(appContext, "[]") }
-        _uiState.value = loadInitialState().copy(
-            personalization = PersonalizationState(
+    private fun generateGuestId(): String =
+        "guest_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+
+    /**
+     * Wipes all user-specific local storage synchronously and initializes a brand-new, clean Guest state
+     * (0 XP, 0 study time, empty tasks/exams/subjects, default theme + 2 free basic sounds/chimes, fresh guestId).
+     * Does NOT trigger cloud upload callbacks.
+     */
+    fun resetToFreshGuestState(keepLanguageAndOnboarding: Boolean = true): String {
+        val prevLang = if (keepLanguageAndOnboarding) _uiState.value.personalization.languageCode.ifBlank { "en" } else "en"
+        val notifPrompted = try { prefs.getBoolean("sf_notif_prompted", false) } catch (_: Throwable) { false }
+        val freshGuestId = generateGuestId()
+        suppressAutoSync = true
+        try {
+            timerAnchorElapsedMs = 0L
+            timerAnchorSeconds = 0
+            lastKnownDayKey = currentDayKey()
+            prefs.edit().clear().commit()
+            if (notifPrompted) {
+                prefs.edit().putBoolean("sf_notif_prompted", true).commit()
+            }
+            reminderPrefs.edit().clear().commit()
+            runCatching { NotificationHelper.syncReminders(appContext, "[]") }
+
+            val cleanPersonalization = PersonalizationState(
+                lookId = "look_crimson_pearl",
+                paletteId = "pearl_white_crimson",
+                accentId = "crimson_rose_coral",
+                wallpaperId = "pearl_blush",
+                languageCode = prevLang,
+                hapticsEnabled = true,
+                allLooksUnlocked = false,
+                unlockedSkins = setOf("classic"),
+                unlockedLooks = emptySet(),
+                unlockedPalettes = emptySet(),
+                unlockedAccents = emptySet(),
+                unlockedWallpapers = emptySet(),
+                unlockedClockStyles = emptySet(),
+                unlockedSounds = emptySet(),
+                unlockedChimes = emptySet(),
+                equippedSkinId = "classic",
+                buddyDesignId = "classic_bot",
+                hasSeenOnboarding = keepLanguageAndOnboarding,
+                tourCompleted = keepLanguageAndOnboarding,
+                permissionsSetupSeen = keepLanguageAndOnboarding,
+                hasSelectedLanguage = keepLanguageAndOnboarding,
+                guestId = freshGuestId
+            )
+            val cleanInsights = buildInsightsSnapshot(
+                root = JSONObject(),
+                currentStreak = 0,
+                lifetimeXp = 0,
+                dailyGoalMinutes = 180,
+                subjects = emptyList()
+            )
+            val freshState = StudyFlowUiState(
+                activeTab = StudyTab.TIMER,
+                isDarkTheme = false,
+                todayMinutes = 0,
+                sessionsToday = 0,
+                dailyGoalMinutes = 180,
+                streakDays = 0,
+                lifetimeXp = 0,
+                dailyXp = 0,
+                dailyXpCap = 360,
+                dailyBonusXp = 0,
+                dailyBonusXpCap = 100,
+                spendableXp = 0,
+                alertsEnabled = false,
+                buddyCollapsed = false,
+                buddyBubbleOpen = false,
+                buddyVerticalOffsetDp = 0f,
+                reminderCount = 0,
+                subjects = emptyList(),
+                tasks = emptyList(),
+                timer = TimerUiState(
+                    mode = TimerMode.FOCUS,
+                    focusDurationMinutes = 25,
+                    breakDurationMinutes = 10,
+                    remainingSeconds = 25 * 60,
+                    elapsedSeconds = 0,
+                    isRunning = false,
+                    isPaused = false,
+                    isFullscreen = false,
+                    clockStyle = ClockStyle.RADIAL_ARC,
+                    clockFont = ClockFont.SANS,
+                    ambientSound = AmbientSound.OFF,
+                    ambientVolume = 0.55f,
+                    chimeTone = ChimeTone.SOFT_BELL,
+                    autoPomodoroEnabled = false,
+                    autoFullscreenOnStart = true,
+                    soundMuted = false,
+                    selectedSubjectId = null
+                ),
+                insights = cleanInsights,
+                dailyGoalTitle = "Daily Study Goal",
+                planner = PlannerUiState(),
+                dailyReminder = DailyReminderState(enabled = false),
+                sessionHistory = emptyList(),
+                personalization = cleanPersonalization,
+                cloudAccount = CloudAccountState(
+                    isConfigured = _uiState.value.cloudAccount.isConfigured,
+                    isSignedIn = false,
+                    isBusy = false,
+                    lastSyncedAtMs = 0L,
+                    syncStatus = CloudSyncStatus.IDLE,
+                    statusMessage = "Signed out"
+                ),
+                leaderboardEntries = emptyList(),
+                studyRoom = null,
+                incomingNudge = null,
+                lastCompletedSession = null,
+                showWelcomeBackPrompt = false,
+                xpAdsWatchedToday = 0,
+                xpAdTimestamps = emptyList(),
+                freezeAdWatchedToday = false,
+                dailyPomodoroBonusCount = 0
+            )
+            _uiState.value = freshState
+
+            val guestRoot = JSONObject().apply {
+                put("theme", "light")
+                put("dailyGoalMinutes", 180)
+                writePersonalization(this, cleanPersonalization)
+            }
+            prefs.edit().putString(KEY_STATE_JSON, guestRoot.toString()).commit()
+        } finally {
+            suppressAutoSync = false
+        }
+        return freshGuestId
+    }
+
+    /**
+     * Wipes any leftover local/guest/previous-account state synchronously before loading
+     * a newly signed-in user's cloud document so accounts never bleed into each other.
+     */
+    fun resetLocalStateForAccountSwitch() {
+        val prevLang = _uiState.value.personalization.languageCode.ifBlank { "en" }
+        val prevCloud = _uiState.value.cloudAccount
+        val notifPrompted = try { prefs.getBoolean("sf_notif_prompted", false) } catch (_: Throwable) { false }
+        suppressAutoSync = true
+        try {
+            timerAnchorElapsedMs = 0L
+            timerAnchorSeconds = 0
+            lastKnownDayKey = currentDayKey()
+            prefs.edit().clear().commit()
+            if (notifPrompted) {
+                prefs.edit().putBoolean("sf_notif_prompted", true).commit()
+            }
+            reminderPrefs.edit().clear().commit()
+            runCatching { NotificationHelper.syncReminders(appContext, "[]") }
+
+            val cleanPersonalization = PersonalizationState(
+                languageCode = prevLang,
                 hasSeenOnboarding = true,
                 tourCompleted = true,
                 permissionsSetupSeen = true,
-                hasSelectedLanguage = true
+                hasSelectedLanguage = true,
+                guestId = ""
             )
-        )
-        mergeJson { json ->
-            writePersonalization(json, _uiState.value.personalization)
+            val cleanInsights = buildInsightsSnapshot(
+                root = JSONObject(),
+                currentStreak = 0,
+                lifetimeXp = 0,
+                dailyGoalMinutes = 180,
+                subjects = emptyList()
+            )
+            _uiState.value = StudyFlowUiState(
+                activeTab = StudyTab.TIMER,
+                insights = cleanInsights,
+                personalization = cleanPersonalization,
+                cloudAccount = prevCloud
+            )
+            val root = JSONObject().apply {
+                put("theme", "light")
+                put("dailyGoalMinutes", 180)
+                writePersonalization(this, cleanPersonalization)
+            }
+            prefs.edit().putString(KEY_STATE_JSON, root.toString()).commit()
+        } finally {
+            suppressAutoSync = false
+        }
+    }
+
+    fun resetAllAppData() {
+        val notifPrompted = try { prefs.getBoolean("sf_notif_prompted", false) } catch (_: Throwable) { false }
+        val freshGuestId = if (_uiState.value.cloudAccount.isSignedIn) "" else generateGuestId()
+        suppressAutoSync = true
+        try {
+            timerAnchorElapsedMs = 0L
+            timerAnchorSeconds = 0
+            lastKnownDayKey = currentDayKey()
+            prefs.edit().clear().commit()
+            if (notifPrompted) {
+                prefs.edit().putBoolean("sf_notif_prompted", true).commit()
+            }
+            reminderPrefs.edit().clear().commit()
+            runCatching { NotificationHelper.syncReminders(appContext, "[]") }
+            val cleanPersonalization = PersonalizationState(
+                hasSeenOnboarding = true,
+                tourCompleted = true,
+                permissionsSetupSeen = true,
+                hasSelectedLanguage = true,
+                guestId = freshGuestId
+            )
+            _uiState.value = loadInitialState().copy(
+                cloudAccount = _uiState.value.cloudAccount,
+                personalization = cleanPersonalization,
+                leaderboardEntries = emptyList(),
+                studyRoom = null,
+                incomingNudge = null,
+                lastCompletedSession = null,
+                showWelcomeBackPrompt = false
+            )
+            val root = JSONObject().apply {
+                writePersonalization(this, cleanPersonalization)
+            }
+            prefs.edit().putString(KEY_STATE_JSON, root.toString()).commit()
+        } finally {
+            suppressAutoSync = false
+        }
+        if (_uiState.value.cloudAccount.isSignedIn) {
+            onLocalDataMutated?.invoke()
         }
     }
 
     /** Clears all local prefs and returns cleanly to the first-launch onboarding flow. */
     fun resetForDeletedAccount() {
-        timerAnchorElapsedMs = 0L
-        timerAnchorSeconds = 0
-        prefs.edit().clear().apply()
-        reminderPrefs.edit().clear().apply()
-        runCatching { NotificationHelper.syncReminders(appContext, "[]") }
-        _uiState.value = loadInitialState().copy(
-            personalization = PersonalizationState(
+        suppressAutoSync = true
+        try {
+            timerAnchorElapsedMs = 0L
+            timerAnchorSeconds = 0
+            lastKnownDayKey = currentDayKey()
+            prefs.edit().clear().commit()
+            reminderPrefs.edit().clear().commit()
+            runCatching { NotificationHelper.syncReminders(appContext, "[]") }
+            val cleanPersonalization = PersonalizationState(
                 hasSeenOnboarding = false,
                 tourCompleted = false,
-                hasSelectedLanguage = false
+                hasSelectedLanguage = false,
+                guestId = generateGuestId()
             )
-        )
-        mergeJson { json ->
-            writePersonalization(json, _uiState.value.personalization)
+            _uiState.value = loadInitialState().copy(
+                personalization = cleanPersonalization,
+                cloudAccount = CloudAccountState(
+                    isConfigured = _uiState.value.cloudAccount.isConfigured,
+                    isSignedIn = false,
+                    isBusy = false,
+                    lastSyncedAtMs = 0L,
+                    syncStatus = CloudSyncStatus.IDLE,
+                    statusMessage = "Account deleted"
+                ),
+                leaderboardEntries = emptyList(),
+                studyRoom = null,
+                incomingNudge = null,
+                lastCompletedSession = null,
+                showWelcomeBackPrompt = false
+            )
+            val root = JSONObject().apply {
+                writePersonalization(this, cleanPersonalization)
+            }
+            prefs.edit().putString(KEY_STATE_JSON, root.toString()).commit()
+        } finally {
+            suppressAutoSync = false
         }
     }
 
@@ -3360,7 +3650,10 @@ class StudyFlowStateStore(context: Context) {
             put("unlockedAccents", setToJsonArray(p.unlockedAccents))
             put("unlockedWallpapers", setToJsonArray(p.unlockedWallpapers))
             put("unlockedClockStyles", setToJsonArray(p.unlockedClockStyles))
+            put("unlockedSounds", setToJsonArray(p.unlockedSounds))
+            put("unlockedChimes", setToJsonArray(p.unlockedChimes))
             put("equippedSkinId", p.equippedSkinId)
+            put("buddyDesignId", p.buddyDesignId)
             put("claimedQuestIds", setToJsonArray(p.claimedQuestIds))
             put("claimedBadgeIds", setToJsonArray(p.claimedBadgeIds))
             put("hasSeenOnboarding", p.hasSeenOnboarding)
@@ -3382,6 +3675,7 @@ class StudyFlowStateStore(context: Context) {
             put("hasSelectedLanguage", p.hasSelectedLanguage)
             put("pinnedTop3TaskIds", setToJsonArray(p.pinnedTop3TaskIds))
             put("nyBannerDismissed", p.nyBannerDismissed)
+            put("guestId", p.guestId)
         }
         json.put("personalization", pObj)
     }
@@ -3393,13 +3687,19 @@ class StudyFlowStateStore(context: Context) {
     fun exportRawStateJson(): String = prefs.getString(KEY_STATE_JSON, null) ?: "{}"
 
     /**
-     * Merges remote Firestore state JSON into local SharedPreferences and refreshes all UI snapshots.
-     * Preserves `proUnlocked = true` if either local or remote has it unlocked.
+     * Applies remote Firestore state JSON into local SharedPreferences and refreshes all UI snapshots.
+     * When [strictReplace] is true (sign-in / account switch), completely replaces local state without
+     * merging prior account/guest data or pro unlocks.
      */
-    fun applyRemoteCloudState(remoteJson: String?, remoteProUnlocked: Boolean) {
-        val localPro = _uiState.value.personalization.proUnlocked
+    fun applyRemoteCloudState(
+        remoteJson: String?,
+        remoteProUnlocked: Boolean,
+        strictReplace: Boolean = false
+    ) {
+        val localPro = if (strictReplace) false else _uiState.value.personalization.proUnlocked
         val currentCloud = _uiState.value.cloudAccount
-        val currentTab = _uiState.value.activeTab
+        val currentTab = if (strictReplace) StudyTab.TIMER else _uiState.value.activeTab
+        val notifPrompted = try { prefs.getBoolean("sf_notif_prompted", false) } catch (_: Throwable) { false }
         val mergedRoot = try {
             if (!remoteJson.isNullOrBlank()) JSONObject(remoteJson) else null
         } catch (_: Exception) {
@@ -3407,17 +3707,37 @@ class StudyFlowStateStore(context: Context) {
         }
         suppressAutoSync = true
         try {
+            if (strictReplace) {
+                timerAnchorElapsedMs = 0L
+                timerAnchorSeconds = 0
+                lastKnownDayKey = currentDayKey()
+                prefs.edit().clear().commit()
+                if (notifPrompted) {
+                    prefs.edit().putBoolean("sf_notif_prompted", true).commit()
+                }
+                reminderPrefs.edit().clear().commit()
+                runCatching { NotificationHelper.syncReminders(appContext, "[]") }
+            }
             if (mergedRoot != null && mergedRoot.length() > 0) {
                 val pObj = mergedRoot.optJSONObject("personalization") ?: JSONObject()
-                val effectivePro = localPro || remoteProUnlocked ||
-                    pObj.optBoolean("proUnlocked", pObj.optBoolean("allLooksUnlocked", false))
+                val effectivePro = if (strictReplace) {
+                    remoteProUnlocked || pObj.optBoolean("proUnlocked", pObj.optBoolean("allLooksUnlocked", false))
+                } else {
+                    localPro || remoteProUnlocked || pObj.optBoolean("proUnlocked", pObj.optBoolean("allLooksUnlocked", false))
+                }
                 pObj.put("allLooksUnlocked", effectivePro)
                 pObj.put("proUnlocked", effectivePro)
+                pObj.put("guestId", "")
                 mergedRoot.put("personalization", pObj)
                 prefs.edit().putString(KEY_STATE_JSON, mergedRoot.toString()).commit()
                 _uiState.value = loadInitialState().copy(
                     activeTab = currentTab,
-                    cloudAccount = currentCloud
+                    cloudAccount = currentCloud,
+                    leaderboardEntries = if (strictReplace) emptyList() else _uiState.value.leaderboardEntries,
+                    studyRoom = if (strictReplace) null else _uiState.value.studyRoom,
+                    incomingNudge = if (strictReplace) null else _uiState.value.incomingNudge,
+                    lastCompletedSession = if (strictReplace) null else _uiState.value.lastCompletedSession,
+                    showWelcomeBackPrompt = if (strictReplace) false else _uiState.value.showWelcomeBackPrompt
                 )
                 refreshInsights()
                 syncAllReminders()

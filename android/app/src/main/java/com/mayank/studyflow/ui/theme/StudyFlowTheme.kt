@@ -499,6 +499,83 @@ fun AuroraBackdrop(
                             center = Offset(w * 0.78f, h * 0.68f)
                         )
                     }
+                    WallpaperMotif.WINTER_FROST -> {
+                        // Deep arctic frost glows + warm gold shimmer
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(glowB.copy(alpha = 0.24f), Color.Transparent),
+                                center = Offset(w * 0.20f, h * 0.14f),
+                                radius = w * 0.85f
+                            ),
+                            radius = w * 0.85f,
+                            center = Offset(w * 0.20f, h * 0.14f)
+                        )
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(glowA.copy(alpha = 0.20f), Color.Transparent),
+                                center = Offset(w * 0.82f, h * 0.72f),
+                                radius = w * 0.78f
+                            ),
+                            radius = w * 0.78f,
+                            center = Offset(w * 0.82f, h * 0.72f)
+                        )
+                        // Lightweight GPU snowfall dots (p freezes automatically when LocalAnimationsActive is false)
+                        val progress01 = (p / (Math.PI * 2.0)).toFloat().coerceIn(0f, 1f)
+                        for (i in 0 until 26) {
+                            val baseX = ((i * 53 + 17) % 100) / 100f
+                            val sway = sin(p + i * 0.9f) * 0.018f
+                            val fx = ((baseX + sway).coerceIn(0.01f, 0.99f)) * w
+                            val fallSpeed = 1f + (i % 2)
+                            val fy = (((i * 37 % 100) / 100f + progress01 * fallSpeed) % 1f) * h
+                            val r = (1.1f + (i % 3) * 0.7f).dp.toPx()
+                            val dotColor = if (i % 5 == 0) Color(0xFFFDE68A) else Color(0xFFE0F2FE)
+                            drawCircle(
+                                color = dotColor.copy(alpha = if (i % 5 == 0) 0.42f else 0.28f),
+                                radius = r,
+                                center = Offset(fx, fy)
+                            )
+                        }
+                    }
+                    WallpaperMotif.NATURE_VALLEY -> {
+                        val sunCenter = Offset(w * 0.52f, h * 0.24f)
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(glowA.copy(alpha = if (colors.isDark) 0.28f else 0.22f), Color.Transparent),
+                                center = sunCenter,
+                                radius = w * 0.82f
+                            ),
+                            radius = w * 0.82f,
+                            center = sunCenter
+                        )
+                        val farRidge = androidx.compose.ui.graphics.Path().apply {
+                            moveTo(0f, h)
+                            lineTo(0f, h * 0.68f)
+                            lineTo(w * 0.22f, h * 0.54f)
+                            lineTo(w * 0.46f, h * 0.64f)
+                            lineTo(w * 0.74f, h * 0.50f)
+                            lineTo(w, h * 0.62f)
+                            lineTo(w, h)
+                            close()
+                        }
+                        drawPath(
+                            path = farRidge,
+                            color = glowB.copy(alpha = if (colors.isDark) 0.16f else 0.14f)
+                        )
+                        val nearRidge = androidx.compose.ui.graphics.Path().apply {
+                            moveTo(0f, h)
+                            lineTo(0f, h * 0.78f)
+                            lineTo(w * 0.30f, h * 0.66f)
+                            lineTo(w * 0.58f, h * 0.76f)
+                            lineTo(w * 0.88f, h * 0.65f)
+                            lineTo(w, h * 0.74f)
+                            lineTo(w, h)
+                            close()
+                        }
+                        drawPath(
+                            path = nearRidge,
+                            color = (if (colors.isDark) Color.Black else glowA).copy(alpha = if (colors.isDark) 0.32f else 0.14f)
+                        )
+                    }
                     WallpaperMotif.SUNSET_HORIZON -> {
                         drawCircle(
                             brush = Brush.radialGradient(

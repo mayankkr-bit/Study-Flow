@@ -146,6 +146,8 @@ fun InteractiveTimerDial(
     val accentA = subjectColor ?: colors.accentStart
     val accentB = when (timer.clockStyle) {
         ClockStyle.NEO_GLASS -> Color(0xFF38BDF8)
+        ClockStyle.FROST_CHRONO -> Color(0xFF7DD3FC)
+        ClockStyle.ORBITAL_HORIZON -> Color(0xFFF59E0B)
         ClockStyle.SOFT_HALO -> colors.accentMid
         ClockStyle.SWISS_BOLD -> colors.accentStart
         else -> colors.accentEnd
@@ -414,6 +416,34 @@ fun InteractiveTimerDial(
                         )
                     }
 
+                    ClockStyle.FROST_CHRONO -> {
+                        drawFrostChronoRing(
+                            cx = cx,
+                            cy = cy,
+                            radius = radius,
+                            arcFraction = arcFraction,
+                            trackColor = themeTrackColor,
+                            accentA = accentB,
+                            accentB = Color(0xFFFDE68A),
+                            progressStroke = progressStroke,
+                            showKnob = canDrag || timer.isRunning
+                        )
+                    }
+
+                    ClockStyle.ORBITAL_HORIZON -> {
+                        drawOrbitalHorizonRing(
+                            cx = cx,
+                            cy = cy,
+                            radius = radius,
+                            arcFraction = arcFraction,
+                            trackColor = themeTrackColor,
+                            accentA = accentA,
+                            accentB = accentB,
+                            progressStroke = progressStroke,
+                            pulse = pulse
+                        )
+                    }
+
                     ClockStyle.FLIP_CARD,
                     ClockStyle.SPLIT_DIGIT -> Unit
                 }
@@ -636,6 +666,8 @@ fun ClockStyleMiniPreview(
     val trackColor = if (colors.isDark) Color.White.copy(alpha = 0.18f) else Color(0xFF0F172A).copy(alpha = 0.16f)
     val accentB = when (style) {
         ClockStyle.NEO_GLASS -> Color(0xFF38BDF8)
+        ClockStyle.FROST_CHRONO -> Color(0xFF7DD3FC)
+        ClockStyle.ORBITAL_HORIZON -> Color(0xFFF59E0B)
         ClockStyle.SOFT_HALO -> accentEnd
         else -> accentEnd
     }
@@ -766,10 +798,135 @@ fun ClockStyleMiniPreview(
                 progressStroke = stroke * 0.9f,
                 mini = true
             )
+            ClockStyle.FROST_CHRONO -> drawFrostChronoRing(
+                cx = cx,
+                cy = cy,
+                radius = radius,
+                arcFraction = previewArc,
+                trackColor = trackColor,
+                accentA = accentB,
+                accentB = Color(0xFFFDE68A),
+                progressStroke = stroke * 0.92f,
+                showKnob = true,
+                mini = true
+            )
+            ClockStyle.ORBITAL_HORIZON -> drawOrbitalHorizonRing(
+                cx = cx,
+                cy = cy,
+                radius = radius,
+                arcFraction = previewArc,
+                trackColor = trackColor,
+                accentA = accentStart,
+                accentB = accentB,
+                progressStroke = stroke * 0.88f,
+                pulse = pulse,
+                mini = true
+            )
             ClockStyle.FLIP_CARD,
             ClockStyle.SPLIT_DIGIT -> Unit
         }
     }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFrostChronoRing(
+    cx: Float,
+    cy: Float,
+    radius: Float,
+    arcFraction: Float,
+    trackColor: Color,
+    accentA: Color,
+    accentB: Color,
+    progressStroke: Float,
+    showKnob: Boolean,
+    mini: Boolean = false
+) {
+    // Frosted glass outer bezel + crisp crystal ticks
+    drawCircle(
+        color = accentA.copy(alpha = if (mini) 0.14f else 0.10f),
+        radius = radius * 1.07f,
+        center = Offset(cx, cy),
+        style = Stroke(width = (if (mini) 1.dp else 2.dp).toPx())
+    )
+    drawCircle(
+        color = trackColor,
+        radius = radius,
+        center = Offset(cx, cy),
+        style = Stroke(width = progressStroke)
+    )
+    val tickCount = if (mini) 12 else 24
+    for (i in 0 until tickCount) {
+        val major = i % (tickCount / 4) == 0
+        val angle = (-90.0 + (i * 360.0 / tickCount)) * (PI / 180.0)
+        val innerR = radius * if (major) 0.80f else 0.86f
+        val outerR = radius * 0.92f
+        drawLine(
+            color = if (major) accentB.copy(alpha = 0.78f) else accentA.copy(alpha = 0.34f),
+            start = Offset(cx + cos(angle).toFloat() * innerR, cy + sin(angle).toFloat() * innerR),
+            end = Offset(cx + cos(angle).toFloat() * outerR, cy + sin(angle).toFloat() * outerR),
+            strokeWidth = (if (major && !mini) 2.dp else 1.dp).toPx(),
+            cap = StrokeCap.Round
+        )
+    }
+    val sweep = (arcFraction.coerceIn(0f, 1f) * 360f).coerceAtLeast(2f)
+    drawArc(
+        brush = Brush.sweepGradient(listOf(accentA, accentB, accentA), Offset(cx, cy)),
+        startAngle = -90f,
+        sweepAngle = sweep,
+        useCenter = false,
+        topLeft = Offset(cx - radius, cy - radius),
+        size = Size(radius * 2f, radius * 2f),
+        style = Stroke(width = progressStroke * 0.96f, cap = StrokeCap.Round)
+    )
+    if (showKnob) {
+        drawDialKnob(cx, cy, radius, arcFraction, accentB, mini = mini)
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawOrbitalHorizonRing(
+    cx: Float,
+    cy: Float,
+    radius: Float,
+    arcFraction: Float,
+    trackColor: Color,
+    accentA: Color,
+    accentB: Color,
+    progressStroke: Float,
+    pulse: Float,
+    mini: Boolean = false
+) {
+    // Inner celestial orbit track + outer phase arc + luminous orbiting marker
+    drawCircle(
+        color = trackColor,
+        radius = radius * 0.84f,
+        center = Offset(cx, cy),
+        style = Stroke(width = (if (mini) 1.dp else 1.8.dp).toPx())
+    )
+    drawCircle(
+        color = accentA.copy(alpha = 0.16f + 0.08f * pulse),
+        radius = radius * 1.03f,
+        center = Offset(cx, cy),
+        style = Stroke(width = (if (mini) 1.dp else 1.6.dp).toPx())
+    )
+    val sweep = (arcFraction.coerceIn(0f, 1f) * 360f).coerceAtLeast(2f)
+    drawArc(
+        brush = Brush.linearGradient(
+            listOf(accentA, accentB),
+            start = Offset(cx - radius, cy + radius),
+            end = Offset(cx + radius, cy - radius)
+        ),
+        startAngle = -90f,
+        sweepAngle = sweep,
+        useCenter = false,
+        topLeft = Offset(cx - radius, cy - radius),
+        size = Size(radius * 2f, radius * 2f),
+        style = Stroke(width = progressStroke, cap = StrokeCap.Round)
+    )
+    val satAngle = (-90.0 + arcFraction.coerceIn(0f, 1f) * 360.0) * (PI / 180.0)
+    val sx = cx + cos(satAngle).toFloat() * (radius * 0.84f)
+    val sy = cy + sin(satAngle).toFloat() * (radius * 0.84f)
+    drawCircle(color = accentB.copy(alpha = 0.35f), radius = (if (mini) 3.6.dp else 7.dp).toPx(), center = Offset(sx, sy))
+    drawCircle(color = Color.White, radius = (if (mini) 1.8.dp else 3.2.dp).toPx(), center = Offset(sx, sy))
+    drawDialKnob(cx, cy, radius, arcFraction, accentA, mini = mini)
 }
 
 private fun offsetToAngleDeg(offset: Offset, cx: Float, cy: Float): Float {

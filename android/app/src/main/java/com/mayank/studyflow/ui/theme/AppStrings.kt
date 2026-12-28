@@ -359,7 +359,7 @@ class AppStrings(
     val updateLaterBtn: String get() = map["updateLaterBtn"] ?: "Later"
     val updateChecking: String get() = map["updateChecking"] ?: "Checking for updates..."
     val updateOfflineToast: String get() = map["updateOfflineToast"] ?: "Couldn't check for updates right now"
-    val adWatchXpBtn: String get() = map["adWatchXpBtn"] ?: "Watch Short Ad · +25 XP"
+    val adWatchXpBtn: String get() = map["adWatchXpBtn"] ?: "Watch Short Ad · +30 XP"
     val adLeftTodayFmt: String get() = map["adLeftTodayFmt"] ?: "%d/%d left today"
     val adDailyCapReached: String get() = map["adDailyCapReached"] ?: "Daily limit reached"
     val adXpEarnedFmt: String get() = map["adXpEarnedFmt"] ?: "+%d XP earned!"
@@ -847,6 +847,8 @@ class AppStrings(
         ClockStyle.SPLIT_DIGIT -> clockSplitDigit
         ClockStyle.SOFT_HALO -> clockPulse
         ClockStyle.NEO_GLASS -> clockNeon
+        ClockStyle.FROST_CHRONO -> "Frost Chrono"
+        ClockStyle.ORBITAL_HORIZON -> "Orbital Horizon"
     }
 
     fun monthName(zeroBased: Int): String = calMonths.getOrElse(zeroBased) { calMonths.firstOrNull().orEmpty() }
@@ -1163,7 +1165,7 @@ internal fun englishBaseMap(): Map<String, String> = buildMap(758) {
         put("updateLaterBtn", "Later")
         put("updateChecking", "Checking for updates...")
         put("updateOfflineToast", "Couldn't check for updates right now")
-        put("adWatchXpBtn", "Watch Short Ad · +25 XP")
+        put("adWatchXpBtn", "Watch Short Ad · +30 XP")
         put("adLeftTodayFmt", "%d/%d left today")
         put("adDailyCapReached", "Daily limit reached")
         put("adXpEarnedFmt", "+%d XP earned!")
@@ -1932,7 +1934,7 @@ private fun hindiStrings(): AppStrings = AppStrings(
         put("updateLaterBtn", "बाद में")
         put("updateChecking", "अपडेट जांच रहे हैं...")
         put("updateOfflineToast", "अभी अपडेट की जांच नहीं हो सकी")
-        put("adWatchXpBtn", "छोटा विज्ञापन देखें · +25 XP")
+        put("adWatchXpBtn", "छोटा विज्ञापन देखें · +30 XP")
         put("adLeftTodayFmt", "आज %d/%d शेष")
         put("adDailyCapReached", "आज की सीमा पूरी हुई")
         put("adXpEarnedFmt", "+%d XP मिले!")
@@ -2698,7 +2700,7 @@ private fun spanishStrings(): AppStrings = AppStrings(
         put("updateLaterBtn", "Más tarde")
         put("updateChecking", "Buscando actualizaciones...")
         put("updateOfflineToast", "No se pudo comprobar ahora")
-        put("adWatchXpBtn", "Ver anuncio corto · +25 XP")
+        put("adWatchXpBtn", "Ver anuncio corto · +30 XP")
         put("adLeftTodayFmt", "%d/%d hoy")
         put("adDailyCapReached", "Límite diario alcanzado")
         put("adXpEarnedFmt", "¡+%d XP ganados!")
@@ -3464,7 +3466,7 @@ private fun frenchStrings(): AppStrings = AppStrings(
         put("updateLaterBtn", "Plus tard")
         put("updateChecking", "Recherche de mises à jour...")
         put("updateOfflineToast", "Vérification impossible pour l'instant")
-        put("adWatchXpBtn", "Courte pub · +25 XP")
+        put("adWatchXpBtn", "Courte pub · +30 XP")
         put("adLeftTodayFmt", "%d/%d restants aujourd'hui")
         put("adDailyCapReached", "Limite quotidienne atteinte")
         put("adXpEarnedFmt", "+%d XP gagnés !")
@@ -4230,7 +4232,7 @@ private fun germanStrings(): AppStrings = AppStrings(
         put("updateLaterBtn", "Später")
         put("updateChecking", "Suche nach Updates...")
         put("updateOfflineToast", "Update-Prüfung derzeit nicht möglich")
-        put("adWatchXpBtn", "Kurze Werbung · +25 XP")
+        put("adWatchXpBtn", "Kurze Werbung · +30 XP")
         put("adLeftTodayFmt", "Heute %d/%d übrig")
         put("adDailyCapReached", "Tageslimit erreicht")
         put("adXpEarnedFmt", "+%d XP erhalten!")
@@ -4996,7 +4998,7 @@ private fun portugueseStrings(): AppStrings = AppStrings(
         put("updateLaterBtn", "Depois")
         put("updateChecking", "Verificando atualizações...")
         put("updateOfflineToast", "Não foi possível verificar agora")
-        put("adWatchXpBtn", "Ver anúncio curto · +25 XP")
+        put("adWatchXpBtn", "Ver anúncio curto · +30 XP")
         put("adLeftTodayFmt", "%d/%d restantes hoje")
         put("adDailyCapReached", "Limite diário atingido")
         put("adXpEarnedFmt", "+%d XP ganhos!")

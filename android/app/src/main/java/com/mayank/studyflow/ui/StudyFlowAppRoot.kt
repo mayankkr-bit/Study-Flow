@@ -204,6 +204,7 @@ fun StudyFlowAppRoot(
     onClaimQuestXp: (String, Int) -> Int,
     onClaimBadgeXp: (String, Int) -> Int,
     onBuyOrEquipSkin: (String, Int) -> String,
+    onSelectBuddyDesign: (String) -> Unit = {},
     onPurchaseStreakFreeze: () -> Boolean,
     onSelectLanguage: (String) -> Unit,
     onToggleHaptics: (Boolean) -> Unit,
@@ -213,7 +214,6 @@ fun StudyFlowAppRoot(
     onEmailSignIn: (String, String) -> Unit = { _, _ -> },
     onEmailSignUp: (String, String, String) -> Unit = { _, _, _ -> },
     onEmailForgotPassword: (String) -> Unit = {},
-    onSyncNow: () -> Unit,
     onSignOut: () -> Unit,
     onDeleteAccount: () -> Unit = {},
     onCompleteOnboardingSetup: (Int, List<String>) -> Unit = { _, _ -> },
@@ -360,6 +360,7 @@ fun StudyFlowAppRoot(
         var permissionsHubOpen by remember { mutableStateOf(false) }
         var blockerOpen by remember { mutableStateOf(false) }
         var badgesSheetOpen by remember { mutableStateOf(false) }
+        var xpRulesDialogOpen by remember { mutableStateOf(false) }
         var nyBundleDialogOpen by remember { mutableStateOf(false) }
         var nyBundleNotice by remember { mutableStateOf<String?>(null) }
         val nyBannerVisible = PersonalizationCatalog.isNewYearBannerActive(state.personalization) &&
@@ -548,6 +549,7 @@ fun StudyFlowAppRoot(
                                 competeSheetOpen = true
                             },
                             onOpenBadges = { badgesSheetOpen = true },
+                            onOpenXpRules = { xpRulesDialogOpen = true },
                             unlockedBadgesCount = headerUnlockedBadgesCount
                         )
 
@@ -592,12 +594,12 @@ fun StudyFlowAppRoot(
                             }
                         }
 
-                        // Limited Edition Midnight Gold 2027 promo banner (dismissible, auto-hides after 10 Jan 2027)
+                        // Limited Edition Midnight Frost 2027 promo banner (dismissible, auto-hides after 10 Jan 2027)
                         androidx.compose.animation.AnimatedVisibility(visible = nyBannerVisible) {
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
-                                color = Color(0xFF111524),
-                                border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.58f)),
+                                color = Color(0xFF0D1628),
+                                border = BorderStroke(1.dp, Color(0xFF7DD3FC).copy(alpha = 0.50f)),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 4.dp)
@@ -615,12 +617,12 @@ fun StudyFlowAppRoot(
                                     Icon(
                                         imageVector = Icons.Rounded.AutoAwesome,
                                         contentDescription = null,
-                                        tint = Color(0xFFFBBF24),
+                                        tint = Color(0xFFFDE68A),
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Text(
-                                        text = "Limited Edition: Midnight Gold 2027 Set (Theme + Clock + Buddy) — Available until 10 Jan",
-                                        color = Color(0xFFFDE68A),
+                                        text = "Limited Edition: Midnight Frost 2027 Set (Theme + Clock + Buddy) — Until 10 Jan",
+                                        color = Color(0xFFE0F2FE),
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         lineHeight = 14.sp,
@@ -693,6 +695,7 @@ fun StudyFlowAppRoot(
                                     ) {
                                         BuddyRobotAvatar(
                                             skinId = state.personalization.equippedSkinId,
+                                            designId = state.personalization.buddyDesignId,
                                             level = state.rankInfo.level,
                                             modifier = Modifier.size(28.dp)
                                         )
@@ -835,6 +838,7 @@ fun StudyFlowAppRoot(
                                     onClaimQuestXp = onClaimQuestXp,
                                     onClaimBadgeXp = onClaimBadgeXp,
                                     onBuyOrEquipSkin = onBuyOrEquipSkin,
+                                    onSelectBuddyDesign = onSelectBuddyDesign,
                                     onPurchaseStreakFreeze = onPurchaseStreakFreeze,
                                     onSelectLanguage = onSelectLanguage,
                                     onToggleAlerts = onToggleAlerts,
@@ -848,7 +852,6 @@ fun StudyFlowAppRoot(
                                     onEmailSignIn = onEmailSignIn,
                                     onEmailSignUp = onEmailSignUp,
                                     onEmailForgotPassword = onEmailForgotPassword,
-                                    onSyncNow = onSyncNow,
                                     onSignOut = onSignOut,
                                     onDeleteAccount = onDeleteAccount,
                                     onToggleExamWeekMode = onToggleExamWeekMode,
@@ -898,6 +901,7 @@ fun StudyFlowAppRoot(
                             onVerticalOffsetChange = onBuddyOffsetChange,
                             modifier = Modifier.align(Alignment.BottomEnd),
                             skinId = state.personalization.equippedSkinId,
+                            designId = state.personalization.buddyDesignId,
                             userLevel = state.rankInfo.level,
                             isTimerRunning = state.timer.isRunning,
                             justCompletedSession = state.lastCompletedSession != null,
@@ -1418,15 +1422,137 @@ fun StudyFlowAppRoot(
                 )
             }
 
-            // Limited Edition Midnight Gold 2027 bundle preview & unlock dialog
+            // XP Rules & Daily Cap modal (triggered by tapping top XP strip)
+            if (xpRulesDialogOpen) {
+                Dialog(onDismissRequest = { xpRulesDialogOpen = false }) {
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = colors.cardSurfaceElevated,
+                        border = BorderStroke(1.dp, colors.accentStart.copy(alpha = 0.42f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "How XP Works",
+                                    color = colors.textPrimary,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = colors.accentStart.copy(alpha = 0.14f)
+                                ) {
+                                    Text(
+                                        text = "${state.dailyXp}/${state.dailyXpCap} today",
+                                        color = colors.accentStart,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "Earn XP from deep focus and consistency. Daily progress resets strictly at 12:00 AM local time.",
+                                color = colors.textSecondary,
+                                fontSize = 11.5.sp,
+                                lineHeight = 16.sp
+                            )
+                            val xpRules = listOf(
+                                Triple("Deep Focus Study", "+10 XP / 10 min", "60 XP/hr, counts toward 360 XP daily cap"),
+                                Triple("25-min Pomodoro Bonus", "+15 XP", "Completed 25m+ sessions (up to 6/day)"),
+                                Triple("Daily Streak Milestone", "+30 XP", "3d, 7d, 14d, 21d & 30d+ streaks"),
+                                Triple("Tasks & Weekly Quests", "+25 to +75 XP", "Bonus XP for completing plans & goals"),
+                                Triple("Rewarded Video Ad", "+30 XP", "Optional short ad (max 3/day)")
+                            )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(colors.pillBg)
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(9.dp)
+                            ) {
+                                xpRules.forEach { (title, value, sub) ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.Top
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                            Text(
+                                                text = title,
+                                                color = colors.textPrimary,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                text = sub,
+                                                color = colors.textSecondary,
+                                                fontSize = 10.5.sp
+                                            )
+                                        }
+                                        Text(
+                                            text = value,
+                                            color = colors.accentStart,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                text = "Daily Focus Cap: ${state.dailyXpCap} XP/day · Resets 12:00 AM",
+                                color = colors.textSecondary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = colors.accentStart,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { xpRulesDialogOpen = false }
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(vertical = 10.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "Got It",
+                                        color = Color.White,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Limited Edition Midnight Frost 2027 bundle preview & 4-requirement unlock dialog
             if (nyBundleDialogOpen) {
                 val bundleUnlocked = PersonalizationCatalog.isNewYearSetUnlocked(state.personalization)
                 val bundleAvailable = PersonalizationCatalog.isNewYearSetAvailable(state.personalization)
+                val reqStatus = remember(state.spendableXp, state.sessionHistory.size, state.sessionsToday, state.streakDays, state.insights.longestStreakDays, state.tasks) {
+                    PersonalizationCatalog.newYearRequirementStatus(state)
+                }
                 Dialog(onDismissRequest = { nyBundleDialogOpen = false }) {
                     Surface(
                         shape = RoundedCornerShape(24.dp),
-                        color = Color(0xFF0E111E),
-                        border = BorderStroke(1.2.dp, Color(0xFFF59E0B).copy(alpha = 0.65f)),
+                        color = Color(0xFF0A1222),
+                        border = BorderStroke(1.2.dp, Color(0xFF7DD3FC).copy(alpha = 0.55f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -1441,12 +1567,12 @@ fun StudyFlowAppRoot(
                                 Icon(
                                     imageVector = Icons.Rounded.AutoAwesome,
                                     contentDescription = null,
-                                    tint = Color(0xFFFBBF24),
+                                    tint = Color(0xFFFDE68A),
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
                                     text = "LIMITED EDITION · NEW YEAR 2027",
-                                    color = Color(0xFFFBBF24),
+                                    color = Color(0xFFFDE68A),
                                     fontSize = 10.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 0.8.sp
@@ -1454,19 +1580,20 @@ fun StudyFlowAppRoot(
                             }
                             BuddyRobotAvatar(
                                 skinId = PersonalizationCatalog.NEW_YEAR_2027_THEME_ID,
+                                designId = "winter_scarf",
                                 isExcited = true,
                                 level = state.rankInfo.level,
                                 modifier = Modifier.size(74.dp)
                             )
                             Text(
-                                text = "Midnight Gold 2027",
+                                text = "Midnight Frost 2027",
                                 color = Color(0xFFF8FAFC),
                                 fontSize = 19.sp,
                                 fontWeight = FontWeight.ExtraBold
                             )
                             Text(
                                 text = if (bundleUnlocked) "Owned permanently in your collection"
-                                    else "Available until 10 Jan 2027 · Keep forever once unlocked",
+                                    else "Available until 10 Jan 2027 · Complete all 4 goals to unlock",
                                 color = Color(0xFFCBD5E1),
                                 fontSize = 11.5.sp
                             )
@@ -1474,42 +1601,53 @@ fun StudyFlowAppRoot(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(Color(0xFF161B2E))
+                                    .background(Color(0xFF131F36))
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                listOf(
-                                    "Midnight Gold dark theme & starfield wallpaper",
-                                    "Champagne Gold gradient accent",
-                                    "Neo-Glass luminous digital clock",
-                                    "Midnight Gold Study Buddy skin"
-                                ).forEach { item ->
+                                val checklist = listOf(
+                                    Triple("1,200 Spendable XP", "${reqStatus.xpCurrent}/${reqStatus.xpRequired}", reqStatus.xpMet),
+                                    Triple("5 Focus Sessions", "${reqStatus.sessionsCurrent}/${reqStatus.sessionsRequired}", reqStatus.sessionsMet),
+                                    Triple("3-Day Study Streak", "${reqStatus.streakCurrent}/${reqStatus.streakRequired}", reqStatus.streakMet),
+                                    Triple("5 Completed Tasks", "${reqStatus.tasksCurrent}/${reqStatus.tasksRequired}", reqStatus.tasksMet)
+                                )
+                                checklist.forEach { (label, progress, met) ->
                                     Row(
+                                        modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.CheckCircle,
-                                            contentDescription = null,
-                                            tint = Color(0xFFF59E0B),
-                                            modifier = Modifier.size(15.dp)
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.CheckCircle,
+                                                contentDescription = null,
+                                                tint = if (met || bundleUnlocked) Color(0xFF34D399) else Color(0xFF64748B),
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Text(
+                                                text = label,
+                                                color = if (met || bundleUnlocked) Color(0xFFF8FAFC) else Color(0xFFCBD5E1),
+                                                fontSize = 11.5.sp,
+                                                fontWeight = if (met || bundleUnlocked) FontWeight.SemiBold else FontWeight.Normal
+                                            )
+                                        }
                                         Text(
-                                            text = item,
-                                            color = Color(0xFFE2E8F0),
-                                            fontSize = 11.5.sp
+                                            text = if (bundleUnlocked) "Done" else progress,
+                                            color = if (met || bundleUnlocked) Color(0xFF34D399) else Color(0xFFFDE68A),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold
                                         )
                                     }
                                 }
                             }
-                            if (!bundleUnlocked) {
-                                Text(
-                                    text = "Your XP balance: ${state.spendableXp} XP",
-                                    color = Color(0xFFFDE68A),
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
+                            Text(
+                                text = "Includes Frost theme, snowfall backdrop, Frost Chrono clock & Winter Scarf buddy",
+                                color = Color(0xFF94A3B8),
+                                fontSize = 10.5.sp
+                            )
                             if (nyBundleNotice != null) {
                                 Text(
                                     text = nyBundleNotice!!,
@@ -1519,16 +1657,21 @@ fun StudyFlowAppRoot(
                                 )
                             }
                             Spacer(modifier = Modifier.height(2.dp))
+                            val canClaim = bundleUnlocked || (bundleAvailable && reqStatus.allMet)
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                color = if (bundleAvailable || bundleUnlocked) Color(0xFFF59E0B) else Color(0xFF334155),
+                                color = when {
+                                    bundleUnlocked -> Color(0xFF34D399)
+                                    canClaim -> Color(0xFFF59E0B)
+                                    else -> Color(0xFF243451)
+                                },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
                                     .clickable {
                                         if (bundleUnlocked) {
                                             onEquipNewYearBundle()
-                                            toastMessage = "Midnight Gold 2027 set equipped!"
+                                            toastMessage = "Midnight Frost 2027 set equipped!"
                                             nyBundleDialogOpen = false
                                         } else {
                                             when (
@@ -1539,8 +1682,11 @@ fun StudyFlowAppRoot(
                                                 )
                                             ) {
                                                 "unlocked", "already_unlocked" -> {
-                                                    toastMessage = "Midnight Gold 2027 unlocked & equipped!"
+                                                    toastMessage = "Midnight Frost 2027 unlocked & equipped!"
                                                     nyBundleDialogOpen = false
+                                                }
+                                                "requirements_not_met" -> {
+                                                    nyBundleNotice = "Complete all 4 requirements above (${reqStatus.metCount}/4 done)."
                                                 }
                                                 "insufficient_xp" -> {
                                                     nyBundleNotice = "Need ${PersonalizationCatalog.NEW_YEAR_2027_COST_XP} XP to unlock this set."
@@ -1559,10 +1705,11 @@ fun StudyFlowAppRoot(
                                     Text(
                                         text = when {
                                             bundleUnlocked -> "Equip Full Set"
-                                            bundleAvailable -> "Unlock Set (${PersonalizationCatalog.NEW_YEAR_2027_COST_XP} XP)"
-                                            else -> "Offer Ended"
+                                            !bundleAvailable -> "Offer Ended"
+                                            reqStatus.allMet -> "Unlock Set (${PersonalizationCatalog.NEW_YEAR_2027_COST_XP} XP)"
+                                            else -> "Requirements ${reqStatus.metCount}/4 Completed"
                                         },
-                                        color = Color(0xFF07090F),
+                                        color = if (canClaim) Color(0xFF060B16) else Color(0xFFCBD5E1),
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.ExtraBold
                                     )

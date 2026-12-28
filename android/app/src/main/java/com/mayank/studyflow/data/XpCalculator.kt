@@ -9,16 +9,20 @@ data class SessionXpBreakdown(
     val streakBonusXp: Int,
     val dailyGoalBonusXp: Int,
     val deepFocusBonusXp: Int,
-    val totalXp: Int
+    val totalXp: Int,
+    val pomodoroBonusXp: Int = 0,
+    val streakMilestoneBonusXp: Int = 0
 ) {
     val hasBonus: Boolean
-        get() = streakBonusXp > 0 || dailyGoalBonusXp > 0 || deepFocusBonusXp > 0
+        get() = streakBonusXp > 0 || dailyGoalBonusXp > 0 || deepFocusBonusXp > 0 || pomodoroBonusXp > 0 || streakMilestoneBonusXp > 0
 
     fun formatCompactChip(minutesCompleted: Int): String {
         if (totalXp <= 0) return "0 XP"
         val parts = mutableListOf<String>()
-        parts.add("+${baseFocusXp}m Focus")
+        parts.add("+${baseFocusXp} Focus")
+        if (pomodoroBonusXp > 0) parts.add("+$pomodoroBonusXp Pomodoro")
         if (streakBonusXp > 0) parts.add("+$streakBonusXp Streak")
+        if (streakMilestoneBonusXp > 0) parts.add("+$streakMilestoneBonusXp Milestone")
         if (dailyGoalBonusXp > 0) parts.add("+$dailyGoalBonusXp Daily Goal")
         if (deepFocusBonusXp > 0) parts.add("+$deepFocusBonusXp Deep Focus")
         return if (parts.size == 1) {
@@ -31,21 +35,27 @@ data class SessionXpBreakdown(
 
 /**
  * Centralized, balanced XP & Progression Engine for StudyFlow.
- * - Focus XP: strictly 1 XP per completed focused minute; sessions < 10m earn 0 XP.
- * - Streak Multiplier Bonus: 3d = +10%, 7d = +20%, 14d = +30%, 30d+ = +50%.
- * - Daily Goal Bonus: +30 XP once per day when daily goal is reached.
- * - Deep Focus Bonus: +20 XP once per day for a single session >= 50 minutes.
- * - Rewarded Ads: strictly +25 XP per ad, max 5 ads per 12-hour rolling window.
+ * - Deep Focus Study: +10 XP per 10 minutes (60 XP/hr), counting toward 360 XP daily cap.
+ * - Completed 25-min Pomodoro session: +15 bonus XP (up to 6/day).
+ * - Daily Streak Milestone: +30 XP once per day when hitting 3d / 7d / 14d / 30d+ milestones.
+ * - Tasks & Weekly Quests: +25 to +75 XP.
+ * - Rewarded Video Ads: +30 XP per ad, max 3 ads per calendar day (resets 12:00 AM local).
+ * - Daily Cap: 360 XP/day focus cap (resets 12:00 AM local).
  */
 object XpCalculator {
     const val FOCUS_XP_PER_MINUTE = 1
     const val MIN_QUALIFYING_MINUTES = 10
+    const val POMODORO_25M_MIN_MINUTES = 25
+    const val POMODORO_25M_BONUS_XP = 15
+    const val POMODORO_BONUS_MAX_PER_DAY = 6
+    const val STREAK_MILESTONE_BONUS_XP = 30
     const val DAILY_GOAL_BONUS_XP = 30
     const val DEEP_FOCUS_BONUS_XP = 20
     const val DEEP_FOCUS_MIN_MINUTES = 50
-    const val REWARDED_AD_XP = 25
-    const val REWARDED_AD_MAX_PER_WINDOW = 5
-    const val REWARDED_AD_WINDOW_MS = 12L * 60L * 60L * 1_000L
+    const val DAILY_XP_CAP = 360
+    const val REWARDED_AD_XP = 30
+    const val REWARDED_AD_MAX_PER_WINDOW = 3
+    const val REWARDED_AD_WINDOW_MS = 24L * 60L * 60L * 1_000L
 
     // Smooth, balanced progression curve: Lv 1–5 feel crisp & quick; higher ranks reward consistency.
     private val LEVEL_THRESHOLDS: List<Pair<Int, String>> = listOf(
@@ -69,6 +79,9 @@ object XpCalculator {
         else -> 0
     }
 
+    fun isStreakMilestoneDay(streakDays: Int): Boolean =
+        streakDays == 3 || streakDays == 7 || streakDays == 14 || streakDays == 21 || (streakDays >= 30 && streakDays % 10 == 0)
+
     fun calculateSessionXp(
         minutesCompleted: Int,
         isStudyMode: Boolean,
@@ -77,7 +90,9 @@ object XpCalculator {
         dailyGoalMinutes: Int,
         dailyGoalAlreadyAwardedToday: Boolean,
         deepFocusAlreadyAwardedToday: Boolean,
-        remainingDailyCap: Int
+        remainingDailyCap: Int,
+        pomodoroBonusCountToday: Int = 0,
+        streakMilestoneAlreadyAwardedToday: Boolean = false
     ): SessionXpBreakdown {
         if (!isStudyMode || minutesCompleted < MIN_QUALIFYING_MINUTES) {
             return SessionXpBreakdown(
@@ -86,15 +101,30 @@ object XpCalculator {
                 streakBonusXp = 0,
                 dailyGoalBonusXp = 0,
                 deepFocusBonusXp = 0,
-                totalXp = 0
+                totalXp = 0,
+                pomodoroBonusXp = 0,
+                streakMilestoneBonusXp = 0
             )
         }
 
         val safeMins = minutesCompleted.coerceAtLeast(0)
-        val baseFocusXp = (safeMins * FOCUS_XP_PER_MINUTE).coerceAtMost(remainingDailyCap.coerceAtLeast(0))
+        val capLeft = remainingDailyCap.coerceAtLeast(0)
+        val baseFocusXp = (safeMins * FOCUS_XP_PER_MINUTE).coerceAtMost(capLeft)
         val pct = streakMultiplierPercent(streakDays)
         val streakBonusXp = if (pct > 0 && baseFocusXp > 0) {
             ((baseFocusXp * pct) / 100f).toInt().coerceAtLeast(1)
+        } else {
+            0
+        }
+
+        val pomodoroBonusXp = if (safeMins >= POMODORO_25M_MIN_MINUTES && pomodoroBonusCountToday < POMODORO_BONUS_MAX_PER_DAY) {
+            POMODORO_25M_BONUS_XP
+        } else {
+            0
+        }
+
+        val streakMilestoneBonusXp = if (!streakMilestoneAlreadyAwardedToday && isStreakMilestoneDay(streakDays)) {
+            STREAK_MILESTONE_BONUS_XP
         } else {
             0
         }
@@ -113,14 +143,16 @@ object XpCalculator {
             0
         }
 
-        val totalXp = baseFocusXp + streakBonusXp + dailyGoalBonusXp + deepFocusBonusXp
+        val totalXp = baseFocusXp + streakBonusXp + pomodoroBonusXp + streakMilestoneBonusXp + dailyGoalBonusXp + deepFocusBonusXp
         return SessionXpBreakdown(
             baseFocusXp = baseFocusXp,
             streakBonusPercent = pct,
             streakBonusXp = streakBonusXp,
             dailyGoalBonusXp = dailyGoalBonusXp,
             deepFocusBonusXp = deepFocusBonusXp,
-            totalXp = totalXp
+            totalXp = totalXp,
+            pomodoroBonusXp = pomodoroBonusXp,
+            streakMilestoneBonusXp = streakMilestoneBonusXp
         )
     }
 

@@ -1,6 +1,8 @@
 package com.mayank.studyflow.ui.theme
 
 import androidx.compose.runtime.Immutable
+import com.mayank.studyflow.data.AmbientSound
+import com.mayank.studyflow.data.ChimeTone
 import com.mayank.studyflow.data.ClockStyle
 import com.mayank.studyflow.data.PersonalizationState
 import com.mayank.studyflow.data.StudyFlowUiState
@@ -40,7 +42,9 @@ enum class WallpaperMotif {
     MINIMAL_GLOW,
     OCEAN_DRIFT,
     STARFIELD,
-    FROST_LIGHT
+    FROST_LIGHT,
+    WINTER_FROST,
+    NATURE_VALLEY
 }
 
 @Immutable
@@ -85,6 +89,33 @@ data class BuddySkinSpec(
 )
 
 @Immutable
+data class BuddyDesignSpec(
+    val id: String,
+    val name: String,
+    val tagline: String,
+    val costXp: Int = 0
+)
+
+@Immutable
+data class NewYearRequirementStatus(
+    val xpCurrent: Int,
+    val xpRequired: Int,
+    val sessionsCurrent: Int,
+    val sessionsRequired: Int,
+    val streakCurrent: Int,
+    val streakRequired: Int,
+    val tasksCurrent: Int,
+    val tasksRequired: Int
+) {
+    val xpMet: Boolean get() = xpCurrent >= xpRequired
+    val sessionsMet: Boolean get() = sessionsCurrent >= sessionsRequired
+    val streakMet: Boolean get() = streakCurrent >= streakRequired
+    val tasksMet: Boolean get() = tasksCurrent >= tasksRequired
+    val allMet: Boolean get() = xpMet && sessionsMet && streakMet && tasksMet
+    val metCount: Int get() = listOf(xpMet, sessionsMet, streakMet, tasksMet).count { it }
+}
+
+@Immutable
 data class BadgeSpec(
     val id: String,
     val title: String,
@@ -116,62 +147,81 @@ object PersonalizationCatalog {
     const val NEW_YEAR_2027_BUNDLE_ID = "ny_2027_bundle"
     const val NEW_YEAR_2027_THEME_ID = "midnight_gold_2027"
     const val NEW_YEAR_2027_ACCENT_ID = "champagne_gold_2027"
-    const val NEW_YEAR_2027_CLOCK_STYLE_KEY = "neon"
+    const val NEW_YEAR_2027_CLOCK_STYLE_KEY = "frost_chrono"
     // 2027-01-10T23:59:59+05:30
     const val NEW_YEAR_2027_DEADLINE_MS = 1799605799000L
     const val NEW_YEAR_2027_COST_XP = 1200
+    const val NEW_YEAR_2027_REQUIRED_SESSIONS = 5
+    const val NEW_YEAR_2027_REQUIRED_STREAK = 3
+    const val NEW_YEAR_2027_REQUIRED_TASKS = 5
 
-    // 6 Cohesive High-Contrast Flagship Surface Palettes (3 Light + 3 Dark) + Limited Edition NY 2027
-    // Balanced XP economy (1 XP/min focus + bonuses): Starter 0 XP | Premium 350–1,200 XP
+    // 6 Cohesive High-Contrast Flagship Surface Palettes (3 Light + 3 Dark) + Limited Edition Midnight Frost 2027
+    // Rebalanced XP economy: Medium 450 XP -> Hard 800-1,500 XP
     val PALETTES: List<SurfacePaletteSpec> = listOf(
         // Light Flagship Themes
         SurfacePaletteSpec("pearl_white_crimson", "Crimson Editorial", false, 0xFFFFFFFFL, 0xFFFFF5F7L, 0xF0FFFFFFL, 0xFFFFFFFFL, 0xFFF8FAFCL, 0),
-        SurfacePaletteSpec("warm_paper", "Warm Paper", false, 0xFFFBF7F0L, 0xFFF3ECE0L, 0xF2FFFDF9L, 0xFFFFFEFAL, 0xFFF5EFE5L, 400),
-        SurfacePaletteSpec("cobalt_clean", "Cobalt Clean", false, 0xFFF4F8FFL, 0xFFE6EEFBL, 0xF0FFFFFFL, 0xFFFFFFFFL, 0xFFEDF3FCL, 550),
+        SurfacePaletteSpec("warm_paper", "Warm Paper", false, 0xFFFBF7F0L, 0xFFF3ECE0L, 0xF2FFFDF9L, 0xFFFFFEFAL, 0xFFF5EFE5L, 450),
+        SurfacePaletteSpec("cobalt_clean", "Cobalt Clean", false, 0xFFF4F8FFL, 0xFFE6EEFBL, 0xF0FFFFFFL, 0xFFFFFFFFL, 0xFFEDF3FCL, 800),
         // Dark Flagship Themes
         SurfacePaletteSpec("obsidian_pro", "Obsidian Pro", true, 0xFF0A0A0CL, 0xFF141114L, 0xDF16161AL, 0xEE1F1F26L, 0xFF0C0C0FL, 0),
-        SurfacePaletteSpec("aurora_slate", "Aurora Slate", true, 0xFF0B1220L, 0xFF101D33L, 0xDC142238L, 0xEC1B2C47L, 0xFF0D1626L, 650),
-        SurfacePaletteSpec("midnight_forest", "Midnight Forest", true, 0xFF071310L, 0xFF0E231DL, 0xDC112922L, 0xEC17362DL, 0xFF091814L, 850),
-        // Limited Edition New Year 2027
-        SurfacePaletteSpec(NEW_YEAR_2027_THEME_ID, "Midnight Gold", true, 0xFF07090FL, 0xFF10131EL, 0xDC111524L, 0xEC181D30L, 0xFF0A0D16L, NEW_YEAR_2027_COST_XP)
+        SurfacePaletteSpec("aurora_slate", "Aurora Slate", true, 0xFF0B1220L, 0xFF101D33L, 0xDC142238L, 0xEC1B2C47L, 0xFF0D1626L, 950),
+        SurfacePaletteSpec("midnight_forest", "Midnight Forest", true, 0xFF071310L, 0xFF0E231DL, 0xDC112922L, 0xEC17362DL, 0xFF091814L, 1250),
+        // Limited Edition New Year 2027: Midnight Frost 2027
+        SurfacePaletteSpec(NEW_YEAR_2027_THEME_ID, "Midnight Frost 2027", true, 0xFF060B16L, 0xFF0D1628L, 0xD9131F36L, 0xEC1A2945L, 0xFF091120L, NEW_YEAR_2027_COST_XP)
     )
 
     // Curated High-Contrast Multi-Stop Gradient Accents matching the flagship themes
     val ACCENTS: List<AccentSwatchSpec> = listOf(
         AccentSwatchSpec("crimson_rose_coral", "Crimson Editorial", 0xFFE11D48L, 0xFFF43F5EL, 0xFFFB7185L, 0),
         AccentSwatchSpec("warm_terracotta", "Warm Sepia", 0xFFB45309L, 0xFFD97706L, 0xFFEA580CL, 0),
-        AccentSwatchSpec("arctic_cobalt", "Cobalt Clean", 0xFF1D4ED8L, 0xFF2563EBL, 0xFF38BDF8L, 350),
-        AccentSwatchSpec("biolum_teal", "Aurora Teal", 0xFF0D9488L, 0xFF06B6D4L, 0xFF6366F1L, 450),
-        AccentSwatchSpec("emerald_jade", "Muted Emerald", 0xFF047857L, 0xFF10B981L, 0xFF34D399L, 550),
-        AccentSwatchSpec("royal_violet", "Deep Indigo", 0xFF5B21B6L, 0xFF7C3AEDL, 0xFFA78BFAL, 650),
-        AccentSwatchSpec(NEW_YEAR_2027_ACCENT_ID, "Champagne Gold", 0xFFD97706L, 0xFFF59E0BL, 0xFFFDE68AL, 650)
+        AccentSwatchSpec("arctic_cobalt", "Cobalt Clean", 0xFF1D4ED8L, 0xFF2563EBL, 0xFF38BDF8L, 450),
+        AccentSwatchSpec("biolum_teal", "Aurora Teal", 0xFF0D9488L, 0xFF06B6D4L, 0xFF6366F1L, 650),
+        AccentSwatchSpec("emerald_jade", "Muted Emerald", 0xFF047857L, 0xFF10B981L, 0xFF34D399L, 800),
+        AccentSwatchSpec("royal_violet", "Deep Indigo", 0xFF5B21B6L, 0xFF7C3AEDL, 0xFFA78BFAL, 950),
+        AccentSwatchSpec(NEW_YEAR_2027_ACCENT_ID, "Frost Gold", 0xFFD97706L, 0xFFF59E0BL, 0xFFFDE68AL, 850)
     )
 
-    // Flagship Wallpapers (zero flat/muddy skies)
+    // Flagship + Tiered Nature Wallpapers (pure Compose Canvas, zero PNG bloat)
     val WALLPAPERS: List<WallpaperSpec> = listOf(
-        // Light
+        // Free starters
         WallpaperSpec("pearl_blush", "Crimson Editorial", WallpaperMotif.FROST_LIGHT, 0xFFFFFFFFL, 0xFFFFF5F7L, 0xFFF8FAFCL, 0xFFE11D48L, 0xFFFB7185L, true, true, 0),
-        WallpaperSpec("warm_paper", "Warm Paper", WallpaperMotif.FROST_LIGHT, 0xFFFDFBF6L, 0xFFF6EFE4L, 0xFFF1E8DAL, 0xFFD97706L, 0xFFB45309L, true, true, 400),
-        WallpaperSpec("cobalt_clean", "Cobalt Clean", WallpaperMotif.FROST_LIGHT, 0xFFFFFFFFL, 0xFFEEF4FFL, 0xFFE4EEFDL, 0xFF2563EBL, 0xFF38BDF8L, true, true, 550),
-        // Dark
         WallpaperSpec("obsidian_pro", "Obsidian Pro", WallpaperMotif.MINIMAL_GLOW, 0xFF08080AL, 0xFF120B0EL, 0xFF070709L, 0xFFE11D48L, 0xFFFB7185L, true, false, 0),
-        WallpaperSpec("aurora_slate", "Aurora Slate", WallpaperMotif.AURORA_PEAKS, 0xFF09101DL, 0xFF10243AL, 0xFF080E18L, 0xFF14B8A6L, 0xFF6366F1L, true, false, 650),
-        WallpaperSpec("midnight_forest", "Midnight Forest", WallpaperMotif.AURORA_PEAKS, 0xFF06110EL, 0xFF0D2820L, 0xFF050E0BL, 0xFF10B981L, 0xFF059669L, true, false, 850),
-        WallpaperSpec(NEW_YEAR_2027_THEME_ID, "Midnight Gold 2027", WallpaperMotif.STARFIELD, 0xFF05070DL, 0xFF0E1120L, 0xFF07090FL, 0xFFF59E0BL, 0xFFD97706L, true, false, NEW_YEAR_2027_COST_XP)
+        // Cheap Nature (120–200 XP)
+        WallpaperSpec("meadow_mist", "Meadow Mist", WallpaperMotif.NATURE_VALLEY, 0xFFE6F4EAL, 0xFFC5E3D0L, 0xFF8FBFA3L, 0xFF34D399L, 0xFF059669L, true, true, 120),
+        WallpaperSpec("pine_morning", "Pine Morning", WallpaperMotif.NATURE_VALLEY, 0xFF102420L, 0xFF193C34L, 0xFF0C1D19L, 0xFF34D399L, 0xFF0EA5E9L, true, false, 180),
+        // Mid Nature (350–500 XP)
+        WallpaperSpec("alpine_lake", "Alpine Lake", WallpaperMotif.NATURE_VALLEY, 0xFF0C2136L, 0xFF154360L, 0xFF0A1B2BL, 0xFF38BDF8L, 0xFF2DD4BFL, true, false, 350),
+        WallpaperSpec("warm_paper", "Warm Paper", WallpaperMotif.FROST_LIGHT, 0xFFFDFBF6L, 0xFFF6EFE4L, 0xFFF1E8DAL, 0xFFD97706L, 0xFFB45309L, true, true, 450),
+        WallpaperSpec("autumn_ridge", "Autumn Ridge", WallpaperMotif.NATURE_VALLEY, 0xFF231318L, 0xFF4A2525L, 0xFF180C10L, 0xFFFB923CL, 0xFFE11D48L, true, false, 480),
+        // Premium Themes & Nature (800–1,200 XP)
+        WallpaperSpec("cobalt_clean", "Cobalt Clean", WallpaperMotif.FROST_LIGHT, 0xFFFFFFFFL, 0xFFEEF4FFL, 0xFFE4EEFDL, 0xFF2563EBL, 0xFF38BDF8L, true, true, 800),
+        WallpaperSpec("northern_fjord", "Northern Fjord", WallpaperMotif.AURORA_PEAKS, 0xFF071522L, 0xFF0E2B42L, 0xFF06101AL, 0xFF22D3EEL, 0xFF34D399L, true, false, 850),
+        WallpaperSpec("aurora_slate", "Aurora Slate", WallpaperMotif.AURORA_PEAKS, 0xFF09101DL, 0xFF10243AL, 0xFF080E18L, 0xFF14B8A6L, 0xFF6366F1L, true, false, 950),
+        WallpaperSpec("celestial_peak", "Celestial Peak", WallpaperMotif.STARFIELD, 0xFF09081AL, 0xFF17133BL, 0xFF060612L, 0xFFA78BFAL, 0xFF38BDF8L, true, false, 1150),
+        WallpaperSpec("midnight_forest", "Midnight Forest", WallpaperMotif.AURORA_PEAKS, 0xFF06110EL, 0xFF0D2820L, 0xFF050E0BL, 0xFF10B981L, 0xFF059669L, true, false, 1250),
+        WallpaperSpec(NEW_YEAR_2027_THEME_ID, "Midnight Frost 2027", WallpaperMotif.WINTER_FROST, 0xFF060B16L, 0xFF0D1628L, 0xFF050A14L, 0xFFF59E0BL, 0xFF7DD3FCL, true, false, NEW_YEAR_2027_COST_XP)
     )
 
     // Cohesive Complete Looks (Default fresh-install = Crimson Editorial LIGHT mode!)
     val COMPLETE_LOOKS: List<CompleteLookPreset> = listOf(
         CompleteLookPreset("look_crimson_pearl", "Crimson Editorial", "pearl_white_crimson", "crimson_rose_coral", "pearl_blush", false, 0),
         CompleteLookPreset("look_obsidian_pro", "Obsidian Pro", "obsidian_pro", "crimson_rose_coral", "obsidian_pro", false, 0),
-        CompleteLookPreset("look_warm_paper", "Warm Paper", "warm_paper", "warm_terracotta", "warm_paper", true, 500),
-        CompleteLookPreset("look_cobalt_clean", "Cobalt Clean", "cobalt_clean", "arctic_cobalt", "cobalt_clean", true, 700),
-        CompleteLookPreset("look_aurora_slate", "Aurora Slate", "aurora_slate", "biolum_teal", "aurora_slate", true, 900),
-        CompleteLookPreset("look_midnight_forest", "Midnight Forest", "midnight_forest", "emerald_jade", "midnight_forest", true, 1200),
-        CompleteLookPreset(NEW_YEAR_2027_BUNDLE_ID, "Midnight Gold 2027", NEW_YEAR_2027_THEME_ID, NEW_YEAR_2027_ACCENT_ID, NEW_YEAR_2027_THEME_ID, true, NEW_YEAR_2027_COST_XP)
+        CompleteLookPreset("look_warm_paper", "Warm Paper", "warm_paper", "warm_terracotta", "warm_paper", true, 450),
+        CompleteLookPreset("look_cobalt_clean", "Cobalt Clean", "cobalt_clean", "arctic_cobalt", "cobalt_clean", true, 800),
+        CompleteLookPreset("look_aurora_slate", "Aurora Slate", "aurora_slate", "biolum_teal", "aurora_slate", true, 1100),
+        CompleteLookPreset("look_midnight_forest", "Midnight Forest", "midnight_forest", "emerald_jade", "midnight_forest", true, 1500),
+        CompleteLookPreset(NEW_YEAR_2027_BUNDLE_ID, "Midnight Frost 2027", NEW_YEAR_2027_THEME_ID, NEW_YEAR_2027_ACCENT_ID, NEW_YEAR_2027_THEME_ID, true, NEW_YEAR_2027_COST_XP)
     )
 
-    // 4 Crisp Cohesive Study Buddy Palettes matching the original StudyFlow HTML mascot
+    // Independent Study Buddy Silhouettes / Designs (usable with ANY color skin!)
+    val BUDDY_DESIGNS: List<BuddyDesignSpec> = listOf(
+        BuddyDesignSpec("classic_bot", "Classic Bot", "Rounded visor companion", 0),
+        BuddyDesignSpec("winter_scarf", "Winter Scarf", "Cozy knit scarf & frost beanie", 0),
+        BuddyDesignSpec("academic_owl", "Academic Owl", "Wise tufts & scholar frame", 0),
+        BuddyDesignSpec("minimal_orb", "Minimal Orb", "Pure floating focus core", 0)
+    )
+
+    // Crisp Cohesive Study Buddy Color Skins (independent of design silhouette)
     val BUDDY_SKINS: List<BuddySkinSpec> = listOf(
         BuddySkinSpec(
             id = "classic",
@@ -227,15 +277,15 @@ object PersonalizationCatalog {
         ),
         BuddySkinSpec(
             id = NEW_YEAR_2027_THEME_ID,
-            name = "Midnight Gold 2027",
-            tagline = "Limited obsidian & champagne gold",
+            name = "Midnight Frost 2027",
+            tagline = "Arctic midnight & warm gold",
             costXp = NEW_YEAR_2027_COST_XP,
-            chassisTopHex = 0xFF1E2438L,
-            chassisBottomHex = 0xFF0A0D18L,
-            visorHex = 0xFF05070DL,
+            chassisTopHex = 0xFF1B2B46L,
+            chassisBottomHex = 0xFF0A1222L,
+            visorHex = 0xFF050A14L,
             eyeHex = 0xFFFDE68AL,
             accentHex = 0xFFF59E0BL,
-            smileHex = 0xFFFBBF24L,
+            smileHex = 0xFF7DD3FCL,
             auraHex = 0xFFF59E0BL
         )
     )
@@ -364,6 +414,21 @@ object PersonalizationCatalog {
     fun isNewYearSetUnlocked(p: PersonalizationState): Boolean =
         p.proUnlocked || p.unlockedLooks.contains(NEW_YEAR_2027_BUNDLE_ID)
 
+    fun newYearRequirementStatus(state: StudyFlowUiState): NewYearRequirementStatus {
+        val totalSessions = maxOf(state.sessionHistory.size, state.sessionsToday)
+        val completedTasks = state.tasks.count { it.completed }
+        return NewYearRequirementStatus(
+            xpCurrent = state.spendableXp,
+            xpRequired = NEW_YEAR_2027_COST_XP,
+            sessionsCurrent = totalSessions,
+            sessionsRequired = NEW_YEAR_2027_REQUIRED_SESSIONS,
+            streakCurrent = maxOf(state.streakDays, state.insights.longestStreakDays),
+            streakRequired = NEW_YEAR_2027_REQUIRED_STREAK,
+            tasksCurrent = completedTasks,
+            tasksRequired = NEW_YEAR_2027_REQUIRED_TASKS
+        )
+    }
+
     fun isNewYearSetAvailable(p: PersonalizationState, nowMs: Long = System.currentTimeMillis()): Boolean =
         nowMs <= NEW_YEAR_2027_DEADLINE_MS || isNewYearSetUnlocked(p)
 
@@ -404,6 +469,15 @@ object PersonalizationCatalog {
 
     fun isClockStyleUnlocked(style: ClockStyle, p: PersonalizationState): Boolean =
         p.proUnlocked || style.costXp <= 0 || p.unlockedClockStyles.contains(style.key)
+
+    fun isAmbientSoundUnlocked(sound: AmbientSound, p: PersonalizationState): Boolean =
+        p.proUnlocked || sound.costXp <= 0 || p.unlockedSounds.contains(sound.key)
+
+    fun isChimeToneUnlocked(tone: ChimeTone, p: PersonalizationState): Boolean =
+        p.proUnlocked || tone.costXp <= 0 || p.unlockedChimes.contains(tone.key)
+
+    fun buddyDesignById(id: String): BuddyDesignSpec =
+        BUDDY_DESIGNS.firstOrNull { it.id == id } ?: BUDDY_DESIGNS.first()
 
     fun isBadgeUnlocked(badgeId: String, state: StudyFlowUiState): Boolean {
         val totalMin = maxOf(state.insights.totalMinutesAllTime, state.todayMinutes)

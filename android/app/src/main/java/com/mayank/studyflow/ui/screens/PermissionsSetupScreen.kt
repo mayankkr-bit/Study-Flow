@@ -147,8 +147,9 @@ fun PermissionsSetupScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         StudyFlowLogo(size = 34.dp)
                         Spacer(modifier = Modifier.width(10.dp))
+                        val setupGrantedCount = listOf(status.usageAccess, status.overlay, status.accessibility).count { it }
                         Text(
-                            text = "${status.enabledCount}/4 ${strings.permEnabledPill}",
+                            text = "$setupGrantedCount/3 ${strings.permEnabledPill}",
                             color = colors.textSecondary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -221,31 +222,7 @@ fun PermissionsSetupScreen(
 
                     Spacer(modifier = Modifier.height(4.dp))
 
-                    // 1. Notifications
-                    PermissionGuideCard(
-                        id = "notifications",
-                        icon = Icons.Rounded.NotificationsActive,
-                        accentColor = Color(0xFFE11D48),
-                        title = strings.permNotifTitle,
-                        reason = strings.permNotifReason,
-                        enabled = status.notifications,
-                        expanded = expandedCardId == "notifications",
-                        steps = listOf(
-                            GuideStep(Icons.Rounded.OpenInNew, strings.permNotifStep1),
-                            GuideStep(Icons.Rounded.ToggleOn, strings.permNotifStep2),
-                            GuideStep(Icons.Rounded.VerifiedUser, strings.permNotifStep3)
-                        ),
-                        onToggleGuide = {
-                            haptics.tap()
-                            expandedCardId = if (expandedCardId == "notifications") null else "notifications"
-                        },
-                        onActionClick = {
-                            haptics.tap()
-                            PermissionsHelper.openNotificationSettings(context)
-                        }
-                    )
-
-                    // 2. App Usage Access
+                    // 1. App Usage Access
                     PermissionGuideCard(
                         id = "usage",
                         icon = Icons.Rounded.BarChart,

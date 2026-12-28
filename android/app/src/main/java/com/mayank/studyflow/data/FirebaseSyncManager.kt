@@ -2,6 +2,8 @@ package com.mayank.studyflow.data
 
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.compose.runtime.Immutable
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
@@ -35,6 +37,7 @@ import com.google.firebase.firestore.FirebaseFirestoreSettings
 import com.google.firebase.firestore.PersistentCacheSettings
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.Source
 import java.util.Locale
 import java.util.Random
 import kotlinx.coroutines.CancellationException
@@ -48,6 +51,14 @@ import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
+enum class CloudSyncStatus {
+    IDLE,
+    SYNCING,
+    UP_TO_DATE,
+    OFFLINE_QUEUED,
+    ERROR
+}
+
 @Immutable
 data class CloudAccountState(
     val isConfigured: Boolean = false,
@@ -58,13 +69,15 @@ data class CloudAccountState(
     val email: String? = null,
     val photoUrl: String? = null,
     val lastSyncedAtMs: Long = 0L,
+    val syncStatus: CloudSyncStatus = CloudSyncStatus.IDLE,
     val statusMessage: String? = null
 )
 
 data class RemoteSyncPayload(
     val stateJson: String?,
     val proUnlocked: Boolean,
-    val updatedAtMs: Long
+    val updatedAtMs: Long,
+    val isFromCache: Boolean = false
 )
 
 data class RemoteProfilePayload(
@@ -130,31 +143,131 @@ class FirebaseSyncManager(context: Context) {
         }
     }
 
-    fun getLastSyncedAtMs(): Long = try {
-        prefs.getLong(KEY_LAST_SYNCED_MS, 0L)
+    fun currentUid(): String? = currentFirebaseUser()?.uid
+
+    fun isOnline(): Boolean = try {
+        val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val network = cm?.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(network) ?: return false
+        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     } catch (_: Throwable) {
         try {
-            prefs.edit().remove(KEY_LAST_SYNCED_MS).apply()
+            val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            val network = cm?.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(network) ?: return false
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    fun getLastSignedInUid(): String? = try {
+        prefs.getString(KEY_LAST_SIGNED_IN_UID, null)?.takeIf { it.isNotBlank() }
+    } catch (_: Throwable) {
+        null
+    }
+
+    fun setActiveAccountUid(uid: String) {
+        if (uid.isBlank()) return
+        try {
+            prefs.edit().putString(KEY_LAST_SIGNED_IN_UID, uid).commit()
         } catch (_: Throwable) {
         }
+    }
+
+    fun markLocalMutationPending(uid: String, atMs: Long = System.currentTimeMillis()) {
+        if (uid.isBlank()) return
+        if (currentUid() != uid) return
+        try {
+            prefs.edit()
+                .putString(KEY_DIRTY_UID, uid)
+                .putLong(KEY_LAST_LOCAL_MUTATION_MS, atMs)
+                .apply()
+        } catch (_: Throwable) {
+        }
+    }
+
+    fun hasPendingChangesFor(uid: String?): Boolean {
+        if (uid.isNullOrBlank()) return false
+        return try {
+            prefs.getString(KEY_DIRTY_UID, null) == uid
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    fun clearPendingMutation(uid: String) {
+        try {
+            if (prefs.getString(KEY_DIRTY_UID, null) == uid) {
+                prefs.edit().remove(KEY_DIRTY_UID).apply()
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    fun getLastLocalMutationMs(): Long = try {
+        prefs.getLong(KEY_LAST_LOCAL_MUTATION_MS, 0L)
+    } catch (_: Throwable) {
         0L
+    }
+
+    fun setSyncStatus(status: CloudSyncStatus) {
+        _accountState.update { state ->
+            if (!state.isSignedIn) {
+                state.copy(syncStatus = CloudSyncStatus.IDLE)
+            } else {
+                state.copy(syncStatus = status)
+            }
+        }
+    }
+
+    private fun syncedKeyFor(uid: String): String = "${KEY_LAST_SYNCED_PREFIX}${uid}"
+
+    fun getLastSyncedAtMs(uid: String? = currentUid()): Long {
+        if (uid.isNullOrBlank()) return 0L
+        return try {
+            prefs.getLong(syncedKeyFor(uid), 0L)
+        } catch (_: Throwable) {
+            try {
+                prefs.edit().remove(syncedKeyFor(uid)).apply()
+            } catch (_: Throwable) {
+            }
+            0L
+        }
+    }
+
+    private fun saveLastSyncedAtMs(uid: String, timestampMs: Long) {
+        if (uid.isBlank() || currentUid() != uid) return
+        try {
+            prefs.edit().putLong(syncedKeyFor(uid), timestampMs).apply()
+        } catch (_: Throwable) {
+        }
     }
 
     private fun readInitialAccountState(): CloudAccountState {
         val configured = isFirebaseConfigured()
-        val lastSynced = getLastSyncedAtMs()
         if (!configured) {
             return CloudAccountState(
                 isConfigured = false,
                 isSignedIn = false,
-                lastSyncedAtMs = lastSynced
+                lastSyncedAtMs = 0L,
+                syncStatus = CloudSyncStatus.IDLE
             )
         }
         val user = currentFirebaseUser()
+        val lastSynced = getLastSyncedAtMs(user?.uid)
+        val initialStatus = when {
+            user == null -> CloudSyncStatus.IDLE
+            hasPendingChangesFor(user.uid) && !isOnline() -> CloudSyncStatus.OFFLINE_QUEUED
+            lastSynced > 0L -> CloudSyncStatus.UP_TO_DATE
+            else -> CloudSyncStatus.IDLE
+        }
         return userToAccountState(
             user = user,
             isConfigured = true,
-            lastSyncedAtMs = lastSynced
+            lastSyncedAtMs = lastSynced,
+            syncStatus = initialStatus
         )
     }
 
@@ -172,6 +285,7 @@ class FirebaseSyncManager(context: Context) {
         isConfigured: Boolean,
         lastSyncedAtMs: Long,
         isBusy: Boolean = false,
+        syncStatus: CloudSyncStatus = if (user == null) CloudSyncStatus.IDLE else if (lastSyncedAtMs > 0L) CloudSyncStatus.UP_TO_DATE else CloudSyncStatus.IDLE,
         statusMessage: String? = null
     ): CloudAccountState = CloudAccountState(
         isConfigured = isConfigured,
@@ -182,6 +296,7 @@ class FirebaseSyncManager(context: Context) {
         email = user?.email,
         photoUrl = user?.photoUrl?.toString(),
         lastSyncedAtMs = lastSyncedAtMs,
+        syncStatus = syncStatus,
         statusMessage = statusMessage
     )
 
@@ -222,19 +337,40 @@ class FirebaseSyncManager(context: Context) {
 
     fun refreshSessionState() {
         val configured = isFirebaseConfigured()
-        val lastSynced = getLastSyncedAtMs()
         if (!configured) {
             _accountState.update {
-                it.copy(isConfigured = false, isSignedIn = false, isBusy = false)
+                it.copy(
+                    isConfigured = false,
+                    isSignedIn = false,
+                    isBusy = false,
+                    uid = null,
+                    lastSyncedAtMs = 0L,
+                    syncStatus = CloudSyncStatus.IDLE
+                )
             }
             return
         }
         val user = currentFirebaseUser()
-        _accountState.update {
+        val lastSynced = getLastSyncedAtMs(user?.uid)
+        _accountState.update { prev ->
+            val keepStatus = if (user != null && prev.uid == user.uid && prev.syncStatus != CloudSyncStatus.IDLE) {
+                prev.syncStatus
+            } else if (user == null) {
+                CloudSyncStatus.IDLE
+            } else if (hasPendingChangesFor(user.uid) && !isOnline()) {
+                CloudSyncStatus.OFFLINE_QUEUED
+            } else if (lastSynced > 0L) {
+                CloudSyncStatus.UP_TO_DATE
+            } else {
+                CloudSyncStatus.IDLE
+            }
             userToAccountState(
                 user = user,
                 isConfigured = true,
-                lastSyncedAtMs = lastSynced
+                lastSyncedAtMs = lastSynced,
+                isBusy = prev.isBusy && prev.uid == user?.uid,
+                syncStatus = keepStatus,
+                statusMessage = if (prev.uid == user?.uid) prev.statusMessage else null
             )
         }
     }
@@ -299,12 +435,14 @@ class FirebaseSyncManager(context: Context) {
                 FirebaseAuth.getInstance().signInWithCredential(firebaseCredential).awaitTask()
             }
             val user = authResult.user ?: throw IllegalStateException("Google Sign-In returned no user.")
-            val lastSynced = getLastSyncedAtMs()
+            val lastSynced = getLastSyncedAtMs(user.uid)
+            resetSocialPresenceCache()
             _accountState.value = userToAccountState(
                 user = user,
                 isConfigured = true,
                 lastSyncedAtMs = lastSynced,
                 isBusy = false,
+                syncStatus = CloudSyncStatus.SYNCING,
                 statusMessage = "Signed in as ${user.displayName ?: user.email ?: "StudyFlow user"}"
             )
             Result.success(user)
@@ -410,11 +548,13 @@ class FirebaseSyncManager(context: Context) {
                 FirebaseAuth.getInstance().signInWithEmailAndPassword(cleanEmail, password).awaitTask()
             }
             val user = res.user ?: throw IllegalStateException(UNAVAILABLE_MESSAGE)
+            resetSocialPresenceCache()
             _accountState.value = userToAccountState(
                 user = user,
                 isConfigured = true,
-                lastSyncedAtMs = getLastSyncedAtMs(),
+                lastSyncedAtMs = getLastSyncedAtMs(user.uid),
                 isBusy = false,
+                syncStatus = CloudSyncStatus.SYNCING,
                 statusMessage = "Signed in as ${user.displayName ?: user.email ?: "StudyFlow user"}"
             )
             Result.success(user)
@@ -470,11 +610,13 @@ class FirebaseSyncManager(context: Context) {
                     user.updateProfile(profileUpdate).awaitTask()
                 }
             }
+            resetSocialPresenceCache()
             _accountState.value = userToAccountState(
                 user = user,
                 isConfigured = true,
-                lastSyncedAtMs = getLastSyncedAtMs(),
+                lastSyncedAtMs = 0L,
                 isBusy = false,
+                syncStatus = CloudSyncStatus.SYNCING,
                 statusMessage = "Welcome, $cleanName"
             )
             Result.success(user)
@@ -548,148 +690,255 @@ class FirebaseSyncManager(context: Context) {
             CredentialManager.create(appContext).clearCredentialState(ClearCredentialStateRequest())
         } catch (_: Throwable) {
         }
+        try {
+            prefs.edit().clear().commit()
+        } catch (_: Throwable) {
+        }
+        resetSocialPresenceCache()
         val configured = isFirebaseConfigured()
         _accountState.value = CloudAccountState(
             isConfigured = configured,
             isSignedIn = false,
             isBusy = false,
-            lastSyncedAtMs = getLastSyncedAtMs(),
+            uid = null,
+            displayName = null,
+            email = null,
+            photoUrl = null,
+            lastSyncedAtMs = 0L,
+            syncStatus = CloudSyncStatus.IDLE,
             statusMessage = "Signed out"
         )
     }
 
     /**
-     * Pushes the full local state JSON snapshot to `users/{uid}/studyflow/state`.
+     * Pushes the full local state JSON snapshot strictly to `users/{uid}/studyflow/state`.
+     * When offline, enqueues the write in Firestore's persistent offline cache without hanging.
+     * Never writes guest data or another account's snapshot across UID boundaries.
      */
     suspend fun pushState(
         rawStateJson: String,
         proUnlocked: Boolean,
-        silent: Boolean = false
+        silent: Boolean = false,
+        expectedUid: String? = null
     ): Result<Long> {
         if (!isFirebaseConfigured()) {
             return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
         }
         val user = currentFirebaseUser()
             ?: return Result.failure(IllegalStateException("Not signed in"))
+        val targetUid = user.uid
+        if (expectedUid != null && targetUid != expectedUid) {
+            return Result.failure(CancellationException("Account changed before cloud upload."))
+        }
         val db = firestoreDb()
             ?: return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
 
-        if (!silent) {
-            _accountState.update { it.copy(isBusy = true, statusMessage = null) }
+        val nowMs = System.currentTimeMillis()
+        val docRef = db
+            .collection("users")
+            .document(targetUid)
+            .collection("studyflow")
+            .document("state")
+
+        val payload = hashMapOf<String, Any>(
+            "stateJson" to rawStateJson,
+            "proUnlocked" to proUnlocked,
+            "updatedAtMs" to nowMs,
+            "platform" to "android",
+            "email" to (user.email ?: "")
+        )
+
+        // When offline, enqueue into Firestore's persistent cache without blocking on server ack.
+        if (!isOnline()) {
+            markLocalMutationPending(targetUid, nowMs)
+            try {
+                docRef.set(payload, SetOptions.merge())
+            } catch (_: Throwable) {
+            }
+            if (currentUid() == targetUid) {
+                _accountState.update {
+                    it.copy(
+                        isBusy = false,
+                        syncStatus = CloudSyncStatus.OFFLINE_QUEUED
+                    )
+                }
+            }
+            return Result.success(nowMs)
+        }
+
+        _accountState.update {
+            if (it.uid == targetUid) {
+                it.copy(
+                    isBusy = if (silent) it.isBusy else true,
+                    syncStatus = CloudSyncStatus.SYNCING,
+                    statusMessage = if (silent) it.statusMessage else null
+                )
+            } else it
         }
 
         return try {
-            val nowMs = System.currentTimeMillis()
-            val docRef = db
-                .collection("users")
-                .document(user.uid)
-                .collection("studyflow")
-                .document("state")
-
-            val payload = hashMapOf<String, Any>(
-                "stateJson" to rawStateJson,
-                "proUnlocked" to proUnlocked,
-                "updatedAtMs" to nowMs,
-                "platform" to "android",
-                "email" to (user.email ?: "")
-            )
-
             withContext(Dispatchers.IO) {
                 docRef.set(payload, SetOptions.merge()).awaitTask()
             }
+            if (currentUid() != targetUid) {
+                return Result.failure(CancellationException("Account changed during cloud upload."))
+            }
 
-            prefs.edit().putLong(KEY_LAST_SYNCED_MS, nowMs).apply()
+            saveLastSyncedAtMs(targetUid, nowMs)
+            clearPendingMutation(targetUid)
             _accountState.update {
-                it.copy(
-                    isBusy = false,
-                    lastSyncedAtMs = nowMs,
-                    statusMessage = if (silent) it.statusMessage else "Cloud backup complete"
-                )
+                if (it.uid == targetUid) {
+                    it.copy(
+                        isBusy = false,
+                        lastSyncedAtMs = nowMs,
+                        syncStatus = CloudSyncStatus.UP_TO_DATE,
+                        statusMessage = if (silent) it.statusMessage else "Cloud backup complete"
+                    )
+                } else it
             }
             Result.success(nowMs)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Throwable) {
+            val offlineNow = !isOnline()
             val msg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Cloud sync failed"
-            if (!silent) {
-                _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
+            if (currentUid() == targetUid) {
+                _accountState.update {
+                    if (it.uid == targetUid) {
+                        it.copy(
+                            isBusy = false,
+                            syncStatus = if (offlineNow) CloudSyncStatus.OFFLINE_QUEUED else CloudSyncStatus.ERROR,
+                            statusMessage = if (silent) it.statusMessage else msg
+                        )
+                    } else it
+                }
             }
             Result.failure(e)
         }
     }
 
     /**
-     * Pulls the cloud snapshot from `users/{uid}/studyflow/state`.
+     * Pulls the cloud snapshot strictly from `users/{uid}/studyflow/state`.
      */
-    suspend fun pullState(): Result<RemoteSyncPayload?> {
+    suspend fun pullState(expectedUid: String? = null): Result<RemoteSyncPayload?> {
         if (!isFirebaseConfigured()) {
             return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
         }
         val user = currentFirebaseUser()
             ?: return Result.failure(IllegalStateException("Not signed in"))
+        val targetUid = user.uid
+        if (expectedUid != null && targetUid != expectedUid) {
+            return Result.failure(CancellationException("Account changed before cloud pull."))
+        }
         val db = firestoreDb()
             ?: return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
 
-        _accountState.update { it.copy(isBusy = true, statusMessage = null) }
+        _accountState.update {
+            if (it.uid == targetUid) {
+                it.copy(
+                    isBusy = true,
+                    syncStatus = CloudSyncStatus.SYNCING,
+                    statusMessage = null
+                )
+            } else it
+        }
 
         return try {
             val docRef = db
                 .collection("users")
-                .document(user.uid)
+                .document(targetUid)
                 .collection("studyflow")
                 .document("state")
 
+            val source = if (isOnline()) Source.SERVER else Source.CACHE
             val snapshot = withContext(Dispatchers.IO) {
-                docRef.get().awaitTask()
+                docRef.get(source).awaitTask()
+            }
+            if (currentUid() != targetUid) {
+                return Result.failure(CancellationException("Account changed during cloud pull."))
             }
 
+            val fromCache = snapshot.metadata.isFromCache
             if (!snapshot.exists()) {
-                _accountState.update { it.copy(isBusy = false) }
+                _accountState.update {
+                    if (it.uid == targetUid) {
+                        it.copy(
+                            isBusy = false,
+                            syncStatus = if (fromCache && !isOnline()) CloudSyncStatus.OFFLINE_QUEUED else CloudSyncStatus.UP_TO_DATE
+                        )
+                    } else it
+                }
                 return Result.success(null)
             }
 
             val remoteJson = snapshot.getString("stateJson")
             val remotePro = snapshot.getBoolean("proUnlocked") ?: false
-            val updatedAtMs = snapshot.getLong("updatedAtMs") ?: System.currentTimeMillis()
-            prefs.edit().putLong(KEY_LAST_SYNCED_MS, updatedAtMs).apply()
+            val updatedAtMs = snapshot.getLong("updatedAtMs") ?: 0L
+            if (!fromCache && updatedAtMs > 0L) {
+                saveLastSyncedAtMs(targetUid, updatedAtMs)
+            }
             _accountState.update {
-                it.copy(
-                    isBusy = false,
-                    lastSyncedAtMs = updatedAtMs
-                )
+                if (it.uid == targetUid) {
+                    it.copy(
+                        isBusy = false,
+                        lastSyncedAtMs = if (updatedAtMs > 0L) updatedAtMs else it.lastSyncedAtMs,
+                        syncStatus = if (fromCache && !isOnline()) CloudSyncStatus.OFFLINE_QUEUED else CloudSyncStatus.UP_TO_DATE
+                    )
+                } else it
             }
             Result.success(
                 RemoteSyncPayload(
                     stateJson = remoteJson,
                     proUnlocked = remotePro,
-                    updatedAtMs = updatedAtMs
+                    updatedAtMs = updatedAtMs,
+                    isFromCache = fromCache
                 )
             )
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Throwable) {
-            val msg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Unable to fetch cloud data"
-            _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
+            val offlineNow = !isOnline()
+            if (currentUid() == targetUid) {
+                _accountState.update {
+                    if (it.uid == targetUid) {
+                        it.copy(
+                            isBusy = false,
+                            syncStatus = if (offlineNow) CloudSyncStatus.OFFLINE_QUEUED else CloudSyncStatus.ERROR
+                        )
+                    } else it
+                }
+            }
             Result.failure(e)
         }
     }
 
     /**
-     * Fetches the user's cloud profile from `users/{uid}/studyflow/profile`
-     * (falling back to legacy `users/{uid}/profile/main` or `users/{uid}` fields).
+     * Fetches the user's cloud profile strictly from `users/{uid}/studyflow/profile`.
      */
-    suspend fun pullProfile(): Result<RemoteProfilePayload?> {
+    suspend fun pullProfile(expectedUid: String? = null): Result<RemoteProfilePayload?> {
         if (!isFirebaseConfigured()) {
             return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
         }
         val user = currentFirebaseUser()
             ?: return Result.failure(IllegalStateException("Not signed in"))
+        val targetUid = user.uid
+        if (expectedUid != null && targetUid != expectedUid) {
+            return Result.failure(CancellationException("Account changed before profile pull."))
+        }
         val db = firestoreDb()
             ?: return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
 
         return try {
             val primaryRef = db
                 .collection("users")
-                .document(user.uid)
+                .document(targetUid)
                 .collection("studyflow")
                 .document("profile")
-            val primarySnap = withContext(Dispatchers.IO) { primaryRef.get().awaitTask() }
+            val source = if (isOnline()) Source.SERVER else Source.CACHE
+            val primarySnap = withContext(Dispatchers.IO) { primaryRef.get(source).awaitTask() }
+            if (currentUid() != targetUid) {
+                return Result.failure(CancellationException("Account changed during profile pull."))
+            }
             if (primarySnap.exists()) {
                 val payload = RemoteProfilePayload(
                     displayName = primarySnap.getString("displayName").orEmpty(),
@@ -703,6 +952,8 @@ class FirebaseSyncManager(context: Context) {
                 return Result.success(payload)
             }
             Result.success(null)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Throwable) {
             Result.failure(e)
         }
@@ -775,12 +1026,15 @@ class FirebaseSyncManager(context: Context) {
                 CredentialManager.create(appContext).clearCredentialState(ClearCredentialStateRequest())
             } catch (_: Throwable) {
             }
-            prefs.edit().clear().apply()
+            prefs.edit().clear().commit()
+            resetSocialPresenceCache()
             _accountState.value = CloudAccountState(
                 isConfigured = isFirebaseConfigured(),
                 isSignedIn = false,
                 isBusy = false,
+                uid = null,
                 lastSyncedAtMs = 0L,
+                syncStatus = CloudSyncStatus.IDLE,
                 statusMessage = "Account deleted"
             )
             Result.success(Unit)
@@ -1001,6 +1255,13 @@ class FirebaseSyncManager(context: Context) {
     private var lastLeaderboardStudying: Boolean? = null
     private var lastRoomPresenceMs: Long = 0L
     private var lastRoomStudying: Boolean? = null
+
+    private fun resetSocialPresenceCache() {
+        lastLeaderboardPresenceMs = 0L
+        lastLeaderboardStudying = null
+        lastRoomPresenceMs = 0L
+        lastRoomStudying = null
+    }
 
     /**
      * Publishes the signed-in user's public summary to `leaderboard/{uid}`.
@@ -1599,7 +1860,10 @@ class FirebaseSyncManager(context: Context) {
 
     companion object {
         private const val SYNC_PREFS_NAME = "studyflow_cloud_sync_prefs"
-        private const val KEY_LAST_SYNCED_MS = "last_synced_at_ms"
+        private const val KEY_LAST_SYNCED_PREFIX = "last_synced_ms_"
+        private const val KEY_LAST_SIGNED_IN_UID = "last_signed_in_uid"
+        private const val KEY_DIRTY_UID = "dirty_for_uid"
+        private const val KEY_LAST_LOCAL_MUTATION_MS = "last_local_mutation_ms"
         private const val PRESENCE_THROTTLE_MS = 60_000L
         private const val MAX_PUBLIC_ROOM_MEMBERS = 200
         private const val DEFAULT_WEB_CLIENT_ID =

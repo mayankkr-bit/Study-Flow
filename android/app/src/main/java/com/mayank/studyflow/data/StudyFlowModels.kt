@@ -58,14 +58,16 @@ enum class ClockStyle(val key: String, val label: String, val shortHint: String,
     SWISS_BOLD("minimal", "Swiss Bold", "Architectural index dial", 0),
     SPLIT_DIGIT("split_digit", "Studio Split-Digit", "Editorial dual-card clock", 350),
     SOFT_HALO("pulse", "Soft Halo Analog", "Warm analog halo sweep", 600),
-    NEO_GLASS("neon", "Neo-Glass Digital", "Frosted luminous ring", 900);
+    NEO_GLASS("neon", "Neo-Glass Digital", "Frosted luminous ring", 900),
+    FROST_CHRONO("frost_chrono", "Frost Chrono", "Frosted ring & crystal ticks", 1100),
+    ORBITAL_HORIZON("orbital_horizon", "Orbital Horizon", "Celestial phase orbit arc", 1400);
 
     companion object {
         fun fromKey(raw: String?): ClockStyle {
             entries.firstOrNull { it.key == raw }?.let { return it }
             return when (raw) {
                 "sunrise", "wave" -> SOFT_HALO
-                "hourglass", "orbit" -> NEO_GLASS
+                "hourglass", "orbit" -> ORBITAL_HORIZON
                 else -> RADIAL_ARC
             }
         }
@@ -81,21 +83,21 @@ enum class ClockFont(val key: String, val label: String) {
     CINZEL("cinzel", "Cinzel")
 }
 
-enum class AmbientSound(val key: String, val label: String, val description: String) {
-    OFF("off", "Off", "Silent focus"),
-    RAIN("rain", "Rain", "Soft filtered rainfall"),
-    LOFI_HUM("lofi", "Lo-Fi Hum", "Warm analog chord drone"),
-    WHITE_NOISE("white", "White Noise", "Balanced masking static"),
-    FOREST_WIND("forest", "Forest Wind", "Gentle sweeping breeze"),
-    CAFE_BROWN("cafe", "Cafe / Brown", "Deep warm rumble")
+enum class AmbientSound(val key: String, val label: String, val description: String, val costXp: Int = 0) {
+    OFF("off", "Off", "Silent focus", 0),
+    RAIN("rain", "Rain", "Soft filtered rainfall", 0),
+    WHITE_NOISE("white", "White Noise", "Balanced masking static", 0),
+    LOFI_HUM("lofi", "Lo-Fi Hum", "Warm analog chord drone", 120),
+    FOREST_WIND("forest", "Forest Wind", "Gentle sweeping breeze", 250),
+    CAFE_BROWN("cafe", "Cafe / Brown", "Deep warm rumble", 350)
 }
 
-enum class ChimeTone(val key: String, val label: String) {
-    SOFT_BELL("bell", "Soft Bell"),
-    CRYSTAL_PING("crystal", "Crystal Ping"),
-    WARM_GONG("gong", "Warm Gong"),
-    WOOD_CHIME("wood", "Crisp Chime"),
-    ASCENDING_CHORD("chord", "Rising Triad")
+enum class ChimeTone(val key: String, val label: String, val costXp: Int = 0) {
+    SOFT_BELL("bell", "Soft Bell", 0),
+    WOOD_CHIME("wood", "Crisp Chime", 0),
+    CRYSTAL_PING("crystal", "Crystal Ping", 120),
+    WARM_GONG("gong", "Warm Gong", 250),
+    ASCENDING_CHORD("chord", "Rising Triad", 320)
 }
 
 enum class EnergyLevel(val key: String, val label: String) {
@@ -253,7 +255,10 @@ data class PersonalizationState(
     val unlockedAccents: Set<String> = emptySet(),
     val unlockedWallpapers: Set<String> = emptySet(),
     val unlockedClockStyles: Set<String> = emptySet(),
+    val unlockedSounds: Set<String> = emptySet(),
+    val unlockedChimes: Set<String> = emptySet(),
     val equippedSkinId: String = "classic",
+    val buddyDesignId: String = "classic_bot",
     val claimedQuestIds: Set<String> = emptySet(),
     val claimedBadgeIds: Set<String> = emptySet(),
     val hasSeenOnboarding: Boolean = false,
@@ -274,7 +279,8 @@ data class PersonalizationState(
     val focusBlockerEnabled: Boolean = false,
     val hasSelectedLanguage: Boolean = false,
     val pinnedTop3TaskIds: Set<String> = emptySet(),
-    val nyBannerDismissed: Boolean = false
+    val nyBannerDismissed: Boolean = false,
+    val guestId: String = ""
 ) {
     val proUnlocked: Boolean
         get() = allLooksUnlocked
@@ -568,6 +574,7 @@ data class StudyFlowUiState(
     val xpAdsWatchedToday: Int = 0,
     val xpAdTimestamps: List<Long> = emptyList(),
     val freezeAdWatchedToday: Boolean = false,
+    val dailyPomodoroBonusCount: Int = 0,
     val welcomeBackPrompt: Boolean = false,
     val incomingNudge: IncomingNudge? = null,
     val leaderboardEntries: List<LeaderboardEntry> = emptyList(),
@@ -580,15 +587,20 @@ data class StudyFlowUiState(
         }
 
     val xpAdsLeftInWindow: Int
-        get() = (XP_AD_MAX_PER_WINDOW - activeXpAdTimestamps.size).coerceIn(0, XP_AD_MAX_PER_WINDOW)
+        get() = (XP_AD_MAX_PER_WINDOW - xpAdsWatchedToday.coerceAtLeast(0)).coerceIn(0, XP_AD_MAX_PER_WINDOW)
 
     val xpAdsResetInHours: Int
         get() {
-            val recent = activeXpAdTimestamps
-            if (recent.isEmpty()) return 0
-            val oldest = recent.first()
-            val remainingMs = ((oldest + XP_AD_ROLLING_WINDOW_MS) - System.currentTimeMillis()).coerceAtLeast(0L)
-            return ((remainingMs + 3_599_999L) / 3_600_000L).toInt().coerceIn(1, 12)
+            val now = java.util.Calendar.getInstance()
+            val nextMidnight = (now.clone() as java.util.Calendar).apply {
+                add(java.util.Calendar.DAY_OF_YEAR, 1)
+                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+            }
+            val remainingMs = (nextMidnight.timeInMillis - now.timeInMillis).coerceAtLeast(0L)
+            return ((remainingMs + 3_599_999L) / 3_600_000L).toInt().coerceIn(1, 24)
         }
     val rankInfo: RankInfo
         get() = computeRank(lifetimeXp)

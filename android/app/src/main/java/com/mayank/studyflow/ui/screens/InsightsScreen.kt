@@ -605,7 +605,8 @@ fun InsightsScreen(
         item(key = "peak_hours") {
             PeakHoursCard(
                 buckets = insights.peakHourBuckets,
-                peakIndex = insights.peakHourIndex
+                peakIndex = insights.peakHourIndex,
+                sessions = state.sessionHistory
             )
         }
         item(key = "weekly_tasks") {
@@ -1988,39 +1989,133 @@ private fun SubjectDonutCard(slices: List<SubjectTimeSlice>) {
 @Composable
 private fun PeakHoursCard(
     buckets: List<PeakHourBucket>,
-    peakIndex: Int
+    peakIndex: Int,
+    sessions: List<StudySessionLog> = emptyList()
 ) {
     val colors = StudyFlowTheme.colors
     val strings = LocalAppStrings.current
-    val safeBuckets = remember(buckets) {
-        if (buckets.size == 4) {
-            buckets
-        } else {
-            listOf(
-                PeakHourBucket("Morning", "5a–12p", 0),
-                PeakHourBucket("Afternoon", "12p–5p", 0),
-                PeakHourBucket("Evening", "5p–10p", 0),
-                PeakHourBucket("Late Night", "10p–5a", 0)
-            )
+    var modeIndex by remember { mutableIntStateOf(0) } // 0=Daily, 1=Weekly Avg, 2=Monthly Avg
+    var selectedSlot by remember { mutableIntStateOf(-1) }
+    val modeLabels = remember { listOf("Daily", "Weekly Avg", "Monthly Avg") }
+
+    val computedBuckets = remember(modeIndex, sessions, buckets) {
+        val todayCal = Calendar.getInstance()
+        val todayKey = dayKeyFromCal(todayCal)
+        val weekKeys = (0 until 7).map { offset ->
+            val c = (todayCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -offset) }
+            dayKeyFromCal(c)
+        }.toSet()
+        val monthKeys = (0 until 30).map { offset ->
+            val c = (todayCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -offset) }
+            dayKeyFromCal(c)
+        }.toSet()
+
+        val (filtered, divisor) = when (modeIndex) {
+            0 -> sessions.filter { it.dayKey == todayKey } to 1
+            1 -> sessions.filter { it.dayKey in weekKeys } to 7
+            else -> sessions.filter { it.dayKey in monthKeys } to 30
         }
+
+        var morning = 0
+        var afternoon = 0
+        var evening = 0
+        var night = 0
+        filtered.forEach { sess ->
+            when (sess.hourOfDay) {
+                in 5..11 -> morning += sess.durationMinutes
+                in 12..16 -> afternoon += sess.durationMinutes
+                in 17..20 -> evening += sess.durationMinutes
+                else -> night += sess.durationMinutes
+            }
+        }
+        val list = listOf(
+            PeakHourBucket("Morning", "5–11 AM", Math.round(morning.toFloat() / divisor)),
+            PeakHourBucket("Afternoon", "12–4 PM", Math.round(afternoon.toFloat() / divisor)),
+            PeakHourBucket("Evening", "5–8 PM", Math.round(evening.toFloat() / divisor)),
+            PeakHourBucket("Night", "9 PM–4 AM", Math.round(night.toFloat() / divisor))
+        )
+        val maxVal = list.maxOfOrNull { it.minutes } ?: 0
+        val bestIdx = if (maxVal > 0) list.indexOfFirst { it.minutes == maxVal } else -1
+        list to bestIdx
     }
-    val maxMin = remember(safeBuckets) { safeBuckets.maxOf { it.minutes }.coerceAtLeast(30) }
-    val peakLabel = if (peakIndex in safeBuckets.indices) safeBuckets[peakIndex].label else "—"
+
+    val safeBuckets = computedBuckets.first
+    val activePeakIndex = computedBuckets.second
+    val totalMins = remember(safeBuckets) { safeBuckets.sumOf { it.minutes } }
+    val maxMin = remember(safeBuckets) { safeBuckets.maxOf { it.minutes }.coerceAtLeast(15) }
+    val peakLabel = if (activePeakIndex in safeBuckets.indices) safeBuckets[activePeakIndex].label else "—"
 
     GlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
         SectionHeaderRow(
             icon = Icons.Rounded.Schedule,
             title = strings.insightsPeakHours,
             badgeText = peakLabel,
-            badgeColor = if (peakIndex >= 0) colors.warning else colors.textSecondary
+            badgeColor = if (activePeakIndex >= 0) colors.warning else colors.textSecondary
         )
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Daily | Weekly Avg | Monthly Avg segmented pills
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(colors.pillBg)
+                .border(1.dp, colors.cardBorder, RoundedCornerShape(12.dp))
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            modeLabels.forEachIndexed { idx, label ->
+                val selected = modeIndex == idx
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(
+                            if (selected) Brush.horizontalGradient(listOf(colors.accentStart, colors.accentEnd))
+                            else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
+                        )
+                        .clickable {
+                            modeIndex = idx
+                            selectedSlot = -1
+                        }
+                        .padding(vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        color = if (selected) Color.White else colors.textSecondary,
+                        fontSize = 11.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
 
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             safeBuckets.forEachIndexed { idx, bucket ->
-                val isPeak = idx == peakIndex && bucket.minutes > 0
+                val isPeak = idx == activePeakIndex && bucket.minutes > 0
+                val isSelected = selectedSlot == idx
                 val frac = (bucket.minutes.toFloat() / maxMin.toFloat()).coerceIn(0f, 1f)
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val sharePct = if (totalMins > 0) ((bucket.minutes * 100f) / totalMins).toInt() else 0
+                val valueLabel = if (modeIndex == 0) {
+                    StudyFlowUiState.formatMinutesCompact(bucket.minutes)
+                } else {
+                    "${StudyFlowUiState.formatMinutesCompact(bucket.minutes)}/d"
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isSelected) colors.accentStart.copy(alpha = 0.08f) else Color.Transparent)
+                        .clickable { selectedSlot = if (selectedSlot == idx) -1 else idx }
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -2032,9 +2127,9 @@ private fun PeakHoursCard(
                         ) {
                             Text(
                                 text = bucket.label,
-                                color = if (isPeak) colors.textPrimary else colors.textSecondary,
+                                color = if (isPeak || isSelected) colors.textPrimary else colors.textSecondary,
                                 fontSize = 12.5.sp,
-                                fontWeight = if (isPeak) FontWeight.Bold else FontWeight.Medium
+                                fontWeight = if (isPeak || isSelected) FontWeight.Bold else FontWeight.Medium
                             )
                             Text(
                                 text = bucket.subLabel,
@@ -2043,8 +2138,8 @@ private fun PeakHoursCard(
                             )
                         }
                         Text(
-                            text = StudyFlowUiState.formatMinutesCompact(bucket.minutes),
-                            color = if (isPeak) colors.warning else colors.textSecondary,
+                            text = if (isSelected && totalMins > 0) "$valueLabel · $sharePct%" else valueLabel,
+                            color = if (isPeak) colors.warning else if (isSelected) colors.accentStart else colors.textSecondary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -2068,8 +2163,8 @@ private fun PeakHoursCard(
                                         } else {
                                             Brush.horizontalGradient(
                                                 listOf(
-                                                    colors.accentStart.copy(alpha = 0.6f),
-                                                    colors.accentEnd.copy(alpha = 0.6f)
+                                                    colors.accentStart.copy(alpha = 0.65f),
+                                                    colors.accentEnd.copy(alpha = 0.65f)
                                                 )
                                             )
                                         }

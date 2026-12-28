@@ -254,6 +254,7 @@ fun MoreScreen(
     onClaimQuestXp: (String, Int) -> Int,
     onClaimBadgeXp: (String, Int) -> Int,
     onBuyOrEquipSkin: (String, Int) -> String,
+    onSelectBuddyDesign: (String) -> Unit = {},
     onPurchaseStreakFreeze: () -> Boolean,
     onWatchXpAd: () -> Unit,
     onSelectLanguage: (String) -> Unit,
@@ -268,7 +269,6 @@ fun MoreScreen(
     onEmailSignIn: (String, String) -> Unit = { _, _ -> },
     onEmailSignUp: (String, String, String) -> Unit = { _, _, _ -> },
     onEmailForgotPassword: (String) -> Unit = {},
-    onSyncNow: () -> Unit,
     onSignOut: () -> Unit,
     onDeleteAccount: () -> Unit = {},
     onToggleExamWeekMode: (Boolean) -> Unit = {},
@@ -787,17 +787,11 @@ fun MoreScreen(
                 }
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // 20 Complete Looks
+                // Complete Looks (Redeem Code kept discreetly in Settings -> About/Support only)
                 SubHeading(
                     label = String.format(strings.moreLooksCountFmt, visibleLooks.size),
-                    trailing = if (!p.proUnlocked) strings.moreUnlockAll else strings.moreAllUnlocked,
-                    onTrailingClick = if (!p.proUnlocked) {
-                        {
-                            tapHaptic()
-                            redeemError = null
-                            redeemDialogOpen = true
-                        }
-                    } else null
+                    trailing = if (p.proUnlocked) strings.moreAllUnlocked else null,
+                    onTrailingClick = null
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1347,14 +1341,26 @@ fun MoreScreen(
                 Spacer(modifier = Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(ChimeTone.entries, key = { it.key }) { tone ->
+                        val unlocked = PersonalizationCatalog.isChimeToneUnlocked(tone, p)
+                        val chipLabel = if (unlocked) strings.chimeLabel(tone) else "${strings.chimeLabel(tone)} · ${tone.costXp} XP"
                         SelectableChip(
-                            label = strings.chimeLabel(tone),
+                            label = chipLabel,
                             selected = state.timer.chimeTone == tone,
-                            leadingIcon = Icons.Rounded.MusicNote,
+                            leadingIcon = if (unlocked) Icons.Rounded.MusicNote else Icons.Rounded.Lock,
                             onClick = {
                                 tapHaptic()
-                                onSelectChimeTone(tone)
-                                onPreviewChime(tone)
+                                if (unlocked) {
+                                    onSelectChimeTone(tone)
+                                    onPreviewChime(tone)
+                                } else {
+                                    when (onUnlockCustomization("chime", tone.key, tone.costXp)) {
+                                        "unlocked", "already_unlocked" -> {
+                                            onPreviewChime(tone)
+                                            onShowToast(String.format(strings.moreUnlockedAppliedFmt, strings.chimeLabel(tone)))
+                                        }
+                                        else -> onShowToast(String.format(strings.moreNeedXpFmt, tone.costXp))
+                                    }
+                                }
                             }
                         )
                     }
@@ -1366,14 +1372,25 @@ fun MoreScreen(
                 Spacer(modifier = Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(AmbientSound.entries, key = { it.key }) { sound ->
+                        val unlocked = PersonalizationCatalog.isAmbientSoundUnlocked(sound, p)
+                        val chipLabel = if (unlocked) strings.ambientLabel(sound) else "${strings.ambientLabel(sound)} · ${sound.costXp} XP"
                         SelectableChip(
-                            label = strings.ambientLabel(sound),
+                            label = chipLabel,
                             selected = state.timer.ambientSound == sound,
-                            leadingIcon = Icons.Rounded.GraphicEq,
+                            leadingIcon = if (unlocked) Icons.Rounded.GraphicEq else Icons.Rounded.Lock,
                             onClick = {
                                 tapHaptic()
-                                onSelectAmbientSound(sound)
-                                onShowToast(strings.ambientLabel(sound))
+                                if (unlocked) {
+                                    onSelectAmbientSound(sound)
+                                    onShowToast(strings.ambientLabel(sound))
+                                } else {
+                                    when (onUnlockCustomization("sound", sound.key, sound.costXp)) {
+                                        "unlocked", "already_unlocked" -> {
+                                            onShowToast(String.format(strings.moreUnlockedAppliedFmt, strings.ambientLabel(sound)))
+                                        }
+                                        else -> onShowToast(String.format(strings.moreNeedXpFmt, sound.costXp))
+                                    }
+                                }
                             }
                         )
                     }
@@ -1930,6 +1947,48 @@ fun MoreScreen(
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
+                SubHeading(label = "Buddy Design")
+                Spacer(modifier = Modifier.height(8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(PersonalizationCatalog.BUDDY_DESIGNS, key = { it.id }) { design ->
+                        val isDesignSelected = p.buddyDesignId == design.id
+                        Surface(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable {
+                                    tapHaptic()
+                                    onSelectBuddyDesign(design.id)
+                                    onShowToast(String.format(strings.moreAppliedFmt, design.name))
+                                },
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isDesignSelected) colors.accentStart.copy(alpha = 0.14f) else colors.pillBg,
+                            border = BorderStroke(if (isDesignSelected) 1.5.dp else 1.dp, if (isDesignSelected) colors.accentStart else colors.cardBorder)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                BuddyRobotAvatar(
+                                    skinId = p.equippedSkinId,
+                                    designId = design.id,
+                                    level = state.rankInfo.level,
+                                    modifier = Modifier.size(30.dp)
+                                )
+                                Text(
+                                    text = design.name,
+                                    color = if (isDesignSelected) colors.accentStart else colors.textPrimary,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
                 SubHeading(label = String.format(strings.moreBuddySkinsFmt, visibleBuddySkins.size))
                 Spacer(modifier = Modifier.height(8.dp))
 
@@ -1970,6 +2029,7 @@ fun MoreScreen(
                                     ) {
                                         BuddyRobotAvatar(
                                             skinId = skin.id,
+                                            designId = p.buddyDesignId,
                                             level = state.rankInfo.level,
                                             modifier = Modifier.size(48.dp)
                                         )
@@ -2081,13 +2141,23 @@ fun MoreScreen(
 
         // DIVISION 6: ACCOUNT, REDEEM & INFO (#38BDF8 -> #2563EB)
         item(key = "div_account") {
+            val headerCloudStatus = if (state.cloudAccount.isSignedIn) {
+                when (state.cloudAccount.syncStatus) {
+                    com.mayank.studyflow.data.CloudSyncStatus.SYNCING -> strings.moreSyncing
+                    com.mayank.studyflow.data.CloudSyncStatus.OFFLINE_QUEUED -> "Offline"
+                    com.mayank.studyflow.data.CloudSyncStatus.ERROR -> "Sync paused"
+                    else -> strings.moreSyncedStatus
+                }
+            } else {
+                "v${BuildConfig.VERSION_NAME}"
+            }
             CollapsibleDivisionCard(
                 icon = Icons.Rounded.CloudQueue,
                 gradientStart = Color(0xFF38BDF8),
                 gradientEnd = Color(0xFF2563EB),
                 title = strings.moreDivAccountTitle,
                 subtitle = strings.moreDivAccountSub,
-                statusText = if (state.cloudAccount.isSignedIn) strings.moreSyncedStatus else "v${BuildConfig.VERSION_NAME}",
+                statusText = headerCloudStatus,
                 expanded = accountExpanded,
                 onToggle = {
                     tapHaptic()
@@ -2101,6 +2171,21 @@ fun MoreScreen(
                     } else {
                         SimpleDateFormat("MMM d, h:mm a", Locale.US).format(Date(cloud.lastSyncedAtMs))
                     }
+                }
+                val readOnlySyncText = when (cloud.syncStatus) {
+                    com.mayank.studyflow.data.CloudSyncStatus.SYNCING -> "Cloud sync: ${strings.moreSyncing}"
+                    com.mayank.studyflow.data.CloudSyncStatus.OFFLINE_QUEUED -> "Cloud sync: Offline — queued"
+                    com.mayank.studyflow.data.CloudSyncStatus.ERROR -> "Cloud sync: Will retry automatically"
+                    com.mayank.studyflow.data.CloudSyncStatus.UP_TO_DATE ->
+                        if (cloud.lastSyncedAtMs > 0L) "Cloud sync: Up to date · $lastSyncLabel" else "Cloud sync: Up to date"
+                    com.mayank.studyflow.data.CloudSyncStatus.IDLE ->
+                        String.format(strings.moreLastSyncedFmt, lastSyncLabel)
+                }
+                val readOnlySyncColor = when (cloud.syncStatus) {
+                    com.mayank.studyflow.data.CloudSyncStatus.SYNCING -> colors.accentStart
+                    com.mayank.studyflow.data.CloudSyncStatus.OFFLINE_QUEUED -> Color(0xFFF59E0B)
+                    com.mayank.studyflow.data.CloudSyncStatus.ERROR -> Color(0xFFFB7185)
+                    else -> colors.success
                 }
                 var avatarBitmap by remember(cloud.photoUrl) { mutableStateOf<ImageBitmap?>(null) }
                 LaunchedEffect(cloud.photoUrl) {
@@ -2242,84 +2327,62 @@ fun MoreScreen(
                                             }
                                         )
                                     }
-                                    Text(
-                                        text = String.format(strings.moreLastSyncedFmt, lastSyncLabel),
-                                        color = colors.success,
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                GradientPillButton(
-                                    onClick = {
-                                        tapHaptic()
-                                        onSyncNow()
-                                    },
-                                    enabled = !cloud.isBusy,
-                                    horizontalPadding = 14.dp,
-                                    verticalPadding = 10.dp,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    if (cloud.isBusy) {
-                                        CircularProgressIndicator(
-                                            color = Color.White,
-                                            strokeWidth = 2.dp,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                    } else {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Sync,
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                    }
-                                    Text(
-                                        text = if (cloud.isBusy) strings.moreSyncing else strings.moreSyncNow,
-                                        color = Color.White,
-                                        fontSize = 12.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-                                Surface(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .clickable(enabled = !cloud.isBusy) {
-                                            tapHaptic()
-                                            onSignOut()
-                                        },
-                                    shape = RoundedCornerShape(50),
-                                    color = colors.cardSurfaceElevated,
-                                    border = BorderStroke(1.dp, colors.cardBorder)
-                                ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Logout,
-                                            contentDescription = strings.moreSignOut,
-                                            tint = colors.textPrimary,
-                                            modifier = Modifier.size(15.dp)
+                                        Box(
+                                            modifier = Modifier
+                                                .size(6.dp)
+                                                .clip(CircleShape)
+                                                .background(readOnlySyncColor)
                                         )
                                         Text(
-                                            text = strings.moreSignOut,
-                                            color = colors.textPrimary,
-                                            fontSize = 12.5.sp,
+                                            text = readOnlySyncText,
+                                            color = readOnlySyncColor,
+                                            fontSize = 10.5.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             maxLines = 1,
-                                            softWrap = false
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable(enabled = !cloud.isBusy) {
+                                        tapHaptic()
+                                        onSignOut()
+                                    },
+                                shape = RoundedCornerShape(50),
+                                color = colors.cardSurfaceElevated,
+                                border = BorderStroke(1.dp, colors.cardBorder)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Logout,
+                                        contentDescription = strings.moreSignOut,
+                                        tint = colors.textPrimary,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = strings.moreSignOut,
+                                        color = colors.textPrimary,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
                                 }
                             }
                             Spacer(modifier = Modifier.height(8.dp))
@@ -3157,46 +3220,6 @@ fun MoreScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(50))
-                        .clickable {
-                            tapHaptic()
-                            previewTarget = null
-                            redeemError = null
-                            redeemDialogOpen = true
-                        },
-                    shape = RoundedCornerShape(50),
-                    color = colors.pillBg,
-                    border = BorderStroke(1.dp, colors.cardBorder)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 11.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.CardGiftcard,
-                            contentDescription = null,
-                            tint = colors.accentStart,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = strings.moreRedeemUnlockAll,
-                            color = colors.textPrimary,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                }
             }
         }
     }
@@ -4291,6 +4314,45 @@ private fun MiniWallpaperPreview(
                     close()
                 }
                 drawPath(wave, color = glowA.copy(alpha = 0.35f))
+            }
+            WallpaperMotif.WINTER_FROST -> {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(glowB.copy(alpha = 0.45f), Color.Transparent),
+                        center = Offset(w * 0.25f, h * 0.22f),
+                        radius = w * 0.7f
+                    ),
+                    radius = w * 0.7f,
+                    center = Offset(w * 0.25f, h * 0.22f)
+                )
+                for (i in 0..8) {
+                    val sx = ((i * 41 + 9) % 94) / 100f * w
+                    val sy = ((i * 59 + 11) % 88) / 100f * h
+                    val dotC = if (i % 3 == 0) Color(0xFFFDE68A) else Color(0xFFE0F2FE)
+                    drawCircle(color = dotC.copy(alpha = 0.72f), radius = 1.7f, center = Offset(sx, sy))
+                }
+            }
+            WallpaperMotif.NATURE_VALLEY -> {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(glowA.copy(alpha = 0.50f), Color.Transparent),
+                        center = Offset(w * 0.52f, h * 0.28f),
+                        radius = w * 0.65f
+                    ),
+                    radius = w * 0.65f,
+                    center = Offset(w * 0.52f, h * 0.28f)
+                )
+                val ridge = Path().apply {
+                    moveTo(0f, h)
+                    lineTo(0f, h * 0.68f)
+                    lineTo(w * 0.30f, h * 0.50f)
+                    lineTo(w * 0.62f, h * 0.66f)
+                    lineTo(w * 0.88f, h * 0.48f)
+                    lineTo(w, h * 0.60f)
+                    lineTo(w, h)
+                    close()
+                }
+                drawPath(ridge, color = glowB.copy(alpha = 0.42f))
             }
             WallpaperMotif.NEBULA_ORBS, WallpaperMotif.MINIMAL_GLOW -> {
                 drawCircle(

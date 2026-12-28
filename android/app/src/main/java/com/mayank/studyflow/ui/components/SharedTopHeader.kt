@@ -70,6 +70,7 @@ fun SharedTopHeader(
     onOpenCompete: () -> Unit = {},
     onOpenBlocker: () -> Unit = {},
     onOpenBadges: () -> Unit = {},
+    onOpenXpRules: () -> Unit = {},
     unlockedBadgesCount: Int = 0,
     modifier: Modifier = Modifier
 ) {
@@ -86,8 +87,9 @@ fun SharedTopHeader(
             else -> strings.greetNight
         }
     }
+    val dailyXpFraction = (state.dailyXp.toFloat() / state.dailyXpCap.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
     val animatedXpProgressState = animateFloatAsState(
-        targetValue = rank.progressFor(state.lifetimeXp),
+        targetValue = dailyXpFraction,
         animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
         label = "xpProgress"
     )
@@ -269,7 +271,14 @@ fun SharedTopHeader(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Column(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable {
+                            haptics.tap()
+                            onOpenXpRules()
+                        }
+                        .padding(vertical = 2.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Row(

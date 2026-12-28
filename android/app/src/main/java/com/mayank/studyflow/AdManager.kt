@@ -615,9 +615,9 @@ class AdManager(private val activity: Activity) {
         const val MAX_INTERSTITIALS_PER_SESSION = 6
         const val TAB_SWITCH_INTERVAL = 4
 
-        const val REWARD_XP_AMOUNT = 25
-        const val MAX_XP_ADS_PER_WINDOW = 5
-        const val XP_AD_WINDOW_MS = 12L * 60L * 60L * 1_000L
+        const val REWARD_XP_AMOUNT = 30
+        const val MAX_XP_ADS_PER_WINDOW = 3
+        const val XP_AD_WINDOW_MS = 24L * 60L * 60L * 1_000L
         // Alias retained for callers
         const val MAX_XP_ADS_PER_DAY = MAX_XP_ADS_PER_WINDOW
 
