@@ -113,7 +113,15 @@ data class LocalizedStrings(
 
 object PersonalizationCatalog {
 
-    // 6 Cohesive High-Contrast Flagship Surface Palettes (3 Light + 3 Dark)
+    const val NEW_YEAR_2027_BUNDLE_ID = "ny_2027_bundle"
+    const val NEW_YEAR_2027_THEME_ID = "midnight_gold_2027"
+    const val NEW_YEAR_2027_ACCENT_ID = "champagne_gold_2027"
+    const val NEW_YEAR_2027_CLOCK_STYLE_KEY = "neon"
+    // 2027-01-10T23:59:59+05:30
+    const val NEW_YEAR_2027_DEADLINE_MS = 1799605799000L
+    const val NEW_YEAR_2027_COST_XP = 1200
+
+    // 6 Cohesive High-Contrast Flagship Surface Palettes (3 Light + 3 Dark) + Limited Edition NY 2027
     // Balanced XP economy (1 XP/min focus + bonuses): Starter 0 XP | Premium 350–1,200 XP
     val PALETTES: List<SurfacePaletteSpec> = listOf(
         // Light Flagship Themes
@@ -123,20 +131,23 @@ object PersonalizationCatalog {
         // Dark Flagship Themes
         SurfacePaletteSpec("obsidian_pro", "Obsidian Pro", true, 0xFF0A0A0CL, 0xFF141114L, 0xDF16161AL, 0xEE1F1F26L, 0xFF0C0C0FL, 0),
         SurfacePaletteSpec("aurora_slate", "Aurora Slate", true, 0xFF0B1220L, 0xFF101D33L, 0xDC142238L, 0xEC1B2C47L, 0xFF0D1626L, 650),
-        SurfacePaletteSpec("midnight_forest", "Midnight Forest", true, 0xFF071310L, 0xFF0E231DL, 0xDC112922L, 0xEC17362DL, 0xFF091814L, 850)
+        SurfacePaletteSpec("midnight_forest", "Midnight Forest", true, 0xFF071310L, 0xFF0E231DL, 0xDC112922L, 0xEC17362DL, 0xFF091814L, 850),
+        // Limited Edition New Year 2027
+        SurfacePaletteSpec(NEW_YEAR_2027_THEME_ID, "Midnight Gold", true, 0xFF07090FL, 0xFF10131EL, 0xDC111524L, 0xEC181D30L, 0xFF0A0D16L, NEW_YEAR_2027_COST_XP)
     )
 
-    // Curated High-Contrast Multi-Stop Gradient Accents matching the 6 flagship themes
+    // Curated High-Contrast Multi-Stop Gradient Accents matching the flagship themes
     val ACCENTS: List<AccentSwatchSpec> = listOf(
         AccentSwatchSpec("crimson_rose_coral", "Crimson Editorial", 0xFFE11D48L, 0xFFF43F5EL, 0xFFFB7185L, 0),
         AccentSwatchSpec("warm_terracotta", "Warm Sepia", 0xFFB45309L, 0xFFD97706L, 0xFFEA580CL, 0),
         AccentSwatchSpec("arctic_cobalt", "Cobalt Clean", 0xFF1D4ED8L, 0xFF2563EBL, 0xFF38BDF8L, 350),
         AccentSwatchSpec("biolum_teal", "Aurora Teal", 0xFF0D9488L, 0xFF06B6D4L, 0xFF6366F1L, 450),
         AccentSwatchSpec("emerald_jade", "Muted Emerald", 0xFF047857L, 0xFF10B981L, 0xFF34D399L, 550),
-        AccentSwatchSpec("royal_violet", "Deep Indigo", 0xFF5B21B6L, 0xFF7C3AEDL, 0xFFA78BFAL, 650)
+        AccentSwatchSpec("royal_violet", "Deep Indigo", 0xFF5B21B6L, 0xFF7C3AEDL, 0xFFA78BFAL, 650),
+        AccentSwatchSpec(NEW_YEAR_2027_ACCENT_ID, "Champagne Gold", 0xFFD97706L, 0xFFF59E0BL, 0xFFFDE68AL, 650)
     )
 
-    // 6 Matching Flagship Wallpapers (zero flat/muddy skies)
+    // Flagship Wallpapers (zero flat/muddy skies)
     val WALLPAPERS: List<WallpaperSpec> = listOf(
         // Light
         WallpaperSpec("pearl_blush", "Crimson Editorial", WallpaperMotif.FROST_LIGHT, 0xFFFFFFFFL, 0xFFFFF5F7L, 0xFFF8FAFCL, 0xFFE11D48L, 0xFFFB7185L, true, true, 0),
@@ -145,17 +156,19 @@ object PersonalizationCatalog {
         // Dark
         WallpaperSpec("obsidian_pro", "Obsidian Pro", WallpaperMotif.MINIMAL_GLOW, 0xFF08080AL, 0xFF120B0EL, 0xFF070709L, 0xFFE11D48L, 0xFFFB7185L, true, false, 0),
         WallpaperSpec("aurora_slate", "Aurora Slate", WallpaperMotif.AURORA_PEAKS, 0xFF09101DL, 0xFF10243AL, 0xFF080E18L, 0xFF14B8A6L, 0xFF6366F1L, true, false, 650),
-        WallpaperSpec("midnight_forest", "Midnight Forest", WallpaperMotif.AURORA_PEAKS, 0xFF06110EL, 0xFF0D2820L, 0xFF050E0BL, 0xFF10B981L, 0xFF059669L, true, false, 850)
+        WallpaperSpec("midnight_forest", "Midnight Forest", WallpaperMotif.AURORA_PEAKS, 0xFF06110EL, 0xFF0D2820L, 0xFF050E0BL, 0xFF10B981L, 0xFF059669L, true, false, 850),
+        WallpaperSpec(NEW_YEAR_2027_THEME_ID, "Midnight Gold 2027", WallpaperMotif.STARFIELD, 0xFF05070DL, 0xFF0E1120L, 0xFF07090FL, 0xFFF59E0BL, 0xFFD97706L, true, false, NEW_YEAR_2027_COST_XP)
     )
 
-    // 6 Cohesive Complete Looks (Default fresh-install = Crimson Editorial LIGHT mode!)
+    // Cohesive Complete Looks (Default fresh-install = Crimson Editorial LIGHT mode!)
     val COMPLETE_LOOKS: List<CompleteLookPreset> = listOf(
         CompleteLookPreset("look_crimson_pearl", "Crimson Editorial", "pearl_white_crimson", "crimson_rose_coral", "pearl_blush", false, 0),
         CompleteLookPreset("look_obsidian_pro", "Obsidian Pro", "obsidian_pro", "crimson_rose_coral", "obsidian_pro", false, 0),
         CompleteLookPreset("look_warm_paper", "Warm Paper", "warm_paper", "warm_terracotta", "warm_paper", true, 500),
         CompleteLookPreset("look_cobalt_clean", "Cobalt Clean", "cobalt_clean", "arctic_cobalt", "cobalt_clean", true, 700),
         CompleteLookPreset("look_aurora_slate", "Aurora Slate", "aurora_slate", "biolum_teal", "aurora_slate", true, 900),
-        CompleteLookPreset("look_midnight_forest", "Midnight Forest", "midnight_forest", "emerald_jade", "midnight_forest", true, 1200)
+        CompleteLookPreset("look_midnight_forest", "Midnight Forest", "midnight_forest", "emerald_jade", "midnight_forest", true, 1200),
+        CompleteLookPreset(NEW_YEAR_2027_BUNDLE_ID, "Midnight Gold 2027", NEW_YEAR_2027_THEME_ID, NEW_YEAR_2027_ACCENT_ID, NEW_YEAR_2027_THEME_ID, true, NEW_YEAR_2027_COST_XP)
     )
 
     // 4 Crisp Cohesive Study Buddy Palettes matching the original StudyFlow HTML mascot
@@ -211,6 +224,19 @@ object PersonalizationCatalog {
             accentHex = 0xFF8B5CF6L,
             smileHex = 0xFFC084FCL,
             auraHex = 0xFF8B5CF6L
+        ),
+        BuddySkinSpec(
+            id = NEW_YEAR_2027_THEME_ID,
+            name = "Midnight Gold 2027",
+            tagline = "Limited obsidian & champagne gold",
+            costXp = NEW_YEAR_2027_COST_XP,
+            chassisTopHex = 0xFF1E2438L,
+            chassisBottomHex = 0xFF0A0D18L,
+            visorHex = 0xFF05070DL,
+            eyeHex = 0xFFFDE68AL,
+            accentHex = 0xFFF59E0BL,
+            smileHex = 0xFFFBBF24L,
+            auraHex = 0xFFF59E0BL
         )
     )
 
@@ -334,6 +360,35 @@ object PersonalizationCatalog {
             else -> BUDDY_SKINS.first()
         }
     }
+
+    fun isNewYearSetUnlocked(p: PersonalizationState): Boolean =
+        p.proUnlocked || p.unlockedLooks.contains(NEW_YEAR_2027_BUNDLE_ID)
+
+    fun isNewYearSetAvailable(p: PersonalizationState, nowMs: Long = System.currentTimeMillis()): Boolean =
+        nowMs <= NEW_YEAR_2027_DEADLINE_MS || isNewYearSetUnlocked(p)
+
+    fun isNewYearBannerActive(p: PersonalizationState, nowMs: Long = System.currentTimeMillis()): Boolean =
+        !p.nyBannerDismissed && nowMs <= NEW_YEAR_2027_DEADLINE_MS
+
+    fun availableLooksFor(p: PersonalizationState, nowMs: Long = System.currentTimeMillis()): List<CompleteLookPreset> =
+        if (isNewYearSetAvailable(p, nowMs)) COMPLETE_LOOKS
+        else COMPLETE_LOOKS.filterNot { it.id == NEW_YEAR_2027_BUNDLE_ID }
+
+    fun availablePalettesFor(p: PersonalizationState, nowMs: Long = System.currentTimeMillis()): List<SurfacePaletteSpec> =
+        if (isNewYearSetAvailable(p, nowMs) || p.unlockedPalettes.contains(NEW_YEAR_2027_THEME_ID)) PALETTES
+        else PALETTES.filterNot { it.id == NEW_YEAR_2027_THEME_ID }
+
+    fun availableAccentsFor(p: PersonalizationState, nowMs: Long = System.currentTimeMillis()): List<AccentSwatchSpec> =
+        if (isNewYearSetAvailable(p, nowMs) || p.unlockedAccents.contains(NEW_YEAR_2027_ACCENT_ID)) ACCENTS
+        else ACCENTS.filterNot { it.id == NEW_YEAR_2027_ACCENT_ID }
+
+    fun availableWallpapersFor(p: PersonalizationState, nowMs: Long = System.currentTimeMillis()): List<WallpaperSpec> =
+        if (isNewYearSetAvailable(p, nowMs) || p.unlockedWallpapers.contains(NEW_YEAR_2027_THEME_ID)) WALLPAPERS
+        else WALLPAPERS.filterNot { it.id == NEW_YEAR_2027_THEME_ID }
+
+    fun availableBuddySkinsFor(p: PersonalizationState, nowMs: Long = System.currentTimeMillis()): List<BuddySkinSpec> =
+        if (isNewYearSetAvailable(p, nowMs) || p.unlockedSkins.contains(NEW_YEAR_2027_THEME_ID)) BUDDY_SKINS
+        else BUDDY_SKINS.filterNot { it.id == NEW_YEAR_2027_THEME_ID }
 
     fun isLookUnlocked(look: CompleteLookPreset, p: PersonalizationState): Boolean =
         p.proUnlocked || !look.isPremium || look.costXp <= 0 || p.unlockedLooks.contains(look.id)

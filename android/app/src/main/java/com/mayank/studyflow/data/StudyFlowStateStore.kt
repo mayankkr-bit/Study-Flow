@@ -33,6 +33,7 @@ class StudyFlowStateStore(context: Context) {
 
     private var timerAnchorElapsedMs: Long = 0L
     private var timerAnchorSeconds: Int = 0
+    private var lastKnownDayKey: String = currentDayKey()
     private var suppressAutoSync: Boolean = false
 
     /** Optional listener fired after local persistent mutations so cloud sync can auto-push. */
@@ -259,6 +260,7 @@ class StudyFlowStateStore(context: Context) {
         val focusBlockerEnabled = pObj.optBoolean("focusBlockerEnabled", false)
         val hasSelectedLanguage = pObj.optBoolean("hasSelectedLanguage", hasSeenOnboarding)
         val pinnedTop3TaskIds = readStringSet(pObj, "pinnedTop3TaskIds")
+        val nyBannerDismissed = pObj.optBoolean("nyBannerDismissed", false)
         val unlockedSkins = readStringSet(pObj, "unlockedSkins").toMutableSet().apply { add("classic") }
         val unlockedLooks = readStringSet(pObj, "unlockedLooks")
         val unlockedPalettes = readStringSet(pObj, "unlockedPalettes")
@@ -303,7 +305,8 @@ class StudyFlowStateStore(context: Context) {
             floatingBuddyEnabled = floatingBuddyEnabled,
             focusBlockerEnabled = focusBlockerEnabled,
             hasSelectedLanguage = hasSelectedLanguage,
-            pinnedTop3TaskIds = pinnedTop3TaskIds
+            pinnedTop3TaskIds = pinnedTop3TaskIds,
+            nyBannerDismissed = nyBannerDismissed
         )
     }
 
@@ -336,7 +339,14 @@ class StudyFlowStateStore(context: Context) {
             }
             return history.optInt(todayKey, 0).coerceAtLeast(0)
         }
-        return root.optInt("todayMinutes", 0).coerceAtLeast(0)
+        val legacyDate = root.optString("todayMinutesDate", "")
+            .ifBlank { root.optString("lastActiveDay", "") }
+            .ifBlank { root.optString("lastStudyDate", "") }
+        return if (legacyDate == todayKey) {
+            root.optInt("todayMinutes", 0).coerceAtLeast(0)
+        } else {
+            0
+        }
     }
 
     private fun readTodaySessions(root: JSONObject, todayKey: String): Int {
@@ -985,6 +995,8 @@ class StudyFlowStateStore(context: Context) {
             }
             mergeJson { json ->
                 json.put("todayMinutes", newTodayMinutes)
+                json.put("todayMinutesDate", todayKey)
+                json.put("lastActiveDay", todayKey)
                 val dailyMap = json.optJSONObject("dailyMinutes") ?: JSONObject()
                 dailyMap.put(todayKey, newTodayMinutes)
                 json.put("dailyMinutes", dailyMap)
@@ -1509,6 +1521,8 @@ class StudyFlowStateStore(context: Context) {
 
         mergeJson { json ->
             json.put("todayMinutes", newTodayMinutes)
+            json.put("todayMinutesDate", todayKey)
+            json.put("lastActiveDay", todayKey)
             val dailyMap = json.optJSONObject("dailyMinutes") ?: JSONObject()
             dailyMap.put(todayKey, newTodayMinutes)
             json.put("dailyMinutes", dailyMap)
@@ -2240,6 +2254,100 @@ class StudyFlowStateStore(context: Context) {
     }
 
     /**
+     * Checks local-timezone YYYY-MM-DD rollover at midnight (or when returning the next day).
+     * Ensures today's bucket exists, resets daily counters/XP/limits cleanly without losing history,
+     * and refreshes dashboard + insights UI state immediately.
+     */
+    fun ensureTodayBucket(): Boolean {
+        val todayKey = currentDayKey()
+        val raw = safeGetString(prefs, KEY_STATE_JSON)
+        val root = try {
+            if (!raw.isNullOrBlank()) JSONObject(raw) else JSONObject()
+        } catch (_: Throwable) {
+            JSONObject()
+        }
+        val storedActiveDay = root.optString("lastActiveDay", "")
+        val dailyMap = root.optJSONObject("dailyMinutes")
+        val needsBucket = dailyMap == null || !dailyMap.has(todayKey)
+        val dayRolledOver = lastKnownDayKey != todayKey || (storedActiveDay.isNotBlank() && storedActiveDay != todayKey)
+
+        if (!dayRolledOver && !needsBucket) {
+            return false
+        }
+
+        lastKnownDayKey = todayKey
+        val nextDailyMinutes = dailyMap ?: JSONObject()
+        if (!nextDailyMinutes.has(todayKey)) {
+            nextDailyMinutes.put(todayKey, 0)
+        }
+        val persistedTodayMinutes = nextDailyMinutes.optInt(todayKey, 0).coerceAtLeast(0)
+        val persistedSessionsToday = readTodaySessions(root, todayKey)
+        val persistedDailyXp = readDailyXp(root, todayKey)
+        val bonusDate = root.optString("dailyBonusXpDate", "")
+        val persistedDailyBonusXp = if (bonusDate == todayKey) {
+            root.optInt("dailyBonusXp", 0).coerceAtLeast(0)
+        } else {
+            0
+        }
+        val adDate = root.optString("adRewardsDate", "")
+        val persistedFreezeAdWatched = adDate == todayKey && root.optBoolean("freezeAdWatchedToday", false)
+
+        if (dayRolledOver || needsBucket) {
+            root.put("lastActiveDay", todayKey)
+            root.put("dailyMinutes", nextDailyMinutes)
+            if (dayRolledOver) {
+                root.put("todayMinutes", persistedTodayMinutes)
+                root.put("todayMinutesDate", todayKey)
+                root.put("sessionsToday", persistedSessionsToday)
+                root.put("sessionsDate", todayKey)
+                root.put("dailyXp", persistedDailyXp)
+                root.put("dailyXpDate", todayKey)
+                root.put("dailyBonusXp", persistedDailyBonusXp)
+                root.put("dailyBonusXpDate", todayKey)
+                if (adDate != todayKey) {
+                    root.put("adRewardsDate", todayKey)
+                    root.put("xpAdsWatchedToday", 0)
+                    root.put("freezeAdWatchedToday", false)
+                }
+            }
+            try {
+                prefs.edit().putString(KEY_STATE_JSON, root.toString()).apply()
+            } catch (_: Throwable) {
+            }
+        }
+
+        if (!dayRolledOver) {
+            return false
+        }
+
+        val st = _uiState.value
+        val updatedInsights = buildInsightsSnapshot(
+            root = root,
+            currentStreak = st.streakDays,
+            lifetimeXp = st.lifetimeXp,
+            dailyGoalMinutes = st.dailyGoalMinutes,
+            subjects = st.subjects
+        )
+        val refreshedSessions = readSessionHistory(root, todayKey)
+        val cutoff = System.currentTimeMillis() - StudyFlowUiState.XP_AD_ROLLING_WINDOW_MS
+        val activeAdTimestamps = st.xpAdTimestamps.filter { it > cutoff }
+        _uiState.update {
+            it.copy(
+                todayMinutes = persistedTodayMinutes,
+                sessionsToday = persistedSessionsToday,
+                dailyXp = persistedDailyXp,
+                dailyBonusXp = persistedDailyBonusXp,
+                xpAdsWatchedToday = activeAdTimestamps.size,
+                xpAdTimestamps = activeAdTimestamps,
+                freezeAdWatchedToday = persistedFreezeAdWatched,
+                insights = updatedInsights,
+                sessionHistory = refreshedSessions
+            )
+        }
+        return true
+    }
+
+    /**
      * Applies one owned Streak Freeze to protect today.
      * Returns true if a freeze was applied, false if none were available or today is already frozen.
      */
@@ -2299,7 +2407,14 @@ class StudyFlowStateStore(context: Context) {
                 }
             }
         }
-        val legacyToday = root.optInt("todayMinutes", 0).coerceAtLeast(0)
+        val legacyTodayDate = root.optString("todayMinutesDate", "")
+            .ifBlank { root.optString("lastActiveDay", "") }
+            .ifBlank { root.optString("lastStudyDate", "") }
+        val legacyToday = if (legacyTodayDate == todayKey) {
+            root.optInt("todayMinutes", 0).coerceAtLeast(0)
+        } else {
+            0
+        }
         if (legacyToday > 0 && (dailyMinutesMap[todayKey] ?: 0) == 0) {
             dailyMinutesMap[todayKey] = legacyToday
         }
@@ -2626,7 +2741,8 @@ class StudyFlowStateStore(context: Context) {
             recentSessions = sortedSessions.take(25),
             thisWeekReport = thisWeekReport,
             lastWeekReport = lastWeekReport,
-            energyInsight = energyInsight
+            energyInsight = energyInsight,
+            dailyMinutesByDate = dailyMinutesMap.toMap()
         )
     }
 
@@ -2823,7 +2939,14 @@ class StudyFlowStateStore(context: Context) {
     fun buyOrEquipBuddySkin(skinId: String, costXp: Int): String {
         val skin = PersonalizationCatalog.buddySkinById(skinId)
         val current = _uiState.value
-        if (current.personalization.unlockedSkins.contains(skin.id) || skin.costXp <= 0) {
+        val alreadyUnlocked = current.personalization.unlockedSkins.contains(skin.id) || skin.costXp <= 0
+        if (!alreadyUnlocked &&
+            skin.id == PersonalizationCatalog.NEW_YEAR_2027_THEME_ID &&
+            !PersonalizationCatalog.isNewYearSetAvailable(current.personalization)
+        ) {
+            return "expired"
+        }
+        if (alreadyUnlocked) {
             updateStateAndPersist(
                 transform = { st ->
                     st.copy(
@@ -3028,6 +3151,10 @@ class StudyFlowStateStore(context: Context) {
     fun unlockCustomization(category: String, itemId: String, costXp: Int): String {
         val current = _uiState.value
         val p = current.personalization
+        val isNy2027Bundle = category == "look" && itemId == PersonalizationCatalog.NEW_YEAR_2027_BUNDLE_ID
+        val isNy2027Item = isNy2027Bundle ||
+            itemId == PersonalizationCatalog.NEW_YEAR_2027_THEME_ID ||
+            itemId == PersonalizationCatalog.NEW_YEAR_2027_ACCENT_ID
         val already = when (category) {
             "look" -> p.proUnlocked || p.unlockedLooks.contains(itemId)
             "palette" -> p.proUnlocked || p.unlockedPalettes.contains(itemId)
@@ -3036,16 +3163,28 @@ class StudyFlowStateStore(context: Context) {
             "clock" -> p.proUnlocked || p.unlockedClockStyles.contains(itemId)
             else -> false
         }
+        if (!already && isNy2027Item && !PersonalizationCatalog.isNewYearSetAvailable(p)) {
+            return "expired"
+        }
         if (!already && current.spendableXp < costXp) {
             return "insufficient_xp"
         }
         val nextBalance = if (already) current.spendableXp else (current.spendableXp - costXp).coerceAtLeast(0)
-        val nextP = when (category) {
-            "look" -> p.copy(unlockedLooks = p.unlockedLooks + itemId)
-            "palette" -> p.copy(unlockedPalettes = p.unlockedPalettes + itemId)
-            "accent" -> p.copy(unlockedAccents = p.unlockedAccents + itemId)
-            "wallpaper" -> p.copy(unlockedWallpapers = p.unlockedWallpapers + itemId)
-            "clock" -> p.copy(unlockedClockStyles = p.unlockedClockStyles + itemId)
+        val nextP = when {
+            isNy2027Bundle -> p.copy(
+                unlockedLooks = p.unlockedLooks + PersonalizationCatalog.NEW_YEAR_2027_BUNDLE_ID,
+                unlockedPalettes = p.unlockedPalettes + PersonalizationCatalog.NEW_YEAR_2027_THEME_ID,
+                unlockedAccents = p.unlockedAccents + PersonalizationCatalog.NEW_YEAR_2027_ACCENT_ID,
+                unlockedWallpapers = p.unlockedWallpapers + PersonalizationCatalog.NEW_YEAR_2027_THEME_ID,
+                unlockedClockStyles = p.unlockedClockStyles + PersonalizationCatalog.NEW_YEAR_2027_CLOCK_STYLE_KEY,
+                unlockedSkins = p.unlockedSkins + PersonalizationCatalog.NEW_YEAR_2027_THEME_ID,
+                equippedSkinId = PersonalizationCatalog.NEW_YEAR_2027_THEME_ID
+            )
+            category == "look" -> p.copy(unlockedLooks = p.unlockedLooks + itemId)
+            category == "palette" -> p.copy(unlockedPalettes = p.unlockedPalettes + itemId)
+            category == "accent" -> p.copy(unlockedAccents = p.unlockedAccents + itemId)
+            category == "wallpaper" -> p.copy(unlockedWallpapers = p.unlockedWallpapers + itemId)
+            category == "clock" -> p.copy(unlockedClockStyles = p.unlockedClockStyles + itemId)
             else -> p
         }
         updateStateAndPersist(
@@ -3057,14 +3196,53 @@ class StudyFlowStateStore(context: Context) {
                 writePersonalization(json, st.personalization)
             }
         )
-        when (category) {
-            "look" -> PersonalizationCatalog.COMPLETE_LOOKS.firstOrNull { it.id == itemId }?.let { applyCompleteLook(it) }
-            "palette" -> setPalette(itemId)
-            "accent" -> setAccent(itemId)
-            "wallpaper" -> setWallpaper(itemId)
-            "clock" -> ClockStyle.entries.firstOrNull { it.key == itemId }?.let { setClockStyle(it) }
+        when {
+            isNy2027Bundle -> {
+                PersonalizationCatalog.COMPLETE_LOOKS.firstOrNull { it.id == itemId }?.let { applyCompleteLook(it) }
+                ClockStyle.entries.firstOrNull { it.key == PersonalizationCatalog.NEW_YEAR_2027_CLOCK_STYLE_KEY }?.let { setClockStyle(it) }
+            }
+            category == "look" -> PersonalizationCatalog.COMPLETE_LOOKS.firstOrNull { it.id == itemId }?.let { applyCompleteLook(it) }
+            category == "palette" -> setPalette(itemId)
+            category == "accent" -> setAccent(itemId)
+            category == "wallpaper" -> setWallpaper(itemId)
+            category == "clock" -> ClockStyle.entries.firstOrNull { it.key == itemId }?.let { setClockStyle(it) }
         }
         return if (already) "already_unlocked" else "unlocked"
+    }
+
+    fun dismissNewYearBanner() {
+        if (_uiState.value.personalization.nyBannerDismissed) return
+        updateStateAndPersist(
+            transform = { st ->
+                st.copy(personalization = st.personalization.copy(nyBannerDismissed = true))
+            },
+            persist = { json, st -> writePersonalization(json, st.personalization) }
+        )
+    }
+
+    fun equipNewYearBundle() {
+        val p = _uiState.value.personalization
+        if (!PersonalizationCatalog.isNewYearSetUnlocked(p)) return
+        val look = PersonalizationCatalog.COMPLETE_LOOKS.firstOrNull {
+            it.id == PersonalizationCatalog.NEW_YEAR_2027_BUNDLE_ID
+        } ?: return
+        updateStateAndPersist(
+            transform = { st ->
+                st.copy(
+                    personalization = st.personalization.copy(
+                        unlockedPalettes = st.personalization.unlockedPalettes + PersonalizationCatalog.NEW_YEAR_2027_THEME_ID,
+                        unlockedAccents = st.personalization.unlockedAccents + PersonalizationCatalog.NEW_YEAR_2027_ACCENT_ID,
+                        unlockedWallpapers = st.personalization.unlockedWallpapers + PersonalizationCatalog.NEW_YEAR_2027_THEME_ID,
+                        unlockedClockStyles = st.personalization.unlockedClockStyles + PersonalizationCatalog.NEW_YEAR_2027_CLOCK_STYLE_KEY,
+                        unlockedSkins = st.personalization.unlockedSkins + PersonalizationCatalog.NEW_YEAR_2027_THEME_ID,
+                        equippedSkinId = PersonalizationCatalog.NEW_YEAR_2027_THEME_ID
+                    )
+                )
+            },
+            persist = { json, st -> writePersonalization(json, st.personalization) }
+        )
+        applyCompleteLook(look)
+        ClockStyle.entries.firstOrNull { it.key == PersonalizationCatalog.NEW_YEAR_2027_CLOCK_STYLE_KEY }?.let { setClockStyle(it) }
     }
 
     fun markOnboardingSeen() {
@@ -3203,6 +3381,7 @@ class StudyFlowStateStore(context: Context) {
             put("focusBlockerEnabled", p.focusBlockerEnabled)
             put("hasSelectedLanguage", p.hasSelectedLanguage)
             put("pinnedTop3TaskIds", setToJsonArray(p.pinnedTop3TaskIds))
+            put("nyBannerDismissed", p.nyBannerDismissed)
         }
         json.put("personalization", pObj)
     }
@@ -3532,12 +3711,19 @@ class StudyFlowStateStore(context: Context) {
         }
     }
 
-    private fun currentDayKey(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+    private fun currentDayKey(): String = formatLocalDayKey(Calendar.getInstance())
 
     private fun relativeDayKey(offsetDays: Int): String {
         val cal = Calendar.getInstance()
         cal.add(Calendar.DAY_OF_YEAR, offsetDays)
-        return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(cal.time)
+        return formatLocalDayKey(cal)
+    }
+
+    private fun formatLocalDayKey(cal: Calendar): String {
+        val y = cal.get(Calendar.YEAR)
+        val m = cal.get(Calendar.MONTH) + 1
+        val d = cal.get(Calendar.DAY_OF_MONTH)
+        return String.format(Locale.US, "%04d-%02d-%02d", y, m, d)
     }
 
     companion object {

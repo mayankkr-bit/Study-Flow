@@ -273,7 +273,8 @@ data class PersonalizationState(
     val floatingBuddyEnabled: Boolean = false,
     val focusBlockerEnabled: Boolean = false,
     val hasSelectedLanguage: Boolean = false,
-    val pinnedTop3TaskIds: Set<String> = emptySet()
+    val pinnedTop3TaskIds: Set<String> = emptySet(),
+    val nyBannerDismissed: Boolean = false
 ) {
     val proUnlocked: Boolean
         get() = allLooksUnlocked
@@ -530,7 +531,8 @@ data class InsightsUiState(
         lifetimeXp = 0,
         dailyMinutes = List(7) { 0 }
     ),
-    val energyInsight: EnergyInsight = EnergyInsight()
+    val energyInsight: EnergyInsight = EnergyInsight(),
+    val dailyMinutesByDate: Map<String, Int> = emptyMap()
 )
 
 @Immutable

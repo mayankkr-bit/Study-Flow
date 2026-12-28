@@ -44,6 +44,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.Calendar
 
 /**
  * Pure Kotlin + Jetpack Compose MainActivity for StudyFlow (NO WebView).
@@ -304,6 +305,23 @@ class MainActivity : ComponentActivity() {
                     }
                     val waitMs = (1_000L - (SystemClock.elapsedRealtime() % 1_000L)).coerceIn(250L, 1_000L)
                     delay(waitMs)
+                }
+            }
+
+            // Battery-friendly exact local-midnight rollover so daily stats & charts reset automatically at 12:00 AM
+            LaunchedEffect(Unit) {
+                while (true) {
+                    val nowCal = Calendar.getInstance()
+                    val nextMidnight = (nowCal.clone() as Calendar).apply {
+                        add(Calendar.DAY_OF_YEAR, 1)
+                        set(Calendar.HOUR_OF_DAY, 0)
+                        set(Calendar.MINUTE, 0)
+                        set(Calendar.SECOND, 2)
+                        set(Calendar.MILLISECOND, 0)
+                    }
+                    val sleepMs = (nextMidnight.timeInMillis - nowCal.timeInMillis).coerceAtLeast(15_000L)
+                    delay(sleepMs)
+                    stateStore.ensureTodayBucket()
                 }
             }
 
@@ -589,6 +607,8 @@ class MainActivity : ComponentActivity() {
                     stateStore.setIncomingNudge(null)
                     lifecycleScope.launch { syncManager.clearIncomingNudge() }
                 },
+                onDismissNewYearBanner = { stateStore.dismissNewYearBanner() },
+                onEquipNewYearBundle = { stateStore.equipNewYearBundle() },
                 onRefreshLeaderboard = { handleRefreshLeaderboard() },
                 onClaimUsername = { rawUser, rawTag, cb -> handleClaimUsername(rawUser, rawTag, cb) },
                 onCreateRoom = { roomName, cb -> handleCreateRoom(roomName, cb) },
@@ -1349,6 +1369,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         FloatingBuddyService.stop(this)
         if (::stateStore.isInitialized) {
+            stateStore.ensureTodayBucket()
             stateStore.refreshReminderCount()
             stateStore.syncNotificationPermission(NotificationHelper.hasNotificationPermission(this))
             val completedWhileClosed = stateStore.reconcileTimerFromClock()

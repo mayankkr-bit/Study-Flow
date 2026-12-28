@@ -421,8 +421,23 @@ fun MoreScreen(
             .toSet()
     }
 
-    val unlockedLookCount = remember(p.proUnlocked, p.unlockedLooks) {
-        PersonalizationCatalog.COMPLETE_LOOKS.count { PersonalizationCatalog.isLookUnlocked(it, p) }
+    val visibleLooks = remember(p.proUnlocked, p.unlockedLooks) {
+        PersonalizationCatalog.availableLooksFor(p)
+    }
+    val visiblePalettes = remember(p.proUnlocked, p.unlockedLooks, p.unlockedPalettes) {
+        PersonalizationCatalog.availablePalettesFor(p)
+    }
+    val visibleAccents = remember(p.proUnlocked, p.unlockedLooks, p.unlockedAccents) {
+        PersonalizationCatalog.availableAccentsFor(p)
+    }
+    val visibleWallpapers = remember(p.proUnlocked, p.unlockedLooks, p.unlockedWallpapers) {
+        PersonalizationCatalog.availableWallpapersFor(p)
+    }
+    val visibleBuddySkins = remember(p.proUnlocked, p.unlockedLooks, p.unlockedSkins) {
+        PersonalizationCatalog.availableBuddySkinsFor(p)
+    }
+    val unlockedLookCount = remember(p.proUnlocked, p.unlockedLooks, visibleLooks) {
+        visibleLooks.count { PersonalizationCatalog.isLookUnlocked(it, p) }
     }
     val unlockedClockCount = remember(p.proUnlocked, p.unlockedClockStyles) {
         ClockStyle.entries.count { PersonalizationCatalog.isClockStyleUnlocked(it, p) }
@@ -774,7 +789,7 @@ fun MoreScreen(
 
                 // 20 Complete Looks
                 SubHeading(
-                    label = String.format(strings.moreLooksCountFmt, PersonalizationCatalog.COMPLETE_LOOKS.size),
+                    label = String.format(strings.moreLooksCountFmt, visibleLooks.size),
                     trailing = if (!p.proUnlocked) strings.moreUnlockAll else strings.moreAllUnlocked,
                     onTrailingClick = if (!p.proUnlocked) {
                         {
@@ -786,7 +801,7 @@ fun MoreScreen(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(PersonalizationCatalog.COMPLETE_LOOKS, key = { it.id }) { look ->
+                    items(visibleLooks, key = { it.id }) { look ->
                         val isUnlocked = PersonalizationCatalog.isLookUnlocked(look, p)
                         val isSelected = p.lookId == look.id
                         val palette = remember(look.paletteId) { PersonalizationCatalog.paletteById(look.paletteId) }
@@ -875,10 +890,10 @@ fun MoreScreen(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 // 11 Surface Palettes
-                SubHeading(label = String.format(strings.morePalettesCountFmt, PersonalizationCatalog.PALETTES.size))
+                SubHeading(label = String.format(strings.morePalettesCountFmt, visiblePalettes.size))
                 Spacer(modifier = Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(PersonalizationCatalog.PALETTES, key = { it.id }) { palette ->
+                    items(visiblePalettes, key = { it.id }) { palette ->
                         val isUnlocked = PersonalizationCatalog.isPaletteUnlocked(palette, p)
                         val isSelected = p.paletteId == palette.id
                         Surface(
@@ -957,10 +972,10 @@ fun MoreScreen(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 // 16 Gradient Accents
-                SubHeading(label = String.format(strings.moreAccentsCountFmt, PersonalizationCatalog.ACCENTS.size))
+                SubHeading(label = String.format(strings.moreAccentsCountFmt, visibleAccents.size))
                 Spacer(modifier = Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(PersonalizationCatalog.ACCENTS, key = { it.id }) { accent ->
+                    items(visibleAccents, key = { it.id }) { accent ->
                         val isUnlocked = PersonalizationCatalog.isAccentUnlocked(accent, p)
                         val isSelected = p.accentId == accent.id
                         Column(
@@ -1045,10 +1060,10 @@ fun MoreScreen(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 // 27 Native Wallpapers
-                SubHeading(label = String.format(strings.moreWallpapersCountFmt, PersonalizationCatalog.WALLPAPERS.size))
+                SubHeading(label = String.format(strings.moreWallpapersCountFmt, visibleWallpapers.size))
                 Spacer(modifier = Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    items(PersonalizationCatalog.WALLPAPERS, key = { it.id }) { wp ->
+                    items(visibleWallpapers, key = { it.id }) { wp ->
                         val isUnlocked = PersonalizationCatalog.isWallpaperUnlocked(wp, p)
                         val isSelected = p.wallpaperId == wp.id
                         Surface(
@@ -1915,10 +1930,10 @@ fun MoreScreen(
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
-                SubHeading(label = String.format(strings.moreBuddySkinsFmt, PersonalizationCatalog.BUDDY_SKINS.size))
+                SubHeading(label = String.format(strings.moreBuddySkinsFmt, visibleBuddySkins.size))
                 Spacer(modifier = Modifier.height(8.dp))
 
-                val skinRows = remember { PersonalizationCatalog.BUDDY_SKINS.chunked(2) }
+                val skinRows = remember(visibleBuddySkins) { visibleBuddySkins.chunked(2) }
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     skinRows.forEach { pair ->
                         Row(

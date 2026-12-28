@@ -586,7 +586,8 @@ fun InsightsScreen(
         item(key = "weekly_comparison") {
             WeeklyComparisonChartCard(
                 sessions = state.sessionHistory,
-                weeklyComparison = insights.weeklyComparison
+                weeklyComparison = insights.weeklyComparison,
+                dailyMinutesByDate = insights.dailyMinutesByDate
             )
         }
 
@@ -1068,7 +1069,8 @@ private fun dayKeyFromCal(cal: Calendar): String {
 @Composable
 private fun WeeklyComparisonChartCard(
     sessions: List<StudySessionLog>,
-    weeklyComparison: List<WeeklyDayComparison>
+    weeklyComparison: List<WeeklyDayComparison>,
+    dailyMinutesByDate: Map<String, Int> = emptyMap()
 ) {
     val colors = StudyFlowTheme.colors
     val strings = LocalAppStrings.current
@@ -1087,7 +1089,7 @@ private fun WeeklyComparisonChartCard(
     // Group sessions once for fast switching across periods
     val sessionsByDayKey = remember(sessions) { sessions.groupBy { it.dayKey } }
 
-    val chartData = remember(rangeMode, periodOffset, sessionsByDayKey, weeklyComparison, strings) {
+    val chartData = remember(rangeMode, periodOffset, sessionsByDayKey, weeklyComparison, dailyMinutesByDate, strings) {
         val now = Calendar.getInstance()
         when (rangeMode) {
             ChartRangeMode.DAY -> {
@@ -1132,11 +1134,13 @@ private fun WeeklyComparisonChartCard(
                     val logs = sessionsByDayKey[key].orEmpty()
                     val histMin = logs.sumOf { it.durationMinutes }
                     val comp = if (periodOffset == 0) weeklyComparison.getOrNull(idx) else null
-                    val min = maxOf(histMin, comp?.thisWeekMinutes ?: 0)
-                    val prevMin = comp?.lastWeekMinutes ?: run {
-                        val prevCal = (dayCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -7) }
-                        sessionsByDayKey[dayKeyFromCal(prevCal)].orEmpty().sumOf { it.durationMinutes }
-                    }
+                    val min = maxOf(histMin, dailyMinutesByDate[key] ?: 0, comp?.thisWeekMinutes ?: 0)
+                    val prevCal = (dayCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -7) }
+                    val prevKey = dayKeyFromCal(prevCal)
+                    val prevMin = comp?.lastWeekMinutes ?: maxOf(
+                        sessionsByDayKey[prevKey].orEmpty().sumOf { it.durationMinutes },
+                        dailyMinutesByDate[prevKey] ?: 0
+                    )
                     FocusChartBucket(
                         shortLabel = comp?.dayLabel ?: strings.weekdayShort(dayOrder[idx]),
                         detailLabel = dayFullFmt.format(dayCal.time),
@@ -1170,7 +1174,7 @@ private fun WeeklyComparisonChartCard(
                     FocusChartBucket(
                         shortLabel = dayNum.toString(),
                         detailLabel = dateHeaderFmt.format(dayCal.time),
-                        minutes = logs.sumOf { it.durationMinutes },
+                        minutes = maxOf(logs.sumOf { it.durationMinutes }, dailyMinutesByDate[key] ?: 0),
                         sessionsCount = logs.size,
                         showAxisLabel = showLabel
                     )
@@ -1190,6 +1194,13 @@ private fun WeeklyComparisonChartCard(
                 val blocks = (0 until 12).map { monthIdx ->
                     val mPrefix = String.format(Locale.US, "%04d-%02d-", yearVal, monthIdx + 1)
                     val logs = yearLogs.filter { it.dayKey.startsWith(mPrefix) }
+                    val monthKeys = (logs.map { it.dayKey } + dailyMinutesByDate.keys.filter { it.startsWith(mPrefix) }).toSet()
+                    val totalMonthMinutes = monthKeys.sumOf { key ->
+                        maxOf(
+                            sessionsByDayKey[key].orEmpty().sumOf { it.durationMinutes },
+                            dailyMinutesByDate[key] ?: 0
+                        )
+                    }
                     val mCal = Calendar.getInstance().apply {
                         set(Calendar.YEAR, yearVal)
                         set(Calendar.MONTH, monthIdx)
@@ -1198,7 +1209,7 @@ private fun WeeklyComparisonChartCard(
                     FocusChartBucket(
                         shortLabel = monthShortFmt.format(mCal.time).take(1),
                         detailLabel = monthHeaderFmt.format(mCal.time),
-                        minutes = logs.sumOf { it.durationMinutes },
+                        minutes = totalMonthMinutes,
                         sessionsCount = logs.size,
                         showAxisLabel = true
                     )

@@ -37,7 +37,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -69,6 +72,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.mayank.studyflow.AdManager
 import com.mayank.studyflow.AvailableUpdate
 import com.mayank.studyflow.data.AmbientSound
@@ -92,6 +96,7 @@ import com.mayank.studyflow.ui.components.SessionCompleteOverlay
 import com.mayank.studyflow.ui.components.SharedTopHeader
 import com.mayank.studyflow.ui.components.SplashScreen
 import com.mayank.studyflow.ui.components.TimeOfDayAmbientGlow
+import com.mayank.studyflow.ui.components.BuddyRobotAvatar
 import com.mayank.studyflow.ui.components.StudyBuddyChatBubble
 import com.mayank.studyflow.ui.components.StudyBuddyOverlay
 import com.mayank.studyflow.ui.components.StudyBuddyTourOverlay
@@ -125,6 +130,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Calendar
+import kotlin.math.roundToInt
 
 /**
  * Root Compose shell for StudyFlow (100% pure Kotlin + Jetpack Compose, NO WebView).
@@ -235,6 +242,8 @@ fun StudyFlowAppRoot(
     onWelcomeBackResume: () -> Unit = {},
     onWelcomeBackRestart: () -> Unit = {},
     onDismissIncomingNudge: () -> Unit = {},
+    onDismissNewYearBanner: () -> Unit = {},
+    onEquipNewYearBundle: () -> Unit = {},
     onRefreshLeaderboard: () -> Unit = {},
     onClaimUsername: (String, String, (String?) -> Unit) -> Unit = { _, _, cb -> cb(null) },
     onCreateRoom: (String, (String?) -> Unit) -> Unit = { _, cb -> cb(null) },
@@ -351,6 +360,13 @@ fun StudyFlowAppRoot(
         var permissionsHubOpen by remember { mutableStateOf(false) }
         var blockerOpen by remember { mutableStateOf(false) }
         var badgesSheetOpen by remember { mutableStateOf(false) }
+        var nyBundleDialogOpen by remember { mutableStateOf(false) }
+        var nyBundleNotice by remember { mutableStateOf<String?>(null) }
+        val nyBannerVisible = PersonalizationCatalog.isNewYearBannerActive(state.personalization) &&
+            !state.timer.isFullscreen
+        val upcomingExamAlert = remember(state.planner.targets, state.todayMinutes, state.insights.thisWeekReport.dateRangeLabel) {
+            findNearestUpcomingExamAlert(state.planner.targets)
+        }
 
         val activeSubject = remember(state.subjects, state.timer.selectedSubjectId) {
             state.subjects.firstOrNull { it.id == state.timer.selectedSubjectId }
@@ -569,6 +585,130 @@ fun StudyFlowAppRoot(
                                             imageVector = Icons.Rounded.Close,
                                             contentDescription = strings.commonClose,
                                             tint = colors.textSecondary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Limited Edition Midnight Gold 2027 promo banner (dismissible, auto-hides after 10 Jan 2027)
+                        androidx.compose.animation.AnimatedVisibility(visible = nyBannerVisible) {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = Color(0xFF111524),
+                                border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.58f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .clickable {
+                                        nyBundleNotice = null
+                                        nyBundleDialogOpen = true
+                                    }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = Color(0xFFFBBF24),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = "Limited Edition: Midnight Gold 2027 Set (Theme + Clock + Buddy) — Available until 10 Jan",
+                                        color = Color(0xFFFDE68A),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        lineHeight = 14.sp,
+                                        maxLines = 2,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = Color(0xFFF59E0B),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable {
+                                                nyBundleNotice = null
+                                                nyBundleDialogOpen = true
+                                            }
+                                    ) {
+                                        Text(
+                                            text = "View",
+                                            color = Color(0xFF0A0D16),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .size(26.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable { onDismissNewYearBanner() },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = strings.commonClose,
+                                            tint = Color(0xFFCBD5E1),
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Study Buddy upcoming exam alert (0–7 days away in local timezone)
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = upcomingExamAlert != null && !state.timer.isFullscreen
+                        ) {
+                            if (upcomingExamAlert != null) {
+                                val (examTarget, daysLeft) = upcomingExamAlert
+                                val alertText = when (daysLeft) {
+                                    0 -> "Study Buddy Alert: Your ${examTarget.name} exam is today! Start revising now."
+                                    1 -> "Study Buddy Alert: Your ${examTarget.name} exam is in 1 day! Start revising today."
+                                    else -> "Study Buddy Alert: Your ${examTarget.name} exam is in $daysLeft days! Start revising today."
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = colors.cardSurfaceElevated.copy(alpha = 0.94f),
+                                    border = BorderStroke(1.dp, colors.accentStart.copy(alpha = 0.45f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .clickable { onSelectTab(StudyTab.PLAN) }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(9.dp)
+                                    ) {
+                                        BuddyRobotAvatar(
+                                            skinId = state.personalization.equippedSkinId,
+                                            level = state.rankInfo.level,
+                                            modifier = Modifier.size(28.dp)
+                                        )
+                                        Text(
+                                            text = alertText,
+                                            color = colors.textPrimary,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            lineHeight = 14.sp,
+                                            maxLines = 2,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Rounded.Event,
+                                            contentDescription = null,
+                                            tint = colors.accentStart,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
@@ -1278,6 +1418,171 @@ fun StudyFlowAppRoot(
                 )
             }
 
+            // Limited Edition Midnight Gold 2027 bundle preview & unlock dialog
+            if (nyBundleDialogOpen) {
+                val bundleUnlocked = PersonalizationCatalog.isNewYearSetUnlocked(state.personalization)
+                val bundleAvailable = PersonalizationCatalog.isNewYearSetAvailable(state.personalization)
+                Dialog(onDismissRequest = { nyBundleDialogOpen = false }) {
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = Color(0xFF0E111E),
+                        border = BorderStroke(1.2.dp, Color(0xFFF59E0B).copy(alpha = 0.65f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = Color(0xFFFBBF24),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "LIMITED EDITION · NEW YEAR 2027",
+                                    color = Color(0xFFFBBF24),
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.8.sp
+                                )
+                            }
+                            BuddyRobotAvatar(
+                                skinId = PersonalizationCatalog.NEW_YEAR_2027_THEME_ID,
+                                isExcited = true,
+                                level = state.rankInfo.level,
+                                modifier = Modifier.size(74.dp)
+                            )
+                            Text(
+                                text = "Midnight Gold 2027",
+                                color = Color(0xFFF8FAFC),
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                text = if (bundleUnlocked) "Owned permanently in your collection"
+                                    else "Available until 10 Jan 2027 · Keep forever once unlocked",
+                                color = Color(0xFFCBD5E1),
+                                fontSize = 11.5.sp
+                            )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color(0xFF161B2E))
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf(
+                                    "Midnight Gold dark theme & starfield wallpaper",
+                                    "Champagne Gold gradient accent",
+                                    "Neo-Glass luminous digital clock",
+                                    "Midnight Gold Study Buddy skin"
+                                ).forEach { item ->
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.CheckCircle,
+                                            contentDescription = null,
+                                            tint = Color(0xFFF59E0B),
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Text(
+                                            text = item,
+                                            color = Color(0xFFE2E8F0),
+                                            fontSize = 11.5.sp
+                                        )
+                                    }
+                                }
+                            }
+                            if (!bundleUnlocked) {
+                                Text(
+                                    text = "Your XP balance: ${state.spendableXp} XP",
+                                    color = Color(0xFFFDE68A),
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            if (nyBundleNotice != null) {
+                                Text(
+                                    text = nyBundleNotice!!,
+                                    color = Color(0xFFFB7185),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (bundleAvailable || bundleUnlocked) Color(0xFFF59E0B) else Color(0xFF334155),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        if (bundleUnlocked) {
+                                            onEquipNewYearBundle()
+                                            toastMessage = "Midnight Gold 2027 set equipped!"
+                                            nyBundleDialogOpen = false
+                                        } else {
+                                            when (
+                                                onUnlockCustomization(
+                                                    "look",
+                                                    PersonalizationCatalog.NEW_YEAR_2027_BUNDLE_ID,
+                                                    PersonalizationCatalog.NEW_YEAR_2027_COST_XP
+                                                )
+                                            ) {
+                                                "unlocked", "already_unlocked" -> {
+                                                    toastMessage = "Midnight Gold 2027 unlocked & equipped!"
+                                                    nyBundleDialogOpen = false
+                                                }
+                                                "insufficient_xp" -> {
+                                                    nyBundleNotice = "Need ${PersonalizationCatalog.NEW_YEAR_2027_COST_XP} XP to unlock this set."
+                                                }
+                                                "expired" -> {
+                                                    nyBundleNotice = "This limited-edition offer ended on 10 Jan 2027."
+                                                }
+                                            }
+                                        }
+                                    }
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(vertical = 12.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = when {
+                                            bundleUnlocked -> "Equip Full Set"
+                                            bundleAvailable -> "Unlock Set (${PersonalizationCatalog.NEW_YEAR_2027_COST_XP} XP)"
+                                            else -> "Offer Ended"
+                                        },
+                                        color = Color(0xFF07090F),
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                            }
+                            Text(
+                                text = strings.commonClose,
+                                color = Color(0xFF94A3B8),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { nyBundleDialogOpen = false }
+                                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
             // Full-screen pure Compose Canvas theme-aware splash (~2.6s)
             SplashScreen(
                 visible = showSplash,
@@ -1387,4 +1692,43 @@ fun StudyFlowAppRoot(
         }
     }
     }
+}
+
+/**
+ * Returns the nearest upcoming exam target occurring within 0..7 calendar days
+ * in the device's local timezone (midnight-to-midnight comparison avoids UTC/DST drift).
+ */
+private fun findNearestUpcomingExamAlert(
+    targets: List<com.mayank.studyflow.data.PlannerTarget>
+): Pair<com.mayank.studyflow.data.PlannerTarget, Int>? {
+    if (targets.isEmpty()) return null
+    val todayCal = Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+    val todayMs = todayCal.timeInMillis
+    return targets
+        .mapNotNull { target ->
+            val parts = target.examDateKey.trim().split("-")
+            if (parts.size != 3) return@mapNotNull null
+            val year = parts[0].toIntOrNull() ?: return@mapNotNull null
+            val month = parts[1].toIntOrNull() ?: return@mapNotNull null
+            val day = parts[2].toIntOrNull() ?: return@mapNotNull null
+            if (month !in 1..12 || day !in 1..31) return@mapNotNull null
+            val examCal = Calendar.getInstance().apply {
+                clear()
+                set(Calendar.YEAR, year)
+                set(Calendar.MONTH, month - 1)
+                set(Calendar.DAY_OF_MONTH, day)
+                set(Calendar.HOUR_OF_DAY, 0)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+            val diffDays = ((examCal.timeInMillis - todayMs) / 86_400_000.0).roundToInt()
+            if (diffDays in 0..7) target to diffDays else null
+        }
+        .minByOrNull { it.second }
 }
