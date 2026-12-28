@@ -2,43 +2,33 @@ name: Auto-Generate & Upload YouTube Shorts
 
 on:
   schedule:
-    - cron: '30 12 * * 2,5' # Every Tuesday & Friday at 6:00 PM IST
+    # Every Tuesday & Friday at 6:00 PM IST (12:30 UTC)
+    - cron: '30 12 * * 2,5'
   workflow_dispatch:
     inputs:
-      voice_language:
-        description: "Voiceover & caption language"
-        required: false
-        default: "hinglish"
-        type: choice
-        options:
-          - "hinglish"
-          - "hindi"
-          - "english_in"
-          - "english_us"
       app_name:
-        description: "App to promote"
-        required: false
-        default: "StudyFlow"
+        description: 'App to promote'
+        required: true
+        default: 'StudyFlow'
         type: choice
         options:
-          - "StudyFlow"
-          - "FocusLab"
+          - StudyFlow
+          - FocusLab
       privacy_status:
-        description: "YouTube upload privacy"
-        required: false
-        default: "private"
+        description: 'YouTube upload privacy'
+        required: true
+        default: 'private'
         type: choice
         options:
-          - "private"
-          - "unlisted"
-          - "public"
+          - private
+          - unlisted
+          - public
 
 permissions:
   contents: read
 
 jobs:
-  promo-short:
-    name: Render & Upload Viral Regain-Style Short (35-40s)
+  build-and-upload:
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -46,547 +36,378 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Python
+      - name: Set up Python 3.11
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: '3.11'
 
-      - name: Install FFmpeg, Fonts & Offline TTS
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core fonts-noto-core espeak-ng
+      - name: Install FFmpeg & Fonts
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-dejavu-core fonts-liberation
 
-      - name: Install Python packages
-        run: pip install --quiet pillow gtts google-api-python-client google-auth requests
+      - name: Install Python dependencies
+        run: |
+          pip install --quiet --upgrade pip
+          pip install --quiet google-genai edge-tts requests pillow \
+            google-api-python-client google-auth-oauthlib google-auth-httplib2
 
-      - name: Build 35-40s Viral Short (Zero-Gap Voice + Real Clips + Music/SFX)
+      - name: Generate Script, Realistic Voice, Mixed Video & Upload
         env:
-          VOICE_LANG: ${{ github.event.inputs.voice_language || 'hinglish' }}
-          APP_NAME: ${{ github.event.inputs.app_name || 'StudyFlow' }}
-          PRIVACY_STATUS: ${{ github.event.inputs.privacy_status || 'private' }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          # Optional upgrades (workflow still runs cleanly without them!)
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          ELEVENLABS_VOICE_ID: ${{ secrets.ELEVENLABS_VOICE_ID }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          APP_NAME: ${{ github.event.inputs.app_name || 'StudyFlow' }}
+          PRIVACY_STATUS: ${{ github.event.inputs.privacy_status || 'private' }}
+          PLAY_STORE_URL: 'https://play.google.com/store/apps/details?id=com.mayank.studyflow'
         run: |
-          python3 - << 'PYEOF'
-          import glob
-          import json
-          import math
-          import os
-          import random
-          import struct
-          import subprocess
-          import textwrap
-          import time
-          import wave
+          cat << 'EOF' > make_and_upload.py
+          import os, re, json, glob, math, random, subprocess, textwrap, shutil
           import requests
+          from pathlib import Path
           from PIL import Image, ImageDraw, ImageFont
-          from gtts import gTTS
+          from google import genai
           from google.oauth2.credentials import Credentials
-          from google.auth.transport.requests import Request
           from googleapiclient.discovery import build
           from googleapiclient.http import MediaFileUpload
 
-          VOICE_LANG = os.environ.get("VOICE_LANG", "hinglish").strip().lower()
-          APP_NAME = os.environ.get("APP_NAME", "StudyFlow").strip() or "StudyFlow"
-          PRIVACY_STATUS = os.environ.get("PRIVACY_STATUS", "private").strip() or "private"
-          GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
-          PEXELS_API_KEY = os.environ.get("PEXELS_API_KEY", "").strip()
-          YT_CLIENT_ID = os.environ.get("YT_CLIENT_ID", "").strip()
-          YT_CLIENT_SECRET = os.environ.get("YT_CLIENT_SECRET", "").strip()
-          YT_REFRESH_TOKEN = os.environ.get("YT_REFRESH_TOKEN", "").strip()
+          W, H = 1080, 1920
+          FPS = 30
+          OUT_DIR = Path("build_short")
+          OUT_DIR.mkdir(exist_ok=True)
+          SCENES_DIR = OUT_DIR / "scenes"
+          SCENES_DIR.mkdir(exist_ok=True)
 
-          PLAY_LINK = "https://play.google.com/store/apps/details?id=com.mayank.studyflow"
-          os.makedirs("build_promo", exist_ok=True)
+          APP_NAME = os.environ.get("APP_NAME", "StudyFlow")
+          PRIVACY = os.environ.get("PRIVACY_STATUS", "private")
+          PLAY_URL = os.environ.get("PLAY_STORE_URL", "")
+          GEMINI_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
+          ELEVEN_KEY = os.environ.get("ELEVENLABS_API_KEY", "").strip()
+          # Default ElevenLabs voice: "Adam" (punchy, realistic narrator) if not overridden
+          ELEVEN_VOICE = os.environ.get("ELEVENLABS_VOICE_ID", "").strip() or "pNInz6obpgDQGcFmaJgB"
+          PEXELS_KEY = os.environ.get("PEXELS_API_KEY", "").strip()
 
-          # 6-beat Regain-style 35-40s student creator scripts (Hook -> Pain -> Blocker -> Timer -> Insights -> CTA)
-          BUILT_IN_SCRIPTS = {
-              "hinglish": {
-                  "title": f"10 Min Break Bolke 2 Ghante Reels?! | {APP_NAME} #Shorts",
-                  "description": (
-                      f"JEE, NEET ya Boards ki taiyari kar rahe ho aur phone distraction ne pareshaan kar diya hai?\n"
-                      f"{APP_NAME} try karo — Pomodoro Timer, YouTube Shorts & Instagram Reels Blocker, Strict Mode aur Exam Planner sab ek hi free app mein!\n\n"
-                      f"Download {APP_NAME} on Google Play:\n{PLAY_LINK}\n\n"
-                      "#Shorts #StudyFlow #JEE #NEET #StudyMotivation #ReelsBlocker #StudentLife #Pomodoro"
-                  ),
-                  "comment": f"Aaj se apna focus wapas lo! {APP_NAME} free download karo Google Play se: {PLAY_LINK}",
-                  "tags": ["Shorts", "StudyFlow", "JEE", "NEET", "StudyMotivation", "ReelsBlocker", "Pomodoro", "Hinglish"],
-                  "beats": [
-                      {"visual": "human_distracted", "caption": "10 MIN BREAK = 2 GHANTE REELS?!", "voice": "Bhai sach batana, 10 minute ka break bolke 2 ghante Reels mein nikal jaate hain na?"},
-                      {"visual": "human_stressed", "caption": "SYLLABUS BAAKI HAI, TIME KHATAM", "voice": "Book khuli rehti hai, exam paas aa raha hai, aur dimaag bas scrolling mein atka rehta hai."},
-                      {"visual": "app_demo", "caption": "AUTO-BLOCK REELS & SHORTS", "voice": "Isi problem ke liye maine StudyFlow use karna shuru kiya. Ye YouTube Shorts aur Instagram Reels ko seedha block kar deta hai, lectures chalu rehte hain."},
-                      {"visual": "app_demo", "caption": "STRICT MODE = NO CHEATING", "voice": "Strict Mode on karo, Pomodoro timer lagao, aur koi bhi distracting app session khatam hone se pehle khulega hi nahi."},
-                      {"visual": "app_demo", "caption": "STREAKS, XP & LIVE STUDY ROOMS", "voice": "Saath mein daily study streak, consistency heatmap aur live focus rooms milte hain jahan students saath padhte hain."},
-                      {"visual": "human_studying", "caption": "DOWNLOAD STUDYFLOW FREE", "voice": "Apna time aur rank bachao. Description aur comment mein link hai, abhi Google Play se StudyFlow free download karo!"}
-                  ]
-              },
-              "hindi": {
-                  "title": f"पढ़ाई में मन नहीं लगता? रील्स ब्लॉक करो! | {APP_NAME} #Shorts",
-                  "description": (
-                      f"फोन की लत और रील्स स्क्रॉलिंग से परेशान हैं? {APP_NAME} के साथ गहरा फोकस पाएं।\n\n"
-                      f"Google Play से मुफ्त डाउनलोड करें:\n{PLAY_LINK}\n\n"
-                      "#Shorts #StudyFlow #JEE #NEET #StudyMotivation #Hindi #Pomodoro"
-                  ),
-                  "comment": f"आज ही अपना फोकस वापस पाएं! {APP_NAME} मुफ्त डाउनलोड करें: {PLAY_LINK}",
-                  "tags": ["Shorts", "StudyFlow", "Hindi", "JEE", "NEET", "StudyTips", "AppBlocker"],
-                  "beats": [
-                      {"visual": "human_distracted", "caption": "पढ़ाई छोड़ कर रील्स स्क्रॉल?", "voice": "क्या आप भी पांच मिनट का ब्रेक लेकर दो घंटे रील्स और शॉर्ट्स देखने लग जाते हैं?"},
-                      {"visual": "human_stressed", "caption": "परीक्षा पास है, ध्यान भटक रहा है", "voice": "किताब सामने खुली रहती है, लेकिन फोन की नोटिफिकेशन पूरा फोकस तोड़ देती है।"},
-                      {"visual": "app_demo", "caption": "रील्स और शॉर्ट्स ऑटो ब्लॉक", "voice": "इसीलिए स्टडीफ्लो इस्तेमाल करें। यह यूट्यूब शॉर्ट्स और इंस्टाग्राम रील्स को अपने आप ब्लॉक कर देता है।"},
-                      {"visual": "app_demo", "caption": "स्ट्रिक्ट मोड और पोमोडोरो टाइमर", "voice": "स्ट्रिक्ट मोड और पोमोडोरो टाइमर चालू करें, और पढ़ाई खत्म होने से पहले कोई भटकाने वाला ऐप नहीं खुलेगा।"},
-                      {"visual": "app_demo", "caption": "डेली स्ट्रीक और लाइव स्टडी रूम", "voice": "रोज़ की पढ़ाई का ग्राफ देखें, स्ट्रीक बनाएं और लाइव फोकस रूम में दोस्तों के साथ पढ़ें।"},
-                      {"visual": "human_studying", "caption": "अभी मुफ्त डाउनलोड करें", "voice": "अपना कीमती समय बचाएं। नीचे दिए लिंक से अभी गूगल प्ले पर स्टडीफ्लो मुफ्त डाउनलोड करें।"}
-                  ]
-              },
-              "english_in": {
-                  "title": f"How I Stopped Scrolling Reels While Studying | {APP_NAME} #Shorts",
-                  "description": (
-                      f"Stop losing 3 hours a day to Shorts & Reels. Lock in for JEE, NEET, or college exams with {APP_NAME}.\n\n"
-                      f"Download Free on Google Play:\n{PLAY_LINK}\n\n"
-                      "#Shorts #StudyFlow #JEE #NEET #Pomodoro #AppBlocker #StudyMotivation"
-                  ),
-                  "comment": f"Take back your study hours today! Download {APP_NAME} free on Google Play: {PLAY_LINK}",
-                  "tags": ["Shorts", "StudyFlow", "StudyMotivation", "AppBlocker", "Pomodoro", "JEE", "NEET"],
-                  "beats": [
-                      {"visual": "human_distracted", "caption": "5-MIN BREAK = 2 HOURS GONE", "voice": "Be honest, you say just a five minute break, and suddenly two hours disappear into Reels and Shorts."},
-                      {"visual": "human_stressed", "caption": "EXAMS CLOSER, FOCUS BROKEN", "voice": "Your textbook is open, exams are right around the corner, yet your brain keeps reaching for the phone."},
-                      {"visual": "app_demo", "caption": "BLOCK REELS, KEEP LECTURES", "voice": "That is why I switched to StudyFlow. It blocks YouTube Shorts and Instagram Reels automatically while keeping study lectures open."},
-                      {"visual": "app_demo", "caption": "STRICT MODE + POMODORO", "voice": "Turn on Strict Mode with a clean Pomodoro timer, and distracting apps stay locked until your focus session ends."},
-                      {"visual": "app_demo", "caption": "HEATMAPS, XP & LIVE ROOMS", "voice": "Track your daily streaks, consistency heatmap, and focus live with other serious students in study rooms."},
-                      {"visual": "human_studying", "caption": "GET STUDYFLOW FREE", "voice": "Protect your rank and your time. Tap the Google Play link in the description or comments to download StudyFlow free right now."}
-                  ]
-              }
-          }
-          BUILT_IN_SCRIPTS["english_us"] = BUILT_IN_SCRIPTS["english_in"]
+          FONT_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+          if not Path(FONT_BOLD).exists():
+              FONT_BOLD = "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
 
+          def run_cmd(cmd):
+              print(">", " ".join(str(c) for c in cmd))
+              res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+              if res.returncode != 0:
+                  print("STDERR:", res.stderr[-1500:])
+                  raise RuntimeError(f"Command failed: {cmd[0]}")
+              return res
 
-          def generate_script():
-              fallback = BUILT_IN_SCRIPTS.get(VOICE_LANG, BUILT_IN_SCRIPTS["hinglish"])
-              if not GEMINI_API_KEY:
-                  return fallback
-
-              lang_instruction = {
-                  "hinglish": "Natural energetic Indian student Hinglish (Hindi written cleanly in Latin script like 'Bhai, 10 min break bolke...'). Keep captions crisp uppercase Hinglish (3-6 words).",
-                  "hindi": "Natural energetic Indian student Hindi in Devanagari script. Keep captions short (3-5 words).",
-                  "english_in": "Natural energetic Indian student English (relatable for JEE/NEET/college students). Keep captions bold uppercase (3-5 words).",
-                  "english_us": "Natural energetic US/global student English (relatable for SAT/university/deep work). Keep captions bold uppercase (3-5 words).",
-              }.get(VOICE_LANG, "Natural Hinglish.")
-
-              prompt = f"""Write a viral, fast-paced 35-40 second Regain-style student YouTube Shorts script for the Android app '{APP_NAME}'.
-          Language style: {lang_instruction}
-          Play Store link: {PLAY_LINK}
-          Return ONLY valid JSON (no markdown fences):
-          {{
-            "title": "High-CTR title under 85 chars ending with #Shorts",
-            "description": "Engaging 3-5 line description with {PLAY_LINK} and 6 hashtags including #Shorts",
-            "comment": "Punchy 1-2 sentence pinned-style comment with {PLAY_LINK}",
-            "tags": ["Shorts", "StudyFlow", "StudyMotivation", "AppBlocker", "Pomodoro", "StudentLife"],
-            "beats": [
-              {{"visual": "human_distracted", "caption": "3-6 WORD HOOK", "voice": "14-18 words punchy spoken hook"}},
-              {{"visual": "human_stressed", "caption": "3-6 WORD PAIN", "voice": "14-18 words exam/distraction struggle"}},
-              {{"visual": "app_demo", "caption": "3-6 WORD BLOCKER", "voice": "15-20 words showing StudyFlow Reels & Shorts blocker"}},
-              {{"visual": "app_demo", "caption": "3-6 WORD STRICT MODE", "voice": "15-20 words showing Pomodoro + Strict Mode lock"}},
-              {{"visual": "app_demo", "caption": "3-6 WORD INSIGHTS", "voice": "14-18 words showing streaks, heatmap & live study rooms"}},
-              {{"visual": "human_studying", "caption": "DOWNLOAD STUDYFLOW FREE", "voice": "14-18 words strong CTA pointing to link in description & comments"}}
-            ]
-          }}"""
-
-              models_to_try = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.0-flash-lite", "gemini-1.5-flash"]
+          def probe_duration(path):
+              r = subprocess.run(
+                  ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                   "-of", "default=noprint_wrappers=1:nokey=1", str(path)],
+                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+              )
               try:
-                  r = requests.get(f"https://generativelanguage.googleapis.com/v1beta/models?key={GEMINI_API_KEY}", timeout=12)
-                  if r.ok:
-                      found = [
-                          m["name"].replace("models/", "")
-                          for m in r.json().get("models", [])
-                          if "generateContent" in m.get("supportedGenerationMethods", []) and "flash" in m.get("name", "").lower()
-                      ]
-                      if found:
-                          models_to_try = found[:4] + models_to_try
+                  return float(r.stdout.strip())
               except Exception:
-                  pass
+                  return 25.0
 
-              payload = {
-                  "contents": [{"parts": [{"text": prompt}]}],
-                  "generationConfig": {"responseMimeType": "application/json", "temperature": 0.95}
-              }
+          # 1. Generate Fresh Script & Scene Plan with Gemini
+          def generate_plan():
+              prompt = f"""
+              Create a viral, high-retention 30-second vertical YouTube Short script promoting the Android study app "{APP_NAME}" (Pomodoro timer, app blocker, Reels/Shorts blocker, exam planner, insights).
+              Target audience: students (JEE/NEET/college/school) struggling with phone addiction and procrastination.
+              Return ONLY valid JSON with this exact schema:
+              {{
+                "title": "Punchy title under 60 chars with 1 emoji #Shorts",
+                "hook_banner": "SHORT HOOK (max 5 words, ALL CAPS)",
+                "description": "Engaging SEO description (2-3 lines + hashtags including #StudyFlow #Shorts #StudyTips)",
+                "comment": "Friendly pinned comment encouraging them to try it and asking a question",
+                "scenes": [
+                  {{
+                    "narration": "One punchy spoken sentence (8-16 words).",
+                    "caption": "BOLD SHORT CAPTION (3-6 words)",
+                    "stock_query": "short pexels video search like 'stressed student phone night' or 'focused student desk'",
+                    "prefer_app": false
+                  }}
+                ]
+              }}
+              Include exactly 5 scenes. Scenes 1-2 should show the student problem (prefer_app: false). Scenes 3-5 should showcase the app solution (prefer_app: true).
+              """
+              client = genai.Client(api_key=GEMINI_KEY)
+              resp = client.models.generate_content(model="gemini-2.5-flash", contents=prompt)
+              raw = resp.text.strip()
+              raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.I)
+              data = json.loads(raw)
+              return data
 
-              for m in dict.fromkeys(models_to_try):
+          # 2. Realistic Voiceover (ElevenLabs first, edge-tts fallback)
+          def synthesize_voice(text, out_mp3):
+              if ELEVEN_KEY:
                   try:
-                      resp = requests.post(
-                          f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent?key={GEMINI_API_KEY}",
-                          json=payload, timeout=25
-                      )
-                      if not resp.ok:
-                          continue
-                      txt = resp.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
-                      if txt.startswith("```"):
-                          txt = txt.strip("`").replace("json\n", "", 1).strip()
-                      data = json.loads(txt)
-                      assert len(data.get("beats", [])) == 6
-                      if PLAY_LINK not in data.get("description", ""):
-                          data["description"] = f"{data.get('description', '').strip()}\n\nDownload {APP_NAME}: {PLAY_LINK}"
-                      if PLAY_LINK not in data.get("comment", ""):
-                          data["comment"] = f"Download {APP_NAME} free on Google Play: {PLAY_LINK}"
-                      print(f"Generated 6-beat viral script via {m} ({VOICE_LANG})")
-                      return data
-                  except Exception:
-                      continue
-              print(f"Using built-in 6-beat viral script ({VOICE_LANG})")
-              return fallback
+                      url = f"https://api.elevenlabs.io/v1/text-to-speech/{ELEVEN_VOICE}"
+                      headers = {
+                          "xi-api-key": ELEVEN_KEY,
+                          "Content-Type": "application/json",
+                          "Accept": "audio/mpeg",
+                      }
+                      payload = {
+                          "text": text,
+                          "model_id": "eleven_multilingual_v2",
+                          "voice_settings": {"stability": 0.45, "similarity_boost": 0.8, "style": 0.35}
+                      }
+                      r = requests.post(url, json=payload, headers=headers, timeout=45)
+                      if r.status_code == 200 and len(r.content) > 2000:
+                          out_mp3.write_bytes(r.content)
+                          print("Voice generated via ElevenLabs.")
+                          return
+                      print("ElevenLabs fallback triggered:", r.status_code, r.text[:200])
+                  except Exception as e:
+                      print("ElevenLabs error:", e)
 
+              # Crisp neural fallback
+              run_cmd([
+                  "edge-tts",
+                  "--voice", "en-IN-PrabhatNeural",
+                  "--rate=+6%",
+                  "--text", text,
+                  "--write-media", str(out_mp3)
+              ])
+              print("Voice generated via edge-tts fallback.")
 
-          def fetch_pexels_human_clip(query, out_mp4):
-              if not PEXELS_API_KEY:
-                  return None
+          # 3. Fetch vertical stock video from Pexels (if key provided)
+          def fetch_pexels_video(query, out_mp4):
+              if not PEXELS_KEY:
+                  return False
               try:
                   r = requests.get(
                       "https://api.pexels.com/videos/search",
-                      headers={"Authorization": PEXELS_API_KEY},
-                      params={"query": query, "orientation": "portrait", "per_page": 6},
-                      timeout=15
+                      headers={"Authorization": PEXELS_KEY},
+                      params={"query": query, "orientation": "portrait", "per_page": 6, "size": "medium"},
+                      timeout=20
                   )
-                  if not r.ok:
-                      return None
+                  if r.status_code != 200:
+                      return False
                   videos = r.json().get("videos", [])
                   random.shuffle(videos)
                   for v in videos:
-                      for vf in v.get("video_files", []):
-                          if vf.get("file_type") == "video/mp4" and vf.get("width", 0) >= 720:
-                              vid_data = requests.get(vf["link"], timeout=30)
-                              if vid_data.ok:
-                                  with open(out_mp4, "wb") as f:
-                                      f.write(vid_data.content)
-                                  return out_mp4
+                      files = [f for f in v.get("video_files", []) if f.get("file_type") == "video/mp4" and f.get("height", 0) >= 720]
+                      files.sort(key=lambda x: abs(x.get("width", 1080) - 1080))
+                      if files:
+                          link = files[0]["link"]
+                          vr = requests.get(link, timeout=60, stream=True)
+                          if vr.status_code == 200:
+                              with open(out_mp4, "wb") as f:
+                                  for chunk in vr.iter_content(chunk_size=1024 * 256):
+                                      f.write(chunk)
+                              if out_mp4.stat().st_size > 50_000:
+                                  return True
               except Exception as e:
-                  print(f"Pexels fetch skipped ({e})")
-              return None
+                  print("Pexels fetch error:", e)
+              return False
 
+          # 4. Rich Gradient Fallback Frame (Guaranteed Non-Black!)
+          def create_styled_card(out_png, headline, subline, accent=(225, 29, 72)):
+              img = Image.new("RGB", (W, H), (14, 17, 26))
+              draw = ImageDraw.Draw(img)
+              for y in range(H):
+                  t = y / H
+                  r = int(14 + (32 - 14) * t + 28 * math.sin(t * math.pi))
+                  g = int(17 + (22 - 17) * t)
+                  b = int(28 + (54 - 28) * t)
+                  draw.line([(0, y), (W, y)], fill=(min(255, r), min(255, g), min(255, b)))
 
-          def synth_zero_gap_voice(text, out_wav):
-              raw_mp3 = out_wav + ".raw.mp3"
-              tts_cfg = {
-                  "hinglish": ("hi", "co.in", 1.18),
-                  "hindi": ("hi", "co.in", 1.16),
-                  "english_in": ("en", "co.in", 1.16),
-                  "english_us": ("en", "com", 1.16),
-              }.get(VOICE_LANG, ("hi", "co.in", 1.18))
-              lang, tld, tempo = tts_cfg
-
-              try:
-                  gTTS(text=text, lang=lang, tld=tld, slow=False).save(raw_mp3)
-                  # Trim dead silence at start & end + crisp creator tempo so ZERO gaps exist between beats!
-                  af = f"atempo={tempo},silenceremove=start_periods=1:start_silence=0.05:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_silence=0.05:start_threshold=-45dB,areverse,loudnorm=I=-15:TP=-1.5:LRA=9"
-                  subprocess.run(
-                      ["ffmpeg", "-y", "-i", raw_mp3, "-af", af, "-ar", "44100", "-ac", "2", out_wav],
-                      check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-                  )
-                  return
-              except Exception as e:
-                  print(f"gTTS fallback ({e})")
-
-              try:
-                  subprocess.run(["espeak-ng", "-s", "175", "-w", out_wav, text], check=True)
-                  return
-              except Exception:
-                  subprocess.run(
-                      ["ffmpeg", "-y", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", "5.5", out_wav],
-                      check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-                  )
-
-
-          def generate_energetic_beat_wav(total_sec, out_wav):
-              # Clean synthesized rhythmic focus/phonk-style subtle beat + transition pops (100% copyright-free!)
-              sr = 44100
-              n = int(total_sec * sr)
-              bpm = 112.0
-              beat_len = sr * 60.0 / bpm
-              with wave.open(out_wav, "wb") as wf:
-                  wf.setnchannels(2)
-                  wf.setsampwidth(2)
-                  wf.setframerate(sr)
-                  chunk = bytearray()
-                  for i in range(n):
-                      t = i / sr
-                      pos = i % beat_len
-                      bt = pos / sr
-                      # Soft punchy kick on beat + subtle warm bass progression
-                      kick = math.sin(2 * math.pi * (55 + 75 * math.exp(-bt * 24)) * bt) * math.exp(-bt * 11) * 0.42
-                      chord_idx = int((t // 4.0) % 4)
-                      bass_freq = [110.0, 98.0, 87.31, 82.41][chord_idx]
-                      pad = (math.sin(2 * math.pi * bass_freq * t) * 0.16 + math.sin(2 * math.pi * bass_freq * 1.5 * t) * 0.08)
-                      # Subtle hi-hat tick on half-beats
-                      half_bt = (i % (beat_len / 2)) / sr
-                      hat = (((i * 1103515245 + 12345) & 0xFFFF) / 32768.0 - 1.0) * math.exp(-half_bt * 65) * 0.05
-                      val = max(-0.95, min(0.95, (kick + pad + hat) * 0.55))
-                      s = int(val * 32767)
-                      chunk += struct.pack("<hh", s, s)
-                      if len(chunk) >= 65536:
-                          wf.writeframes(chunk)
-                          chunk.clear()
-                  if chunk:
-                      wf.writeframes(chunk)
-
-
-          def get_duration(path):
-              r = subprocess.run(
-                  ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", path],
-                  capture_output=True, text=True, check=True
-              )
-              return max(2.2, float(r.stdout.strip()))
-
-
-          def load_font(size):
-              for p in [
-                  "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf",
-                  "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-              ]:
-                  if VOICE_LANG == "hindi" and "Devanagari" in p and os.path.exists(p):
-                      return ImageFont.truetype(p, size)
-              for p in [
-                  "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-                  "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
-              ]:
-                  if os.path.exists(p):
-                      return ImageFont.truetype(p, size)
-              return ImageFont.load_default()
-
-
-          def render_caption_overlay(beat_idx, caption, is_app_demo, out_png):
-              W, H = 1080, 1920
-              img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+              # Soft glowing center orb
+              orb = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+              od = ImageDraw.Draw(orb)
+              for rad in range(380, 40, -25):
+                  alpha = int(14 * (1 - rad / 380))
+                  od.ellipse([W//2 - rad, H//2 - rad - 40, W//2 + rad, H//2 + rad - 40],
+                             fill=(accent[0], accent[1], accent[2], alpha))
+              img = Image.alpha_composite(img.convert("RGBA"), orb).convert("RGB")
               draw = ImageDraw.Draw(img)
 
-              # Subtle top & bottom dark vignette for viral readability
-              for y in range(360):
-                  a = int(190 * (1 - y / 360))
-                  draw.line([(0, y), (W, y)], fill=(8, 9, 14, a))
-              for y in range(H - 520, H):
-                  a = int(215 * ((y - (H - 520)) / 520))
-                  draw.line([(0, y), (W, y)], fill=(8, 9, 14, a))
+              # Clean rounded card in center
+              draw.rounded_rectangle([90, 520, W-90, 1280], radius=44,
+                                     fill=(24, 28, 42), outline=accent, width=4)
+              f_big = ImageFont.truetype(FONT_BOLD, 74)
+              f_sub = ImageFont.truetype(FONT_BOLD, 42)
+              wrapped = textwrap.wrap(headline, width=14)
+              y_pos = 760 - len(wrapped) * 44
+              for line in wrapped:
+                  bbox = draw.textbbox((0, 0), line, font=f_big)
+                  tw = bbox[2] - bbox[0]
+                  draw.text(((W - tw)//2, y_pos), line, font=f_big, fill=(255, 255, 255))
+                  y_pos += 92
+              sw = textwrap.wrap(subline, width=26)
+              sy = y_pos + 36
+              for sline in sw:
+                  bbox = draw.textbbox((0, 0), sline, font=f_sub)
+                  tw = bbox[2] - bbox[0]
+                  draw.text(((W - tw)//2, sy), sline, font=f_sub, fill=(255, 198, 70))
+                  sy += 56
+              img.save(out_png)
 
-              # Top viral progress bar across 6 beats
-              bar_w = (W - 120) // 6 - 10
-              for i in range(6):
-                  x0 = 60 + i * (bar_w + 10)
-                  col = (225, 29, 72, 255) if i <= beat_idx else (255, 255, 255, 90)
-                  draw.rounded_rectangle([x0, 56, x0 + bar_w, 68], radius=6, fill=col)
+          def escape_drawtext(s):
+              return s.replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'").replace("%", "\\%")
 
-              # Optional glowing phone border when showing real app screen recording
-              if is_app_demo:
-                  draw.rounded_rectangle([140, 220, 940, 1520], radius=48, outline=(225, 29, 72, 240), width=10)
+          # 5. Gather user assets
+          app_videos = sorted(glob.glob("promo_assets/*.mp4") + glob.glob("promo_assets/*.mov"))
+          app_images = sorted(glob.glob("promo_assets/*.png") + glob.glob("promo_assets/*.jpg") + glob.glob("promo_assets/*.jpeg"))
+          music_files = sorted(glob.glob("promo_assets/music/*.mp3") + glob.glob("promo_assets/music/*.m4a"))
+          random.shuffle(app_videos)
+          random.shuffle(app_images)
 
-              # Bold viral pop-in caption pill in lower-third safe zone
-              cap_font = load_font(66)
-              lines = textwrap.wrap(caption, width=18)[:2]
-              box_h = len(lines) * 86 + 44
-              y0 = H - 390 - box_h // 2
-              draw.rounded_rectangle([64, y0, W - 64, y0 + box_h], radius=28, fill=(14, 15, 22, 210), outline=(225, 29, 72, 230), width=4)
-              cy = y0 + 22
-              for line in lines:
-                  tw = draw.textlength(line, font=cap_font)
-                  tx = (W - tw) / 2
-                  # Crisp shadow + white text
-                  draw.text((tx + 3, cy + 3), line, fill=(0, 0, 0, 220), font=cap_font)
-                  draw.text((tx, cy), line, fill=(255, 255, 255, 255), font=cap_font)
-                  cy += 86
+          plan = generate_plan()
+          print("PLAN:", json.dumps(plan, indent=2))
 
-              # Bottom Play Store badge
-              cta_font = load_font(38)
-              cta = f"Download {APP_NAME}  •  Google Play"
-              ctw = draw.textlength(cta, font=cta_font)
-              draw.rounded_rectangle([(W - ctw) / 2 - 36, H - 150, (W + ctw) / 2 + 36, H - 76], radius=37, fill=(225, 29, 72, 245))
-              draw.text(((W - ctw) / 2, H - 135), cta, fill=(255, 255, 255, 255), font=cta_font)
+          scene_files = []
+          for idx, sc in enumerate(plan["scenes"]):
+              voice_mp3 = SCENES_DIR / f"voice_{idx}.mp3"
+              synthesize_voice(sc["narration"], voice_mp3)
+              dur = max(3.5, probe_duration(voice_mp3) + 0.35)
 
-              img.save(out_png, "PNG")
+              raw_vid = None
+              raw_img = None
 
-
-          def build_viral_short(script):
-              # Discover real user recordings & human clips (prefer real MP4 videos over static images!)
-              app_videos = sorted(
-                  glob.glob("promo_assets/app/*.mp4") + glob.glob("promo_assets/app/*.mov") +
-                  glob.glob("promo_assets/*.mp4") + glob.glob("promo_assets/*.mov")
-              )
-              human_videos = sorted(glob.glob("promo_assets/human/*.mp4") + glob.glob("promo_assets/human/*.mov"))
-              music_files = sorted(glob.glob("promo_assets/music/*.mp3") + glob.glob("promo_assets/music/*.wav"))
-              fallback_imgs = sorted(glob.glob("promo_assets/*.png") + glob.glob("promo_assets/*.jpg"))
-
-              # Auto-fetch real student stock videos from Pexels if PEXELS_API_KEY is set and no local human clips exist
-              pexels_cache = {}
-              if not human_videos and PEXELS_API_KEY:
-                  for key, q in [
-                      ("human_distracted", "student looking at smartphone desk"),
-                      ("human_stressed", "tired student studying books desk"),
-                      ("human_studying", "focused student writing notebook desk"),
-                  ]:
-                      p = fetch_pexels_human_clip(q, f"build_promo/{key}.mp4")
-                      if p:
-                          pexels_cache[key] = p
-
-              seg_paths = []
-              voice_paths = []
-              app_seek_offset = 0.0
-
-              for i, beat in enumerate(script["beats"]):
-                  wav_path = f"build_promo/voice_{i}.wav"
-                  ov_png = f"build_promo/ov_{i}.png"
-                  seg_mp4 = f"build_promo/seg_{i}.mp4"
-
-                  synth_zero_gap_voice(beat["voice"], wav_path)
-                  dur = get_duration(wav_path)
-                  voice_paths.append(wav_path)
-
-                  vis_type = beat.get("visual", "app_demo")
-                  is_app = (vis_type == "app_demo")
-                  render_caption_overlay(i, beat["caption"], is_app and bool(app_videos), ov_png)
-
-                  src_vid = None
-                  seek_start = 0.0
-                  if is_app and app_videos:
-                      src_vid = app_videos[i % len(app_videos)]
-                      v_dur = get_duration(src_vid)
-                      seek_start = app_seek_offset % max(1.0, v_dur - dur) if v_dur > dur + 1.0 else 0.0
-                      app_seek_offset += dur
-                  elif not is_app and human_videos:
-                      src_vid = human_videos[i % len(human_videos)]
-                  elif not is_app and vis_type in pexels_cache:
-                      src_vid = pexels_cache[vis_type]
-                  elif app_videos:
-                      src_vid = app_videos[i % len(app_videos)]
-
-                  if src_vid:
-                      if is_app:
-                          # Blurred dynamic background + sharp glowing phone frame showing real app screen recording
-                          fc = (
-                              "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=26:6,eq=brightness=-0.22[bg];"
-                              "[0:v]scale=780:1280:force_original_aspect_ratio=decrease,pad=780:1280:(ow-iw)/2:(oh-ih)/2:color=#0e0f16[fg];"
-                              "[bg][fg]overlay=(W-w)/2:230[comp];"
-                              "[comp][1:v]overlay=0:0,format=yuv420p[vout]"
-                          )
-                      else:
-                          # Full-bleed vertical human footage with subtle punchy contrast + caption overlay
-                          fc = (
-                              "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,eq=contrast=1.06:saturation=1.12[base];"
-                              "[base][1:v]overlay=0:0,format=yuv420p[vout]"
-                          )
-                      subprocess.run([
-                          "ffmpeg", "-y",
-                          "-ss", f"{seek_start:.2f}", "-stream_loop", "-1", "-t", f"{dur:.2f}", "-i", src_vid,
-                          "-loop", "1", "-t", f"{dur:.2f}", "-i", ov_png,
-                          "-filter_complex", fc, "-map", "[vout]",
-                          "-c:v", "libx264", "-r", "30", "-pix_fmt", "yuv420p", "-an", seg_mp4
-                      ], check=True)
+              if sc.get("prefer_app") and (app_videos or app_images):
+                  if app_videos:
+                      raw_vid = Path(app_videos[idx % len(app_videos)])
                   else:
-                      # Dynamic zoom fallback if no MP4 clips uploaded yet
-                      base_img = f"build_promo/bg_{i}.png"
-                      bg = Image.new("RGBA", (1080, 1920), (16, 14, 24, 255))
-                      if fallback_imgs:
-                          sh = Image.open(fallback_imgs[i % len(fallback_imgs)]).convert("RGBA")
-                          sh.thumbnail((760, 1200), Image.Resampling.LANCZOS)
-                          bg.alpha_composite(sh, ((1080 - sh.width) // 2, 260))
-                      ov = Image.open(ov_png).convert("RGBA")
-                      bg.alpha_composite(ov, (0, 0))
-                      bg.convert("RGB").save(base_img, "PNG")
-                      frames = int(dur * 30)
-                      vf = f"zoompan=z='min(zoom+0.0014,1.12)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s=1080x1920:fps=30,format=yuv420p"
-                      subprocess.run([
-                          "ffmpeg", "-y", "-i", base_img, "-vf", vf,
-                          "-c:v", "libx264", "-r", "30", "-pix_fmt", "yuv420p", "-an", seg_mp4
-                      ], check=True)
-                  seg_paths.append(seg_mp4)
-
-              # Concatenate video & zero-gap voice tracks cleanly
-              with open("build_promo/vlist.txt", "w") as f:
-                  for p in seg_paths:
-                      f.write(f"file '{os.path.abspath(p)}'\n")
-              with open("build_promo/alist.txt", "w") as f:
-                  for p in voice_paths:
-                      f.write(f"file '{os.path.abspath(p)}'\n")
-
-              subprocess.run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", "build_promo/vlist.txt", "-c", "copy", "build_promo/video_only.mp4"], check=True)
-              subprocess.run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", "build_promo/alist.txt", "-c", "copy", "build_promo/voice_full.wav"], check=True)
-
-              total_dur = get_duration("build_promo/voice_full.wav")
-              print(f"Total tightly-paced duration: {total_dur:.1f}s")
-
-              # Mix background music (custom MP3 from promo_assets/music/ OR built-in copyright-free beat) ducked under voice
-              if music_files:
-                  bgm_path = random.choice(music_files)
-                  print(f"Mixing custom music track: {bgm_path}")
+                      raw_img = Path(app_images[idx % len(app_images)])
               else:
-                  bgm_path = "build_promo/beat.wav"
-                  generate_energetic_beat_wav(total_dur + 1.0, bgm_path)
+                  dl = SCENES_DIR / f"pexels_{idx}.mp4"
+                  if fetch_pexels_video(sc.get("stock_query", "student studying"), dl):
+                      raw_vid = dl
+                  elif app_videos:
+                      raw_vid = Path(app_videos[idx % len(app_videos)])
+                  elif app_images:
+                      raw_img = Path(app_images[idx % len(app_images)])
 
-              final_mp4 = "build_promo/short_promo.mp4"
-              subprocess.run([
+              if raw_vid is None and raw_img is None:
+                  raw_img = SCENES_DIR / f"card_{idx}.png"
+                  create_styled_card(raw_img, sc.get("caption", APP_NAME), plan.get("hook_banner", ""))
+
+              hook_txt = escape_drawtext(plan.get("hook_banner", "STOP SCROLLING"))
+              cap_txt = escape_drawtext(sc.get("caption", ""))
+              cta_txt = escape_drawtext(f"Download {APP_NAME} on Play Store")
+              out_scene = SCENES_DIR / f"scene_{idx}.mp4"
+
+              # Build filter ensuring FULL 1080x1920 non-black canvas + smooth zoom + crisp captions
+              if raw_vid is not None:
+                  vf = (
+                      f"[0:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},boxblur=25:5[bg];"
+                      f"[0:v]scale={W-110}:{H-420}:force_original_aspect_ratio=decrease[fg];"
+                      f"[bg][fg]overlay=(W-w)/2:(H-h)/2:format=auto,"
+                      f"drawbox=x=0:y=0:w={W}:h=210:color=black@0.45:t=fill,"
+                      f"drawbox=x=60:y=1530:w={W-120}:h=130:color=black@0.65:t=fill,"
+                      f"drawtext=fontfile={FONT_BOLD}:text='{hook_txt}':fontcolor=white:fontsize=52:x=(w-text_w)/2:y=95:borderw=4:bordercolor=black,"
+                      f"drawtext=fontfile={FONT_BOLD}:text='{cap_txt}':fontcolor=#FFD166:fontsize=56:x=(w-text_w)/2:y=1568:borderw=4:bordercolor=black,"
+                      f"drawtext=fontfile={FONT_BOLD}:text='{cta_txt}':fontcolor=white:fontsize=36:x=(w-text_w)/2:y=1760:borderw=3:bordercolor=black,"
+                      f"fade=t=in:st=0:d=0.35,fade=t=out:st={max(0.5, dur-0.35):.2f}:d=0.35,"
+                      f"fps={FPS},format=yuv420p[vout]"
+                  )
+                  cmd = [
+                      "ffmpeg", "-y",
+                      "-stream_loop", "-1", "-i", str(raw_vid),
+                      "-i", str(voice_mp3),
+                      "-t", f"{dur:.2f}",
+                      "-filter_complex", vf,
+                      "-map", "[vout]", "-map", "1:a",
+                      "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
+                      "-c:a", "aac", "-b:a", "192k", "-ar", "44100",
+                      "-shortest", str(out_scene)
+                  ]
+              else:
+                  # Image with smooth Ken Burns zoompan
+                  frames = int(dur * FPS)
+                  vf = (
+                      f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
+                      f"zoompan=z='min(zoom+0.0012,1.12)':d={frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={W}x{H}:fps={FPS},"
+                      f"drawbox=x=0:y=0:w={W}:h=210:color=black@0.45:t=fill,"
+                      f"drawbox=x=60:y=1530:w={W-120}:h=130:color=black@0.65:t=fill,"
+                      f"drawtext=fontfile={FONT_BOLD}:text='{hook_txt}':fontcolor=white:fontsize=52:x=(w-text_w)/2:y=95:borderw=4:bordercolor=black,"
+                      f"drawtext=fontfile={FONT_BOLD}:text='{cap_txt}':fontcolor=#FFD166:fontsize=56:x=(w-text_w)/2:y=1568:borderw=4:bordercolor=black,"
+                      f"drawtext=fontfile={FONT_BOLD}:text='{cta_txt}':fontcolor=white:fontsize=36:x=(w-text_w)/2:y=1760:borderw=3:bordercolor=black,"
+                      f"fade=t=in:st=0:d=0.35,fade=t=out:st={max(0.5, dur-0.35):.2f}:d=0.35,"
+                      f"format=yuv420p"
+                  )
+                  cmd = [
+                      "ffmpeg", "-y",
+                      "-loop", "1", "-i", str(raw_img),
+                      "-i", str(voice_mp3),
+                      "-t", f"{dur:.2f}",
+                      "-vf", vf,
+                      "-map", "0:v", "-map", "1:a",
+                      "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
+                      "-c:a", "aac", "-b:a", "192k", "-ar", "44100",
+                      "-shortest", str(out_scene)
+                  ]
+
+              run_cmd(cmd)
+              scene_files.append(out_scene)
+
+          # 6. Concat all scenes
+          concat_list = OUT_DIR / "concat.txt"
+          concat_list.write_text("\n".join(f"file '{p.resolve()}'" for p in scene_files))
+          merged = OUT_DIR / "merged.mp4"
+          run_cmd(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(concat_list), "-c", "copy", str(merged)])
+
+          # 7. Mix Trending Background Music (if available in promo_assets/music/)
+          final_mp4 = OUT_DIR / "short_promo.mp4"
+          if music_files:
+              bgm = random.choice(music_files)
+              total_dur = probe_duration(merged)
+              fade_st = max(0.5, total_dur - 1.5)
+              run_cmd([
                   "ffmpeg", "-y",
-                  "-i", "build_promo/video_only.mp4",
-                  "-i", "build_promo/voice_full.wav",
-                  "-stream_loop", "-1", "-i", bgm_path,
-                  "-filter_complex", "[1:a]volume=1.15[v];[2:a]volume=0.22,afade=t=in:st=0:d=0.6,afade=t=out:st=" + f"{max(0.5, total_dur - 1.2):.2f}:d=1.2[m];[v][m]amix=inputs=2:duration=first:dropout_transition=2[aout]",
+                  "-i", str(merged),
+                  "-stream_loop", "-1", "-i", str(bgm),
+                  "-t", f"{total_dur:.2f}",
+                  "-filter_complex",
+                  f"[1:a]volume=0.12,afade=t=out:st={fade_st:.2f}:d=1.5[bgm];[0:a][bgm]amix=inputs=2:duration=first:dropout_transition=2[aout]",
                   "-map", "0:v", "-map", "[aout]",
-                  "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
-                  "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-shortest", final_mp4
-              ], check=True)
-              print(f"Rendered viral 35-40s Short: {final_mp4}")
-              return final_mp4
+                  "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+                  str(final_mp4)
+              ])
+          else:
+              shutil.copy2(merged, final_mp4)
 
+          print("Final Short ready:", final_mp4, f"({final_mp4.stat().st_size / 1_000_000:.2f} MB)")
 
-          def upload_to_youtube(mp4_path, script):
-              if not (YT_CLIENT_ID and YT_CLIENT_SECRET and YT_REFRESH_TOKEN):
-                  print("YouTube secrets missing - MP4 saved as artifact.")
-                  return
+          # 8. Upload to YouTube + Auto Comment
+          creds = Credentials(
+              token=None,
+              refresh_token=os.environ["YT_REFRESH_TOKEN"],
+              token_uri="https://oauth2.googleapis.com/token",
+              client_id=os.environ["YT_CLIENT_ID"],
+              client_secret=os.environ["YT_CLIENT_SECRET"],
+          )
+          yt = build("youtube", "v3", credentials=creds)
 
-              creds = Credentials(
-                  token=None,
-                  refresh_token=YT_REFRESH_TOKEN,
-                  token_uri="https://oauth2.googleapis.com/token",
-                  client_id=YT_CLIENT_ID,
-                  client_secret=YT_CLIENT_SECRET,
-              )
-              creds.refresh(Request())
-              youtube = build("youtube", "v3", credentials=creds)
-
-              body = {
+          desc = f"{plan['description']}\n\n📲 Download {APP_NAME} on Google Play:\n{PLAY_URL}\n\n#Shorts #{APP_NAME} #StudyMotivation #JEE #NEET"
+          media = MediaFileUpload(str(final_mp4), chunksize=-1, resumable=True, mimetype="video/mp4")
+          req = yt.videos().insert(
+              part="snippet,status",
+              body={
                   "snippet": {
-                      "title": script["title"][:95],
-                      "description": script["description"][:4900],
-                      "tags": script.get("tags", ["Shorts", "StudyFlow"])[:12],
-                      "categoryId": "27",
+                      "title": plan["title"][:95],
+                      "description": desc,
+                      "tags": [APP_NAME, "StudyTimer", "AppBlocker", "ReelsBlocker", "StudyTips", "Shorts"],
+                      "categoryId": "27"
                   },
                   "status": {
-                      "privacyStatus": PRIVACY_STATUS,
-                      "selfDeclaredMadeForKids": False,
-                  },
-              }
-              media = MediaFileUpload(mp4_path, mimetype="video/mp4", resumable=True)
-              resp = youtube.videos().insert(part="snippet,status", body=body, media_body=media).execute()
-              vid_id = resp.get("id")
-              print(f"SUCCESS: Uploaded Short -> https://youtube.com/shorts/{vid_id} (status: {PRIVACY_STATUS})")
+                      "privacyStatus": PRIVACY,
+                      "selfDeclaredMadeForKids": False
+                  }
+              },
+              media_body=media
+          )
+          resp = req.execute()
+          vid_id = resp["id"]
+          print(f"Uploaded successfully! https://youtube.com/shorts/{vid_id}")
 
-              comment_text = script.get("comment") or f"Download {APP_NAME} free on Google Play: {PLAY_LINK}"
-              try:
-                  time.sleep(5)
-                  youtube.commentThreads().insert(
-                      part="snippet",
-                      body={"snippet": {"videoId": vid_id, "topLevelComment": {"snippet": {"textOriginal": comment_text}}}}
-                  ).execute()
-                  print(f"SUCCESS: Posted top comment with Play Store link!")
-              except Exception as ce:
-                  print(f"Comment skipped (add youtube.force-ssl scope to YT_REFRESH_TOKEN to enable): {ce}")
-
-
-          if __name__ == "__main__":
-              script = generate_script()
-              print("Title:", script["title"])
-              mp4 = build_viral_short(script)
-              upload_to_youtube(mp4, script)
-          PYEOF
-
-      - name: Save rendered MP4 artifact (for Instagram Reels too)
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: StudyFlow-Promo-Short
-          path: build_promo/short_promo.mp4
-          if-no-files-found: ignore
-          retention-days: 14
+          # Auto top comment (works once 
