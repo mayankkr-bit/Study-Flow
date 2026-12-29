@@ -13,6 +13,7 @@ import com.google.firebase.messaging.FirebaseMessaging
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.Executors
 
 class StudyFlowApp : Application() {
 
@@ -20,25 +21,30 @@ class StudyFlowApp : Application() {
         super.onCreate()
         CrashDiagnostic.install(this)
         createNotificationChannelsSafely()
-        configureFirebaseSafely()
+        configureFirebaseAsync()
     }
 
-    private fun configureFirebaseSafely() {
-        try {
-            if (FirebaseApp.getApps(this).isEmpty()) {
-                FirebaseApp.initializeApp(this)
-            }
-            if (FirebaseApp.getApps(this).isNotEmpty()) {
-                val settings = FirebaseFirestoreSettings.Builder()
-                    .setLocalCacheSettings(PersistentCacheSettings.newBuilder().build())
-                    .build()
-                FirebaseFirestore.getInstance().firestoreSettings = settings
-                runCatching {
-                    FirebaseMessaging.getInstance().subscribeToTopic(TOPIC_ALL_USERS)
+    private fun configureFirebaseAsync() {
+        val appContext = applicationContext
+        startupExecutor.execute {
+            try {
+                if (FirebaseApp.getApps(appContext).isEmpty()) {
+                    FirebaseApp.initializeApp(appContext)
                 }
+                if (FirebaseApp.getApps(appContext).isNotEmpty()) {
+                    val settings = FirebaseFirestoreSettings.Builder()
+                        .setLocalCacheSettings(PersistentCacheSettings.newBuilder().build())
+                        .build()
+                    runCatching {
+                        FirebaseFirestore.getInstance().firestoreSettings = settings
+                    }
+                    runCatching {
+                        FirebaseMessaging.getInstance().subscribeToTopic(TOPIC_ALL_USERS)
+                    }
+                }
+            } catch (_: Throwable) {
+                // Stay safely in offline mode if google-services.json is missing or Firestore already started
             }
-        } catch (_: Throwable) {
-            // Stay safely in offline mode if google-services.json is missing or Firestore already started
         }
     }
 
@@ -104,6 +110,7 @@ class StudyFlowApp : Application() {
         const val CHANNEL_TIMER = "studyflow_timer"
         const val CHANNEL_ANNOUNCEMENTS = "studyflow_announcements"
         const val TOPIC_ALL_USERS = "all_users"
+        private val startupExecutor = Executors.newSingleThreadExecutor()
     }
 }
 

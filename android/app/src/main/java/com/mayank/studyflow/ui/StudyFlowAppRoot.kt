@@ -547,8 +547,9 @@ fun StudyFlowAppRoot(
             if (pendingAuthOnboarding && state.cloudAccount.isSignedIn) {
                 pendingAuthOnboarding = false
                 guideOpen = false
-                onCompleteOnboardingSetup(pendingAuthHours, pendingAuthTags)
-                // Full-page ProfileSetupScreen automatically appears if !state.personalization.profileCompleted
+                // Only mark onboarding seen here so signing into an existing account
+                // never overwrites the user's saved daily study target with a default 2h.
+                onMarkOnboardingSeen()
             }
         }
 

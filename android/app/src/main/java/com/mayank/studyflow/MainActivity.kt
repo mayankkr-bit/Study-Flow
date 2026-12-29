@@ -53,11 +53,13 @@ import com.mayank.studyflow.ui.StudyFlowAppRoot
 import com.mayank.studyflow.ui.theme.appStringsFor
 import com.mayank.studyflow.widgets.StudyFlowWidgetUpdater
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Calendar
 import java.util.concurrent.atomic.AtomicBoolean
@@ -99,8 +101,12 @@ class MainActivity : ComponentActivity() {
     private var pendingActionRoute by mutableStateOf<String?>(null)
     private var lastAnnouncementFetchMs: Long = 0L
     private var floatingBuddyReceiverRegistered = false
+    private val listenerLock = Any()
+    @Volatile
     private var liveCounterListener: ListenerRegistration? = null
+    @Volatile
     private var roomListener: ListenerRegistration? = null
+    @Volatile
     private var observedRoomCode: String? = null
 
     private val floatingBuddyPauseReceiver = object : BroadcastReceiver() {
@@ -209,14 +215,14 @@ class MainActivity : ComponentActivity() {
         try {
             stateStore = StudyFlowStateStore(applicationContext)
             syncManager = FirebaseSyncManager(applicationContext)
-            // Guard against leftover local state from a different UID after process restart
+            // Guard against leftover local state from a genuinely different UID after process restart.
+            // Never wipe a signed-in user's local data simply because lastSignedInUid wasn't recorded yet.
             val bootUid = syncManager.currentUid()
             val lastUid = syncManager.getLastSignedInUid()
             if (bootUid != null && lastUid != null && lastUid != bootUid) {
                 stateStore.resetLocalStateForAccountSwitch()
                 syncManager.setActiveAccountUid(bootUid)
             } else if (bootUid != null && lastUid == null) {
-                stateStore.resetLocalStateForAccountSwitch()
                 syncManager.setActiveAccountUid(bootUid)
             }
 
@@ -805,9 +811,11 @@ class MainActivity : ComponentActivity() {
                 onRefreshRoom = { handleRefreshRoom() },
                 onLeaveRoom = {
                     stateStore.updateStudyRoom(null)
-                    roomListener?.remove()
-                    roomListener = null
-                    observedRoomCode = null
+                    synchronized(listenerLock) {
+                        roomListener?.remove()
+                        roomListener = null
+                        observedRoomCode = null
+                    }
                 },
                 onNudgeMember = { targetUid, cb -> handleNudgeMember(targetUid, cb) },
                 publicRoomCounts = publicRoomCounts,
@@ -948,9 +956,10 @@ class MainActivity : ComponentActivity() {
         authSyncMutex.withLock {
             if (authEpoch.get() != epoch || syncManager.currentUid() != expectedUid) return@withLock
 
-            // Always wipe leftover local guest / previous-account data before loading a different account.
+            // Only wipe leftover local data when switching away from a different account or an active guest session.
             val previousUid = syncManager.getLastSignedInUid()
-            if (previousUid != expectedUid) {
+            val hasGuestSession = stateStore.uiState.value.personalization.guestId.isNotBlank()
+            if ((previousUid != null && previousUid != expectedUid) || (previousUid == null && hasGuestSession)) {
                 FocusTimerService.stop(this@MainActivity)
                 FloatingBuddyService.stop(this@MainActivity)
                 NotificationHelper.cancelAwayNudge(this@MainActivity)
@@ -962,12 +971,18 @@ class MainActivity : ComponentActivity() {
                 publicRoomDirectory = emptyList()
                 stateStore.resetLocalStateForAccountSwitch()
                 syncManager.setActiveAccountUid(expectedUid)
+            } else if (previousUid == null) {
+                syncManager.setActiveAccountUid(expectedUid)
             }
 
-            val stateResult = syncManager.pullState(expectedUid = expectedUid)
+            val stateResult = withTimeoutOrNull(STARTUP_NETWORK_TIMEOUT_MS) {
+                syncManager.pullState(expectedUid = expectedUid)
+            } ?: Result.failure(IllegalStateException("Cloud state sync timed out; using local cache."))
             if (authEpoch.get() != epoch || syncManager.currentUid() != expectedUid) return@withLock
 
-            val profileResult = syncManager.pullProfile(expectedUid = expectedUid)
+            val profileResult = withTimeoutOrNull(STARTUP_NETWORK_TIMEOUT_MS) {
+                syncManager.pullProfile(expectedUid = expectedUid)
+            } ?: Result.failure(IllegalStateException("Cloud profile sync timed out; using local cache."))
             if (authEpoch.get() != epoch || syncManager.currentUid() != expectedUid) return@withLock
 
             val pulledState = stateResult.getOrNull()
@@ -1041,9 +1056,11 @@ class MainActivity : ComponentActivity() {
                         if (authEpoch.get() != epoch || syncManager.currentUid() != activeUid) return@withLock
                     }
 
-                    // 2. Pull latest cloud state from server on ON_START or reconnect
+                    // 2. Pull latest cloud state from server on ON_START or reconnect (bounded timeout so UI never hangs)
                     val prevSyncedMs = syncManager.getLastSyncedAtMs(activeUid)
-                    val pulledRes = syncManager.pullState(expectedUid = activeUid)
+                    val pulledRes = withTimeoutOrNull(STARTUP_NETWORK_TIMEOUT_MS) {
+                        syncManager.pullState(expectedUid = activeUid)
+                    } ?: Result.failure(IllegalStateException("Cloud pull timed out"))
                     if (authEpoch.get() != epoch || syncManager.currentUid() != activeUid) return@withLock
                     val pulled = pulledRes.getOrNull()
                     if (pulled != null && !pulled.isFromCache && !pulled.stateJson.isNullOrBlank()) {
@@ -1054,7 +1071,9 @@ class MainActivity : ComponentActivity() {
                                 remoteProUnlocked = pulled.proUnlocked,
                                 strictReplace = false
                             )
-                            stateStore.flushSave()
+                            withContext(Dispatchers.IO) {
+                                stateStore.flushSave()
+                            }
                             syncStreakShieldReminder()
                         }
                     } else if (pulledRes.isSuccess && pulled == null && syncManager.isOnline() && !hadPending) {
@@ -1067,7 +1086,9 @@ class MainActivity : ComponentActivity() {
                     }
 
                     if (reason == "onStart" || reason == "reconnect") {
-                        val profile = syncManager.pullProfile(expectedUid = activeUid).getOrNull()
+                        val profile = withTimeoutOrNull(STARTUP_NETWORK_TIMEOUT_MS) {
+                            syncManager.pullProfile(expectedUid = activeUid)
+                        }?.getOrNull()
                         if (authEpoch.get() == epoch && syncManager.currentUid() == activeUid && profile != null) {
                             val localUpdatedAt = stateStore.getDailyTargetUpdatedAtMs()
                             val localHours = stateStore.uiState.value.planner.dailyHoursLimit
@@ -1493,7 +1514,10 @@ class MainActivity : ComponentActivity() {
         val st = stateStore.uiState.value
         val weekMins = st.insights.thisWeekReport.totalMinutes
         val studying = st.timer.isRunning && st.timer.mode != com.mayank.studyflow.data.TimerMode.BREAK
-        val roomCode = st.studyRoom?.code ?: stateStore.getSavedStudyRoomCode()
+        val roomId = (st.studyRoom?.roomId?.takeIf { it.isNotBlank() }
+            ?: st.studyRoom?.code
+            ?: stateStore.getSavedStudyRoomCode())
+            .trim().uppercase()
         socialSyncJob = lifecycleScope.launch {
             if (authEpoch.get() != epoch || authTransitionInProgress.get() || syncManager.currentUid() != activeUid) {
                 return@launch
@@ -1506,9 +1530,9 @@ class MainActivity : ComponentActivity() {
                 streakDays = st.streakDays,
                 isStudying = studying
             )
-            if (roomCode.length == 6 && authEpoch.get() == epoch && syncManager.currentUid() == activeUid) {
+            if (roomId.length in 4..12 && authEpoch.get() == epoch && syncManager.currentUid() == activeUid) {
                 syncManager.updateMyRoomMemberStatus(
-                    roomCode = roomCode,
+                    roomCode = roomId,
                     username = st.personalization.username,
                     weekMinutes = weekMins,
                     todayMinutes = st.todayMinutes,
@@ -1565,14 +1589,16 @@ class MainActivity : ComponentActivity() {
     private fun handleCreateRoomConfig(config: RoomCreateConfig, onDone: (String?) -> Unit) {
         lifecycleScope.launch {
             val st = stateStore.uiState.value
-            val res = syncManager.createStudyRoom(
-                config = config,
-                username = st.personalization.username,
-                weekMinutes = st.insights.thisWeekReport.totalMinutes,
-                todayMinutes = st.todayMinutes,
-                streakDays = st.streakDays,
-                isStudying = st.timer.isRunning && st.timer.mode != TimerMode.BREAK
-            )
+            val res = withTimeoutOrNull(ROOM_ACTION_TIMEOUT_MS) {
+                syncManager.createStudyRoom(
+                    config = config,
+                    username = st.personalization.username,
+                    weekMinutes = st.insights.thisWeekReport.totalMinutes,
+                    todayMinutes = st.todayMinutes,
+                    streakDays = st.streakDays,
+                    isStudying = st.timer.isRunning && st.timer.mode != TimerMode.BREAK
+                )
+            } ?: Result.failure(IllegalStateException("Timed out creating room. Check your internet connection."))
             if (res.isSuccess) {
                 val room = res.getOrThrow()
                 stateStore.updateStudyRoom(room)
@@ -1589,14 +1615,16 @@ class MainActivity : ComponentActivity() {
     private fun handleJoinRoom(code: String, onDone: (String?) -> Unit) {
         lifecycleScope.launch {
             val st = stateStore.uiState.value
-            val res = syncManager.joinStudyRoom(
-                rawCode = code,
-                username = st.personalization.username,
-                weekMinutes = st.insights.thisWeekReport.totalMinutes,
-                todayMinutes = st.todayMinutes,
-                streakDays = st.streakDays,
-                isStudying = st.timer.isRunning && st.timer.mode != TimerMode.BREAK
-            )
+            val res = withTimeoutOrNull(ROOM_ACTION_TIMEOUT_MS) {
+                syncManager.joinStudyRoom(
+                    rawCode = code,
+                    username = st.personalization.username,
+                    weekMinutes = st.insights.thisWeekReport.totalMinutes,
+                    todayMinutes = st.todayMinutes,
+                    streakDays = st.streakDays,
+                    isStudying = st.timer.isRunning && st.timer.mode != TimerMode.BREAK
+                )
+            } ?: Result.failure(IllegalStateException("Timed out joining room. Check your internet connection."))
             if (res.isSuccess) {
                 val room = res.getOrThrow()
                 stateStore.updateStudyRoom(room)
@@ -1624,14 +1652,16 @@ class MainActivity : ComponentActivity() {
     ) {
         lifecycleScope.launch {
             val st = stateStore.uiState.value
-            val res = syncManager.joinOrCreatePublicRoom(
-                spec = spec,
-                username = st.personalization.username,
-                weekMinutes = st.insights.thisWeekReport.totalMinutes,
-                todayMinutes = st.todayMinutes,
-                streakDays = st.streakDays,
-                isStudying = st.timer.isRunning && st.timer.mode != TimerMode.BREAK
-            )
+            val res = withTimeoutOrNull(ROOM_ACTION_TIMEOUT_MS) {
+                syncManager.joinOrCreatePublicRoom(
+                    spec = spec,
+                    username = st.personalization.username,
+                    weekMinutes = st.insights.thisWeekReport.totalMinutes,
+                    todayMinutes = st.todayMinutes,
+                    streakDays = st.streakDays,
+                    isStudying = st.timer.isRunning && st.timer.mode != TimerMode.BREAK
+                )
+            } ?: Result.failure(IllegalStateException("Timed out joining Focus Room. Check your internet connection."))
             if (res.isSuccess) {
                 val room = res.getOrThrow()
                 stateStore.updateStudyRoom(room)
@@ -1721,10 +1751,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleNudgeMember(targetUid: String, onDone: (String?) -> Unit) {
-        val code = stateStore.uiState.value.studyRoom?.code ?: return
+        val roomId = stateStore.uiState.value.studyRoom?.roomId?.takeIf { it.isNotBlank() }
+            ?: stateStore.uiState.value.studyRoom?.code
+            ?: return
         lifecycleScope.launch {
             val res = syncManager.sendNudge(
-                roomCode = code,
+                roomCode = roomId,
                 targetUid = targetUid,
                 fromUsername = stateStore.uiState.value.personalization.username
             )
@@ -1938,7 +1970,12 @@ class MainActivity : ComponentActivity() {
         NotificationHelper.cancelAwayNudge(this)
         if (::syncManager.isInitialized) {
             registerConnectivityWatcher()
-            attachRealtimeListeners()
+            lifecycleScope.launch(Dispatchers.IO) {
+                try {
+                    attachRealtimeListeners()
+                } catch (_: Throwable) {
+                }
+            }
             if (syncManager.currentUid() != null) {
                 triggerAutoCloudSync(reason = "onStart")
             }
@@ -1998,19 +2035,28 @@ class MainActivity : ComponentActivity() {
                 }
             }
             syncStreakShieldReminder()
-            stateStore.flushSave()
-            StudyFlowWidgetUpdater.updateAllWidgets(this)
+            lifecycleScope.launch(Dispatchers.IO) {
+                try {
+                    stateStore.flushSave()
+                    StudyFlowWidgetUpdater.updateAllWidgets(applicationContext)
+                } catch (_: Throwable) {
+                }
+            }
             if (::syncManager.isInitialized) {
                 syncManager.refreshSessionState()
                 val activeUid = syncManager.currentUid()
                 val epoch = authEpoch.get()
                 if (activeUid != null && !authTransitionInProgress.get()) {
-                    lifecycleScope.launch {
-                        val nudge = syncManager.fetchIncomingNudge().getOrNull()
+                    lifecycleScope.launch(Dispatchers.IO) {
+                        val nudge = withTimeoutOrNull(STARTUP_NETWORK_TIMEOUT_MS) {
+                            syncManager.fetchIncomingNudge().getOrNull()
+                        }
                         if (authEpoch.get() == epoch && !authTransitionInProgress.get() &&
                             syncManager.currentUid() == activeUid && nudge != null
                         ) {
-                            stateStore.setIncomingNudge(nudge)
+                            withContext(Dispatchers.Main) {
+                                stateStore.setIncomingNudge(nudge)
+                            }
                         }
                     }
                     handleRefreshRoom()
@@ -2026,32 +2072,37 @@ class MainActivity : ComponentActivity() {
 
     private fun attachRealtimeListeners() {
         if (!::syncManager.isInitialized || !::stateStore.isInitialized) return
-        if (liveCounterListener == null) {
-            liveCounterListener = syncManager.observeLiveFocusingCount { snapshot ->
-                stateStore.setLivePresence(snapshot)
-            }
-        }
         val roomId = (stateStore.uiState.value.studyRoom?.roomId?.takeIf { it.isNotBlank() }
             ?: stateStore.uiState.value.studyRoom?.code
             ?: stateStore.getSavedStudyRoomCode())
             .trim().uppercase()
-        if (roomId.length in 4..12 && (roomListener == null || observedRoomCode != roomId)) {
-            roomListener?.remove()
-            observedRoomCode = roomId
-            roomListener = syncManager.observeStudyRoom(roomId) { room ->
-                if (room != null) {
-                    stateStore.updateStudyRoom(room)
+        synchronized(listenerLock) {
+            if (isFinishing || isDestroyed) return
+            if (liveCounterListener == null) {
+                liveCounterListener = syncManager.observeLiveFocusingCount { snapshot ->
+                    stateStore.setLivePresence(snapshot)
+                }
+            }
+            if (roomId.length in 4..12 && (roomListener == null || observedRoomCode != roomId)) {
+                roomListener?.remove()
+                observedRoomCode = roomId
+                roomListener = syncManager.observeStudyRoom(roomId) { room ->
+                    if (room != null) {
+                        stateStore.updateStudyRoom(room)
+                    }
                 }
             }
         }
     }
 
     private fun detachRealtimeListeners() {
-        liveCounterListener?.remove()
-        liveCounterListener = null
-        roomListener?.remove()
-        roomListener = null
-        observedRoomCode = null
+        synchronized(listenerLock) {
+            liveCounterListener?.remove()
+            liveCounterListener = null
+            roomListener?.remove()
+            roomListener = null
+            observedRoomCode = null
+        }
     }
 
     override fun onDestroy() {
@@ -2074,12 +2125,17 @@ class MainActivity : ComponentActivity() {
         if (::adManager.isInitialized) {
             adManager.onDestroy()
         }
+        if (::syncManager.isInitialized) {
+            syncManager.release()
+        }
         super.onDestroy()
     }
 
     companion object {
         private const val AUTO_SYNC_DEBOUNCE_MS = 3_500L
         private const val SIGN_OUT_FLUSH_TIMEOUT_MS = 4_000L
+        private const val STARTUP_NETWORK_TIMEOUT_MS = 2_500L
+        private const val ROOM_ACTION_TIMEOUT_MS = 10_000L
         const val ACTION_SHORTCUT_START_25M = "com.mayank.studyflow.ACTION_SHORTCUT_START_25M"
         const val ACTION_SHORTCUT_QUICK_ADD_TASK = "com.mayank.studyflow.ACTION_SHORTCUT_QUICK_ADD_TASK"
     }

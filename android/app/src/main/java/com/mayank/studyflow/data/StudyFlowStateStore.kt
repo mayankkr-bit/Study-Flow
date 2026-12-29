@@ -27,6 +27,7 @@ class StudyFlowStateStore(context: Context) {
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val reminderPrefs = appContext.getSharedPreferences(REMINDER_PREFS_NAME, Context.MODE_PRIVATE)
+    private val flagsPrefs = appContext.getSharedPreferences(APP_FLAGS_PREFS_NAME, Context.MODE_PRIVATE)
 
     private val _uiState = MutableStateFlow(loadInitialState())
     val uiState: StateFlow<StudyFlowUiState> = _uiState.asStateFlow()
@@ -112,6 +113,32 @@ class StudyFlowStateStore(context: Context) {
         }
     }
 
+    private fun hasCompletedLanguageSelectionFlag(): Boolean = try {
+        flagsPrefs.getBoolean(KEY_HAS_COMPLETED_LANGUAGE_SELECTION, false)
+    } catch (_: Throwable) {
+        false
+    }
+
+    private fun getSavedLanguageCodeFlag(): String? = try {
+        flagsPrefs.getString(KEY_SELECTED_LANGUAGE_CODE, null)
+            ?.trim()
+            ?.takeIf { code -> PersonalizationCatalog.LANGUAGES.any { it.code == code } }
+    } catch (_: Throwable) {
+        null
+    }
+
+    private fun persistLanguageSelectionFlag(code: String, completed: Boolean) {
+        val valid = PersonalizationCatalog.LANGUAGES.firstOrNull { it.code == code }?.code ?: "en"
+        try {
+            val editor = flagsPrefs.edit().putString(KEY_SELECTED_LANGUAGE_CODE, valid)
+            if (completed) {
+                editor.putBoolean(KEY_HAS_COMPLETED_LANGUAGE_SELECTION, true)
+            }
+            editor.commit()
+        } catch (_: Throwable) {
+        }
+    }
+
     private fun loadInitialState(): StudyFlowUiState = try {
         loadInitialStateUnsafe()
     } catch (_: Throwable) {
@@ -119,7 +146,14 @@ class StudyFlowStateStore(context: Context) {
             prefs.edit().remove(KEY_STATE_JSON).apply()
         } catch (_: Throwable) {
         }
-        StudyFlowUiState()
+        val fallbackHasLang = hasCompletedLanguageSelectionFlag()
+        val fallbackLang = getSavedLanguageCodeFlag() ?: "en"
+        StudyFlowUiState(
+            personalization = PersonalizationState(
+                languageCode = fallbackLang,
+                hasSelectedLanguage = fallbackHasLang
+            )
+        )
     }
 
     private fun loadInitialStateUnsafe(): StudyFlowUiState {
@@ -309,7 +343,13 @@ class StudyFlowStateStore(context: Context) {
         val paletteId = pObj.optString("paletteId", defaultPalette).ifBlank { defaultPalette }
         val accentId = pObj.optString("accentId", "crimson_rose_coral").ifBlank { "crimson_rose_coral" }
         val wallpaperId = pObj.optString("wallpaperId", defaultWallpaper).ifBlank { defaultWallpaper }
-        val languageCode = pObj.optString("languageCode", "en").ifBlank { "en" }
+        val flagLangCode = getSavedLanguageCodeFlag()
+        val rawLangCode = pObj.optString("languageCode", "").trim()
+        val languageCode = when {
+            rawLangCode.isNotBlank() && PersonalizationCatalog.LANGUAGES.any { it.code == rawLangCode } -> rawLangCode
+            !flagLangCode.isNullOrBlank() -> flagLangCode
+            else -> "en"
+        }
         val hapticsEnabled = pObj.optBoolean("hapticsEnabled", true)
         val allLooksUnlocked = pObj.optBoolean("proUnlocked", pObj.optBoolean("allLooksUnlocked", false))
         val hasSeenOnboarding = pObj.optBoolean("hasSeenOnboarding", false)
@@ -328,7 +368,14 @@ class StudyFlowStateStore(context: Context) {
         val permissionsSetupSeen = pObj.optBoolean("permissionsSetupSeen", false)
         val floatingBuddyEnabled = pObj.optBoolean("floatingBuddyEnabled", false)
         val focusBlockerEnabled = pObj.optBoolean("focusBlockerEnabled", false)
-        val hasSelectedLanguage = pObj.optBoolean("hasSelectedLanguage", hasSeenOnboarding)
+        val flagHasSelectedLang = hasCompletedLanguageSelectionFlag()
+        val jsonHasSelectedLang = pObj.optBoolean("hasSelectedLanguage", hasSeenOnboarding)
+        val hasSelectedLanguage = flagHasSelectedLang || jsonHasSelectedLang || hasSeenOnboarding || username.isNotBlank()
+        if (!flagHasSelectedLang && hasSelectedLanguage) {
+            persistLanguageSelectionFlag(languageCode, completed = true)
+        } else if (flagLangCode.isNullOrBlank() && rawLangCode.isNotBlank() && hasSelectedLanguage) {
+            persistLanguageSelectionFlag(languageCode, completed = true)
+        }
         val pinnedTop3TaskIds = readStringSet(pObj, "pinnedTop3TaskIds")
         val nyBannerDismissed = pObj.optBoolean("nyBannerDismissed", false)
         val guestId = pObj.optString("guestId", "").trim()
@@ -1894,10 +1941,14 @@ class StudyFlowStateStore(context: Context) {
     }
 
     fun updateStudyRoom(room: StudyRoom?) {
+        val prevId = _uiState.value.studyRoom?.roomId?.ifBlank { _uiState.value.studyRoom?.code.orEmpty() }
+        val nextId = room?.roomId?.ifBlank { room.code }
         _uiState.update { it.copy(studyRoom = room) }
-        mergeJson { json ->
-            if (room != null) json.put("savedStudyRoomCode", room.code)
-            else json.remove("savedStudyRoomCode")
+        if (prevId != nextId) {
+            mergeJson { json ->
+                if (!nextId.isNullOrBlank()) json.put("savedStudyRoomCode", nextId.trim().uppercase(Locale.ROOT))
+                else json.remove("savedStudyRoomCode")
+            }
         }
     }
 
@@ -3978,6 +4029,7 @@ class StudyFlowStateStore(context: Context) {
 
     fun setLanguage(code: String) {
         val valid = PersonalizationCatalog.LANGUAGES.firstOrNull { it.code == code }?.code ?: "en"
+        persistLanguageSelectionFlag(valid, completed = hasCompletedLanguageSelectionFlag())
         updateStateAndPersist(
             transform = { st ->
                 st.copy(personalization = st.personalization.copy(languageCode = valid))
@@ -3988,6 +4040,7 @@ class StudyFlowStateStore(context: Context) {
 
     fun markLanguageSelected(code: String) {
         val valid = PersonalizationCatalog.LANGUAGES.firstOrNull { it.code == code }?.code ?: "en"
+        persistLanguageSelectionFlag(valid, completed = true)
         updateStateAndPersist(
             transform = { st ->
                 st.copy(
@@ -4519,7 +4572,15 @@ class StudyFlowStateStore(context: Context) {
      * Does NOT trigger cloud upload callbacks.
      */
     fun resetToFreshGuestState(keepLanguageAndOnboarding: Boolean = true): String {
-        val prevLang = if (keepLanguageAndOnboarding) _uiState.value.personalization.languageCode.ifBlank { "en" } else "en"
+        val prevLang = if (keepLanguageAndOnboarding) {
+            getSavedLanguageCodeFlag() ?: _uiState.value.personalization.languageCode.ifBlank { "en" }
+        } else {
+            "en"
+        }
+        val keepLangFlag = keepLanguageAndOnboarding || hasCompletedLanguageSelectionFlag()
+        if (keepLanguageAndOnboarding) {
+            persistLanguageSelectionFlag(prevLang, completed = true)
+        }
         val notifPrompted = try { prefs.getBoolean("sf_notif_prompted", false) } catch (_: Throwable) { false }
         val freshGuestId = generateGuestId()
         suppressAutoSync = true
@@ -4556,7 +4617,7 @@ class StudyFlowStateStore(context: Context) {
                 hasSeenOnboarding = keepLanguageAndOnboarding,
                 tourCompleted = keepLanguageAndOnboarding,
                 permissionsSetupSeen = keepLanguageAndOnboarding,
-                hasSelectedLanguage = keepLanguageAndOnboarding,
+                hasSelectedLanguage = keepLangFlag,
                 guestId = freshGuestId
             )
             val cleanInsights = buildInsightsSnapshot(
@@ -4648,7 +4709,8 @@ class StudyFlowStateStore(context: Context) {
      * a newly signed-in user's cloud document so accounts never bleed into each other.
      */
     fun resetLocalStateForAccountSwitch() {
-        val prevLang = _uiState.value.personalization.languageCode.ifBlank { "en" }
+        val prevLang = getSavedLanguageCodeFlag() ?: _uiState.value.personalization.languageCode.ifBlank { "en" }
+        persistLanguageSelectionFlag(prevLang, completed = true)
         val prevCloud = _uiState.value.cloudAccount
         val notifPrompted = try { prefs.getBoolean("sf_notif_prompted", false) } catch (_: Throwable) { false }
         suppressAutoSync = true
@@ -4746,6 +4808,10 @@ class StudyFlowStateStore(context: Context) {
             lastKnownDayKey = currentDayKey()
             prefs.edit().clear().commit()
             reminderPrefs.edit().clear().commit()
+            try {
+                flagsPrefs.edit().clear().commit()
+            } catch (_: Throwable) {
+            }
             runCatching { NotificationHelper.syncReminders(appContext, "[]") }
             val cleanPersonalization = PersonalizationState(
                 hasSeenOnboarding = false,
@@ -4884,6 +4950,13 @@ class StudyFlowStateStore(context: Context) {
                 pObj.put("allLooksUnlocked", effectivePro)
                 pObj.put("proUnlocked", effectivePro)
                 pObj.put("guestId", "")
+                if (hasCompletedLanguageSelectionFlag()) {
+                    pObj.put("hasSelectedLanguage", true)
+                    val savedLang = getSavedLanguageCodeFlag()
+                    if (!savedLang.isNullOrBlank() && pObj.optString("languageCode", "").isBlank()) {
+                        pObj.put("languageCode", savedLang)
+                    }
+                }
                 mergedRoot.put("personalization", pObj)
 
                 // Guard against stale remote state JSON resetting a newer local daily study target
@@ -4920,7 +4993,6 @@ class StudyFlowStateStore(context: Context) {
                     lastCompletedSession = if (strictReplace) null else _uiState.value.lastCompletedSession,
                     welcomeBackPrompt = if (strictReplace) false else _uiState.value.welcomeBackPrompt
                 )
-                refreshInsights()
                 syncAllReminders()
             } else if (remoteProUnlocked && !localPro) {
                 unlockAllLooks()
@@ -5300,6 +5372,9 @@ class StudyFlowStateStore(context: Context) {
         private const val KEY_TIMER_TASK_TITLE = "timer_task_title"
         private const val REMINDER_PREFS_NAME = "studyflow_reminders_prefs"
         private const val KEY_REMINDERS_JSON = "reminders_json"
+        private const val APP_FLAGS_PREFS_NAME = "studyflow_app_flags_prefs"
+        private const val KEY_HAS_COMPLETED_LANGUAGE_SELECTION = "sf_has_completed_language_selection"
+        private const val KEY_SELECTED_LANGUAGE_CODE = "sf_selected_language_code"
         private const val MAX_SESSION_HISTORY = 200
 
         const val MIN_BUDDY_OFFSET_DP = -280f

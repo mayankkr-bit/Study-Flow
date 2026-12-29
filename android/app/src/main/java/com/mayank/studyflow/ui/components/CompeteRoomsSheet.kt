@@ -57,6 +57,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -1026,6 +1027,7 @@ private fun StudyCircleSection(
 
     var statusError by remember { mutableStateOf<String?>(null) }
     var statusSuccess by remember { mutableStateOf<String?>(null) }
+    var joiningKey by remember { mutableStateOf<String?>(null) }
 
     if (room == null) {
         var searchQuery by remember { mutableStateOf("") }
@@ -1161,9 +1163,43 @@ private fun StudyCircleSection(
             }
         }
 
-        // Quick 1-tap Join button when user enters a 4-letter code
+        // Inline feedback banner right below search bar so join errors are immediately visible
+        if (!statusError.isNullOrBlank()) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = Color(0xFFE11D48).copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, Color(0xFFFB7185).copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = statusError.orEmpty(),
+                    color = Color(0xFFFB7185),
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                )
+            }
+        } else if (!statusSuccess.isNullOrBlank()) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = Color(0xFF10B981).copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = statusSuccess.orEmpty(),
+                    color = Color(0xFF10B981),
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                )
+            }
+        }
+
+        // Quick 1-tap Join button when user enters a 4..12 character room code (supports legacy 6-char codes)
         val trimmedCode = searchQuery.trim().uppercase(Locale.ROOT)
-        if (trimmedCode.length == 4 && trimmedCode.all { it.isLetterOrDigit() }) {
+        if (trimmedCode.length in 4..12 && trimmedCode.all { it.isLetterOrDigit() }) {
+            val isJoiningCode = joiningKey == "CODE_$trimmedCode"
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = colors.accentStart.copy(alpha = 0.14f),
@@ -1171,10 +1207,15 @@ private fun StudyCircleSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
-                    .clickable {
+                    .clickable(enabled = joiningKey == null) {
                         haptics.confirm()
                         statusError = null
-                        onJoinRoom(trimmedCode) { err -> statusError = err }
+                        statusSuccess = null
+                        joiningKey = "CODE_$trimmedCode"
+                        onJoinRoom(trimmedCode) { err ->
+                            joiningKey = null
+                            statusError = err
+                        }
                     }
             ) {
                 Row(
@@ -1199,12 +1240,20 @@ private fun StudyCircleSection(
                             fontWeight = FontWeight.Bold
                         )
                     }
-                    Text(
-                        text = strings.socialJoinBtn,
-                        color = colors.accentStart,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
+                    if (isJoiningCode) {
+                        CircularProgressIndicator(
+                            color = colors.accentStart,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    } else {
+                        Text(
+                            text = strings.socialJoinBtn,
+                            color = colors.accentStart,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
                 }
             }
         }
@@ -1217,8 +1266,12 @@ private fun StudyCircleSection(
         ) {
             CreateRoomPanel(
                 onCreate = { cfg ->
+                    if (joiningKey != null) return@CreateRoomPanel
                     statusError = null
+                    statusSuccess = null
+                    joiningKey = "CREATE"
                     onCreateRoomConfig(cfg) { err ->
+                        joiningKey = null
                         if (err != null) statusError = err else showCreatePanel = false
                     }
                 }
@@ -1319,9 +1372,11 @@ private fun StudyCircleSection(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
-                        .clickable {
+                        .clickable(enabled = joiningKey == null) {
                             haptics.confirm()
                             statusError = null
+                            statusSuccess = null
+                            joiningKey = item.roomId
                             if (!item.isCustom) {
                                 val spec = CuratedFocusRooms.specForCode(item.code) ?: CuratedFocusRoomSpec(
                                     code = item.code,
@@ -1331,9 +1386,15 @@ private fun StudyCircleSection(
                                     defaultCapacity = item.maxCapacity,
                                     isPinnedGlobal = item.isPinnedGlobal
                                 )
-                                onJoinPublicRoom(spec) { err -> statusError = err }
+                                onJoinPublicRoom(spec) { err ->
+                                    joiningKey = null
+                                    statusError = err
+                                }
                             } else {
-                                onJoinRoom(item.code) { err -> statusError = err }
+                                onJoinRoom(item.code) { err ->
+                                    joiningKey = null
+                                    statusError = err
+                                }
                             }
                         }
                 ) {
@@ -1389,15 +1450,28 @@ private fun StudyCircleSection(
                                 color = colors.accentStart,
                                 modifier = Modifier.padding(start = 6.dp)
                             ) {
-                                Text(
-                                    text = strings.socialJoinBtn,
-                                    color = Color.White,
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
+                                if (joiningKey == item.roomId) {
+                                    Box(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        CircularProgressIndicator(
+                                            color = Color.White,
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                    }
+                                } else {
+                                    Text(
+                                        text = strings.socialJoinBtn,
+                                        color = Color.White,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                             }
                         }
                         if (item.description.isNotBlank()) {
@@ -1826,25 +1900,24 @@ private fun StudyCircleSection(
                     .padding(vertical = 10.dp)
             )
         }
-    }
-
-    if (!statusSuccess.isNullOrBlank()) {
-        Text(
-            text = statusSuccess.orEmpty(),
-            color = Color(0xFF10B981),
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 4.dp)
-        )
-    }
-    if (!statusError.isNullOrBlank()) {
-        Text(
-            text = statusError.orEmpty(),
-            color = Color(0xFFFB7185),
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 4.dp)
-        )
+        if (!statusSuccess.isNullOrBlank()) {
+            Text(
+                text = statusSuccess.orEmpty(),
+                color = Color(0xFF10B981),
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+        }
+        if (!statusError.isNullOrBlank()) {
+            Text(
+                text = statusError.orEmpty(),
+                color = Color(0xFFFB7185),
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+        }
     }
 }
 
