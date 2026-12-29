@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -4156,7 +4157,7 @@ private fun CompactMetricTile(
 @Composable
 private fun GhostPaceComparisonBanner(ghostPace: GhostPaceSnapshot) {
     val colors = StudyFlowTheme.colors
-    val ahead = ghostPace.deltaMinutes >= 0
+    val ahead = ghostPace.deltaVsYesterday >= 0
     val accent = if (ahead) colors.success else colors.accentStart
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -4201,7 +4202,7 @@ private fun GhostPaceComparisonBanner(ghostPace: GhostPaceSnapshot) {
                 )
             }
             Text(
-                text = "${ghostPace.todayMinutes}m vs ${ghostPace.referenceMinutesAtCurrentTime}m",
+                text = "${ghostPace.todayMinutes}m vs ${ghostPace.yesterdayMinutesSameTime}m",
                 color = accent,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
@@ -4353,10 +4354,10 @@ private fun SmartEnergyCurveCard(curve: EnergyCurveSnapshot) {
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = if (curve.isUnlocked) {
-                                "Based on ${curve.daysAnalyzed} focus days"
+                            text = if (curve.hasEnoughData) {
+                                "Based on ${curve.daysTracked} focus days"
                             } else {
-                                "${curve.daysAnalyzed} / 5 days tracked to unlock"
+                                "${curve.daysTracked} / 5 days tracked to unlock"
                             },
                             color = colors.textSecondary,
                             fontSize = 11.sp
@@ -4365,8 +4366,8 @@ private fun SmartEnergyCurveCard(curve: EnergyCurveSnapshot) {
                 }
             }
 
-            if (!curve.isUnlocked || curve.points.size < 2) {
-                val unlockFrac = (curve.daysAnalyzed.toFloat() / 5f).coerceIn(0f, 1f)
+            if (!curve.hasEnoughData || curve.points.size < 2) {
+                val unlockFrac = (curve.daysTracked.toFloat() / 5f).coerceIn(0f, 1f)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -4408,9 +4409,12 @@ private fun SmartEnergyCurveCard(curve: EnergyCurveSnapshot) {
                     val h = size.height
                     if (w <= 0f || h <= 0f || pts.size < 2) return@Canvas
 
+                    val peakIdx = pts.indices.maxByOrNull { pts[it].energyScore } ?: -1
+                    val dipIdx = pts.indices.filter { it != peakIdx }.minByOrNull { pts[it].energyScore } ?: -1
+
                     val coords = pts.mapIndexed { idx, pt ->
                         val x = (idx.toFloat() / (pts.size - 1).toFloat()) * w
-                        val y = h - (pt.score.coerceIn(0f, 1f) * (h * 0.80f)) - (h * 0.10f)
+                        val y = h - (pt.energyScore.coerceIn(0f, 1f) * (h * 0.80f)) - (h * 0.10f)
                         Offset(x, y)
                     }
 
@@ -4442,13 +4446,14 @@ private fun SmartEnergyCurveCard(curve: EnergyCurveSnapshot) {
                     )
 
                     coords.forEachIndexed { idx, offset ->
-                        val pt = pts[idx]
+                        val isPeak = idx == peakIdx
+                        val isDip = idx == dipIdx
                         val dotColor = when {
-                            pt.isPeak -> peakColor
-                            pt.isDip -> dipColor
+                            isPeak -> peakColor
+                            isDip -> dipColor
                             else -> lineColor
                         }
-                        if (pt.isPeak || pt.isDip) {
+                        if (isPeak || isDip) {
                             drawCircle(
                                 color = dotColor.copy(alpha = 0.28f),
                                 radius = 7.dp.toPx(),

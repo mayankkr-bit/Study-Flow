@@ -744,14 +744,14 @@ fun TimerScreen(
                 val gp = state.insights.ghostPace
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = if (gp.deltaMinutes >= 0) {
+                    color = if (gp.deltaVsYesterday >= 0) {
                         colors.success.copy(alpha = if (colors.isDark) 0.14f else 0.10f)
                     } else {
                         colors.pillBg
                     },
                     border = BorderStroke(
                         1.dp,
-                        if (gp.deltaMinutes >= 0) colors.success.copy(alpha = 0.36f) else colors.cardBorder
+                        if (gp.deltaVsYesterday >= 0) colors.success.copy(alpha = 0.36f) else colors.cardBorder
                     )
                 ) {
                     Row(
@@ -762,12 +762,12 @@ fun TimerScreen(
                         Icon(
                             imageVector = Icons.Rounded.TrendingUp,
                             contentDescription = null,
-                            tint = if (gp.deltaMinutes >= 0) colors.success else colors.textSecondary,
+                            tint = if (gp.deltaVsYesterday >= 0) colors.success else colors.textSecondary,
                             modifier = Modifier.size(13.dp)
                         )
                         Text(
                             text = gp.caption,
-                            color = if (gp.deltaMinutes >= 0) colors.success else colors.textSecondary,
+                            color = if (gp.deltaVsYesterday >= 0) colors.success else colors.textSecondary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,

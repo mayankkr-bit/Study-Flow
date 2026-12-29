@@ -3709,11 +3709,11 @@ class StudyFlowStateStore(context: Context) {
         val cal = Calendar.getInstance()
         for (s in sortedSessions) {
             if (s.durationMinutes <= 0) continue
-            val key = s.dateKey
+            val key = s.dayKey
             if (key !in prev7Keys) continue
             dayTotals[key] = (dayTotals[key] ?: 0) + s.durationMinutes
             if (key == yesterdayKey) yesterdayTotal += s.durationMinutes
-            cal.timeInMillis = s.endedAtMillis
+            cal.timeInMillis = if (s.endTimeMs > 0L) s.endTimeMs else s.timestampMs
             val endMinOfDay = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
             if (endMinOfDay <= nowMinOfDay) {
                 dayByNowTotals[key] = (dayByNowTotals[key] ?: 0) + s.durationMinutes
@@ -3760,8 +3760,8 @@ class StudyFlowStateStore(context: Context) {
         sortedSessions: List<StudySessionLog>
     ): EnergyCurveSnapshot {
         val cutoff = java.time.LocalDate.now().minusDays(30).toString()
-        val recent = sortedSessions.filter { it.dateKey >= cutoff && it.durationMinutes > 0 }
-        val distinctDays = recent.map { it.dateKey }.distinct().size
+        val recent = sortedSessions.filter { it.dayKey >= cutoff && it.durationMinutes > 0 }
+        val distinctDays = recent.map { it.dayKey }.distinct().size
         if (distinctDays < 5) {
             return EnergyCurveSnapshot(
                 hasEnoughData = false,
@@ -3786,7 +3786,7 @@ class StudyFlowStateStore(context: Context) {
 
         val cal = Calendar.getInstance()
         for (s in recent) {
-            cal.timeInMillis = s.endedAtMillis
+            cal.timeInMillis = if (s.endTimeMs > 0L) s.endTimeMs else s.timestampMs
             val h = cal.get(Calendar.HOUR_OF_DAY)
             val idx = when {
                 h < 9 -> 0
