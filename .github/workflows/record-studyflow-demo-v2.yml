@@ -1,0 +1,103 @@
+name: Record StudyFlow Android Demo
+
+on:
+  workflow_dispatch:
+    inputs:
+      recording_seconds:
+        description: Screen recording length
+        required: true
+        default: '45'
+        type: choice
+        options: ['15', '30', '45', '60', '90']
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-record:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build StudyFlow APK
+        working-directory: android
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          set -euo pipefail
+          if [ ! -f app/google-services.json ] && [ -n "${GOOGLE_SERVICES_JSON:-}" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          fi
+          chmod +x ./gradlew
+          ./gradlew --no-daemon :app:assembleDebug
+          test -s app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Boot Android emulator, install app and record screen
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: default
+          arch: x86_64
+          profile: pixel_2
+          emulator-port: 5554
+          emulator-boot-timeout: 900
+          disable-animations: true
+          disable-linux-hw-accel: true
+          emulator-options: -no-window -noaudio -no-boot-anim -gpu swiftshader_indirect
+          script: |
+            set -euxo pipefail
+            mkdir -p "$GITHUB_WORKSPACE/demo-output"
+            APK="$GITHUB_WORKSPACE/android/app/build/outputs/apk/debug/app-debug.apk"
+
+            echo "ADB devices after emulator action boot:"
+            adb devices -l
+            adb wait-for-device
+
+            SERIAL="$(adb devices | awk 'NR>1 && $2=="device" {print $1; exit}')"
+            if [ -z "$SERIAL" ]; then
+              echo "No online Android emulator found."
+              adb devices -l || true
+              exit 1
+            fi
+            echo "Using $SERIAL"
+
+            for attempt in $(seq 1 120); do
+              BOOT="$(adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+              [ "$BOOT" = "1" ] && break
+              sleep 5
+            done
+            BOOT="$(adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+            if [ "$BOOT" != "1" ]; then
+              echo "Android did not finish booting."
+              adb -s "$SERIAL" logcat -d -t 500 > "$GITHUB_WORKSPACE/demo-output/logcat.txt" || true
+              exit 1
+            fi
+
+            adb -s "$SERIAL" install -r "$APK"
+            adb -s "$SERIAL" shell am force-stop com.mayank.studyflow
+            adb -s "$SERIAL" shell monkey -p com.mayank.studyflow -c android.intent.category.LAUNCHER 1
+            sleep 10
+
+            adb -s "$SERIAL" shell screenrecord --time-limit=${{ inputs.recording_seconds }} /sdcard/studyflow-demo.mp4
+            adb -s "$SERIAL" pull /sdcard/studyflow-demo.mp4 "$GITHUB_WORKSPACE/demo-output/studyflow-demo.mp4"
+            adb -s "$SERIAL" exec-out screencap -p > "$GITHUB_WORKSPACE/demo-output/final-screen.png"
+            adb -s "$SERIAL" logcat -d -t 500 > "$GITHUB_WORKSPACE/demo-output/logcat.txt" || true
+            test -s "$GITHUB_WORKSPACE/demo-output/studyflow-demo.mp4"
+            ls -lh "$GITHUB_WORKSPACE/demo-output"
+
+      - name: Upload video and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: StudyFlow-demo-${{ github.run_number }}
+          path: demo-output/
+          if-no-files-found: warn
+          retention-days: 14
