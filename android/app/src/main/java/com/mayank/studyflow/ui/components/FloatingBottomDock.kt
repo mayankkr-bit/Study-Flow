@@ -117,20 +117,20 @@ private fun StudyTab.icon(): ImageVector = when (this) {
     StudyTab.TASKS -> Icons.Rounded.CheckBox
     StudyTab.PLAN -> Icons.Rounded.EventNote
     StudyTab.CALENDAR -> Icons.Rounded.CalendarMonth
+    StudyTab.BLOCKER -> FocusBlockShieldIcon
     StudyTab.MORE -> Icons.Rounded.GridView
 }
 
 private sealed class DockSlot(val key: String) {
     data class Tab(val tab: StudyTab) : DockSlot(tab.key)
-    data object Block : DockSlot("block")
 }
 
 /**
- * Floating 32dp Liquid Glass 7-slot pill dock (Timer, Insights, Tasks, Plan, Calendar, Block, More):
+ * Floating 32dp Liquid Glass 5-tab pill dock (Timer, Insights, Tasks, Blocker, More):
  * - Static API 31+ RenderEffect frosted blur backing halo (never used on scrolling lists).
  * - Diagonal translucent glass sheen + top-edge gloss + specular rim border.
  * - Spring-animated sliding Liquid Glass active-pill indicator & icon bounce.
- * - Balanced compact spacing so every label stays on a single line even on narrow phones.
+ * - Spacious 5-slot rhythm so every feature is easy to discover without clutter.
  */
 @Composable
 fun FloatingBottomDock(
@@ -148,18 +148,19 @@ fun FloatingBottomDock(
             DockSlot.Tab(StudyTab.TIMER),
             DockSlot.Tab(StudyTab.INSIGHTS),
             DockSlot.Tab(StudyTab.TASKS),
-            DockSlot.Tab(StudyTab.PLAN),
-            DockSlot.Tab(StudyTab.CALENDAR),
-            DockSlot.Block,
+            DockSlot.Tab(StudyTab.BLOCKER),
             DockSlot.Tab(StudyTab.MORE)
         )
     }
-    val selectedIndex = remember(activeTab, isBlockerActive) {
-        if (isBlockerActive) {
-            slots.indexOf(DockSlot.Block)
-        } else {
-            slots.indexOfFirst { it is DockSlot.Tab && it.tab == activeTab }.coerceAtLeast(0)
+    val resolvedTab = remember(activeTab, isBlockerActive) {
+        when {
+            isBlockerActive || activeTab == StudyTab.BLOCKER -> StudyTab.BLOCKER
+            activeTab == StudyTab.PLAN || activeTab == StudyTab.CALENDAR -> StudyTab.TASKS
+            else -> activeTab
         }
+    }
+    val selectedIndex = remember(resolvedTab) {
+        slots.indexOfFirst { it is DockSlot.Tab && it.tab == resolvedTab }.coerceAtLeast(0)
     }
     val dockShape = remember { RoundedCornerShape(LiquidGlassDefaults.DockCornerRadius) }
 
@@ -244,18 +245,10 @@ fun FloatingBottomDock(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 slots.forEach { slot ->
-                    val isSelected = when (slot) {
-                        is DockSlot.Tab -> !isBlockerActive && slot.tab == activeTab
-                        DockSlot.Block -> isBlockerActive
-                    }
-                    val iconVector = when (slot) {
-                        is DockSlot.Tab -> slot.tab.icon()
-                        DockSlot.Block -> FocusBlockShieldIcon
-                    }
-                    val label = when (slot) {
-                        is DockSlot.Tab -> strings.tabLabel(slot.tab)
-                        DockSlot.Block -> strings.tabBlock
-                    }
+                    val tabSlot = slot as DockSlot.Tab
+                    val isSelected = tabSlot.tab == resolvedTab
+                    val iconVector = tabSlot.tab.icon()
+                    val label = if (tabSlot.tab == StudyTab.BLOCKER) "Blocker" else strings.tabLabel(tabSlot.tab)
                     val tint by animateColorAsState(
                         targetValue = if (isSelected) colors.accentStart else colors.textSecondary,
                         animationSpec = tween(durationMillis = 190),
@@ -295,17 +288,16 @@ fun FloatingBottomDock(
                                     color = colors.accentStart.copy(alpha = 0.22f)
                                 )
                             ) {
-                                when (slot) {
-                                    is DockSlot.Tab -> {
-                                        if (!isSelected) {
-                                            haptics.tick()
-                                            onSelectTab(slot.tab)
-                                        }
-                                    }
-                                    DockSlot.Block -> {
-                                        haptics.tick()
+                                if (tabSlot.tab == StudyTab.BLOCKER) {
+                                    haptics.tick()
+                                    if (activeTab != StudyTab.BLOCKER) {
+                                        onSelectTab(StudyTab.BLOCKER)
+                                    } else {
                                         onOpenBlocker()
                                     }
+                                } else if (!isSelected) {
+                                    haptics.tick()
+                                    onSelectTab(tabSlot.tab)
                                 }
                             },
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -316,7 +308,7 @@ fun FloatingBottomDock(
                             contentDescription = label,
                             tint = tint,
                             modifier = Modifier
-                                .size(20.dp)
+                                .size(21.dp)
                                 .graphicsLayer {
                                     scaleX = iconScale
                                     scaleY = iconScale
@@ -325,13 +317,13 @@ fun FloatingBottomDock(
                         Text(
                             text = label,
                             color = if (isSelected) colors.textPrimary else colors.textSecondary,
-                            fontSize = 8.5.sp,
-                            letterSpacing = (-0.2).sp,
+                            fontSize = 10.sp,
+                            letterSpacing = (-0.1).sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Clip,
-                            modifier = Modifier.padding(top = 2.dp, start = 1.dp, end = 1.dp)
+                            modifier = Modifier.padding(top = 3.dp, start = 2.dp, end = 2.dp)
                         )
                     }
                 }

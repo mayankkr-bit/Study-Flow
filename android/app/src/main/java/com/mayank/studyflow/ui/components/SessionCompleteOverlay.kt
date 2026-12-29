@@ -41,6 +41,8 @@ import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.SentimentSatisfied
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -106,6 +108,7 @@ fun SessionCompleteOverlay(
     onDoubleXpWithAd: () -> Unit = {},
     onScheduleRevision: (String) -> Boolean = { false },
     onSelectReflection: (String?, EnergyLevel) -> Unit = { _, _ -> },
+    onRateFocusQuality: (String?, Int) -> Unit = { _, _ -> },
     onShareProgressCard: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
@@ -412,6 +415,83 @@ fun SessionCompleteOverlay(
                                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                                                 maxLines = 1
                                             )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Quick 1-tap Focus Quality Rating (1–5 stars) for every completed focus session
+                        if (isStudy && data.counted) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            val currentRating = data.focusQualityRating.coerceIn(0, 5)
+                            val ratingCaption = when (currentRating) {
+                                1 -> "Distracted"
+                                2 -> "Scattered"
+                                3 -> "Steady"
+                                4 -> "Focused"
+                                5 -> "Deep Flow"
+                                else -> "Tap to rate"
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = colors.pillBg,
+                                border = BorderStroke(
+                                    width = 1.dp,
+                                    color = if (currentRating > 0) Color(0xFFFBBF24).copy(alpha = 0.40f) else colors.cardBorder
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Focus Quality",
+                                            color = colors.textPrimary,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = if (currentRating > 0) "$currentRating/5 · $ratingCaption" else ratingCaption,
+                                            color = if (currentRating > 0) Color(0xFFFBBF24) else colors.textSecondary,
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        for (star in 1..5) {
+                                            val filled = star <= currentRating
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(38.dp)
+                                                    .clip(CircleShape)
+                                                    .background(
+                                                        if (filled) Color(0xFFFBBF24).copy(alpha = 0.16f)
+                                                        else Color.Transparent
+                                                    )
+                                                    .clickable { onRateFocusQuality(data.sessionLogId, star) },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (filled) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                                    contentDescription = "Rate $star out of 5",
+                                                    tint = if (filled) Color(0xFFFBBF24) else colors.textSecondary.copy(alpha = 0.7f),
+                                                    modifier = Modifier.size(24.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }

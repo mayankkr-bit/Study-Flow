@@ -44,7 +44,10 @@ enum class WallpaperMotif {
     STARFIELD,
     FROST_LIGHT,
     WINTER_FROST,
-    NATURE_VALLEY
+    NATURE_VALLEY,
+    AMBIENT_WINDOW_RAIN,
+    AMBIENT_WINDOW_SKYLINE,
+    AMBIENT_WINDOW_SNOW
 }
 
 @Immutable
@@ -202,7 +205,11 @@ object PersonalizationCatalog {
         WallpaperSpec("celestial_peak", "Celestial Peak", WallpaperMotif.STARFIELD, 0xFF09081AL, 0xFF17133BL, 0xFF060612L, 0xFFA78BFAL, 0xFF38BDF8L, true, false, 1150),
         WallpaperSpec("midnight_forest", "Midnight Forest", WallpaperMotif.AURORA_PEAKS, 0xFF06110EL, 0xFF0D2820L, 0xFF050E0BL, 0xFF10B981L, 0xFF059669L, true, false, 1250),
         WallpaperSpec(NEW_YEAR_2027_THEME_ID, "Midnight Frost 2027", WallpaperMotif.WINTER_FROST, 0xFF060B16L, 0xFF0D1628L, 0xFF050A14L, 0xFFF59E0BL, 0xFF7DD3FCL, true, false, NEW_YEAR_2027_COST_XP),
-        WallpaperSpec(NEW_YEAR_2027_LIGHT_THEME_ID, "Frost Gold Light 2027", WallpaperMotif.WINTER_FROST, 0xFFF6FAFFL, 0xFFE8F1FDL, 0xFFFFF8EBL, 0xFFD97706L, 0xFF0284C7L, true, true, NEW_YEAR_2027_COST_XP)
+        WallpaperSpec(NEW_YEAR_2027_LIGHT_THEME_ID, "Frost Gold Light 2027", WallpaperMotif.WINTER_FROST, 0xFFF6FAFFL, 0xFFE8F1FDL, 0xFFFFF8EBL, 0xFFD97706L, 0xFF0284C7L, true, true, NEW_YEAR_2027_COST_XP),
+        // Ambient Window Themes (interactive fog on pause)
+        WallpaperSpec("window_rainy_glass", "Rainy Glass", WallpaperMotif.AMBIENT_WINDOW_RAIN, 0xFF0B141EL, 0xFF152536L, 0xFF080E16L, 0xFF38BDF8L, 0xFF64748BL, true, false, 0),
+        WallpaperSpec("window_midnight_skyline", "Midnight Skyline", WallpaperMotif.AMBIENT_WINDOW_SKYLINE, 0xFF070A18L, 0xFF141B38L, 0xFF050710L, 0xFFFBBF24L, 0xFF6366F1L, true, false, 250),
+        WallpaperSpec("window_snowy_cabin", "Snowy Cabin", WallpaperMotif.AMBIENT_WINDOW_SNOW, 0xFF0C1724L, 0xFF1D2F42L, 0xFF08101AL, 0xFFE0F2FEL, 0xFFF59E0BL, true, false, 350)
     )
 
     // Cohesive Complete Looks (Default fresh-install = Crimson Editorial LIGHT mode!)
@@ -216,19 +223,19 @@ object PersonalizationCatalog {
         CompleteLookPreset(NEW_YEAR_2027_BUNDLE_ID, "Midnight Frost 2027", NEW_YEAR_2027_THEME_ID, NEW_YEAR_2027_ACCENT_ID, NEW_YEAR_2027_THEME_ID, true, NEW_YEAR_2027_COST_XP)
     )
 
-    // Independent Study Buddy Silhouettes / Designs (usable with ANY color skin!)
+    // Independent Study Buddy Silhouettes / Designs (only Classic Bot is free; all others unlock with XP)
     val BUDDY_DESIGNS: List<BuddyDesignSpec> = listOf(
         BuddyDesignSpec("classic_bot", "Classic Bot", "Rounded visor companion", 0),
-        BuddyDesignSpec("winter_scarf", "Winter Scarf", "Cozy knit scarf & frost beanie", 0),
-        BuddyDesignSpec("academic_owl", "Academic Owl", "Wise tufts & scholar frame", 0),
-        BuddyDesignSpec("minimal_orb", "Minimal Orb", "Pure floating focus core", 0),
-        BuddyDesignSpec("samurai_helm", "Ronin Bot", "Crescent crest & shogun visor", 0),
-        BuddyDesignSpec("astronaut_helm", "Astro Buddy", "Domed helmet & space antenna", 0),
-        BuddyDesignSpec("wizard_hat", "Scholar Mage", "Starry pointed hat & gold band", 0),
-        BuddyDesignSpec("cat_ears", "Focus Neko", "Pointed ears & collar bell", 0)
+        BuddyDesignSpec("minimal_orb", "Minimal Orb", "Pure floating focus core", 250),
+        BuddyDesignSpec("cat_ears", "Focus Neko", "Pointed ears & collar bell", 350),
+        BuddyDesignSpec("academic_owl", "Academic Owl", "Wise tufts & scholar frame", 450),
+        BuddyDesignSpec("winter_scarf", "Winter Scarf", "Cozy knit scarf & frost beanie", 500),
+        BuddyDesignSpec("astronaut_helm", "Astro Buddy", "Domed helmet & space antenna", 550),
+        BuddyDesignSpec("wizard_hat", "Scholar Mage", "Starry pointed hat & gold band", 650),
+        BuddyDesignSpec("samurai_helm", "Ronin Bot", "Crescent crest & shogun visor", 750)
     )
 
-    // Crisp Cohesive Study Buddy Color Skins (independent of design silhouette)
+    // Crisp Cohesive Study Buddy Color Skins (all standard colors unlock FREE with any unlocked design!)
     val BUDDY_SKINS: List<BuddySkinSpec> = listOf(
         BuddySkinSpec(
             id = "classic",
@@ -247,7 +254,7 @@ object PersonalizationCatalog {
             id = "aurora_cyan",
             name = "Aurora Cyan",
             tagline = "Glacier shell with electric eyes",
-            costXp = 450,
+            costXp = 0,
             chassisTopHex = 0xFFE0F2FEL,
             chassisBottomHex = 0xFFBAE6FDL,
             visorHex = 0xFF082F49L,
@@ -260,7 +267,7 @@ object PersonalizationCatalog {
             id = "solar_gold",
             name = "Solar Gold",
             tagline = "Champagne prestige finish",
-            costXp = 850,
+            costXp = 0,
             chassisTopHex = 0xFFFEF3C7L,
             chassisBottomHex = 0xFFFDE68AL,
             visorHex = 0xFF292524L,
@@ -273,7 +280,7 @@ object PersonalizationCatalog {
             id = "obsidian_neon",
             name = "Obsidian Neon",
             tagline = "OLED carbon with cyber violet",
-            costXp = 1350,
+            costXp = 0,
             chassisTopHex = 0xFF1E293BL,
             chassisBottomHex = 0xFF090D16L,
             visorHex = 0xFF020617L,
@@ -328,6 +335,7 @@ object PersonalizationCatalog {
         BadgeSpec("circle_leader", "Circle Leader", "Create or join a Study Circle", 75, 0xFF0EA5E9L),
         BadgeSpec("global_top_50", "Top 50 Scholar", "Rank inside Global Top 50", 120, 0xFF8B5CF6L),
         BadgeSpec("global_top_10", "Top 10 Legend", "Rank inside Global Top 10", 250, 0xFFF59E0BL),
+        BadgeSpec("comeback_weekend", "Comeback", "Clear Weekend Recovery balance", 150, 0xFF10B981L),
         BadgeSpec("vip_supporter", "VIP Supporter", "Unlocked via valid promo code", 200, 0xFFD97706L)
     )
 
@@ -486,6 +494,33 @@ object PersonalizationCatalog {
     fun isChimeToneUnlocked(tone: ChimeTone, p: PersonalizationState): Boolean =
         p.proUnlocked || tone.costXp <= 0 || p.unlockedChimes.contains(tone.key)
 
+    fun isBuddyDesignUnlocked(design: BuddyDesignSpec, p: PersonalizationState): Boolean =
+        p.proUnlocked ||
+            design.id == "classic_bot" ||
+            design.costXp <= 0 ||
+            p.unlockedBuddyDesigns.contains(design.id) ||
+            (design.id == "winter_scarf" && isNewYearSetUnlocked(p))
+
+    fun isBuddySkinUnlocked(skin: BuddySkinSpec, p: PersonalizationState): Boolean =
+        when (skin.id) {
+            NEW_YEAR_2027_THEME_ID -> isNewYearSetUnlocked(p) || p.unlockedSkins.contains(NEW_YEAR_2027_THEME_ID)
+            else -> true // All standard color options unlock for free with any unlocked design
+        }
+
+    fun isNewYearSpecialEntry(category: String, itemId: String, p: PersonalizationState): Boolean {
+        val offerActive = isNewYearSetAvailable(p) && !isNewYearSetUnlocked(p)
+        if (!offerActive) return false
+        return when (category) {
+            "look" -> itemId == NEW_YEAR_2027_BUNDLE_ID
+            "palette", "wallpaper" -> isNewYearThemeId(itemId)
+            "accent" -> itemId == NEW_YEAR_2027_ACCENT_ID
+            "clock" -> itemId == NEW_YEAR_2027_CLOCK_STYLE_KEY
+            "skin" -> itemId == NEW_YEAR_2027_THEME_ID
+            "buddy_design" -> itemId == "winter_scarf"
+            else -> false
+        }
+    }
+
     fun buddyDesignById(id: String): BuddyDesignSpec =
         BUDDY_DESIGNS.firstOrNull { it.id == id } ?: BUDDY_DESIGNS.first()
 
@@ -518,10 +553,19 @@ object PersonalizationCatalog {
             "circle_leader" -> state.personalization.hasJoinedCircle || state.studyRoom != null
             "global_top_50" -> state.personalization.bestGlobalRank in 1..50
             "global_top_10" -> state.personalization.bestGlobalRank in 1..10
+            "comeback_weekend" -> state.personalization.comebackBadgeEarnedCount > 0 || state.personalization.unlockedPromoBadges.contains("comeback_weekend")
             "vip_supporter" -> state.personalization.proUnlocked || state.personalization.unlockedPromoBadges.contains("vip_supporter")
             else -> state.personalization.unlockedPromoBadges.contains(badgeId)
         }
     }
+
+    fun isAmbientWindowTheme(wallpaperId: String): Boolean =
+        when (wallpaperById(wallpaperId).motif) {
+            WallpaperMotif.AMBIENT_WINDOW_RAIN,
+            WallpaperMotif.AMBIENT_WINDOW_SKYLINE,
+            WallpaperMotif.AMBIENT_WINDOW_SNOW -> true
+            else -> false
+        }
 
     // SHA-256 digest of valid unlock code (no plaintext secret strings in source)
     private val VALID_CODE_SHA256_HEX = setOf(

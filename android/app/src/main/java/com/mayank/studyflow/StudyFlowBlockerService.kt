@@ -248,6 +248,8 @@ class StudyFlowBlockerService : AccessibilityService() {
         performGlobalAction(GLOBAL_ACTION_HOME)
         val appLabel = BlockerStore.getAppLabel(this, pkg)
         val (_, remSeconds) = BlockerStore.getFocusTimerRemainingSeconds(this)
+        val currentSettings = BlockerStore.load(this)
+        val earnedBank = BlockerStore.getEarnedMinutesBank(this)
         val blockIntent = Intent(this, BlockInterventionActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_SINGLE_TOP or
@@ -259,6 +261,9 @@ class StudyFlowBlockerService : AccessibilityService() {
             putExtra(BlockInterventionActivity.EXTRA_SECONDS_REMAINING, remSeconds)
             putExtra(BlockInterventionActivity.EXTRA_DAILY_LIMIT_MINUTES, dailyLimitMinutes)
             putExtra(BlockInterventionActivity.EXTRA_IS_STRICT_MODE, isStrictMode)
+            putExtra(BlockInterventionActivity.EXTRA_CALM_FRICTION, currentSettings.calmFrictionEnabled)
+            putExtra(BlockInterventionActivity.EXTRA_EARN_ECONOMY_ENABLED, currentSettings.earnScreenTimeEnabled)
+            putExtra(BlockInterventionActivity.EXTRA_EARNED_MINUTES, earnedBank)
         }
         mainHandler.postDelayed({
             runCatching { startActivity(blockIntent) }

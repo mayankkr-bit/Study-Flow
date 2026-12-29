@@ -1,5 +1,6 @@
 package com.mayank.studyflow
 
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.Service
 import android.content.Context
@@ -15,15 +16,27 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
 import kotlin.math.abs
 
 /**
@@ -32,13 +45,15 @@ import kotlin.math.abs
  * - Displays the glossy Study Buddy mascot with a live countdown/count-up pill.
  * - Clicking Pause freezes the timer cleanly WITHOUT dismissing the Study Buddy.
  * - Dragging downward reveals a circular bottom `×` dismiss zone to remove it from the screen.
- * - Tapping expands a compact Liquid Glass mini-card with Studied/Remaining, Pause/Resume
- *   (hidden in Strict Mode), Back to StudyFlow, and Close.
+ * - Releasing a drag smoothly edge-snaps the bubble with a GPU-friendly ValueAnimator.
+ * - Tapping expands a compact Liquid Glass card with Studied/Remaining, Pause/Resume
+ *   (hidden in Strict Mode), built-in active To-Do checklist, Quick Add task input,
+ *   and Back to StudyFlow. Tapping outside or pressing Close collapses back to the bubble.
  */
 class FloatingBuddyService : Service() {
 
     private var windowManager: WindowManager? = null
-    private var rootView: LinearLayout? = null
+    private var rootView: OutsideTouchLinearLayout? = null
     private var layoutParams: WindowManager.LayoutParams? = null
     private var expandedCard: LinearLayout? = null
     private var pillTimeText: TextView? = null
@@ -46,6 +61,12 @@ class FloatingBuddyService : Service() {
     private var cardStudiedText: TextView? = null
     private var cardRemainingText: TextView? = null
     private var pauseResumeButton: TextView? = null
+    private var tasksHeaderCountText: TextView? = null
+    private var tasksContainer: LinearLayout? = null
+    private var tasksScrollView: MaxHeightScrollView? = null
+    private var quickAddInput: EditText? = null
+    private var edgeSnapAnimator: ValueAnimator? = null
+    private var isInputFocused = false
 
     // Messenger-style bottom circular "×" dismiss target shown only while dragging
     private var dismissZoneView: FrameLayout? = null
@@ -67,6 +88,33 @@ class FloatingBuddyService : Service() {
     private var startEpochMs = 0L
     private var skinId = "classic"
     private var isDark = false
+
+    private class OutsideTouchLinearLayout(context: Context) : LinearLayout(context) {
+        var onOutsideTouch: (() -> Unit)? = null
+
+        override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+            if (ev.actionMasked == MotionEvent.ACTION_OUTSIDE) {
+                onOutsideTouch?.invoke()
+                return false
+            }
+            return super.dispatchTouchEvent(ev)
+        }
+    }
+
+    private class MaxHeightScrollView(context: Context, private val maxHeightPx: Int) : ScrollView(context) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val cappedSpec = MeasureSpec.makeMeasureSpec(maxHeightPx, MeasureSpec.AT_MOST)
+            super.onMeasure(widthMeasureSpec, cappedSpec)
+        }
+    }
+
+    private data class OverlayTaskItem(
+        val id: String,
+        val title: String,
+        val completed: Boolean,
+        val priority: String,
+        val durationMinutes: Int
+    )
 
     private val tickRunnable = object : Runnable {
         override fun run() {
@@ -123,6 +171,9 @@ class FloatingBuddyService : Service() {
                 } else {
                     refreshPauseButton()
                     updateTimeLabels()
+                    if (isExpanded) {
+                        refreshTasksFromPrefs()
+                    }
                 }
                 handler.removeCallbacks(tickRunnable)
                 if (isRunning) {
@@ -140,6 +191,60 @@ class FloatingBuddyService : Service() {
         WindowManager.LayoutParams.TYPE_PHONE
     }
 
+    private fun collapsedFlags(): Int =
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+
+    private fun expandedFlags(focusableForInput: Boolean): Int {
+        val base = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+        return if (focusableForInput) {
+            base
+        } else {
+            base or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        }
+    }
+
+    private fun setInputFocusable(focusable: Boolean) {
+        val container = rootView ?: return
+        val p = layoutParams ?: return
+        val wm = windowManager ?: return
+        if (isInputFocused == focusable) return
+        isInputFocused = focusable
+        if (!isExpanded) return
+        p.flags = expandedFlags(focusableForInput = focusable)
+        p.softInputMode = if (focusable) {
+            WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or
+                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
+        } else {
+            WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN
+        }
+        runCatching {
+            if (container.isAttachedToWindow) {
+                wm.updateViewLayout(container, p)
+            }
+        }
+    }
+
+    private fun hideKeyboard(target: View?) {
+        val v = target ?: quickAddInput ?: return
+        runCatching {
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            imm?.hideSoftInputFromWindow(v.windowToken, 0)
+        }
+    }
+
+    private fun showKeyboard(target: EditText) {
+        target.postDelayed({
+            runCatching {
+                target.requestFocus()
+                val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                imm?.showSoftInput(target, InputMethodManager.SHOW_IMPLICIT)
+            }
+        }, 60L)
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     private fun createAndAttachOverlay() {
         try {
@@ -153,8 +258,7 @@ class FloatingBuddyService : Service() {
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 overlayWindowType(),
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                collapsedFlags(),
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.TOP or Gravity.START
@@ -163,13 +267,18 @@ class FloatingBuddyService : Service() {
             }
             layoutParams = params
 
-            val container = LinearLayout(this).apply {
+            val container = OutsideTouchLinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                alpha = 0.90f
+                alpha = 0.92f
+                onOutsideTouch = {
+                    if (isExpanded) {
+                        collapseCard()
+                    }
+                }
             }
 
-            // Expanded compact Liquid Glass mini-card
+            // Expanded compact Liquid Glass mini-card + To-Do checklist
             val card = buildMiniCard().apply {
                 visibility = View.GONE
             }
@@ -221,7 +330,7 @@ class FloatingBuddyService : Service() {
             pillTimeText = pill
             bubbleCol.addView(pill)
 
-            // Drag freely, show bottom "×" dismiss target while dragging, drop to remove
+            // Drag freely, smooth edge-snap on release, bottom "×" dismiss target while dragging
             var downRawX = 0f
             var downRawY = 0f
             var startX = 0
@@ -233,6 +342,7 @@ class FloatingBuddyService : Service() {
                 val p = layoutParams ?: return@setOnTouchListener false
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
+                        edgeSnapAnimator?.cancel()
                         downRawX = event.rawX
                         downRawY = event.rawY
                         startX = p.x
@@ -279,15 +389,15 @@ class FloatingBuddyService : Service() {
                             val midX = screenWidth / 2
                             dockedRight = (p.x + dp(30)) >= midX
                             if (!isExpanded) {
-                                p.x = if (dockedRight) (screenWidth - dp(74)).coerceAtLeast(0) else dp(4)
-                                runCatching {
-                                    if (container.isAttachedToWindow) {
-                                        wm.updateViewLayout(container, p)
-                                    }
+                                val targetX = if (dockedRight) {
+                                    (screenWidth - dp(74)).coerceAtLeast(0)
+                                } else {
+                                    dp(4)
                                 }
+                                animateEdgeSnap(container, p, targetX)
                             }
                         }
-                        container.alpha = if (isExpanded) 1f else 0.90f
+                        container.alpha = if (isExpanded) 1f else 0.92f
                         true
                     }
                     else -> false
@@ -304,6 +414,30 @@ class FloatingBuddyService : Service() {
         } catch (_: Throwable) {
             removeOverlay()
             stopSelf()
+        }
+    }
+
+    private fun animateEdgeSnap(
+        container: View,
+        params: WindowManager.LayoutParams,
+        targetX: Int
+    ) {
+        edgeSnapAnimator?.cancel()
+        val wm = windowManager ?: return
+        val startX = params.x
+        if (startX == targetX) return
+        edgeSnapAnimator = ValueAnimator.ofInt(startX, targetX).apply {
+            duration = 180L
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { anim ->
+                params.x = anim.animatedValue as Int
+                runCatching {
+                    if (container.isAttachedToWindow) {
+                        wm.updateViewLayout(container, params)
+                    }
+                }
+            }
+            start()
         }
     }
 
@@ -430,15 +564,18 @@ class FloatingBuddyService : Service() {
         }
     }
 
+    @SuppressLint("ClickableViewAccessibility")
     private fun buildMiniCard(): LinearLayout {
-        val bgColor = if (isDark) Color.parseColor("#EB0F172A") else Color.parseColor("#F5FFFFFF")
-        val strokeColor = if (isDark) Color.parseColor("#4DFFFFFF") else Color.parseColor("#FFE4E6")
+        val bgColor = if (isDark) Color.parseColor("#EC0F172A") else Color.parseColor("#F5FFFFFF")
+        val strokeColor = if (isDark) Color.parseColor("#47FFFFFF") else Color.parseColor("#FFE4E6")
         val primaryText = if (isDark) Color.WHITE else Color.parseColor("#0F172A")
         val secondaryText = if (isDark) Color.parseColor("#CBD5E1") else Color.parseColor("#475569")
+        val subtleDivider = if (isDark) Color.parseColor("#24FFFFFF") else Color.parseColor("#180F172A")
+        val inputBgColor = if (isDark) Color.parseColor("#1EFFFFFF") else Color.parseColor("#F1F5F9")
 
         val cardBg = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(20).toFloat()
+            cornerRadius = dp(22).toFloat()
             setColor(bgColor)
             setStroke(dp(1), strokeColor)
         }
@@ -447,14 +584,14 @@ class FloatingBuddyService : Service() {
             orientation = LinearLayout.VERTICAL
             background = cardBg
             setPadding(dp(14), dp(12), dp(14), dp(12))
-            elevation = dp(12).toFloat()
-            layoutParams = LinearLayout.LayoutParams(dp(208), LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            elevation = dp(14).toFloat()
+            layoutParams = LinearLayout.LayoutParams(dp(258), LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                 marginEnd = dp(8)
                 marginStart = dp(4)
             }
         }
 
-        // Top header row: Title + Close/Hide icon
+        // Top header row: Title + Collapse button (drag bubble to bottom × to remove service)
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -462,46 +599,51 @@ class FloatingBuddyService : Service() {
         val titleView = TextView(this).apply {
             text = "Study Buddy"
             setTextColor(primaryText)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         val closeBtn = ImageView(this).apply {
             setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
             setColorFilter(secondaryText)
+            contentDescription = "Collapse"
             setPadding(dp(4), dp(4), dp(4), dp(4))
-            layoutParams = LinearLayout.LayoutParams(dp(24), dp(24))
+            layoutParams = LinearLayout.LayoutParams(dp(26), dp(26))
             setOnClickListener {
-                removeOverlay()
-                stopSelf()
+                collapseCard()
             }
         }
         header.addView(titleView)
         header.addView(closeBtn)
         card.addView(header)
 
-        // Metrics row: Studied so far & Remaining
-        val metrics = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        // Compact timer metrics + Pause/Resume row
+        val timerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(6), 0, dp(10))
+        }
+        val metricsCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         val studiedTv = TextView(this).apply {
             setTextColor(secondaryText)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
         }
         val remainingTv = TextView(this).apply {
             setTextColor(primaryText)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-            setPadding(0, dp(2), 0, 0)
+            setPadding(0, dp(1), 0, 0)
         }
         cardStudiedText = studiedTv
         cardRemainingText = remainingTv
-        metrics.addView(studiedTv)
-        metrics.addView(remainingTv)
-        card.addView(metrics)
+        metricsCol.addView(studiedTv)
+        metricsCol.addView(remainingTv)
+        timerRow.addView(metricsCol)
 
-        // Pause / Resume button (AUTOMATICALLY HIDDEN in Strict Mode; NEVER hides the Study Buddy!)
+        // Pause / Resume button (AUTOMATICALLY HIDDEN in Strict Mode; NEVER hides Study Buddy)
         val pauseBg = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dp(50).toFloat()
@@ -512,15 +654,9 @@ class FloatingBuddyService : Service() {
             background = pauseBg
             gravity = Gravity.CENTER
             setTextColor(if (isDark) Color.WHITE else Color.parseColor("#E11D48"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-            setPadding(dp(12), dp(7), dp(12), dp(7))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                bottomMargin = dp(6)
-            }
+            setPadding(dp(12), dp(6), dp(12), dp(6))
             setOnClickListener {
                 if (strictModeEnabled) return@setOnClickListener
                 runCatching {
@@ -533,7 +669,129 @@ class FloatingBuddyService : Service() {
             }
         }
         pauseResumeButton = pauseBtn
-        card.addView(pauseBtn)
+        timerRow.addView(pauseBtn)
+        card.addView(timerRow)
+
+        // Hairline divider
+        card.addView(
+            View(this).apply {
+                setBackgroundColor(subtleDivider)
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
+            }
+        )
+
+        // Built-in To-Do header
+        val tasksHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(8), 0, dp(4))
+        }
+        val tasksLabel = TextView(this).apply {
+            text = "ACTIVE TASKS"
+            setTextColor(secondaryText)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            letterSpacing = 0.08f
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val tasksCountTv = TextView(this).apply {
+            text = "0 left"
+            setTextColor(secondaryText)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        }
+        tasksHeaderCountText = tasksCountTv
+        tasksHeader.addView(tasksLabel)
+        tasksHeader.addView(tasksCountTv)
+        card.addView(tasksHeader)
+
+        // Scrollable checklist capped cleanly so card never dominates the screen
+        val listLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        tasksContainer = listLayout
+        val scroll = MaxHeightScrollView(this, dp(148)).apply {
+            isVerticalScrollBarEnabled = false
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            addView(
+                listLayout,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
+        }
+        tasksScrollView = scroll
+        card.addView(scroll)
+
+        // Quick Add Task row (temporarily enables window focus for soft keyboard)
+        val addRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(8), 0, dp(10))
+        }
+        val inputBg = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(12).toFloat()
+            setColor(inputBgColor)
+            setStroke(dp(1), subtleDivider)
+        }
+        val addInput = EditText(this).apply {
+            hint = "Quick add task…"
+            setHintTextColor(if (isDark) Color.parseColor("#88CBD5E1") else Color.parseColor("#94A3B8"))
+            setTextColor(primaryText)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            background = inputBg
+            isSingleLine = true
+            maxLines = 1
+            imeOptions = EditorInfo.IME_ACTION_DONE
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(6)
+            }
+            setOnTouchListener { v, event ->
+                if (event.actionMasked == MotionEvent.ACTION_UP) {
+                    setInputFocusable(true)
+                    showKeyboard(v as EditText)
+                }
+                false
+            }
+            setOnEditorActionListener { _, actionId, _ ->
+                if (actionId == EditorInfo.IME_ACTION_DONE) {
+                    submitQuickAddTask()
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+        quickAddInput = addInput
+        addRow.addView(addInput)
+
+        val addBtnBg = GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(Color.parseColor("#E11D48"), Color.parseColor("#F43F5E"))
+        ).apply {
+            shape = GradientDrawable.OVAL
+        }
+        val addBtn = TextView(this).apply {
+            text = "+"
+            background = addBtnBg
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
+            setOnClickListener {
+                submitQuickAddTask()
+            }
+        }
+        addRow.addView(addBtn)
+        card.addView(addRow)
 
         // "Back to StudyFlow" primary crimson pill
         val backBg = GradientDrawable(
@@ -570,22 +828,274 @@ class FloatingBuddyService : Service() {
         return card
     }
 
+    private fun refreshTasksFromPrefs() {
+        val listLayout = tasksContainer ?: return
+        listLayout.removeAllViews()
+        val tasks = readTasksFromPrefs()
+        val activeCount = tasks.count { !it.completed }
+        tasksHeaderCountText?.text = if (activeCount == 1) "1 left" else "$activeCount left"
+
+        val primaryText = if (isDark) Color.WHITE else Color.parseColor("#0F172A")
+        val secondaryText = if (isDark) Color.parseColor("#94A3B8") else Color.parseColor("#64748B")
+        val rowBgColor = if (isDark) Color.parseColor("#14FFFFFF") else Color.parseColor("#080F172A")
+
+        if (tasks.isEmpty()) {
+            val emptyTv = TextView(this).apply {
+                text = "No tasks yet. Add one below!"
+                setTextColor(secondaryText)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                setPadding(dp(6), dp(10), dp(6), dp(10))
+                gravity = Gravity.CENTER
+            }
+            listLayout.addView(emptyTv)
+            return
+        }
+
+        // Show unchecked tasks first, then recently completed (up to 10 total for snappy height)
+        val sorted = tasks.sortedWith(compareBy<OverlayTaskItem> { it.completed }).take(10)
+        sorted.forEach { task ->
+            val rowBg = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(10).toFloat()
+                setColor(rowBgColor)
+            }
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = rowBg
+                setPadding(dp(8), dp(7), dp(8), dp(7))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    bottomMargin = dp(4)
+                }
+                setOnClickListener {
+                    toggleTaskInPrefs(task.id)
+                }
+            }
+
+            // Circular checkbox with crisp Canvas vector checkmark (zero Unicode symbols)
+            val checkSize = dp(17)
+            val checkBg = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                if (task.completed) {
+                    setColor(Color.parseColor("#10B981"))
+                    setStroke(dp(1), Color.parseColor("#10B981"))
+                } else {
+                    setColor(Color.TRANSPARENT)
+                    setStroke(dp(2), if (isDark) Color.parseColor("#80CBD5E1") else Color.parseColor("#94A3B8"))
+                }
+            }
+            val checkBoxFrame = FrameLayout(this).apply {
+                background = checkBg
+                layoutParams = LinearLayout.LayoutParams(checkSize, checkSize).apply {
+                    marginEnd = dp(8)
+                }
+            }
+            if (task.completed) {
+                checkBoxFrame.addView(
+                    CheckMarkOverlayView(this),
+                    FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT
+                    )
+                )
+            }
+            row.addView(checkBoxFrame)
+
+            // Priority dot
+            val dotColor = when (task.priority.lowercase(Locale.US)) {
+                "high" -> Color.parseColor("#EF4444")
+                "low" -> Color.parseColor("#10B981")
+                else -> Color.parseColor("#F59E0B")
+            }
+            val dotBg = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(dotColor)
+            }
+            row.addView(
+                View(this).apply {
+                    background = dotBg
+                    alpha = if (task.completed) 0.45f else 1f
+                    layoutParams = LinearLayout.LayoutParams(dp(6), dp(6)).apply {
+                        marginEnd = dp(6)
+                    }
+                }
+            )
+
+            // Title
+            val titleTv = TextView(this).apply {
+                text = task.title
+                setTextColor(if (task.completed) secondaryText else primaryText)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                typeface = Typeface.create("sans-serif", if (task.completed) Typeface.NORMAL else Typeface.BOLD)
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
+                if (task.completed) {
+                    paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+                }
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            row.addView(titleTv)
+
+            listLayout.addView(row)
+        }
+    }
+
+    private fun readTasksFromPrefs(): List<OverlayTaskItem> {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = runCatching { prefs.getString(KEY_STATE_JSON, null) }.getOrNull() ?: return emptyList()
+        return runCatching {
+            val root = JSONObject(raw)
+            val arr = root.optJSONArray("tasks") ?: return emptyList()
+            val out = ArrayList<OverlayTaskItem>(arr.length())
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val id = obj.optString("id").trim()
+                val title = obj.optString("title").trim()
+                if (id.isEmpty() || title.isEmpty()) continue
+                out.add(
+                    OverlayTaskItem(
+                        id = id,
+                        title = title,
+                        completed = obj.optBoolean("completed", false),
+                        priority = obj.optString("priority", "medium"),
+                        durationMinutes = obj.optInt("durationMinutes", 25).coerceAtLeast(1)
+                    )
+                )
+            }
+            out
+        }.getOrDefault(emptyList())
+    }
+
+    private fun toggleTaskInPrefs(taskId: String) {
+        runCatching {
+            val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val raw = prefs.getString(KEY_STATE_JSON, null) ?: return
+            val root = JSONObject(raw)
+            val arr = root.optJSONArray("tasks") ?: return
+            var changed = false
+            var newCompleted = false
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                if (obj.optString("id") == taskId) {
+                    newCompleted = !obj.optBoolean("completed", false)
+                    obj.put("completed", newCompleted)
+                    changed = true
+                    break
+                }
+            }
+            if (changed) {
+                // Keep pinned Anchor Task completion state synced when the same task is pinned
+                val pers = root.optJSONObject("personalization")
+                if (pers != null && pers.optString("anchorTaskId") == taskId) {
+                    pers.put("anchorTaskCompleted", newCompleted)
+                }
+                prefs.edit().putString(KEY_STATE_JSON, root.toString()).apply()
+                refreshTasksFromPrefs()
+                broadcastTasksUpdated()
+            }
+        }
+    }
+
+    private fun submitQuickAddTask() {
+        val input = quickAddInput ?: return
+        val title = input.text?.toString()?.trim().orEmpty()
+        if (title.isEmpty()) {
+            hideKeyboard(input)
+            setInputFocusable(false)
+            return
+        }
+        runCatching {
+            val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val raw = prefs.getString(KEY_STATE_JSON, null)
+            val root = if (!raw.isNullOrBlank()) JSONObject(raw) else JSONObject()
+            val arr = root.optJSONArray("tasks") ?: JSONArray().also { root.put("tasks", it) }
+            val todayKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+            val newTask = JSONObject().apply {
+                put("id", "task_${UUID.randomUUID().toString().take(8)}")
+                put("title", title.take(80))
+                put("subjectId", JSONObject.NULL)
+                put("durationMinutes", 25)
+                put("completed", false)
+                put("priority", "medium")
+                put("dueDateKey", todayKey)
+                put("xpAwarded", false)
+            }
+            // Prepend so the newly added task immediately appears at top of the compact drawer
+            val updatedArr = JSONArray()
+            updatedArr.put(newTask)
+            for (i in 0 until arr.length()) {
+                updatedArr.put(arr.get(i))
+            }
+            root.put("tasks", updatedArr)
+            prefs.edit().putString(KEY_STATE_JSON, root.toString()).apply()
+            input.setText("")
+            hideKeyboard(input)
+            setInputFocusable(false)
+            refreshTasksFromPrefs()
+            broadcastTasksUpdated()
+        }
+    }
+
+    private fun broadcastTasksUpdated() {
+        runCatching {
+            sendBroadcast(
+                Intent(ACTION_TASKS_UPDATED).apply {
+                    setPackage(packageName)
+                }
+            )
+        }
+    }
+
     private fun toggleExpanded() {
+        if (isExpanded) {
+            collapseCard()
+        } else {
+            expandCard()
+        }
+    }
+
+    private fun expandCard() {
         val card = expandedCard ?: return
         val container = rootView ?: return
         val p = layoutParams ?: return
         val wm = windowManager ?: return
-        isExpanded = !isExpanded
-        card.visibility = if (isExpanded) View.VISIBLE else View.GONE
-        container.alpha = if (isExpanded) 1f else 0.90f
+        edgeSnapAnimator?.cancel()
+        isExpanded = true
+        isInputFocused = false
+        card.visibility = View.VISIBLE
+        container.alpha = 1f
         val dm = resources.displayMetrics
-        if (isExpanded) {
-            p.x = (dm.widthPixels - dp(292)).coerceAtLeast(dp(8))
-        } else {
-            p.x = if (dockedRight) (dm.widthPixels - dp(74)).coerceAtLeast(0) else dp(4)
-        }
+        p.x = (dm.widthPixels - dp(340)).coerceAtLeast(dp(8))
+        p.flags = expandedFlags(focusableForInput = false)
+        p.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN
         refreshPauseButton()
         updateTimeLabels()
+        refreshTasksFromPrefs()
+        runCatching {
+            if (container.isAttachedToWindow) {
+                wm.updateViewLayout(container, p)
+            }
+        }
+    }
+
+    private fun collapseCard() {
+        val card = expandedCard ?: return
+        val container = rootView ?: return
+        val p = layoutParams ?: return
+        val wm = windowManager ?: return
+        if (!isExpanded) return
+        hideKeyboard(quickAddInput)
+        isExpanded = false
+        isInputFocused = false
+        card.visibility = View.GONE
+        container.alpha = 0.92f
+        val dm = resources.displayMetrics
+        p.x = if (dockedRight) (dm.widthPixels - dp(74)).coerceAtLeast(0) else dp(4)
+        p.flags = collapsedFlags()
+        p.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN
         runCatching {
             if (container.isAttachedToWindow) {
                 wm.updateViewLayout(container, p)
@@ -633,7 +1143,7 @@ class FloatingBuddyService : Service() {
         cardRemainingText?.text = when {
             !isRunning -> "Paused · $formatted"
             isCountUp -> "Elapsed · $formatted"
-            else -> "Remaining · $formatted"
+            else -> "Left · $formatted"
         }
     }
 
@@ -654,6 +1164,9 @@ class FloatingBuddyService : Service() {
 
     private fun removeOverlay() {
         handler.removeCallbacks(tickRunnable)
+        edgeSnapAnimator?.cancel()
+        edgeSnapAnimator = null
+        hideKeyboard(quickAddInput)
         hideDismissZone()
         val view = rootView
         rootView = null
@@ -663,7 +1176,12 @@ class FloatingBuddyService : Service() {
         cardStudiedText = null
         cardRemainingText = null
         pauseResumeButton = null
+        tasksHeaderCountText = null
+        tasksContainer = null
+        tasksScrollView = null
+        quickAddInput = null
         isExpanded = false
+        isInputFocused = false
         if (view != null) {
             runCatching {
                 if (view.isAttachedToWindow) {
@@ -771,11 +1289,34 @@ class FloatingBuddyService : Service() {
         }
     }
 
+    /** Crisp vector-drawn white checkmark inside circular task checkbox (zero Unicode symbols). */
+    private class CheckMarkOverlayView(context: Context) : View(context) {
+        private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val w = width.toFloat()
+            val h = height.toFloat()
+            strokePaint.strokeWidth = (w * 0.14f).coerceAtLeast(2f)
+            canvas.drawLine(w * 0.26f, h * 0.52f, w * 0.44f, h * 0.70f, strokePaint)
+            canvas.drawLine(w * 0.44f, h * 0.70f, w * 0.75f, h * 0.34f, strokePaint)
+        }
+    }
+
     companion object {
+        private const val PREFS_NAME = "studyflow_prefs"
+        private const val KEY_STATE_JSON = "studyflow_step6_v1"
+
         const val ACTION_START = "com.mayank.studyflow.ACTION_FLOATING_BUDDY_START"
         const val ACTION_UPDATE = "com.mayank.studyflow.ACTION_FLOATING_BUDDY_UPDATE"
         const val ACTION_STOP = "com.mayank.studyflow.ACTION_FLOATING_BUDDY_STOP"
         const val ACTION_TOGGLE_PAUSE = "com.mayank.studyflow.ACTION_FLOATING_BUDDY_TOGGLE_PAUSE"
+        const val ACTION_TASKS_UPDATED = "com.mayank.studyflow.ACTION_FLOATING_BUDDY_TASKS_UPDATED"
 
         const val EXTRA_IS_RUNNING = "extra_fb_running"
         const val EXTRA_KEEP_WHEN_PAUSED = "extra_fb_keep_when_paused"

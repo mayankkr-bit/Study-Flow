@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.HourglassBottom
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Timer
@@ -81,6 +82,18 @@ class BlockInterventionActivity : ComponentActivity() {
         val initialRemainingSeconds = intent?.getIntExtra(EXTRA_SECONDS_REMAINING, initialRemainingMinutes * 60) ?: 0
         val dailyLimitMinutes = intent?.getIntExtra(EXTRA_DAILY_LIMIT_MINUTES, 0) ?: 0
         val isStrictMode = intent?.getBooleanExtra(EXTRA_IS_STRICT_MODE, false) ?: false
+        val calmFrictionEnabled = intent?.getBooleanExtra(
+            EXTRA_CALM_FRICTION,
+            BlockerStore.load(this).calmFrictionEnabled
+        ) ?: true
+        val earnEconomyEnabled = intent?.getBooleanExtra(
+            EXTRA_EARN_ECONOMY_ENABLED,
+            BlockerStore.load(this).earnScreenTimeEnabled
+        ) ?: true
+        val initialEarnedMinutes = intent?.getIntExtra(
+            EXTRA_EARNED_MINUTES,
+            BlockerStore.getEarnedMinutesBank(this)
+        ) ?: BlockerStore.getEarnedMinutesBank(this)
         val isDailyLimit = reason == REASON_DAILY_LIMIT
         val (blockedCountToday, minutesSavedToday) = BlockerStore.getTodayBlockStats(this)
 
@@ -120,6 +133,9 @@ class BlockInterventionActivity : ComponentActivity() {
                 var liveSecondsLeft by remember { mutableIntStateOf(initialRemainingSeconds.coerceAtLeast(0)) }
                 var breakWaitSeconds by remember { mutableIntStateOf(10) }
                 var breakTimerStarted by remember { mutableStateOf(false) }
+                var earnedBank by remember { mutableIntStateOf(initialEarnedMinutes.coerceAtLeast(0)) }
+                var bankWarning by remember { mutableStateOf<String?>(null) }
+                var breathCycleComplete by remember { mutableStateOf(false) }
 
                 val motivationLine = remember(blockedCountToday) {
                     motivationLines[blockedCountToday % motivationLines.size]
@@ -279,9 +295,42 @@ class BlockInterventionActivity : ComponentActivity() {
                                 )
                             }
 
-                            // Sharp rotating student motivation line
+                            // Earned Minutes Bank indicator when Focus Economy is active
+                            if (earnEconomyEnabled) {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = Color(0xFF38BDF8).copy(alpha = 0.14f),
+                                    border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.36f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.HourglassBottom,
+                                            contentDescription = null,
+                                            tint = Color(0xFF7DD3FC),
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Text(
+                                            text = "${earnedBank}m earned screen time",
+                                            color = Color(0xFFBAE6FD),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Sharp prompt line (Calm Friction uses exact mindful prompt)
                             Text(
-                                text = motivationLine,
+                                text = if (calmFrictionEnabled && !isStrictMode) {
+                                    "Take one deep breath. Do you want to pause your focus goal for this?"
+                                } else {
+                                    motivationLine
+                                },
                                 color = Color(0xFFCBD5E1),
                                 fontSize = 13.5.sp,
                                 lineHeight = 19.sp,
@@ -290,11 +339,65 @@ class BlockInterventionActivity : ComponentActivity() {
                                 modifier = Modifier.padding(horizontal = 6.dp)
                             )
 
-                            Spacer(modifier = Modifier.height(6.dp))
+                            // Calm Friction 3-second expanding/contracting breathing circle
+                            if (calmFrictionEnabled && !isStrictMode) {
+                                val breathPhase = remember { Animatable(0f) }
+                                var breathSecondsLeft by remember { mutableIntStateOf(3) }
+                                LaunchedEffect(Unit) {
+                                    breathPhase.animateTo(1f, tween(1500, easing = FastOutSlowInEasing))
+                                    breathPhase.animateTo(0f, tween(1500, easing = FastOutSlowInEasing))
+                                    breathCycleComplete = true
+                                }
+                                LaunchedEffect(Unit) {
+                                    while (breathSecondsLeft > 0) {
+                                        delay(1000L)
+                                        breathSecondsLeft -= 1
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier.size(64.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+                                        val base = size.minDimension * 0.24f
+                                        val expand = size.minDimension * 0.22f * breathPhase.value
+                                        drawCircle(
+                                            color = colors.accentStart.copy(alpha = 0.22f),
+                                            radius = base + expand
+                                        )
+                                        drawCircle(
+                                            color = colors.accentMid.copy(alpha = 0.85f),
+                                            radius = (base + expand) * 0.72f,
+                                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.5.dp.toPx())
+                                        )
+                                    }
+                                    Text(
+                                        text = if (breathSecondsLeft > 0) "$breathSecondsLeft" else "OK",
+                                        color = Color.White,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                            }
 
-                            // Primary pill CTA: Back to StudyFlow
+                            if (!bankWarning.isNullOrBlank()) {
+                                Text(
+                                    text = bankWarning.orEmpty(),
+                                    color = Color(0xFFFDA4AF),
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(4.dp))
+
+                            // Bright Primary Action: Close App (+10 XP) when Calm Friction is active
                             GradientPillButton(
                                 onClick = {
+                                    if (calmFrictionEnabled && !isStrictMode) {
+                                        BlockerStore.recordCalmFrictionSaved(this@BlockInterventionActivity, 10)
+                                    }
                                     val openIntent = Intent(this@BlockInterventionActivity, MainActivity::class.java).apply {
                                         flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                                             Intent.FLAG_ACTIVITY_SINGLE_TOP or
@@ -306,14 +409,14 @@ class BlockInterventionActivity : ComponentActivity() {
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    text = strings.blockReturnBtn,
+                                    text = if (calmFrictionEnabled && !isStrictMode) "Close App (+10 XP)" else strings.blockReturnBtn,
                                     color = Color.White,
                                     fontSize = 14.5.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
 
-                            // Secondary action: Wait 10s & Take 2m Break (strictly HIDDEN in Strict Mode!)
+                            // Secondary action: Strict Lock hint vs Calm Friction "Open for 2 mins" vs legacy break
                             if (isStrictMode) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -333,92 +436,99 @@ class BlockInterventionActivity : ComponentActivity() {
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 }
-                            } else {
-                                // 3-second calming mindful breathing circle before revealing "Take 2m Break"
-                                var breathSecondsLeft by remember { mutableIntStateOf(3) }
-                                val breathPhase = remember { Animatable(0f) }
-                                LaunchedEffect(Unit) {
-                                    breathPhase.animateTo(1f, tween(1500, easing = FastOutSlowInEasing))
-                                    breathPhase.animateTo(0f, tween(1500, easing = FastOutSlowInEasing))
-                                }
-                                LaunchedEffect(Unit) {
-                                    while (breathSecondsLeft > 0) {
-                                        delay(1000L)
-                                        breathSecondsLeft -= 1
-                                    }
-                                }
-                                if (breathSecondsLeft > 0) {
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                                        modifier = Modifier.padding(top = 4.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier.size(48.dp),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
-                                                val base = size.minDimension * 0.28f
-                                                val expand = size.minDimension * 0.18f * breathPhase.value
-                                                drawCircle(
-                                                    color = colors.accentStart.copy(alpha = 0.25f),
-                                                    radius = base + expand
+                            } else if (calmFrictionEnabled) {
+                                val canTapUnlock = breathCycleComplete
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = Color.White.copy(alpha = if (canTapUnlock) 0.07f else 0.03f),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        Color.White.copy(alpha = if (canTapUnlock) 0.16f else 0.07f)
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable(enabled = canTapUnlock) {
+                                            if (earnEconomyEnabled) {
+                                                val ok = BlockerStore.spendEarnedMinutesForApp(
+                                                    this@BlockInterventionActivity,
+                                                    blockedPackage,
+                                                    2
                                                 )
-                                                drawCircle(
-                                                    color = colors.accentMid.copy(alpha = 0.85f),
-                                                    radius = (base + expand) * 0.72f,
-                                                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.5.dp.toPx())
-                                                )
+                                                earnedBank = BlockerStore.getEarnedMinutesBank(this@BlockInterventionActivity)
+                                                if (ok) {
+                                                    finish()
+                                                } else {
+                                                    bankWarning = "Need 2m earned screen time. Focus more to unlock."
+                                                }
+                                            } else {
+                                                if (blockedPackage.isNotBlank()) {
+                                                    BlockerStore.grantTempBreak(
+                                                        this@BlockInterventionActivity,
+                                                        blockedPackage,
+                                                        120_000L
+                                                    )
+                                                }
+                                                finish()
                                             }
-                                            Text(
-                                                text = "$breathSecondsLeft",
-                                                color = Color.White,
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.ExtraBold
-                                            )
                                         }
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(vertical = 11.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
                                         Text(
-                                            text = if (breathPhase.value >= 0.5f) strings.breatheInhale else strings.breatheExhale,
-                                            color = Color(0xFFCBD5E1),
-                                            fontSize = 11.5.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1
-                                        )
-                                        Text(
-                                            text = strings.breatheMindfulSub,
-                                            color = Color(0xFF94A3B8),
-                                            fontSize = 10.5.sp,
-                                            textAlign = TextAlign.Center,
-                                            maxLines = 2
+                                            text = when {
+                                                !breathCycleComplete -> "Take a breath first..."
+                                                earnEconomyEnabled -> "Open for 2 mins (-2m bank)"
+                                                else -> "Open for 2 mins"
+                                            },
+                                            color = if (canTapUnlock) Color(0xFFCBD5E1) else Color(0xFF64748B),
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.Medium
                                         )
                                     }
-                                } else {
-                                    Surface(
-                                        shape = RoundedCornerShape(50),
-                                        color = Color.White.copy(alpha = 0.06f),
-                                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(50))
-                                            .clickable(enabled = !breakTimerStarted) {
+                                }
+                            } else {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = Color.White.copy(alpha = 0.06f),
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable(enabled = !breakTimerStarted) {
+                                            if (earnEconomyEnabled) {
+                                                val ok = BlockerStore.spendEarnedMinutesForApp(
+                                                    this@BlockInterventionActivity,
+                                                    blockedPackage,
+                                                    2
+                                                )
+                                                earnedBank = BlockerStore.getEarnedMinutesBank(this@BlockInterventionActivity)
+                                                if (ok) {
+                                                    finish()
+                                                } else {
+                                                    bankWarning = "Need 2m earned screen time. Focus more to unlock."
+                                                }
+                                            } else {
                                                 breakTimerStarted = true
                                             }
-                                    ) {
-                                        Box(
-                                            modifier = Modifier.padding(vertical = 11.dp),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                text = if (breakTimerStarted) {
-                                                    String.format(strings.blockBreakCountdownFmt, breakWaitSeconds)
-                                                } else {
-                                                    strings.breatheBreakBtn
-                                                },
-                                                color = Color(0xFFE2E8F0),
-                                                fontSize = 12.5.sp,
-                                                fontWeight = FontWeight.SemiBold
-                                            )
                                         }
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(vertical = 11.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = if (breakTimerStarted) {
+                                                String.format(strings.blockBreakCountdownFmt, breakWaitSeconds)
+                                            } else {
+                                                strings.breatheBreakBtn
+                                            },
+                                            color = Color(0xFFE2E8F0),
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
                                     }
                                 }
                             }
@@ -437,6 +547,9 @@ class BlockInterventionActivity : ComponentActivity() {
         const val EXTRA_SECONDS_REMAINING = "extra_block_seconds_remaining"
         const val EXTRA_DAILY_LIMIT_MINUTES = "extra_block_daily_limit_minutes"
         const val EXTRA_IS_STRICT_MODE = "extra_block_is_strict_mode"
+        const val EXTRA_CALM_FRICTION = "extra_block_calm_friction"
+        const val EXTRA_EARN_ECONOMY_ENABLED = "extra_block_earn_economy"
+        const val EXTRA_EARNED_MINUTES = "extra_block_earned_minutes"
 
         const val REASON_FOCUS_SESSION = "focus_session"
         const val REASON_DAILY_LIMIT = "daily_limit"

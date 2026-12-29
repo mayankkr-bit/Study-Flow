@@ -1,11 +1,13 @@
 package com.mayank.studyflow.ui.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
@@ -32,8 +34,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -53,7 +57,11 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -88,6 +96,8 @@ fun InteractiveTimerDial(
     dialSize: Dp = 264.dp,
     isFullscreen: Boolean = false,
     onDoubleTap: (() -> Unit)? = null,
+    celebrationBurstTrigger: Int = 0,
+    ghostPaceFraction: Float = 0f,
     modifier: Modifier = Modifier
 ) {
     val colors = StudyFlowTheme.colors
@@ -109,7 +119,8 @@ fun InteractiveTimerDial(
         timer.clockStyle == ClockStyle.SPLIT_DIGIT ||
         timer.clockStyle == ClockStyle.HOURGLASS_SAND ||
         timer.clockStyle == ClockStyle.LIQUID_MONOLITH ||
-        timer.clockStyle == ClockStyle.SOLAR_HORIZON
+        timer.clockStyle == ClockStyle.SOLAR_HORIZON ||
+        timer.clockStyle == ClockStyle.ANALOG_WATCH
 
     val needsLoop = LocalAnimationsActive.current && (
         timer.isRunning ||
@@ -145,6 +156,45 @@ fun InteractiveTimerDial(
         pulseState = rememberUpdatedState(0.5f)
     }
 
+    // GPU-composited slow breathing focus aura (paused cleanly when timer is paused or screen off-view)
+    val animationsActive = LocalAnimationsActive.current
+    val hapticFeedback = LocalHapticFeedback.current
+    val auraBreatheState: androidx.compose.runtime.State<Float> = if (animationsActive && timer.isRunning && timer.mode != TimerMode.BREAK) {
+        val auraTransition = rememberInfiniteTransition(label = "focusAura")
+        auraTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 3_600, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "focusAuraBreathe"
+        )
+    } else {
+        rememberUpdatedState(0f)
+    }
+
+    // 0.8s Completion Celebration Burst (Pomodoro done or 100% daily goal reached)
+    val burstProgress = remember { Animatable(1f) }
+    val burstSeeds = remember {
+        List(28) { idx ->
+            val angle = (idx / 28f) * (2f * PI.toFloat()) + (idx % 3) * 0.08f
+            val dist = 0.55f + ((idx * 19) % 10) * 0.055f
+            val sz = 2.6f + (idx % 4) * 1.1f
+            Triple(angle, dist, sz)
+        }
+    }
+    LaunchedEffect(celebrationBurstTrigger) {
+        if (celebrationBurstTrigger > 0) {
+            runCatching { hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress) }
+            burstProgress.snapTo(0f)
+            burstProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 800, easing = FastOutSlowInEasing)
+            )
+        }
+    }
+
     // Angle representing either elapsed progress (running/paused/count-up) or selected duration (idle drag)
     val arcFraction = if (timer.isRunning || timer.isPaused || timer.mode == TimerMode.COUNT_UP) {
         timer.progress.coerceIn(0f, 1f)
@@ -159,7 +209,7 @@ fun InteractiveTimerDial(
         ClockStyle.LIQUID_MONOLITH -> Color(0xFF22D3EE)
         ClockStyle.SOLAR_HORIZON -> Color(0xFFFB923C)
         ClockStyle.SOFT_HALO -> colors.accentMid
-        ClockStyle.SWISS_BOLD -> colors.accentStart
+        ClockStyle.ANALOG_WATCH -> colors.accentEnd
         else -> colors.accentEnd
     }
 
@@ -314,6 +364,43 @@ fun InteractiveTimerDial(
             .then(if (canDrag) dragModifier else Modifier),
         contentAlignment = Alignment.Center
     ) {
+        // Live Breathing Focus Aura directly behind clock (GPU graphicsLayer only)
+        if (timer.isRunning && timer.mode != TimerMode.BREAK) {
+            val warmthT = ((arcFraction - 0.80f) / 0.20f).coerceIn(0f, 1f)
+            val coolCore = lerp(Color(0xFF38BDF8), accentA, 0.45f)
+            val warmCore = Color(0xFFF59E0B)
+            val auraColor = lerp(coolCore, warmCore, warmthT)
+            val auraOuter = lerp(accentA, Color(0xFFFB7185), warmthT)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val b = auraBreatheState.value
+                        val s = 0.96f + 0.14f * b
+                        scaleX = s
+                        scaleY = s
+                        alpha = (if (colors.isDark) 0.34f else 0.24f) + 0.18f * b
+                    }
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val r = size.minDimension * 0.56f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                auraColor.copy(alpha = 0.65f),
+                                auraOuter.copy(alpha = 0.22f),
+                                Color.Transparent
+                            ),
+                            center = center,
+                            radius = r
+                        ),
+                        radius = r,
+                        center = center
+                    )
+                }
+            }
+        }
+
         // Living sound-synced halo wave & 25% / 50% / 75% milestone sparks around outer circular ring
         if (!isNonCircleClock && (timer.isRunning || (timer.isPaused && timer.progress > 0f))) {
             Canvas(modifier = Modifier.fillMaxSize()) {
@@ -439,6 +526,18 @@ fun InteractiveTimerDial(
                     pulseState = pulseState
                 )
             }
+            ClockStyle.ANALOG_WATCH -> {
+                AnalogWatchClockView(
+                    timer = timer,
+                    accentA = accentA,
+                    accentB = accentB,
+                    arcFraction = arcFraction,
+                    statusText = statusText,
+                    subjectName = subjectName,
+                    dialSize = dialSize,
+                    isFullscreen = isFullscreen
+                )
+            }
             else -> {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
@@ -487,21 +586,6 @@ fun InteractiveTimerDial(
                         )
                     }
 
-                    ClockStyle.SWISS_BOLD -> {
-                        drawMinimalRing(
-                            cx = cx,
-                            cy = cy,
-                            radius = radius,
-                            arcFraction = arcFraction,
-                            trackColor = themeTrackColor,
-                            accentA = accentA,
-                            accentB = accentB,
-                            trackStroke = trackStroke * 1.08f,
-                            progressStroke = progressStroke * 1.08f,
-                            showKnob = canDrag || timer.isRunning
-                        )
-                    }
-
                     ClockStyle.SOFT_HALO -> {
                         drawBreathingPulse(
                             cx = cx,
@@ -520,7 +604,47 @@ fun InteractiveTimerDial(
                     ClockStyle.SPLIT_DIGIT,
                     ClockStyle.HOURGLASS_SAND,
                     ClockStyle.LIQUID_MONOLITH,
-                    ClockStyle.SOLAR_HORIZON -> Unit
+                    ClockStyle.SOLAR_HORIZON,
+                    ClockStyle.ANALOG_WATCH -> Unit
+                }
+
+                // Ghost Mode Marker: subtle translucent dot/tick showing yesterday's pace at this hour
+                if (ghostPaceFraction > 0.01f && !isFullscreen || (ghostPaceFraction > 0.01f && isFullscreen)) {
+                    val gFrac = ghostPaceFraction.coerceIn(0.01f, 0.99f)
+                    val gDeg = -90f + 360f * gFrac
+                    val gRad = Math.toRadians(gDeg.toDouble())
+                    val gInnerR = radius - (trackStroke * 0.72f)
+                    val gOuterR = radius + (trackStroke * 0.72f)
+                    val gColor = (if (colors.isDark) Color(0xFFE2E8F0) else Color(0xFF475569)).copy(alpha = 0.45f)
+                    drawLine(
+                        color = gColor,
+                        start = Offset(
+                            cx + gInnerR * cos(gRad).toFloat(),
+                            cy + gInnerR * sin(gRad).toFloat()
+                        ),
+                        end = Offset(
+                            cx + gOuterR * cos(gRad).toFloat(),
+                            cy + gOuterR * sin(gRad).toFloat()
+                        ),
+                        strokeWidth = 2.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+                    drawCircle(
+                        color = gColor.copy(alpha = 0.25f),
+                        radius = 7.dp.toPx(),
+                        center = Offset(
+                            cx + radius * cos(gRad).toFloat(),
+                            cy + radius * sin(gRad).toFloat()
+                        )
+                    )
+                    drawCircle(
+                        color = (if (colors.isDark) Color.White else Color(0xFF334155)).copy(alpha = 0.72f),
+                        radius = 3.dp.toPx(),
+                        center = Offset(
+                            cx + radius * cos(gRad).toFloat(),
+                            cy + radius * sin(gRad).toFloat()
+                        )
+                    )
                 }
             }
 
@@ -542,14 +666,13 @@ fun InteractiveTimerDial(
                     Spacer(modifier = Modifier.height(4.dp))
                 }
 
-                val isBoldDial = timer.clockStyle == ClockStyle.SWISS_BOLD
                 Text(
                     text = timer.formattedClock,
                     style = timer.clockFont.toClockTextStyle(
-                        fontSize = if (isFullscreen) 60.sp else if (isBoldDial) 52.sp else 48.sp,
+                        fontSize = if (isFullscreen) 60.sp else 48.sp,
                         color = colors.textPrimary
                     ).copy(
-                        fontWeight = if (isBoldDial) FontWeight.Black else FontWeight.Bold
+                        fontWeight = FontWeight.Bold
                     ),
                     maxLines = 1
                 )
@@ -564,6 +687,34 @@ fun InteractiveTimerDial(
                     maxLines = 1
                 )
             }
+            }
+        }
+
+        // Non-blocking 0.8s Completion Celebration Burst radiating from clock center
+        if (burstProgress.value < 0.999f) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val t = burstProgress.value.coerceIn(0f, 1f)
+                val cx = size.width / 2f
+                val cy = size.height / 2f
+                val maxR = size.minDimension * 0.62f
+                val fade = (1f - t * t).coerceIn(0f, 1f)
+                val palette = listOf(
+                    accentA,
+                    Color(0xFFFBBF24),
+                    Color(0xFF34D399),
+                    Color(0xFF38BDF8),
+                    Color(0xFFFB7185)
+                )
+                burstSeeds.forEachIndexed { idx, (angle, distFrac, szDp) ->
+                    val r = maxR * (0.18f + distFrac * t)
+                    val px = cx + cos(angle) * r
+                    val py = cy + sin(angle) * r
+                    drawCircle(
+                        color = palette[idx % palette.size].copy(alpha = fade),
+                        radius = (szDp * (1f - 0.35f * t)).dp.toPx(),
+                        center = Offset(px, py)
+                    )
+                }
             }
         }
     }
@@ -850,17 +1001,15 @@ fun ClockStyleMiniPreview(
                 pulse = pulse,
                 mini = true
             )
-            ClockStyle.SWISS_BOLD -> drawMinimalRing(
+            ClockStyle.ANALOG_WATCH -> drawAnalogWatch(
                 cx = cx,
                 cy = cy,
-                radius = radius,
+                radius = radius * 1.04f,
                 arcFraction = previewArc,
-                trackColor = trackColor,
+                totalSeconds = (phase * 60f) + 18f,
+                isDark = colors.isDark,
                 accentA = accentStart,
                 accentB = accentB,
-                trackStroke = stroke * 0.95f,
-                progressStroke = stroke * 0.95f,
-                showKnob = true,
                 mini = true
             )
             ClockStyle.SOFT_HALO -> drawBreathingPulse(
@@ -1901,66 +2050,308 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawNeonGlowRing(
     drawDialKnob(cx, cy, radius, arcFraction, accentB, mini = mini)
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawMinimalRing(
+@Composable
+private fun AnalogWatchClockView(
+    timer: TimerUiState,
+    accentA: Color,
+    accentB: Color,
+    arcFraction: Float,
+    statusText: String,
+    subjectName: String?,
+    dialSize: Dp,
+    isFullscreen: Boolean
+) {
+    val colors = StudyFlowTheme.colors
+    // Smooth sub-second sweep offset strictly inside this leaf composable when running
+    val animationsActive = LocalAnimationsActive.current
+    val smoothFrac = if (timer.isRunning && animationsActive) {
+        val sweepTransition = rememberInfiniteTransition(label = "analogSweep")
+        sweepTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1_000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "analogSubSec"
+        )
+    } else {
+        rememberUpdatedState(0f)
+    }
+
+    val smoothArc by animateFloatAsState(
+        targetValue = arcFraction.coerceIn(0f, 1f),
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        label = "analogArc"
+    )
+
+    val baseSeconds = timer.displaySeconds.toFloat()
+    val sign = if (timer.mode == TimerMode.COUNT_UP) 1f else -1f
+
+    Box(
+        modifier = Modifier.size(dialSize),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val radius = size.minDimension * 0.445f
+            val liveSeconds = (baseSeconds + if (timer.isRunning) sign * smoothFrac.value else 0f).coerceAtLeast(0f)
+            drawAnalogWatch(
+                cx = size.width / 2f,
+                cy = size.height / 2f,
+                radius = radius,
+                arcFraction = smoothArc,
+                totalSeconds = liveSeconds,
+                isDark = colors.isDark,
+                accentA = accentA,
+                accentB = accentB,
+                mini = false
+            )
+        }
+
+        // Subtle subject tag in upper dial
+        if (!subjectName.isNullOrBlank()) {
+            Text(
+                text = subjectName,
+                color = accentA,
+                fontSize = if (isFullscreen) 12.sp else 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = dialSize * 0.25f, start = 44.dp, end = 44.dp)
+            )
+        }
+
+        // Clean subtle digital time readout pill inside lower dial
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = dialSize * 0.21f)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = if (colors.isDark) Color(0xFF0A0F1A).copy(alpha = 0.84f) else Color.White.copy(alpha = 0.90f),
+                border = BorderStroke(
+                    width = 0.9.dp,
+                    color = if (colors.isDark) Color.White.copy(alpha = 0.16f) else Color(0xFF0F172A).copy(alpha = 0.14f)
+                )
+            ) {
+                Text(
+                    text = timer.formattedClock,
+                    style = timer.clockFont.toClockTextStyle(
+                        fontSize = if (isFullscreen) 18.sp else 14.sp,
+                        color = colors.textPrimary
+                    ).copy(fontWeight = FontWeight.Bold),
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                )
+            }
+            if (!isFullscreen) {
+                Spacer(modifier = Modifier.height(3.dp))
+                Text(
+                    text = statusText,
+                    color = colors.textSecondary.copy(alpha = 0.82f),
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawAnalogWatch(
     cx: Float,
     cy: Float,
     radius: Float,
     arcFraction: Float,
-    trackColor: Color,
+    totalSeconds: Float,
+    isDark: Boolean,
     accentA: Color,
     accentB: Color,
-    trackStroke: Float,
-    progressStroke: Float,
-    showKnob: Boolean,
     mini: Boolean = false
 ) {
-    val topLeft = Offset(cx - radius, cy - radius)
-    val sz = Size(radius * 2f, radius * 2f)
-    val boldStroke = if (mini) progressStroke * 1.15f else maxOf(progressStroke, 11.dp.toPx())
+    val bezelOuter = radius
+    val dialFaceR = radius * 0.91f
+    val dialBg = if (isDark) {
+        Brush.radialGradient(
+            colors = listOf(Color(0xFF1A2233), Color(0xFF0D1320), Color(0xFF070A12)),
+            center = Offset(cx, cy - dialFaceR * 0.25f),
+            radius = dialFaceR * 1.35f
+        )
+    } else {
+        Brush.radialGradient(
+            colors = listOf(Color(0xFFFFFFFF), Color(0xFFF6F8FC), Color(0xFFE7EDF6)),
+            center = Offset(cx, cy - dialFaceR * 0.25f),
+            radius = dialFaceR * 1.35f
+        )
+    }
+    val bezelBrush = if (isDark) {
+        Brush.linearGradient(
+            colors = listOf(Color(0xFF475569), Color(0xFF1E293B), Color(0xFF64748B)),
+            start = Offset(cx - bezelOuter, cy - bezelOuter),
+            end = Offset(cx + bezelOuter, cy + bezelOuter)
+        )
+    } else {
+        Brush.linearGradient(
+            colors = listOf(Color(0xFFE2E8F0), Color(0xFF94A3B8), Color(0xFFCBD5E1)),
+            start = Offset(cx - bezelOuter, cy - bezelOuter),
+            end = Offset(cx + bezelOuter, cy + bezelOuter)
+        )
+    }
+
+    // Outer metallic watch bezel
+    drawCircle(
+        brush = bezelBrush,
+        radius = bezelOuter,
+        center = Offset(cx, cy)
+    )
+    // Dial face
+    drawCircle(
+        brush = dialBg,
+        radius = dialFaceR,
+        center = Offset(cx, cy)
+    )
+
+    // Subtle live timer progress ring around inner bezel edge
+    val ringR = dialFaceR * 0.965f
+    val ringStroke = if (mini) 1.6.dp.toPx() else 3.2.dp.toPx()
     drawArc(
-        color = trackColor,
+        color = if (isDark) Color.White.copy(alpha = 0.08f) else Color(0xFF0F172A).copy(alpha = 0.08f),
         startAngle = -90f,
         sweepAngle = 360f,
         useCenter = false,
-        topLeft = topLeft,
-        size = sz,
-        style = Stroke(width = boldStroke * 0.68f, cap = StrokeCap.Round)
-    )
-    // Crisp cardinal watch markers (12, 3, 6, 9)
-    val markerLen = if (mini) 3.dp.toPx() else 9.dp.toPx()
-    val markerOuter = radius - boldStroke * 0.9f
-    for (q in 0 until 4) {
-        val rad = (q * 90.0 - 90.0) * (PI / 180.0)
-        val inner = markerOuter - markerLen
-        drawLine(
-            color = accentA.copy(alpha = 0.85f),
-            start = Offset(cx + cos(rad).toFloat() * inner, cy + sin(rad).toFloat() * inner),
-            end = Offset(cx + cos(rad).toFloat() * markerOuter, cy + sin(rad).toFloat() * markerOuter),
-            strokeWidth = if (mini) 1.6.dp.toPx() else 3.2.dp.toPx(),
-            cap = StrokeCap.Round
-        )
-    }
-    drawArc(
-        color = accentA.copy(alpha = 0.18f),
-        startAngle = -90f,
-        sweepAngle = arcFraction * 360f,
-        useCenter = false,
-        topLeft = topLeft,
-        size = sz,
-        style = Stroke(width = boldStroke * 1.75f, cap = StrokeCap.Round)
+        topLeft = Offset(cx - ringR, cy - ringR),
+        size = Size(ringR * 2f, ringR * 2f),
+        style = Stroke(width = ringStroke)
     )
     drawArc(
         brush = Brush.sweepGradient(listOf(accentA, accentB, accentA), Offset(cx, cy)),
         startAngle = -90f,
-        sweepAngle = arcFraction * 360f,
+        sweepAngle = arcFraction.coerceIn(0f, 1f) * 360f,
         useCenter = false,
-        topLeft = topLeft,
-        size = sz,
-        style = Stroke(width = boldStroke, cap = StrokeCap.Round)
+        topLeft = Offset(cx - ringR, cy - ringR),
+        size = Size(ringR * 2f, ringR * 2f),
+        style = Stroke(width = ringStroke, cap = StrokeCap.Round)
     )
-    if (showKnob) {
-        drawDialKnob(cx, cy, radius, arcFraction, accentA, mini = mini)
+
+    // 60 minute tick marks + 12 crisp hour markers
+    val tickOuter = dialFaceR * 0.90f
+    val tickColorMinor = if (isDark) Color.White.copy(alpha = 0.24f) else Color(0xFF334155).copy(alpha = 0.24f)
+    val tickColorMajor = if (isDark) Color(0xFFF1F5F9).copy(alpha = 0.92f) else Color(0xFF0F172A).copy(alpha = 0.88f)
+    val step = if (mini) 5 else 1
+    for (i in 0 until 60 step step) {
+        val isHour = i % 5 == 0
+        val isCardinal = i % 15 == 0
+        val rad = (i * 6.0 - 90.0) * (PI / 180.0)
+        val len = when {
+            isCardinal -> if (mini) 4.dp.toPx() else 12.dp.toPx()
+            isHour -> if (mini) 2.8.dp.toPx() else 8.5.dp.toPx()
+            else -> 4.dp.toPx()
+        }
+        val inner = tickOuter - len
+        drawLine(
+            color = when {
+                isCardinal -> accentA
+                isHour -> tickColorMajor
+                else -> tickColorMinor
+            },
+            start = Offset(cx + cos(rad).toFloat() * inner, cy + sin(rad).toFloat() * inner),
+            end = Offset(cx + cos(rad).toFloat() * tickOuter, cy + sin(rad).toFloat() * tickOuter),
+            strokeWidth = when {
+                isCardinal -> if (mini) 1.5.dp.toPx() else 3.2.dp.toPx()
+                isHour -> if (mini) 1.0.dp.toPx() else 2.1.dp.toPx()
+                else -> 1.0.dp.toPx()
+            },
+            cap = StrokeCap.Round
+        )
     }
+
+    // Subtle concentric chapter ring
+    if (!mini) {
+        drawCircle(
+            color = if (isDark) Color.White.copy(alpha = 0.06f) else Color(0xFF0F172A).copy(alpha = 0.06f),
+            radius = dialFaceR * 0.68f,
+            center = Offset(cx, cy),
+            style = Stroke(width = 1.dp.toPx())
+        )
+    }
+
+    // Hand angles synced smoothly to timer seconds (full 12h/60m/60s dial motion)
+    val secValue = totalSeconds % 60f
+    val minValue = (totalSeconds / 60f) % 60f
+    val hourValue = (totalSeconds / 3600f) % 12f
+    val secRad = (secValue * 6.0 - 90.0) * (PI / 180.0)
+    val minRad = (minValue * 6.0 - 90.0) * (PI / 180.0)
+    val hourRad = (hourValue * 30.0 - 90.0) * (PI / 180.0)
+
+    val mainHandColor = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A)
+
+    // Hour hand (broad tapered style)
+    val hourLen = dialFaceR * 0.48f
+    val hourTail = dialFaceR * 0.10f
+    drawLine(
+        color = mainHandColor.copy(alpha = 0.95f),
+        start = Offset(cx - cos(hourRad).toFloat() * hourTail, cy - sin(hourRad).toFloat() * hourTail),
+        end = Offset(cx + cos(hourRad).toFloat() * hourLen, cy + sin(hourRad).toFloat() * hourLen),
+        strokeWidth = if (mini) 2.2.dp.toPx() else 5.2.dp.toPx(),
+        cap = StrokeCap.Round
+    )
+
+    // Minute hand (long crisp needle)
+    val minLen = dialFaceR * 0.72f
+    val minTail = dialFaceR * 0.12f
+    drawLine(
+        color = mainHandColor,
+        start = Offset(cx - cos(minRad).toFloat() * minTail, cy - sin(minRad).toFloat() * minTail),
+        end = Offset(cx + cos(minRad).toFloat() * minLen, cy + sin(minRad).toFloat() * minLen),
+        strokeWidth = if (mini) 1.5.dp.toPx() else 3.4.dp.toPx(),
+        cap = StrokeCap.Round
+    )
+
+    // Sweeping second hand with glowing tip
+    val secLen = dialFaceR * 0.82f
+    val secTail = dialFaceR * 0.18f
+    val tipX = cx + cos(secRad).toFloat() * secLen
+    val tipY = cy + sin(secRad).toFloat() * secLen
+    drawLine(
+        color = accentA,
+        start = Offset(cx - cos(secRad).toFloat() * secTail, cy - sin(secRad).toFloat() * secTail),
+        end = Offset(tipX, tipY),
+        strokeWidth = if (mini) 1.0.dp.toPx() else 1.9.dp.toPx(),
+        cap = StrokeCap.Round
+    )
+    // Glowing tip dot
+    drawCircle(
+        color = accentA.copy(alpha = 0.35f),
+        radius = if (mini) 2.6.dp.toPx() else 5.6.dp.toPx(),
+        center = Offset(tipX, tipY)
+    )
+    drawCircle(
+        color = Color.White,
+        radius = if (mini) 1.0.dp.toPx() else 2.2.dp.toPx(),
+        center = Offset(tipX, tipY)
+    )
+
+    // Layered metallic center pivot
+    drawCircle(
+        color = mainHandColor,
+        radius = if (mini) 2.6.dp.toPx() else 6.2.dp.toPx(),
+        center = Offset(cx, cy)
+    )
+    drawCircle(
+        color = accentA,
+        radius = if (mini) 1.4.dp.toPx() else 3.2.dp.toPx(),
+        center = Offset(cx, cy)
+    )
+    drawCircle(
+        color = Color.White.copy(alpha = 0.85f),
+        radius = if (mini) 0.6.dp.toPx() else 1.3.dp.toPx(),
+        center = Offset(cx, cy)
+    )
 }
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawHourglassBackdrop(

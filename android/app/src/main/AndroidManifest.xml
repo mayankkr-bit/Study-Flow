@@ -130,6 +130,44 @@
             android:name=".ReminderReceiver"
             android:exported="false" />
 
+        <!-- 4x2 Home Screen Progress Widget -->
+        <receiver
+            android:name=".widgets.StudyFlowProgressWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_progress_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_progress_info" />
+        </receiver>
+
+        <!-- 2x2 Home Screen Quick Focus Widget -->
+        <receiver
+            android:name=".widgets.StudyFlowQuickFocusWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_quick_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_quick_focus_info" />
+        </receiver>
+
+        <!-- Zero-polling widget refresh on local midnight rollover, date change, or timezone shift -->
+        <receiver
+            android:name=".widgets.StudyFlowWidgetMidnightReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.mayank.studyflow.ACTION_WIDGET_MIDNIGHT_REFRESH" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
         <!-- Firebase Cloud Messaging service for live announcements sent to all users -->
         <service
             android:name=".StudyFlowMessagingService"

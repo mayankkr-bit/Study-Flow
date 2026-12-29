@@ -402,7 +402,268 @@ class StudyFlowAudioEngine {
         }
     }
 
+    @Volatile
+    private var previewRunning: Boolean = false
+
+    @Volatile
+    private var previewToken: Long = 0L
+
+    @Volatile
+    private var activePreviewTrack: AudioTrack? = null
+
+    private var previewThread: Thread? = null
+    private val previewLock = Any()
+
+    /**
+     * Plays a free 3-second synthesized preview of an [AmbientSound] with smooth fade-in
+     * and fade-out, automatically stopping afterwards. Completely isolated from any active
+     * focus timer ambient loop.
+     */
+    fun previewAmbient3s(
+        sound: AmbientSound,
+        volume: Float = 0.65f,
+        onFinished: (() -> Unit)? = null
+    ) {
+        if (sound == AmbientSound.OFF) {
+            stopPreview()
+            onFinished?.invoke()
+            return
+        }
+        val safeVol = volume.coerceIn(0.15f, 1f)
+        val myToken: Long
+        synchronized(previewLock) {
+            stopPreviewLocked()
+            myToken = ++previewToken
+            previewRunning = true
+            try {
+                val worker = Thread {
+                    runAmbientPreview3s(sound, safeVol, myToken, onFinished)
+                }.apply {
+                    name = "StudyFlow-Preview-${sound.key}"
+                    isDaemon = true
+                    priority = Thread.NORM_PRIORITY
+                }
+                previewThread = worker
+                worker.start()
+            } catch (_: Throwable) {
+                previewRunning = false
+                previewThread = null
+                onFinished?.invoke()
+            }
+        }
+    }
+
+    /**
+     * Plays a free preview of a [ChimeTone] (capped to 3s with smooth fade-out if longer)
+     * and cancels any previously active preview.
+     */
+    fun previewChime3s(
+        tone: ChimeTone,
+        volume: Float = 0.72f,
+        onFinished: (() -> Unit)? = null
+    ) {
+        val safeVol = volume.coerceIn(0.15f, 1f)
+        val myToken: Long
+        synchronized(previewLock) {
+            stopPreviewLocked()
+            myToken = ++previewToken
+            previewRunning = true
+            try {
+                val worker = Thread {
+                    try {
+                        playChimeSync(tone, safeVol)
+                    } finally {
+                        if (previewToken == myToken) {
+                            previewRunning = false
+                            onFinished?.invoke()
+                        }
+                    }
+                }.apply {
+                    name = "StudyFlow-ChimePreview-${tone.key}"
+                    isDaemon = true
+                    priority = Thread.NORM_PRIORITY
+                }
+                previewThread = worker
+                worker.start()
+            } catch (_: Throwable) {
+                previewRunning = false
+                previewThread = null
+                onFinished?.invoke()
+            }
+        }
+    }
+
+    /** Immediately stops any active 3-second Shop audio preview without touching timer audio. */
+    fun stopPreview() {
+        synchronized(previewLock) {
+            stopPreviewLocked()
+        }
+    }
+
+    private fun stopPreviewLocked() {
+        previewToken++
+        previewRunning = false
+        val trackToStop = activePreviewTrack
+        activePreviewTrack = null
+        if (trackToStop != null) {
+            try {
+                trackToStop.pause()
+                trackToStop.flush()
+                trackToStop.stop()
+            } catch (_: Exception) {
+            }
+        }
+        previewThread?.interrupt()
+        previewThread = null
+    }
+
+    private fun runAmbientPreview3s(
+        sound: AmbientSound,
+        volume: Float,
+        token: Long,
+        onFinished: (() -> Unit)?
+    ) {
+        val sampleRate = AMBIENT_SAMPLE_RATE
+        val durationSec = 3.0
+        val totalSamples = (sampleRate * durationSec).toInt()
+        val fadeInSamples = (sampleRate * 0.08).toInt().coerceAtLeast(1)
+        val fadeOutSamples = (sampleRate * 0.65).toInt().coerceAtLeast(1)
+        val fadeOutStart = (totalSamples - fadeOutSamples).coerceAtLeast(fadeInSamples)
+        val chunkSize = 1024
+
+        val minBuf = AudioTrack.getMinBufferSize(
+            sampleRate,
+            AudioFormat.CHANNEL_OUT_MONO,
+            AudioFormat.ENCODING_PCM_16BIT
+        ).coerceAtLeast(2048)
+
+        val track = try {
+            AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build()
+                )
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(sampleRate)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .build()
+                )
+                .setBufferSizeInBytes(minBuf * 2)
+                .setTransferMode(AudioTrack.MODE_STREAM)
+                .build()
+        } catch (_: Throwable) {
+            if (previewToken == token) {
+                previewRunning = false
+                onFinished?.invoke()
+            }
+            return
+        }
+
+        if (previewToken != token || !previewRunning) {
+            try { track.release() } catch (_: Throwable) {}
+            return
+        }
+
+        activePreviewTrack = track
+        val buffer = ShortArray(chunkSize)
+        val rng = Random()
+        var brown = 0.0
+        var lpState = 0.0
+        var hpState = 0.0
+        var dropAmp = 0.0
+        var written = 0
+        val baseGain = (volume * 0.50f).toDouble()
+
+        try {
+            track.play()
+            while (written < totalSamples && previewRunning && previewToken == token && !Thread.currentThread().isInterrupted) {
+                val count = minOf(chunkSize, totalSamples - written)
+                for (i in 0 until count) {
+                    val idx = written + i
+                    val t = idx.toDouble() / sampleRate.toDouble()
+                    val fadeIn = if (idx < fadeInSamples) idx.toDouble() / fadeInSamples.toDouble() else 1.0
+                    val fadeOut = if (idx >= fadeOutStart) {
+                        val rem = (totalSamples - idx).toDouble() / fadeOutSamples.toDouble()
+                        rem.coerceIn(0.0, 1.0) * rem.coerceIn(0.0, 1.0)
+                    } else 1.0
+                    val gain = baseGain * fadeIn * fadeOut
+                    val sample = when (sound) {
+                        AmbientSound.RAIN -> {
+                            val white = rng.nextDouble() * 2.0 - 1.0
+                            brown = (brown + 0.04 * white) / 1.04
+                            lpState += 0.22 * (white - lpState)
+                            if (rng.nextInt(3200) == 0) {
+                                dropAmp = 0.28 + rng.nextDouble() * 0.22
+                            }
+                            dropAmp *= 0.996
+                            val drop = dropAmp * sin(2.0 * PI * (1100.0 + (idx % 317)) * t)
+                            (brown * 1.9 + lpState * 0.42 + drop) * 0.72
+                        }
+                        AmbientSound.LOFI_HUM -> {
+                            val lfo = 0.85 + 0.15 * sin(2.0 * PI * 0.14 * t)
+                            val chord = (
+                                sin(2.0 * PI * 110.0 * t) * 0.34 +
+                                    sin(2.0 * PI * 164.81 * t) * 0.22 +
+                                    sin(2.0 * PI * 220.0 * t) * 0.16 +
+                                    sin(2.0 * PI * 261.63 * t) * 0.12
+                                ) * lfo
+                            val warmth = (rng.nextDouble() * 2.0 - 1.0) * 0.03
+                            lpState += 0.08 * (warmth - lpState)
+                            chord * 0.55 + lpState
+                        }
+                        AmbientSound.WHITE_NOISE -> {
+                            val white = rng.nextDouble() * 2.0 - 1.0
+                            lpState += 0.35 * (white - lpState)
+                            lpState * 0.48
+                        }
+                        AmbientSound.FOREST_WIND -> {
+                            val white = rng.nextDouble() * 2.0 - 1.0
+                            val sweep = 0.03 + 0.11 * (0.5 + 0.5 * sin(2.0 * PI * 0.09 * t))
+                            lpState += sweep * (white - lpState)
+                            hpState += 0.008 * (lpState - hpState)
+                            val gust = 0.45 + 0.55 * (0.5 + 0.5 * sin(2.0 * PI * 0.055 * t + 1.1))
+                            (lpState - hpState) * 1.65 * gust
+                        }
+                        AmbientSound.CAFE_BROWN -> {
+                            val white = rng.nextDouble() * 2.0 - 1.0
+                            brown = (brown + 0.025 * white) / 1.025
+                            val murmur = sin(2.0 * PI * 0.23 * t) * 0.12 + 0.88
+                            brown * 2.8 * murmur
+                        }
+                        AmbientSound.OFF -> 0.0
+                    }
+                    val clamped = (sample * gain).coerceIn(-0.95, 0.95)
+                    buffer[i] = (clamped * Short.MAX_VALUE).toInt().toShort()
+                }
+                track.write(buffer, 0, count)
+                written += count
+            }
+        } catch (_: Throwable) {
+        } finally {
+            if (activePreviewTrack === track) {
+                activePreviewTrack = null
+            }
+            try {
+                track.stop()
+            } catch (_: Throwable) {
+            }
+            try {
+                track.release()
+            } catch (_: Throwable) {
+            }
+            if (previewToken == token) {
+                previewRunning = false
+                onFinished?.invoke()
+            }
+        }
+    }
+
     fun release() {
+        stopPreview()
         stopAmbient()
     }
 

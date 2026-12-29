@@ -34,6 +34,7 @@ import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.UserProfileChangeRequest
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreSettings
+import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.PersistentCacheSettings
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
@@ -85,7 +86,10 @@ data class RemoteProfilePayload(
     val username: String,
     val gender: String,
     val studyTrack: String,
-    val dailyGoalHours: Int,
+    val dailyGoalHours: Int? = null,
+    val dailyGoalMinutes: Int? = null,
+    val dailyTargetHours: Float? = null,
+    val dailyTargetUpdatedAtMs: Long = 0L,
     val profileCompleted: Boolean,
     val updatedAtMs: Long
 )
@@ -949,14 +953,25 @@ class FirebaseSyncManager(context: Context) {
                 return Result.failure(CancellationException("Account changed during profile pull."))
             }
             if (primarySnap.exists()) {
+                val rawGoalHours = primarySnap.getLong("dailyGoalHours")?.toInt()?.takeIf { it in 1..20 }
+                val rawGoalMinutes = primarySnap.getLong("dailyGoalMinutes")?.toInt()?.takeIf { it in 60..1200 }
+                val rawTargetHours = primarySnap.getDouble("dailyTargetHours")?.toFloat()?.takeIf { it in 1f..20f }
+                    ?: rawGoalMinutes?.let { (it / 60f).coerceIn(1f, 20f) }
+                    ?: rawGoalHours?.toFloat()
+                val docUpdatedAtMs = primarySnap.getLong("updatedAtMs") ?: 0L
+                val targetUpdatedAtMs = primarySnap.getLong("dailyTargetUpdatedAtMs")
+                    ?: if (rawTargetHours != null) docUpdatedAtMs else 0L
                 val payload = RemoteProfilePayload(
                     displayName = primarySnap.getString("displayName").orEmpty(),
                     username = primarySnap.getString("username").orEmpty(),
                     gender = primarySnap.getString("gender").orEmpty(),
                     studyTrack = primarySnap.getString("studyTrack").orEmpty(),
-                    dailyGoalHours = (primarySnap.getLong("dailyGoalHours") ?: 3L).toInt().coerceIn(1, 20),
+                    dailyGoalHours = rawGoalHours,
+                    dailyGoalMinutes = rawGoalMinutes,
+                    dailyTargetHours = rawTargetHours,
+                    dailyTargetUpdatedAtMs = targetUpdatedAtMs,
                     profileCompleted = primarySnap.getBoolean("profileCompleted") ?: true,
-                    updatedAtMs = primarySnap.getLong("updatedAtMs") ?: 0L
+                    updatedAtMs = docUpdatedAtMs
                 )
                 return Result.success(payload)
             }
@@ -966,6 +981,282 @@ class FirebaseSyncManager(context: Context) {
         } catch (e: Throwable) {
             Result.failure(e)
         }
+    }
+
+    /**
+     * Persists the user's daily study target directly to both `users/{uid}` and
+     * `users/{uid}/studyflow/profile` with an explicit timestamp so cloud sync never
+     * overwrites a newly saved target with a stale default.
+     */
+    suspend fun pushDailyTarget(
+        dailyTargetHours: Float,
+        dailyGoalMinutes: Int,
+        updatedAtMs: Long,
+        expectedUid: String? = null
+    ): Result<Unit> {
+        if (!isFirebaseConfigured()) {
+            return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
+        }
+        val user = currentFirebaseUser()
+            ?: return Result.failure(IllegalStateException("Not signed in"))
+        val targetUid = user.uid
+        if (expectedUid != null && targetUid != expectedUid) {
+            return Result.failure(CancellationException("Account changed before target push."))
+        }
+        val db = firestoreDb()
+            ?: return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
+        val safeTargetHours = dailyTargetHours.coerceIn(1f, 20f)
+        val safeGoalHours = kotlin.math.round(safeTargetHours).toInt().coerceIn(1, 20)
+        val safeGoalMinutes = dailyGoalMinutes.coerceIn(60, 1200)
+        val payload = hashMapOf<String, Any>(
+            "dailyGoalHours" to safeGoalHours,
+            "dailyTargetHours" to safeTargetHours.toDouble(),
+            "dailyGoalMinutes" to safeGoalMinutes,
+            "dailyTargetUpdatedAtMs" to updatedAtMs,
+            "updatedAtMs" to updatedAtMs
+        )
+        return try {
+            withContext(Dispatchers.IO) {
+                val userDocRef = db.collection("users").document(targetUid)
+                val profileRef = userDocRef.collection("studyflow").document("profile")
+                val batch = db.batch()
+                batch.set(userDocRef, payload, SetOptions.merge())
+                batch.set(profileRef, payload, SetOptions.merge())
+                batch.commit().awaitTask()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Persists the user's Streak Shield count directly to `users/{uid}` and
+     * `users/{uid}/studyflow/profile` so shields survive reinstalls and device changes.
+     */
+    suspend fun pushStreakShields(
+        streakFreezes: Int,
+        updatedAtMs: Long,
+        expectedUid: String? = null
+    ): Result<Unit> {
+        if (!isFirebaseConfigured()) {
+            return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
+        }
+        val user = currentFirebaseUser()
+            ?: return Result.failure(IllegalStateException("Not signed in"))
+        val targetUid = user.uid
+        if (expectedUid != null && targetUid != expectedUid) {
+            return Result.failure(CancellationException("Account changed before shield push."))
+        }
+        val db = firestoreDb()
+            ?: return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
+        val safeFreezes = streakFreezes.coerceIn(0, 2)
+        val payload = hashMapOf<String, Any>(
+            "streakFreezes" to safeFreezes,
+            "updatedAtMs" to updatedAtMs
+        )
+        return try {
+            withContext(Dispatchers.IO) {
+                val userDocRef = db.collection("users").document(targetUid)
+                val profileRef = userDocRef.collection("studyflow").document("profile")
+                val batch = db.batch()
+                batch.set(userDocRef, payload, SetOptions.merge())
+                batch.set(profileRef, payload, SetOptions.merge())
+                batch.commit().awaitTask()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Persists Focus Debt / Weekend Recovery balance & Comeback badge count to `users/{uid}`
+     * and `users/{uid}/studyflow/profile`.
+     */
+    suspend fun pushRecoveryBalance(
+        recoveryBalanceMinutes: Int,
+        comebackBadgeEarnedCount: Int,
+        updatedAtMs: Long,
+        expectedUid: String? = null
+    ): Result<Unit> {
+        if (!isFirebaseConfigured()) {
+            return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
+        }
+        val user = currentFirebaseUser()
+            ?: return Result.failure(IllegalStateException("Not signed in"))
+        val targetUid = user.uid
+        if (expectedUid != null && targetUid != expectedUid) {
+            return Result.failure(CancellationException("Account changed before recovery push."))
+        }
+        val db = firestoreDb()
+            ?: return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
+        val payload = hashMapOf<String, Any>(
+            "recoveryBalanceMinutes" to recoveryBalanceMinutes.coerceIn(0, 600),
+            "comebackBadgeEarnedCount" to comebackBadgeEarnedCount.coerceAtLeast(0),
+            "updatedAtMs" to updatedAtMs
+        )
+        return try {
+            withContext(Dispatchers.IO) {
+                val userDocRef = db.collection("users").document(targetUid)
+                val profileRef = userDocRef.collection("studyflow").document("profile")
+                val batch = db.batch()
+                batch.set(userDocRef, payload, SetOptions.merge())
+                batch.set(profileRef, payload, SetOptions.merge())
+                batch.commit().awaitTask()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Attaches a lightweight real-time snapshot listener on the `leaderboard` entries
+     * marked `isStudying == true` (updated within 15 min) for the minimal live focusing counter pill.
+     * Caller MUST detach the returned [ListenerRegistration] in `onStop()` / `onCleared()`.
+     */
+    fun observeLiveFocusingCount(
+        onUpdate: (LivePresenceSnapshot) -> Unit
+    ): ListenerRegistration? {
+        val db = firestoreDb() ?: return null
+        return runCatching {
+            db.collection("leaderboard")
+                .whereEqualTo("isStudying", true)
+                .limit(250)
+                .addSnapshotListener { snap, error ->
+                    if (error != null || snap == null) return@addSnapshotListener
+                    val cutoffMs = System.currentTimeMillis() - 20L * 60L * 1000L
+                    val activeCount = snap.documents.count { doc ->
+                        val updated = doc.getLong("updatedAt") ?: 0L
+                        updated == 0L || updated >= cutoffMs
+                    }
+                    onUpdate(
+                        LivePresenceSnapshot(
+                            focusingNowCount = activeCount.coerceAtLeast(0),
+                            isLiveFromCloud = true
+                        )
+                    )
+                }
+        }.getOrNull()
+    }
+
+    /**
+     * Attaches a real-time Firestore listener for a single Study Room document (`rooms/{roomId}`).
+     * Caller MUST detach the returned [ListenerRegistration] in `onStop()` / `onCleared()`.
+     */
+    fun observeStudyRoom(
+        roomIdOrCode: String,
+        onUpdate: (StudyRoom?) -> Unit
+    ): ListenerRegistration? {
+        val clean = roomIdOrCode.trim().uppercase(Locale.ROOT)
+        if (clean.length !in 4..12) return null
+        val db = firestoreDb() ?: return null
+        val myUid = currentFirebaseUser()?.uid.orEmpty()
+        return runCatching {
+            db.collection(ROOMS_COLLECTION).document(clean)
+                .addSnapshotListener { snap, error ->
+                    if (error != null || snap == null) return@addSnapshotListener
+                    if (!snap.exists()) {
+                        onUpdate(null)
+                        return@addSnapshotListener
+                    }
+                    onUpdate(parseStudyRoomSnapshot(snap, clean, myUid))
+                }
+        }.getOrNull()
+    }
+
+    private fun parseStudyRoomSnapshot(
+        snap: com.google.firebase.firestore.DocumentSnapshot,
+        fallbackId: String,
+        myUid: String
+    ): StudyRoom {
+        @Suppress("UNCHECKED_CAST")
+        val membersMap = snap.get("members") as? Map<String, Map<String, Any>> ?: emptyMap()
+        @Suppress("UNCHECKED_CAST")
+        val nudgesMap = snap.get("nudges") as? Map<String, Any> ?: emptyMap()
+        val staleCutoffMs = System.currentTimeMillis() - 20L * 60L * 1000L
+
+        val members = membersMap.entries.map { (_, data) ->
+            val uid = (data["uid"] as? String).orEmpty()
+            val lastNudgeKey = "${myUid}_${uid}"
+            val lastNudgedMs = (nudgesMap[lastNudgeKey] as? Number)?.toLong() ?: 0L
+            val updatedAtMs = (data["updatedAtMs"] as? Number)?.toLong() ?: 0L
+            val rawStudying = (data["isStudying"] as? Boolean) ?: false
+            val activeStudying = rawStudying && (updatedAtMs == 0L || updatedAtMs >= staleCutoffMs)
+            StudyRoomMember(
+                uid = uid,
+                username = (data["username"] as? String).orEmpty(),
+                displayName = (data["displayName"] as? String)?.takeIf { it.isNotBlank() } ?: "Scholar",
+                weekMinutes = (data["weekMinutes"] as? Number)?.toInt()?.coerceAtLeast(0) ?: 0,
+                todayMinutes = (data["todayMinutes"] as? Number)?.toInt()?.coerceAtLeast(0) ?: 0,
+                streakDays = (data["streakDays"] as? Number)?.toInt()?.coerceAtLeast(0) ?: 0,
+                isStudying = activeStudying,
+                updatedAtMs = updatedAtMs,
+                lastNudgedAtMs = lastNudgedMs,
+                isCompanion = false
+            )
+        }.sortedWith(
+            compareByDescending<StudyRoomMember> { it.todayMinutes }
+                .thenByDescending { it.isStudying }
+                .thenByDescending { it.weekMinutes }
+        )
+
+        val resolvedId = snap.getString("roomId")?.takeIf { it.isNotBlank() } ?: snap.id.ifBlank { fallbackId }
+        val resolvedCode = snap.getString("code")?.takeIf { it.isNotBlank() } ?: resolvedId
+        val curatedSpec = CuratedFocusRooms.specForCode(resolvedId) ?: CuratedFocusRooms.specForCode(resolvedCode)
+        val isPublic = (snap.getBoolean("isPublic") ?: false) || CuratedFocusRooms.isPublicCode(resolvedId)
+        val isPinnedGlobal = (snap.getBoolean("isPinnedGlobal") ?: false) ||
+            resolvedId.equals(CuratedFocusRooms.GLOBAL_HALL_CODE, ignoreCase = true) ||
+            curatedSpec?.isPinnedGlobal == true
+        val maxCapRaw = snap.getLong("maxCapacity")?.toInt()
+        val maxCapacity = when {
+            maxCapRaw != null && isPublic -> maxCapRaw.coerceIn(50, 1000)
+            maxCapRaw != null -> maxCapRaw.coerceIn(2, 100)
+            isPublic -> curatedSpec?.defaultCapacity ?: DEFAULT_PUBLIC_CAPACITY
+            else -> DEFAULT_PRIVATE_CAPACITY
+        }
+        val companionsEnabled = snap.getBoolean("companionsEnabled") ?: isPublic
+        val subjectTag = snap.getString("subjectTag")?.takeIf { it.isNotBlank() }
+            ?: curatedSpec?.tag
+            ?: "Silent Focus"
+
+        @Suppress("UNCHECKED_CAST")
+        val reactionMap = snap.get("lastReaction") as? Map<String, Any>
+        val lastReaction = reactionMap?.let { rm ->
+            val id = (rm["id"] as? String).orEmpty()
+            if (id.isBlank()) null
+            else RoomReactionEvent(
+                id = id,
+                roomCode = resolvedCode,
+                senderUid = (rm["senderUid"] as? String).orEmpty(),
+                senderLabel = (rm["senderLabel"] as? String).orEmpty(),
+                type = RoomReactionType.fromKey(rm["type"] as? String),
+                createdAtMs = (rm["createdAtMs"] as? Number)?.toLong() ?: 0L
+            )
+        }
+
+        return StudyRoom(
+            code = resolvedCode.uppercase(Locale.ROOT),
+            name = snap.getString("name")?.takeIf { it.isNotBlank() } ?: (curatedSpec?.name ?: "Focus Room"),
+            hostUid = snap.getString("hostUid").orEmpty(),
+            members = members,
+            createdAtMs = snap.getLong("createdAtMs") ?: 0L,
+            isPublic = isPublic,
+            description = snap.getString("description").orEmpty().ifBlank { curatedSpec?.subtitle.orEmpty() },
+            roomId = resolvedId.uppercase(Locale.ROOT),
+            subjectTag = subjectTag,
+            maxCapacity = maxCapacity,
+            companionsEnabled = companionsEnabled,
+            isPinnedGlobal = isPinnedGlobal,
+            lastReaction = lastReaction
+        )
     }
 
     /**
@@ -1217,10 +1508,22 @@ class FirebaseSyncManager(context: Context) {
                             tx.delete(oldRef)
                         }
                     }
-                    val profileRef = db.collection("users")
-                        .document(user.uid)
+                    val safeGoalHours = dailyGoalHours.coerceIn(1, 20)
+                    val userDocRef = db.collection("users").document(user.uid)
+                    val profileRef = userDocRef
                         .collection("studyflow")
                         .document("profile")
+                    tx.set(
+                        userDocRef,
+                        hashMapOf(
+                            "dailyGoalHours" to safeGoalHours,
+                            "dailyTargetHours" to safeGoalHours.toDouble(),
+                            "dailyGoalMinutes" to (safeGoalHours * 60),
+                            "dailyTargetUpdatedAtMs" to nowMs,
+                            "updatedAtMs" to nowMs
+                        ),
+                        SetOptions.merge()
+                    )
                     tx.set(
                         profileRef,
                         hashMapOf(
@@ -1229,7 +1532,10 @@ class FirebaseSyncManager(context: Context) {
                             "username" to cleanUser,
                             "gender" to gender,
                             "studyTrack" to studyTrack,
-                            "dailyGoalHours" to dailyGoalHours.coerceIn(1, 20),
+                            "dailyGoalHours" to safeGoalHours,
+                            "dailyTargetHours" to safeGoalHours.toDouble(),
+                            "dailyGoalMinutes" to (safeGoalHours * 60),
+                            "dailyTargetUpdatedAtMs" to nowMs,
                             "profileCompleted" to true,
                             "updatedAtMs" to nowMs
                         ),
@@ -1264,12 +1570,15 @@ class FirebaseSyncManager(context: Context) {
     private var lastLeaderboardStudying: Boolean? = null
     private var lastRoomPresenceMs: Long = 0L
     private var lastRoomStudying: Boolean? = null
+    @Volatile
+    private var lastReactionSentMs: Long = 0L
 
     private fun resetSocialPresenceCache() {
         lastLeaderboardPresenceMs = 0L
         lastLeaderboardStudying = null
         lastRoomPresenceMs = 0L
         lastRoomStudying = null
+        lastReactionSentMs = 0L
     }
 
     /**
@@ -1356,18 +1665,19 @@ class FirebaseSyncManager(context: Context) {
     }
 
     private fun generateRoomCode(): String {
-        val chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        val chars = "ABCDEFGHJKLMNPQRSTUVWXYZ"
         val rng = Random()
-        return buildString(6) {
-            repeat(6) { append(chars[rng.nextInt(chars.length)]) }
+        return buildString(4) {
+            repeat(4) { append(chars[rng.nextInt(chars.length)]) }
         }
     }
 
     /**
-     * Creates a private 6-character Study Circle at `studyRooms/{code}` (max 8 members).
+     * Creates a Public (50..1000 members, default 250) or Private (2..100 members) silent Study Room
+     * at `rooms/{roomId}` with a unique 4-letter uppercase join code.
      */
     suspend fun createStudyRoom(
-        roomName: String,
+        config: RoomCreateConfig,
         username: String,
         weekMinutes: Int,
         todayMinutes: Int = 0,
@@ -1380,7 +1690,13 @@ class FirebaseSyncManager(context: Context) {
             ?: return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
 
         return try {
-            val cleanName = roomName.trim().ifBlank { "Focus Room" }.take(36)
+            val cleanName = config.name.trim().ifBlank { "Focus Room" }.take(36)
+            val cleanTag = config.subjectTag.trim().ifBlank { "Silent Focus" }.take(20)
+            val maxCapacity = if (config.isPublic) {
+                config.maxCapacity.coerceIn(50, 1000)
+            } else {
+                config.maxCapacity.coerceIn(2, 100)
+            }
             val displayName = user.displayName?.takeIf { it.isNotBlank() }
                 ?: user.email?.substringBefore("@")
                 ?: "Scholar"
@@ -1399,17 +1715,23 @@ class FirebaseSyncManager(context: Context) {
 
             var chosenCode = generateRoomCode()
             withContext(Dispatchers.IO) {
-                for (attempt in 0 until 5) {
+                for (attempt in 0 until 8) {
                     val candidate = if (attempt == 0) chosenCode else generateRoomCode()
-                    val ref = db.collection("studyRooms").document(candidate)
+                    val ref = db.collection(ROOMS_COLLECTION).document(candidate)
                     val exists = ref.get().awaitTask().exists()
                     if (!exists) {
                         chosenCode = candidate
                         val payload = hashMapOf<String, Any>(
+                            "roomId" to candidate,
                             "code" to candidate,
                             "name" to cleanName,
+                            "subjectTag" to cleanTag,
+                            "description" to "Silent ${if (config.isPublic) "public" else "private"} room · $cleanTag",
                             "hostUid" to user.uid,
-                            "isPublic" to false,
+                            "isPublic" to config.isPublic,
+                            "isPinnedGlobal" to false,
+                            "maxCapacity" to maxCapacity,
+                            "companionsEnabled" to config.companionsEnabled,
                             "createdAtMs" to nowMs,
                             "memberUids" to listOf(user.uid),
                             "members" to hashMapOf(user.uid to member)
@@ -1425,8 +1747,14 @@ class FirebaseSyncManager(context: Context) {
             Result.success(
                 StudyRoom(
                     code = chosenCode,
+                    roomId = chosenCode,
                     name = cleanName,
                     hostUid = user.uid,
+                    subjectTag = cleanTag,
+                    maxCapacity = maxCapacity,
+                    companionsEnabled = config.companionsEnabled,
+                    isPinnedGlobal = false,
+                    description = "Silent ${if (config.isPublic) "public" else "private"} room · $cleanTag",
                     members = listOf(
                         StudyRoomMember(
                             uid = user.uid,
@@ -1440,7 +1768,7 @@ class FirebaseSyncManager(context: Context) {
                         )
                     ),
                     createdAtMs = nowMs,
-                    isPublic = false
+                    isPublic = config.isPublic
                 )
             )
         } catch (e: Throwable) {
@@ -1449,8 +1777,25 @@ class FirebaseSyncManager(context: Context) {
         }
     }
 
+    /** Overload kept for backwards compatibility with older callers. */
+    suspend fun createStudyRoom(
+        roomName: String,
+        username: String,
+        weekMinutes: Int,
+        todayMinutes: Int = 0,
+        streakDays: Int,
+        isStudying: Boolean
+    ): Result<StudyRoom> = createStudyRoom(
+        config = RoomCreateConfig(name = roomName, isPublic = false, maxCapacity = DEFAULT_PRIVATE_CAPACITY, companionsEnabled = false),
+        username = username,
+        weekMinutes = weekMinutes,
+        todayMinutes = todayMinutes,
+        streakDays = streakDays,
+        isStudying = isStudying
+    )
+
     /**
-     * Joins (or creates on first visitor) one of the curated public Focus Rooms.
+     * Joins (or creates on first visitor) one of the curated public Focus Rooms (including pinned `Global Focus Hall`).
      */
     suspend fun joinOrCreatePublicRoom(
         spec: CuratedFocusRoomSpec,
@@ -1483,25 +1828,31 @@ class FirebaseSyncManager(context: Context) {
             )
             withContext(Dispatchers.IO) {
                 db.runTransaction { tx ->
-                    val ref = db.collection("studyRooms").document(spec.code)
+                    val ref = db.collection(ROOMS_COLLECTION).document(spec.code)
                     val snap = tx.get(ref)
                     if (!snap.exists()) {
                         val payload = hashMapOf<String, Any>(
+                            "roomId" to spec.code,
                             "code" to spec.code,
                             "name" to spec.name,
+                            "subjectTag" to spec.tag,
                             "description" to spec.subtitle,
                             "hostUid" to "studyflow_public",
                             "isPublic" to true,
+                            "isPinnedGlobal" to spec.isPinnedGlobal,
+                            "maxCapacity" to spec.defaultCapacity,
+                            "companionsEnabled" to true,
                             "createdAtMs" to nowMs,
                             "memberUids" to listOf(user.uid),
                             "members" to hashMapOf(user.uid to member)
                         )
                         tx.set(ref, payload)
                     } else {
+                        val maxCap = (snap.getLong("maxCapacity")?.toInt() ?: spec.defaultCapacity).coerceIn(50, 1000)
                         @Suppress("UNCHECKED_CAST")
                         val currentUids = (snap.get("memberUids") as? List<String>).orEmpty().toMutableList()
                         if (!currentUids.contains(user.uid)) {
-                            if (currentUids.size >= MAX_PUBLIC_ROOM_MEMBERS) {
+                            if (currentUids.size >= maxCap) {
                                 currentUids.removeAt(0)
                             }
                             currentUids.add(user.uid)
@@ -1528,43 +1879,96 @@ class FirebaseSyncManager(context: Context) {
     }
 
     /**
+     * Fetches the Public Room Directory: pinned `Global Focus Hall` + curated halls + user-created public rooms.
+     */
+    suspend fun fetchPublicRoomsDirectory(): List<PublicRoomDirectoryItem> {
+        val db = firestoreDb()
+        val staleCutoffMs = System.currentTimeMillis() - 20L * 60L * 1000L
+        val defaultsByCode = CuratedFocusRooms.ALL.associateBy { it.code }
+        val resultMap = linkedMapOf<String, PublicRoomDirectoryItem>()
+
+        // Always seed curated halls first so Global Focus Hall stays pinned even offline.
+        for (spec in CuratedFocusRooms.ALL) {
+            resultMap[spec.code] = PublicRoomDirectoryItem(
+                roomId = spec.code,
+                code = spec.code,
+                name = spec.name,
+                description = spec.subtitle,
+                subjectTag = spec.tag,
+                maxCapacity = spec.defaultCapacity,
+                realMemberCount = 0,
+                realFocusingCount = 0,
+                companionsEnabled = true,
+                isPinnedGlobal = spec.isPinnedGlobal,
+                isCustom = false
+            )
+        }
+        if (db == null) return resultMap.values.toList()
+
+        return try {
+            withContext(Dispatchers.IO) {
+                val snap = db.collection(ROOMS_COLLECTION)
+                    .whereEqualTo("isPublic", true)
+                    .limit(40)
+                    .get()
+                    .awaitTask()
+                for (doc in snap.documents) {
+                    val roomId = doc.getString("roomId")?.takeIf { it.isNotBlank() } ?: doc.id
+                    val code = doc.getString("code")?.takeIf { it.isNotBlank() } ?: roomId
+                    val spec = defaultsByCode[roomId.uppercase(Locale.ROOT)]
+                    @Suppress("UNCHECKED_CAST")
+                    val membersMap = doc.get("members") as? Map<String, Map<String, Any>> ?: emptyMap()
+                    val focusing = membersMap.values.count { data ->
+                        val studying = (data["isStudying"] as? Boolean) ?: false
+                        val updated = (data["updatedAtMs"] as? Number)?.toLong() ?: 0L
+                        studying && (updated == 0L || updated >= staleCutoffMs)
+                    }
+                    val item = PublicRoomDirectoryItem(
+                        roomId = roomId.uppercase(Locale.ROOT),
+                        code = code.uppercase(Locale.ROOT),
+                        name = doc.getString("name")?.takeIf { it.isNotBlank() } ?: (spec?.name ?: "Focus Room"),
+                        description = doc.getString("description").orEmpty().ifBlank { spec?.subtitle.orEmpty() },
+                        subjectTag = doc.getString("subjectTag")?.takeIf { it.isNotBlank() } ?: (spec?.tag ?: "Silent Focus"),
+                        maxCapacity = (doc.getLong("maxCapacity")?.toInt() ?: spec?.defaultCapacity ?: DEFAULT_PUBLIC_CAPACITY).coerceIn(50, 1000),
+                        realMemberCount = membersMap.size,
+                        realFocusingCount = focusing,
+                        companionsEnabled = doc.getBoolean("companionsEnabled") ?: true,
+                        isPinnedGlobal = (doc.getBoolean("isPinnedGlobal") ?: false) || spec?.isPinnedGlobal == true,
+                        isCustom = spec == null
+                    )
+                    resultMap[item.roomId] = item
+                }
+                resultMap.values.sortedWith(
+                    compareByDescending<PublicRoomDirectoryItem> { it.isPinnedGlobal }
+                        .thenByDescending { it.realFocusingCount }
+                        .thenBy { it.name.lowercase(Locale.ROOT) }
+                )
+            }
+        } catch (_: Throwable) {
+            resultMap.values.toList()
+        }
+    }
+
+    /**
      * Fetches lightweight live headcount & currently-focusing count for each curated public room.
      * Map value is Pair(totalMembers, focusingNowCount).
      */
     suspend fun fetchPublicRoomCounts(
         specs: List<CuratedFocusRoomSpec> = CuratedFocusRooms.ALL
     ): Map<String, Pair<Int, Int>> {
-        val db = firestoreDb() ?: return emptyMap()
-        val staleCutoffMs = System.currentTimeMillis() - 15L * 60L * 1000L
-        return try {
-            withContext(Dispatchers.IO) {
-                buildMap {
-                    for (spec in specs) {
-                        val snap = runCatching {
-                            db.collection("studyRooms").document(spec.code).get().awaitTask()
-                        }.getOrNull() ?: continue
-                        if (!snap.exists()) {
-                            put(spec.code, 0 to 0)
-                            continue
-                        }
-                        @Suppress("UNCHECKED_CAST")
-                        val membersMap = snap.get("members") as? Map<String, Map<String, Any>> ?: emptyMap()
-                        val focusing = membersMap.values.count { data ->
-                            val studying = (data["isStudying"] as? Boolean) ?: false
-                            val updated = (data["updatedAtMs"] as? Number)?.toLong() ?: 0L
-                            studying && (updated == 0L || updated >= staleCutoffMs)
-                        }
-                        put(spec.code, membersMap.size to focusing)
-                    }
-                }
+        val dir = fetchPublicRoomsDirectory()
+        return buildMap {
+            for (item in dir) {
+                put(item.code, item.realMemberCount to item.realFocusingCount)
             }
-        } catch (_: Throwable) {
-            emptyMap()
+            for (spec in specs) {
+                if (!containsKey(spec.code)) put(spec.code, 0 to 0)
+            }
         }
     }
 
     /**
-     * Joins an existing private Study Circle by 6-char code (or curated public room code).
+     * Joins an existing room by 4-letter join code, roomId, or legacy 6-char code.
      */
     suspend fun joinStudyRoom(
         rawCode: String,
@@ -1575,11 +1979,11 @@ class FirebaseSyncManager(context: Context) {
         isStudying: Boolean
     ): Result<StudyRoom> {
         val code = rawCode.trim().uppercase(Locale.ROOT)
-        CuratedFocusRooms.ALL.firstOrNull { it.code == code }?.let { pub ->
+        CuratedFocusRooms.specForCode(code)?.let { pub ->
             return joinOrCreatePublicRoom(pub, username, weekMinutes, todayMinutes, streakDays, isStudying)
         }
-        if (code.length != 6) {
-            return Result.failure(IllegalArgumentException("Enter a valid 6-character room code."))
+        if (code.length !in 4..12) {
+            return Result.failure(IllegalArgumentException("Enter a valid 4-letter room code."))
         }
         val user = currentFirebaseUser()
             ?: return Result.failure(IllegalStateException("Sign in first to join a Focus Room."))
@@ -1603,15 +2007,42 @@ class FirebaseSyncManager(context: Context) {
                 "joinedAtMs" to nowMs
             )
 
+            val resolvedTarget = withContext(Dispatchers.IO) {
+                // 1. Direct lookup in rooms/{code}
+                val directRef = db.collection(ROOMS_COLLECTION).document(code)
+                if (directRef.get().awaitTask().exists()) {
+                    return@withContext ROOMS_COLLECTION to code
+                }
+                // 2. Lookup by regenerated 4-letter join code field
+                val byCode = db.collection(ROOMS_COLLECTION)
+                    .whereEqualTo("code", code)
+                    .limit(1)
+                    .get()
+                    .awaitTask()
+                if (!byCode.isEmpty) {
+                    return@withContext ROOMS_COLLECTION to byCode.documents.first().id
+                }
+                // 3. Fallback lookup in legacy studyRooms/{code}
+                val legacyRef = db.collection("studyRooms").document(code)
+                if (legacyRef.get().awaitTask().exists()) {
+                    return@withContext "studyRooms" to code
+                }
+                throw IllegalStateException("No Focus Room found with code $code.")
+            }
+
+            val (collectionName, targetDocId) = resolvedTarget
             withContext(Dispatchers.IO) {
                 db.runTransaction { tx ->
-                    val ref = db.collection("studyRooms").document(code)
+                    val ref = db.collection(collectionName).document(targetDocId)
                     val snap = tx.get(ref)
                     if (!snap.exists()) {
                         throw IllegalStateException("No Focus Room found with code $code.")
                     }
                     val isPublic = snap.getBoolean("isPublic") ?: false
-                    val maxSize = if (isPublic) MAX_PUBLIC_ROOM_MEMBERS else 8
+                    val defaultCap = if (isPublic) DEFAULT_PUBLIC_CAPACITY else DEFAULT_PRIVATE_CAPACITY
+                    val maxSize = (snap.getLong("maxCapacity")?.toInt() ?: defaultCap).let {
+                        if (isPublic) it.coerceIn(50, 1000) else it.coerceIn(2, 100)
+                    }
                     @Suppress("UNCHECKED_CAST")
                     val currentUids = (snap.get("memberUids") as? List<String>).orEmpty().toMutableList()
                     if (!currentUids.contains(user.uid)) {
@@ -1632,7 +2063,7 @@ class FirebaseSyncManager(context: Context) {
 
             lastRoomPresenceMs = nowMs
             lastRoomStudying = isStudying
-            val loaded = fetchStudyRoom(code).getOrThrow()
+            val loaded = fetchStudyRoom(targetDocId).getOrThrow()
                 ?: throw IllegalStateException("Could not load Focus Room.")
             Result.success(loaded)
         } catch (e: Throwable) {
@@ -1642,59 +2073,168 @@ class FirebaseSyncManager(context: Context) {
     }
 
     /**
-     * Fetches the latest state of a Study Circle / Focus Room (members, live studying status, todayMinutes, nudges).
+     * Fetches the latest state of a Focus Room from `rooms/{roomId}` (with legacy `studyRooms` fallback).
      */
-    suspend fun fetchStudyRoom(code: String): Result<StudyRoom?> {
-        val clean = code.trim().uppercase(Locale.ROOT)
+    suspend fun fetchStudyRoom(roomIdOrCode: String): Result<StudyRoom?> {
+        val clean = roomIdOrCode.trim().uppercase(Locale.ROOT)
         if (clean.isEmpty()) return Result.success(null)
         val db = firestoreDb() ?: return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
         val myUid = currentFirebaseUser()?.uid.orEmpty()
 
         return try {
             val snap = withContext(Dispatchers.IO) {
-                db.collection("studyRooms").document(clean).get().awaitTask()
+                val primary = db.collection(ROOMS_COLLECTION).document(clean).get().awaitTask()
+                if (primary.exists()) primary
+                else db.collection("studyRooms").document(clean).get().awaitTask()
             }
             if (!snap.exists()) return Result.success(null)
-
-            @Suppress("UNCHECKED_CAST")
-            val membersMap = snap.get("members") as? Map<String, Map<String, Any>> ?: emptyMap()
-            @Suppress("UNCHECKED_CAST")
-            val nudgesMap = snap.get("nudges") as? Map<String, Any> ?: emptyMap()
-
-            val members = membersMap.entries.map { (_, data) ->
-                val uid = (data["uid"] as? String).orEmpty()
-                val lastNudgeKey = "${myUid}_${uid}"
-                val lastNudgedMs = (nudgesMap[lastNudgeKey] as? Number)?.toLong() ?: 0L
-                StudyRoomMember(
-                    uid = uid,
-                    username = (data["username"] as? String).orEmpty(),
-                    displayName = (data["displayName"] as? String)?.takeIf { it.isNotBlank() } ?: "Scholar",
-                    weekMinutes = (data["weekMinutes"] as? Number)?.toInt()?.coerceAtLeast(0) ?: 0,
-                    todayMinutes = (data["todayMinutes"] as? Number)?.toInt()?.coerceAtLeast(0) ?: 0,
-                    streakDays = (data["streakDays"] as? Number)?.toInt()?.coerceAtLeast(0) ?: 0,
-                    isStudying = (data["isStudying"] as? Boolean) ?: false,
-                    updatedAtMs = (data["updatedAtMs"] as? Number)?.toLong() ?: 0L,
-                    lastNudgedAtMs = lastNudgedMs
-                )
-            }.sortedWith(
-                compareByDescending<StudyRoomMember> { it.isStudying }
-                    .thenByDescending { it.todayMinutes }
-                    .thenByDescending { it.weekMinutes }
-            )
-
-            Result.success(
-                StudyRoom(
-                    code = snap.getString("code") ?: clean,
-                    name = snap.getString("name")?.takeIf { it.isNotBlank() } ?: "Focus Room",
-                    hostUid = snap.getString("hostUid").orEmpty(),
-                    members = members,
-                    createdAtMs = snap.getLong("createdAtMs") ?: 0L,
-                    isPublic = (snap.getBoolean("isPublic") ?: false) || CuratedFocusRooms.isPublicCode(clean),
-                    description = snap.getString("description").orEmpty()
-                )
-            )
+            Result.success(parseStudyRoomSnapshot(snap, clean, myUid))
         } catch (e: Throwable) {
             Result.failure(e)
+        }
+    }
+
+    /**
+     * Host/Admin settings update: rename, subject tag, max capacity, visibility, companions toggle,
+     * and regenerating the 4-letter join code.
+     */
+    suspend fun updateRoomAdminSettings(
+        roomId: String,
+        update: RoomAdminUpdate
+    ): Result<StudyRoom> {
+        val user = currentFirebaseUser()
+            ?: return Result.failure(IllegalStateException("Sign in first."))
+        val db = firestoreDb() ?: return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
+        val cleanId = roomId.trim().uppercase(Locale.ROOT)
+        if (cleanId.isBlank()) return Result.failure(IllegalArgumentException("Invalid room."))
+
+        return try {
+            withContext(Dispatchers.IO) {
+                val ref = db.collection(ROOMS_COLLECTION).document(cleanId)
+                val snap = ref.get().awaitTask()
+                if (!snap.exists()) throw IllegalStateException("Room no longer exists.")
+                val hostUid = snap.getString("hostUid").orEmpty()
+                if (hostUid != user.uid) {
+                    throw IllegalStateException("Only the room admin can update settings.")
+                }
+                val nextPublic = update.isPublic ?: (snap.getBoolean("isPublic") ?: false)
+                val updates = mutableMapOf<String, Any>()
+                update.name?.trim()?.takeIf { it.isNotBlank() }?.let { updates["name"] = it.take(36) }
+                update.subjectTag?.trim()?.takeIf { it.isNotBlank() }?.let { updates["subjectTag"] = it.take(20) }
+                if (update.isPublic != null) {
+                    updates["isPublic"] = nextPublic
+                }
+                update.maxCapacity?.let { cap ->
+                    updates["maxCapacity"] = if (nextPublic) cap.coerceIn(50, 1000) else cap.coerceIn(2, 100)
+                } ?: if (update.isPublic != null) {
+                    val curCap = snap.getLong("maxCapacity")?.toInt() ?: DEFAULT_PRIVATE_CAPACITY
+                    updates["maxCapacity"] = if (nextPublic) curCap.coerceIn(50, 1000) else curCap.coerceIn(2, 100)
+                } else Unit
+                update.companionsEnabled?.let { updates["companionsEnabled"] = it }
+                if (update.regenerateCode) {
+                    updates["code"] = generateRoomCode()
+                }
+                if (updates.isNotEmpty()) {
+                    ref.update(updates).awaitTask()
+                }
+            }
+            val refreshed = fetchStudyRoom(cleanId).getOrThrow()
+                ?: throw IllegalStateException("Could not reload room.")
+            Result.success(refreshed)
+        } catch (e: Throwable) {
+            val msg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Could not update room settings."
+            Result.failure(IllegalStateException(msg))
+        }
+    }
+
+    /**
+     * Host/Admin action: removes an inactive real member from the room.
+     */
+    suspend fun removeRoomMember(roomId: String, targetUid: String): Result<Unit> {
+        val user = currentFirebaseUser()
+            ?: return Result.failure(IllegalStateException("Sign in first."))
+        if (targetUid == user.uid) {
+            return Result.failure(IllegalArgumentException("Use Leave Room to exit."))
+        }
+        val db = firestoreDb() ?: return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
+        val cleanId = roomId.trim().uppercase(Locale.ROOT)
+        return try {
+            withContext(Dispatchers.IO) {
+                db.runTransaction { tx ->
+                    val ref = db.collection(ROOMS_COLLECTION).document(cleanId)
+                    val snap = tx.get(ref)
+                    if (!snap.exists()) throw IllegalStateException("Room not found.")
+                    if (snap.getString("hostUid").orEmpty() != user.uid) {
+                        throw IllegalStateException("Only the room admin can remove members.")
+                    }
+                    @Suppress("UNCHECKED_CAST")
+                    val currentUids = (snap.get("memberUids") as? List<String>).orEmpty().toMutableList()
+                    currentUids.removeAll { it == targetUid }
+                    tx.update(
+                        ref,
+                        mapOf(
+                            "memberUids" to currentUids,
+                            "members.$targetUid" to com.google.firebase.firestore.FieldValue.delete()
+                        )
+                    )
+                }.awaitTask()
+            }
+            Result.success(Unit)
+        } catch (e: Throwable) {
+            val msg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Could not remove member."
+            Result.failure(IllegalStateException(msg))
+        }
+    }
+
+    /**
+     * Emits a lightweight silent 1-tap SVG reaction event (`Spark`, `Clap`, `Wave`) inside `rooms/{roomId}`
+     * with a short cooldown to prevent spam (zero text chat).
+     */
+    suspend fun sendSilentReaction(
+        roomId: String,
+        reaction: RoomReactionType,
+        fromUsername: String
+    ): Result<RoomReactionEvent> {
+        val user = currentFirebaseUser()
+            ?: return Result.failure(IllegalStateException("Sign in first."))
+        val db = firestoreDb() ?: return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
+        val cleanId = roomId.trim().uppercase(Locale.ROOT)
+        val nowMs = System.currentTimeMillis()
+        if (nowMs - lastReactionSentMs < REACTION_COOLDOWN_MS) {
+            return Result.failure(IllegalStateException("Wait a moment before reacting again."))
+        }
+        val displayName = user.displayName?.takeIf { it.isNotBlank() }
+            ?: user.email?.substringBefore("@")
+            ?: "Scholar"
+        val senderLabel = if (fromUsername.isNotBlank()) "@${normalizeUsername(fromUsername)}" else displayName
+        val eventId = "rx_${nowMs}_${user.uid.take(6)}"
+        val event = RoomReactionEvent(
+            id = eventId,
+            roomCode = cleanId,
+            senderUid = user.uid,
+            senderLabel = senderLabel,
+            type = reaction,
+            createdAtMs = nowMs
+        )
+        return try {
+            lastReactionSentMs = nowMs
+            withContext(Dispatchers.IO) {
+                db.collection(ROOMS_COLLECTION).document(cleanId).update(
+                    mapOf(
+                        "lastReaction" to hashMapOf(
+                            "id" to eventId,
+                            "senderUid" to user.uid,
+                            "senderLabel" to senderLabel,
+                            "type" to reaction.key,
+                            "createdAtMs" to nowMs
+                        )
+                    )
+                ).awaitTask()
+            }
+            Result.success(event)
+        } catch (e: Throwable) {
+            val msg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Could not send reaction."
+            Result.failure(IllegalStateException(msg))
         }
     }
 
@@ -1712,7 +2252,7 @@ class FirebaseSyncManager(context: Context) {
         force: Boolean = false
     ): Result<Unit> {
         val clean = roomCode.trim().uppercase(Locale.ROOT)
-        if (clean.length != 6) return Result.success(Unit)
+        if (clean.length !in 4..12) return Result.success(Unit)
         val user = currentFirebaseUser() ?: return Result.failure(IllegalStateException("Not signed in"))
         val db = firestoreDb() ?: return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
         val nowMs = System.currentTimeMillis()
@@ -1725,7 +2265,7 @@ class FirebaseSyncManager(context: Context) {
                 ?: user.email?.substringBefore("@")
                 ?: "Scholar"
             withContext(Dispatchers.IO) {
-                db.collection("studyRooms").document(clean).update(
+                db.collection(ROOMS_COLLECTION).document(clean).update(
                     mapOf(
                         "members.${user.uid}.uid" to user.uid,
                         "members.${user.uid}.username" to normalizeUsername(username),
@@ -1759,6 +2299,9 @@ class FirebaseSyncManager(context: Context) {
         if (targetUid == user.uid) {
             return Result.failure(IllegalArgumentException("You cannot send a Focus Spark to yourself."))
         }
+        if (targetUid.startsWith("companion_")) {
+            return Result.success(Unit)
+        }
         val db = firestoreDb() ?: return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
         val cleanRoom = roomCode.trim().uppercase(Locale.ROOT)
         val nowMs = System.currentTimeMillis()
@@ -1766,7 +2309,7 @@ class FirebaseSyncManager(context: Context) {
 
         return try {
             withContext(Dispatchers.IO) {
-                val roomRef = db.collection("studyRooms").document(cleanRoom)
+                val roomRef = db.collection(ROOMS_COLLECTION).document(cleanRoom)
                 val snap = roomRef.get().awaitTask()
                 @Suppress("UNCHECKED_CAST")
                 val nudgesMap = snap.get("nudges") as? Map<String, Any> ?: emptyMap()
@@ -1937,8 +2480,12 @@ class FirebaseSyncManager(context: Context) {
         private const val KEY_LAST_SIGNED_IN_UID = "last_signed_in_uid"
         private const val KEY_DIRTY_UID = "dirty_for_uid"
         private const val KEY_LAST_LOCAL_MUTATION_MS = "last_local_mutation_ms"
+        private const val ROOMS_COLLECTION = "rooms"
         private const val PRESENCE_THROTTLE_MS = 60_000L
-        private const val MAX_PUBLIC_ROOM_MEMBERS = 200
+        private const val REACTION_COOLDOWN_MS = 3_000L
+        private const val DEFAULT_PUBLIC_CAPACITY = 250
+        private const val DEFAULT_PRIVATE_CAPACITY = 20
+        private const val MAX_PUBLIC_ROOM_MEMBERS = 1000
         private const val DEFAULT_WEB_CLIENT_ID =
             "606676904203-luibfh1cvtutci5flc3bpar3sf8d8pp6.apps.googleusercontent.com"
         const val UNAVAILABLE_MESSAGE =

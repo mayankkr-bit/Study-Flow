@@ -80,6 +80,23 @@
 -keep class com.mayank.studyflow.data.RemoteSyncPayload { *; }
 -keep class com.mayank.studyflow.data.RemoteProfilePayload { *; }
 -keep class com.mayank.studyflow.data.RemoteAnnouncement { *; }
+-keep class com.mayank.studyflow.data.ConsistencyStats { *; }
+-keep class com.mayank.studyflow.data.SessionQualityStats { *; }
+-keep enum com.mayank.studyflow.data.InsightsTimeRange { *; }
+-keep class com.mayank.studyflow.data.SplitSessionSegment { *; }
+-keep enum com.mayank.studyflow.data.StudyTimeSlot { *; }
+-keep class com.mayank.studyflow.data.GhostPaceSnapshot { *; }
+-keep class com.mayank.studyflow.data.EnergyCurvePoint { *; }
+-keep class com.mayank.studyflow.data.EnergyCurveSnapshot { *; }
+-keep class com.mayank.studyflow.data.LivePresenceSnapshot { *; }
+-keep enum com.mayank.studyflow.data.StudyTab { *; }
+-keep enum com.mayank.studyflow.data.RoomReactionType { *; }
+-keep enum com.mayank.studyflow.data.RoomDirectoryFilter { *; }
+-keep class com.mayank.studyflow.data.RoomReactionEvent { *; }
+-keep class com.mayank.studyflow.data.RoomCreateConfig { *; }
+-keep class com.mayank.studyflow.data.RoomAdminUpdate { *; }
+-keep class com.mayank.studyflow.data.PublicRoomDirectoryItem { *; }
+-keep class com.mayank.studyflow.data.AmbientCompanionsEngine { *; }
 
 # Kotlin enums (preserve values() / valueOf() for safe lookup & serialization)
 -keepclassmembers enum * {

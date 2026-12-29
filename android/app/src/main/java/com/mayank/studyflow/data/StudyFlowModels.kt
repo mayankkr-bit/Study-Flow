@@ -38,11 +38,17 @@ enum class StudyTab(
         headline = "Exam Calendar",
         subtitle = "Live exam countdowns, study schedule overview, and smart daily reminders."
     ),
+    BLOCKER(
+        key = "blocker",
+        label = "Blocker",
+        headline = "Focus Blocker",
+        subtitle = "App limits, Calm Friction breathing screen, and earned screen time bank."
+    ),
     MORE(
         key = "more",
         label = "More",
         headline = "Settings & Extras",
-        subtitle = "Theme presets, clock styles, XP Shop, Study Buddy skins, audio, backup & guide."
+        subtitle = "Study Rooms, Ambient Window themes, XP Shop, audio, sync & guide."
     )
 }
 
@@ -55,7 +61,7 @@ enum class TimerMode(val key: String, val label: String) {
 enum class ClockStyle(val key: String, val label: String, val shortHint: String, val costXp: Int = 0) {
     FLIP_CARD("flip", "Minimal Flip-Card", "Spring split flip tiles", 0),
     RADIAL_ARC("classic", "Radial Arc Chrono", "Bold sweep chronometer", 0),
-    SWISS_BOLD("minimal", "Swiss Bold", "Architectural index dial", 0),
+    ANALOG_WATCH("minimal", "Analog Watch", "Classic sweeping dial", 0),
     SPLIT_DIGIT("split_digit", "Studio Split-Digit", "Editorial dual-card clock", 350),
     SOFT_HALO("pulse", "Soft Halo Analog", "Warm analog halo sweep", 600),
     NEO_GLASS("neon", "Neo-Glass Digital", "Frosted luminous ring", 900),
@@ -67,6 +73,7 @@ enum class ClockStyle(val key: String, val label: String, val shortHint: String,
         fun fromKey(raw: String?): ClockStyle {
             entries.firstOrNull { it.key == raw }?.let { return it }
             return when (raw) {
+                "swiss_bold", "analog", "analog_watch" -> ANALOG_WATCH
                 "sunrise", "wave" -> SOFT_HALO
                 "frost_chrono", "hourglass" -> HOURGLASS_SAND
                 "liquid" -> LIQUID_MONOLITH
@@ -110,6 +117,44 @@ enum class EnergyLevel(val key: String, val label: String) {
 }
 
 @Immutable
+data class GhostPaceSnapshot(
+    val yesterdayMinutesSameTime: Int = 0,
+    val sevenDayAvgMinutesSameTime: Int = 0,
+    val yesterdayTotalMinutes: Int = 0,
+    val sevenDayAvgTotalMinutes: Int = 0,
+    val todayMinutes: Int = 0,
+    val deltaVsYesterday: Int = 0,
+    val deltaVs7Day: Int = 0,
+    val paceFractionOfGoal: Float = 0f,
+    val caption: String = ""
+)
+
+@Immutable
+data class EnergyCurvePoint(
+    val hourStart: Int,
+    val hourLabel: String,
+    val energyScore: Float,
+    val sessionCount: Int,
+    val avgQuality: Float
+)
+
+@Immutable
+data class EnergyCurveSnapshot(
+    val hasEnoughData: Boolean = false,
+    val daysTracked: Int = 0,
+    val points: List<EnergyCurvePoint> = emptyList(),
+    val peakWindowLabel: String = "",
+    val dipWindowLabel: String = "",
+    val recommendation: String = ""
+)
+
+@Immutable
+data class LivePresenceSnapshot(
+    val focusingNowCount: Int = 0,
+    val isLiveFromCloud: Boolean = false
+)
+
+@Immutable
 data class EnergyInsight(
     val hasEnoughData: Boolean = false,
     val bestEnergy: EnergyLevel? = null,
@@ -134,6 +179,69 @@ data class LeaderboardEntry(
     val updatedAtMs: Long = 0L
 )
 
+enum class RoomReactionType(val key: String, val label: String) {
+    SPARK("spark", "Spark"),
+    CLAP("clap", "Clap"),
+    WAVE("wave", "Wave");
+
+    companion object {
+        fun fromKey(raw: String?): RoomReactionType =
+            entries.firstOrNull { it.key.equals(raw, ignoreCase = true) } ?: SPARK
+    }
+}
+
+enum class RoomDirectoryFilter(val label: String) {
+    ALL("All"),
+    EXAM_PREP("Exam Prep"),
+    LATE_NIGHT("Late Night"),
+    SILENT("Silent"),
+    MOST_ACTIVE("Most Active")
+}
+
+@Immutable
+data class RoomReactionEvent(
+    val id: String = "",
+    val roomCode: String = "",
+    val senderUid: String = "",
+    val senderLabel: String = "",
+    val type: RoomReactionType = RoomReactionType.SPARK,
+    val createdAtMs: Long = 0L
+)
+
+@Immutable
+data class RoomCreateConfig(
+    val name: String = "",
+    val subjectTag: String = "Silent Focus",
+    val isPublic: Boolean = true,
+    val maxCapacity: Int = 250,
+    val companionsEnabled: Boolean = true
+)
+
+@Immutable
+data class RoomAdminUpdate(
+    val name: String? = null,
+    val subjectTag: String? = null,
+    val maxCapacity: Int? = null,
+    val isPublic: Boolean? = null,
+    val companionsEnabled: Boolean? = null,
+    val regenerateCode: Boolean = false
+)
+
+@Immutable
+data class PublicRoomDirectoryItem(
+    val roomId: String,
+    val code: String,
+    val name: String,
+    val description: String = "",
+    val subjectTag: String = "Silent Focus",
+    val maxCapacity: Int = 250,
+    val realMemberCount: Int = 0,
+    val realFocusingCount: Int = 0,
+    val companionsEnabled: Boolean = true,
+    val isPinnedGlobal: Boolean = false,
+    val isCustom: Boolean = false
+)
+
 @Immutable
 data class StudyRoomMember(
     val uid: String,
@@ -144,7 +252,11 @@ data class StudyRoomMember(
     val streakDays: Int = 0,
     val isStudying: Boolean = false,
     val updatedAtMs: Long = 0L,
-    val lastNudgedAtMs: Long = 0L
+    val lastNudgedAtMs: Long = 0L,
+    val isCompanion: Boolean = false,
+    val companionStatusLabel: String = "",
+    val timerProgressFraction: Float = 0f,
+    val avatarHueIndex: Int = 0
 )
 
 @Immutable
@@ -155,7 +267,13 @@ data class StudyRoom(
     val members: List<StudyRoomMember> = emptyList(),
     val createdAtMs: Long = 0L,
     val isPublic: Boolean = false,
-    val description: String = ""
+    val description: String = "",
+    val roomId: String = code,
+    val subjectTag: String = "Silent Focus",
+    val maxCapacity: Int = if (isPublic) 250 else 20,
+    val companionsEnabled: Boolean = true,
+    val isPinnedGlobal: Boolean = false,
+    val lastReaction: RoomReactionEvent? = null
 )
 
 @Immutable
@@ -163,20 +281,42 @@ data class CuratedFocusRoomSpec(
     val code: String,
     val name: String,
     val subtitle: String,
-    val tag: String
+    val tag: String,
+    val defaultCapacity: Int = 250,
+    val isPinnedGlobal: Boolean = false
 )
 
 object CuratedFocusRooms {
-    val ALL: List<CuratedFocusRoomSpec> = listOf(
-        CuratedFocusRoomSpec("JEEGRN", "JEE Grind", "PCM deep problem solving", "JEE"),
-        CuratedFocusRoomSpec("NEETDF", "NEET Deep Focus", "Bio, Chem & Physics sprints", "NEET"),
-        CuratedFocusRoomSpec("OWLS01", "Late Night Owls", "Calm after-hours focus club", "NIGHT"),
-        CuratedFocusRoomSpec("SILENT", "Silent Library", "Zero-distraction quiet study", "QUIET")
+    const val GLOBAL_HALL_CODE = "GLBL"
+    val SUBJECT_TAGS: List<String> = listOf("JEE", "NEET", "Boards", "Coding", "Silent Focus")
+
+    val GLOBAL_HALL = CuratedFocusRoomSpec(
+        code = GLOBAL_HALL_CODE,
+        name = "Global Focus Hall",
+        subtitle = "One shared silent hall for everyone studying right now",
+        tag = "Silent Focus",
+        defaultCapacity = 500,
+        isPinnedGlobal = true
     )
+
+    val ALL: List<CuratedFocusRoomSpec> = listOf(
+        GLOBAL_HALL,
+        CuratedFocusRoomSpec("JEEG", "JEE Grind", "PCM deep problem solving", "JEE", defaultCapacity = 300),
+        CuratedFocusRoomSpec("NEET", "NEET Deep Focus", "Bio, Chem & Physics sprints", "NEET", defaultCapacity = 300),
+        CuratedFocusRoomSpec("OWLS", "Late Night Owls", "Calm after-hours silent study", "Silent Focus", defaultCapacity = 250),
+        CuratedFocusRoomSpec("CODE", "Deep Coding Desk", "Quiet builds and algorithm sprints", "Coding", defaultCapacity = 250)
+    )
+
+    private val LEGACY_CODES = setOf("JEEGRN", "NEETDF", "OWLS01", "SILENT")
+
+    fun specForCode(raw: String): CuratedFocusRoomSpec? {
+        val clean = raw.trim().uppercase()
+        return ALL.firstOrNull { it.code == clean }
+    }
 
     fun isPublicCode(raw: String): Boolean {
         val clean = raw.trim().uppercase()
-        return ALL.any { it.code == clean }
+        return ALL.any { it.code == clean } || clean in LEGACY_CODES
     }
 }
 
@@ -260,6 +400,7 @@ data class PersonalizationState(
     val unlockedClockStyles: Set<String> = emptySet(),
     val unlockedSounds: Set<String> = emptySet(),
     val unlockedChimes: Set<String> = emptySet(),
+    val unlockedBuddyDesigns: Set<String> = setOf("classic_bot"),
     val equippedSkinId: String = "classic",
     val buddyDesignId: String = "classic_bot",
     val claimedQuestIds: Set<String> = emptySet(),
@@ -283,7 +424,18 @@ data class PersonalizationState(
     val hasSelectedLanguage: Boolean = false,
     val pinnedTop3TaskIds: Set<String> = emptySet(),
     val nyBannerDismissed: Boolean = false,
-    val guestId: String = ""
+    val guestId: String = "",
+    val pinnedExamId: String? = null,
+    val anchorTaskId: String? = null,
+    val anchorTaskTitle: String? = null,
+    val anchorTaskDayKey: String? = null,
+    val anchorTaskCompleted: Boolean = false,
+    val dynamicSkyTintEnabled: Boolean = false,
+    val ambientParticlesEnabled: Boolean = true,
+    val recoveryBalanceMinutes: Int = 0,
+    val recoveryLastEvaluatedDayKey: String = "",
+    val recoveryClearedWeekendKey: String = "",
+    val comebackBadgeEarnedCount: Int = 0
 ) {
     val proUnlocked: Boolean
         get() = allLooksUnlocked
@@ -341,7 +493,8 @@ data class SessionCompleteSummary(
     val streakBonusXp: Int = 0,
     val dailyGoalBonusXp: Int = 0,
     val deepFocusBonusXp: Int = 0,
-    val sessionLogId: String? = null
+    val sessionLogId: String? = null,
+    val focusQualityRating: Int = 0
 )
 
 @Immutable
@@ -441,7 +594,13 @@ data class StudySessionLog(
     val subjectColorHex: Long?,
     val taskTitle: String?,
     val energyLevel: String? = null,
-    val isStrictMode: Boolean = false
+    val isStrictMode: Boolean = false,
+    val startTimeMs: Long = 0L,
+    val endTimeMs: Long = 0L,
+    val slotMinutes: Map<String, Int> = emptyMap(),
+    val isSplitSegment: Boolean = false,
+    val completedNormally: Boolean = true,
+    val focusQualityRating: Int = 0
 )
 
 @Immutable
@@ -501,6 +660,31 @@ data class WeeklyReportData(
 )
 
 @Immutable
+data class ConsistencyStats(
+    val daysGoalMetLast30: Int = 0,
+    val trackedDaysLast30: Int = 30,
+    val consistencyPercent: Int = 0,
+    val peakSlotLabel: String = "—",
+    val peakSlotAvgMinutes: Int = 0,
+    val peakSlotTotalMinutes: Int = 0
+)
+
+@Immutable
+data class SessionQualityStats(
+    val averageSessionMinutes: Int = 0,
+    val completedSessions: Int = 0,
+    val abandonedSessions: Int = 0,
+    val completionRatePercent: Int = 100
+)
+
+enum class InsightsTimeRange(val key: String, val label: String) {
+    DAILY("daily", "Daily"),
+    WEEKLY("weekly", "Weekly"),
+    MONTHLY("monthly", "Monthly"),
+    YEARLY("yearly", "Yearly")
+}
+
+@Immutable
 data class InsightsUiState(
     val focusScore: Int = 0,
     val focusTier: String = "Building",
@@ -541,7 +725,17 @@ data class InsightsUiState(
         dailyMinutes = List(7) { 0 }
     ),
     val energyInsight: EnergyInsight = EnergyInsight(),
-    val dailyMinutesByDate: Map<String, Int> = emptyMap()
+    val dailyMinutesByDate: Map<String, Int> = emptyMap(),
+    val frozenDatesSet: Set<String> = emptySet(),
+    val consistencyStats: ConsistencyStats = ConsistencyStats(),
+    val sessionQualityStats: SessionQualityStats = SessionQualityStats(),
+    val smartActionableTip: String = "",
+    val avgFocusQualityRating: Float = 0f,
+    val ratedSessionsCount: Int = 0,
+    val ghostPace: GhostPaceSnapshot = GhostPaceSnapshot(),
+    val energyCurve: EnergyCurveSnapshot = EnergyCurveSnapshot(),
+    val recoveryBalanceMinutes: Int = 0,
+    val isWeekendRecoveryActive: Boolean = false
 )
 
 @Immutable
@@ -550,7 +744,7 @@ data class StudyFlowUiState(
     val isDarkTheme: Boolean = false,
     val todayMinutes: Int = 0,
     val sessionsToday: Int = 0,
-    val dailyGoalMinutes: Int = 180,
+    val dailyGoalMinutes: Int = 240,
     val streakDays: Int = 0,
     val lifetimeXp: Int = 0,
     val dailyXp: Int = 0,
@@ -581,7 +775,11 @@ data class StudyFlowUiState(
     val welcomeBackPrompt: Boolean = false,
     val incomingNudge: IncomingNudge? = null,
     val leaderboardEntries: List<LeaderboardEntry> = emptyList(),
-    val studyRoom: StudyRoom? = null
+    val studyRoom: StudyRoom? = null,
+    val streakShieldNotice: String? = null,
+    val celebrationBurstTrigger: Int = 0,
+    val recoveryNotice: String? = null,
+    val livePresence: LivePresenceSnapshot = LivePresenceSnapshot()
 ) {
     val activeXpAdTimestamps: List<Long>
         get() {

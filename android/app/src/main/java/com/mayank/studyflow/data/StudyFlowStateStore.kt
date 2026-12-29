@@ -39,6 +39,67 @@ class StudyFlowStateStore(context: Context) {
     /** Optional listener fired after local persistent mutations so cloud sync can auto-push. */
     var onLocalDataMutated: (() -> Unit)? = null
 
+    /** Optional listener fired whenever the user explicitly updates their daily study target. */
+    var onDailyTargetChanged: ((Float, Long) -> Unit)? = null
+
+    /** Optional listener fired whenever Streak Shield count changes so Firestore users/{uid} stays synced. */
+    var onStreakShieldsChanged: ((Int, Long) -> Unit)? = null
+    var onRecoveryBalanceChanged: ((Int, Int, Long) -> Unit)? = null
+
+    fun hasSavedDailyTarget(): Boolean = try {
+        prefs.getBoolean(KEY_HAS_SAVED_DAILY_TARGET, false) || prefs.contains(KEY_DAILY_TARGET_HOURS)
+    } catch (_: Throwable) {
+        false
+    }
+
+    fun getDailyTargetUpdatedAtMs(): Long = try {
+        prefs.getLong(KEY_DAILY_TARGET_UPDATED_AT_MS, 0L)
+    } catch (_: Throwable) {
+        0L
+    }
+
+    private fun readSavedDailyTargetHours(root: JSONObject): Pair<Float, Boolean> {
+        // 1. Authoritative dedicated SharedPreferences key (written synchronously with commit())
+        try {
+            if (prefs.contains(KEY_DAILY_TARGET_HOURS)) {
+                val saved = prefs.getFloat(KEY_DAILY_TARGET_HOURS, -1f)
+                if (saved in 1f..XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat()) {
+                    return saved to true
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        // 2. Fallback to persisted JSON snapshot (for seamless upgrade from older builds)
+        if (root.has("plannerDailyHours")) {
+            val fromJson = root.optDouble("plannerDailyHours", DEFAULT_DAILY_TARGET_HOURS.toDouble())
+                .toFloat()
+                .coerceIn(1f, XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat())
+            persistDailyTargetPrefsOnly(fromJson, root.optLong("dailyTargetUpdatedAtMs", System.currentTimeMillis()))
+            return fromJson to true
+        }
+        if (root.has("dailyGoalMinutes")) {
+            val fromMins = (root.optInt("dailyGoalMinutes", DEFAULT_DAILY_GOAL_MINUTES) / 60f)
+                .coerceIn(1f, XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat())
+            val snapped = (Math.round(fromMins * 2f) / 2f).coerceIn(1f, XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat())
+            persistDailyTargetPrefsOnly(snapped, root.optLong("dailyTargetUpdatedAtMs", System.currentTimeMillis()))
+            return snapped to true
+        }
+        // 3. First-ever launch only: default to 4 hours
+        return DEFAULT_DAILY_TARGET_HOURS to false
+    }
+
+    private fun persistDailyTargetPrefsOnly(hours: Float, updatedAtMs: Long) {
+        val snapped = (Math.round(hours * 2f) / 2f).coerceIn(1f, XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat())
+        try {
+            prefs.edit()
+                .putFloat(KEY_DAILY_TARGET_HOURS, snapped)
+                .putLong(KEY_DAILY_TARGET_UPDATED_AT_MS, updatedAtMs)
+                .putBoolean(KEY_HAS_SAVED_DAILY_TARGET, true)
+                .commit()
+        } catch (_: Throwable) {
+        }
+    }
+
     private fun safeGetString(store: android.content.SharedPreferences, key: String): String? {
         return try {
             store.getString(key, null)
@@ -76,10 +137,13 @@ class StudyFlowStateStore(context: Context) {
         val todayKey = currentDayKey()
         val todayMinutes = readTodayMinutes(root, todayKey)
         val sessionsToday = readTodaySessions(root, todayKey)
-        val rawDailyGoalMinutes = root.optInt("dailyGoalMinutes", 180).coerceIn(15, XpCalculator.MAX_DAILY_GOAL_MINUTES)
+        val (plannerDailyHours, _) = readSavedDailyTargetHours(root)
+        val dailyGoalMinutes = (plannerDailyHours * 60f).toInt()
+            .coerceIn(60, XpCalculator.MAX_DAILY_GOAL_MINUTES)
         val themeStr = root.optString("theme", "light").lowercase(Locale.ROOT)
         val isDark = themeStr == "dark"
-        val streakDays = root.optInt("streak", root.optInt("streakDays", 0)).coerceAtLeast(0)
+        val rawStreakDays = root.optInt("streak", root.optInt("streakDays", 0)).coerceAtLeast(0)
+        val (streakDays, streakShieldNotice) = maybeAutoConsumeStreakShield(root, todayKey, rawStreakDays)
         val lifetimeXp = root.optInt("xp", root.optInt("lifetimeXp", 0)).coerceAtLeast(0)
         val spendableXp = root.optInt("xpBalance", root.optInt("spendableXp", lifetimeXp)).coerceAtLeast(0)
         val dailyXp = readDailyXp(root, todayKey)
@@ -114,18 +178,6 @@ class StudyFlowStateStore(context: Context) {
         val reminderCount = readReminderCount()
 
         val dailyGoalTitle = root.optString("dailyGoalTitle", "Daily Study Goal").ifBlank { "Daily Study Goal" }
-        val plannerDailyHours = if (root.has("plannerDailyHours")) {
-            root.optDouble("plannerDailyHours", rawDailyGoalMinutes / 60.0)
-                .toFloat()
-                .coerceIn(1f, XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat())
-        } else {
-            (rawDailyGoalMinutes / 60f).coerceIn(1f, XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat())
-        }
-        val dailyGoalMinutes = if (root.has("plannerDailyHours")) {
-            (plannerDailyHours * 60f).toInt().coerceIn(15, XpCalculator.MAX_DAILY_GOAL_MINUTES)
-        } else {
-            rawDailyGoalMinutes
-        }
         val dynamicDailyXpCap = XpCalculator.dailyXpCapForGoal(dailyGoalMinutes)
         val plannerRestDays = readPlannerRestDays(root)
         val plannerTargets = readPlannerTargets(root)
@@ -213,6 +265,7 @@ class StudyFlowStateStore(context: Context) {
             reminderCount = reminderCount,
             subjects = subjects,
             tasks = tasks,
+            streakShieldNotice = streakShieldNotice,
             timer = TimerUiState(
                 mode = TimerMode.FOCUS,
                 focusDurationMinutes = focusMinutes,
@@ -279,6 +332,20 @@ class StudyFlowStateStore(context: Context) {
         val pinnedTop3TaskIds = readStringSet(pObj, "pinnedTop3TaskIds")
         val nyBannerDismissed = pObj.optBoolean("nyBannerDismissed", false)
         val guestId = pObj.optString("guestId", "").trim()
+        val pinnedExamId = pObj.optString("pinnedExamId", "").trim().ifBlank { null }
+        val todayKeyForAnchor = currentDayKey()
+        val rawAnchorDayKey = pObj.optString("anchorTaskDayKey", "").trim().ifBlank { null }
+        val anchorActiveToday = rawAnchorDayKey == todayKeyForAnchor
+        val anchorTaskId = if (anchorActiveToday) pObj.optString("anchorTaskId", "").trim().ifBlank { null } else null
+        val anchorTaskTitle = if (anchorActiveToday) pObj.optString("anchorTaskTitle", "").trim().ifBlank { null } else null
+        val anchorTaskDayKey = if (anchorActiveToday) rawAnchorDayKey else null
+        val anchorTaskCompleted = if (anchorActiveToday) pObj.optBoolean("anchorTaskCompleted", false) else false
+        val dynamicSkyTintEnabled = pObj.optBoolean("dynamicSkyTintEnabled", false)
+        val ambientParticlesEnabled = pObj.optBoolean("ambientParticlesEnabled", true)
+        val recoveryBalanceMinutes = pObj.optInt("recoveryBalanceMinutes", 0).coerceIn(0, 600)
+        val recoveryLastEvaluatedDayKey = pObj.optString("recoveryLastEvaluatedDayKey", "").trim()
+        val recoveryClearedWeekendKey = pObj.optString("recoveryClearedWeekendKey", "").trim()
+        val comebackBadgeEarnedCount = pObj.optInt("comebackBadgeEarnedCount", 0).coerceAtLeast(0)
         val unlockedSkins = readStringSet(pObj, "unlockedSkins").toMutableSet().apply { add("classic") }
         val unlockedLooks = readStringSet(pObj, "unlockedLooks")
         val unlockedPalettes = readStringSet(pObj, "unlockedPalettes")
@@ -287,9 +354,13 @@ class StudyFlowStateStore(context: Context) {
         val unlockedClockStyles = readStringSet(pObj, "unlockedClockStyles")
         val unlockedSounds = readStringSet(pObj, "unlockedSounds")
         val unlockedChimes = readStringSet(pObj, "unlockedChimes")
+        val unlockedBuddyDesigns = readStringSet(pObj, "unlockedBuddyDesigns").toMutableSet().apply { add("classic_bot") }
         val rawEquipped = pObj.optString("equippedSkinId", "classic").ifBlank { "classic" }
-        val equippedSkinId = if (unlockedSkins.contains(rawEquipped)) rawEquipped else "classic"
-        val buddyDesignId = pObj.optString("buddyDesignId", "classic_bot").ifBlank { "classic_bot" }
+        val equippedSkinId = if (rawEquipped == PersonalizationCatalog.NEW_YEAR_2027_THEME_ID &&
+            !unlockedSkins.contains(rawEquipped) && !allLooksUnlocked
+        ) "classic" else rawEquipped
+        val rawBuddyDesign = pObj.optString("buddyDesignId", "classic_bot").ifBlank { "classic_bot" }
+        val buddyDesignId = if (allLooksUnlocked || unlockedBuddyDesigns.contains(rawBuddyDesign)) rawBuddyDesign else "classic_bot"
         val claimedQuestIds = readStringSet(pObj, "claimedQuestIds")
         val claimedBadgeIds = readStringSet(pObj, "claimedBadgeIds")
         return PersonalizationState(
@@ -308,6 +379,7 @@ class StudyFlowStateStore(context: Context) {
             unlockedClockStyles = unlockedClockStyles,
             unlockedSounds = unlockedSounds,
             unlockedChimes = unlockedChimes,
+            unlockedBuddyDesigns = unlockedBuddyDesigns,
             equippedSkinId = equippedSkinId,
             buddyDesignId = buddyDesignId,
             claimedQuestIds = claimedQuestIds,
@@ -331,7 +403,18 @@ class StudyFlowStateStore(context: Context) {
             hasSelectedLanguage = hasSelectedLanguage,
             pinnedTop3TaskIds = pinnedTop3TaskIds,
             nyBannerDismissed = nyBannerDismissed,
-            guestId = guestId
+            guestId = guestId,
+            pinnedExamId = pinnedExamId,
+            anchorTaskId = anchorTaskId,
+            anchorTaskTitle = anchorTaskTitle,
+            anchorTaskDayKey = anchorTaskDayKey,
+            anchorTaskCompleted = anchorTaskCompleted,
+            dynamicSkyTintEnabled = dynamicSkyTintEnabled,
+            ambientParticlesEnabled = ambientParticlesEnabled,
+            recoveryBalanceMinutes = recoveryBalanceMinutes,
+            recoveryLastEvaluatedDayKey = recoveryLastEvaluatedDayKey,
+            recoveryClearedWeekendKey = recoveryClearedWeekendKey,
+            comebackBadgeEarnedCount = comebackBadgeEarnedCount
         )
     }
 
@@ -503,6 +586,16 @@ class StudyFlowStateStore(context: Context) {
             } else {
                 null
             }
+            val slotMap = mutableMapOf<String, Int>()
+            val slotObj = obj.optJSONObject("slotMinutes")
+            if (slotObj != null) {
+                val keys = slotObj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val v = slotObj.optInt(k, 0)
+                    if (v > 0) slotMap[k] = v
+                }
+            }
             list.add(
                 StudySessionLog(
                     id = obj.optString("id", "sess_$i").ifBlank { "sess_$i" },
@@ -516,7 +609,13 @@ class StudyFlowStateStore(context: Context) {
                     subjectColorHex = subColorHex,
                     taskTitle = obj.optString("taskTitle", "").ifBlank { null },
                     energyLevel = obj.optString("energyLevel", "").ifBlank { null },
-                    isStrictMode = obj.optBoolean("isStrictMode", false)
+                    isStrictMode = obj.optBoolean("isStrictMode", false),
+                    startTimeMs = obj.optLong("startTimeMs", 0L),
+                    endTimeMs = obj.optLong("endTimeMs", 0L),
+                    slotMinutes = slotMap,
+                    isSplitSegment = obj.optBoolean("isSplitSegment", false),
+                    completedNormally = obj.optBoolean("completedNormally", true),
+                    focusQualityRating = obj.optInt("focusQualityRating", 0).coerceIn(0, 5)
                 )
             )
         }
@@ -780,7 +879,16 @@ class StudyFlowStateStore(context: Context) {
         pausedState?.let { persistPausedTimerState(it) }
     }
 
-    fun resetTimer() {
+    fun resetTimer(trackIfAbandoned: Boolean = true) {
+        val currentTimer = _uiState.value.timer
+        val isStudy = currentTimer.mode == TimerMode.FOCUS || currentTimer.mode == TimerMode.COUNT_UP
+        val elapsedSec = when (currentTimer.mode) {
+            TimerMode.COUNT_UP -> currentTimer.elapsedSeconds
+            TimerMode.FOCUS -> ((currentTimer.focusDurationMinutes * 60) - currentTimer.remainingSeconds).coerceAtLeast(0)
+            TimerMode.BREAK -> 0
+        }
+        val shouldRecordAbandoned = trackIfAbandoned && isStudy && (currentTimer.isRunning || currentTimer.isPaused) && elapsedSec >= 60
+
         timerAnchorElapsedMs = 0L
         timerAnchorSeconds = 0
         _uiState.update { current ->
@@ -800,6 +908,16 @@ class StudyFlowStateStore(context: Context) {
             )
         }
         clearPersistedTimerState()
+        if (shouldRecordAbandoned) {
+            val todayKey = currentDayKey()
+            mergeJson { json ->
+                val abandonedMap = json.optJSONObject("abandonedSessionsByDate") ?: JSONObject()
+                abandonedMap.put(todayKey, abandonedMap.optInt(todayKey, 0) + 1)
+                json.put("abandonedSessionsByDate", abandonedMap)
+                json.put("abandonedSessionsTotal", json.optInt("abandonedSessionsTotal", 0) + 1)
+            }
+            refreshInsights()
+        }
     }
 
     /**
@@ -851,7 +969,7 @@ class StudyFlowStateStore(context: Context) {
             completeCurrentSession(minutes)
         } else {
             val subjectName = _uiState.value.subjects.firstOrNull { it.id == t.selectedSubjectId }?.name
-            resetTimer()
+            resetTimer(trackIfAbandoned = true)
             _uiState.update { st ->
                 st.copy(
                     timer = st.timer.copy(isFullscreen = false),
@@ -882,20 +1000,60 @@ class StudyFlowStateStore(context: Context) {
                 val elapsedSeconds = (totalSeconds - t.remainingSeconds).coerceAtLeast(0)
                 val minutes = elapsedSeconds / 60
                 if (minutes >= TimerUiState.MIN_COUNT_UP_SAVE_MINUTES) {
-                    completeCurrentSession(minutes)
+                    completeCurrentSession(minutes, completedNormally = false)
                 } else {
-                    resetTimer()
+                    resetTimer(trackIfAbandoned = true)
                     setFullscreen(false)
                 }
             }
             TimerMode.BREAK -> {
-                resetTimer()
+                resetTimer(trackIfAbandoned = false)
                 setFullscreen(false)
             }
         }
     }
 
-    private fun completeCurrentSession(minutesCompleted: Int, completedNormally: Boolean = true) {
+    private fun computeStreakFromDailyMap(
+        dailyMinutesMap: Map<String, Int>,
+        frozenDates: Set<String>,
+        todayKey: String
+    ): Pair<Int, Int> {
+        val todayDate = SessionTimeSplitter.parseLocalDateOrNull(todayKey)
+            ?: SessionTimeSplitter.currentLocalDate()
+        fun isDayActive(date: java.time.LocalDate): Boolean {
+            val key = date.format(SessionTimeSplitter.DAY_KEY_FORMATTER)
+            return (dailyMinutesMap[key] ?: 0) > 0 || frozenDates.contains(key)
+        }
+        // Current streak ending today (or yesterday if today isn't logged yet)
+        var current = 0
+        var cursor = if (isDayActive(todayDate)) todayDate else todayDate.minusDays(1)
+        var guard = 0
+        while (guard < 4000 && isDayActive(cursor)) {
+            current++
+            cursor = cursor.minusDays(1)
+            guard++
+        }
+        // Longest streak across all recorded dates
+        val activeDates = buildSet {
+            dailyMinutesMap.forEach { (k, v) -> if (v > 0) SessionTimeSplitter.parseLocalDateOrNull(k)?.let(::add) }
+            frozenDates.forEach { k -> SessionTimeSplitter.parseLocalDateOrNull(k)?.let(::add) }
+        }.sorted()
+        var longest = current
+        var run = 0
+        var prevDate: java.time.LocalDate? = null
+        activeDates.forEach { d ->
+            run = if (prevDate != null && prevDate!!.plusDays(1) == d) run + 1 else 1
+            if (run > longest) longest = run
+            prevDate = d
+        }
+        return current to longest
+    }
+
+    private fun completeCurrentSession(
+        minutesCompleted: Int,
+        completedNormally: Boolean = true,
+        sessionEndTimeMillis: Long = System.currentTimeMillis()
+    ) {
         val todayKey = currentDayKey()
         val prevState = _uiState.value
         val t = prevState.timer
@@ -911,18 +1069,47 @@ class StudyFlowStateStore(context: Context) {
             JSONObject()
         }
 
-        var newStreak = prevState.streakDays
-        if (isStudyMode) {
-            val lastStudyDate = rawStateObj.optString("lastStudyDate", "")
-            val yesterdayKey = relativeDayKey(-1)
-            newStreak = when (lastStudyDate) {
-                todayKey -> prevState.streakDays.coerceAtLeast(1)
-                yesterdayKey -> (prevState.streakDays + 1).coerceAtLeast(1)
-                else -> 1
+        // Split session accurately across local midnight boundaries (e.g. 11:00 PM - 2:00 AM -> 1h Day 1, 2h Day 2)
+        val segments = if (isStudyMode && minutesCompleted > 0) {
+            SessionTimeSplitter.splitDurationEndingAt(minutesCompleted, sessionEndTimeMillis)
+                .filter { it.durationMinutes > 0 }
+        } else {
+            emptyList()
+        }
+        val todaySplitMinutes = segments.filter { it.dayKey == todayKey }.sumOf { it.durationMinutes }
+
+        // Pre-compute existing dailyMinutes map so streak recalculates accurately from split per-day buckets
+        val existingDailyMinutes = mutableMapOf<String, Int>()
+        rawStateObj.optJSONObject("dailyMinutes")?.let { dm ->
+            val keys = dm.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                existingDailyMinutes[k] = dm.optInt(k, 0).coerceAtLeast(0)
+            }
+        }
+        if ((existingDailyMinutes[todayKey] ?: 0) < prevState.todayMinutes) {
+            existingDailyMinutes[todayKey] = prevState.todayMinutes
+        }
+        val projectedDailyMinutes = existingDailyMinutes.toMutableMap()
+        segments.forEach { seg ->
+            projectedDailyMinutes[seg.dayKey] = (projectedDailyMinutes[seg.dayKey] ?: 0) + seg.durationMinutes
+        }
+        val existingFrozenDates = mutableSetOf<String>()
+        rawStateObj.optJSONArray("frozenDates")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val d = arr.optString(i, "")
+                if (d.isNotBlank()) existingFrozenDates.add(d)
             }
         }
 
-        // Centralized balanced XP engine: +10/10m focus (360/day cap), +15 Pomodoro 25m (max 6/day), +30 streak milestone
+        val (recalcStreak, recalcLongest) = if (isStudyMode && segments.isNotEmpty()) {
+            computeStreakFromDailyMap(projectedDailyMinutes, existingFrozenDates, todayKey)
+        } else {
+            prevState.streakDays to rawStateObj.optInt("longestStreak", prevState.streakDays)
+        }
+        val newStreak = if (isStudyMode) recalcStreak.coerceAtLeast(1) else prevState.streakDays
+
+        // Centralized balanced XP engine: +10/10m focus (goal-scaled daily cap), +15 Pomodoro 25m (max 6/day), +30 streak milestone
         val remainingDailyXp = (prevState.dailyXpCap - prevState.dailyXp).coerceAtLeast(0)
         val dailyGoalAlreadyAwarded = rawStateObj.optString("dailyGoalBonusDate", "") == todayKey
         val deepFocusAlreadyAwarded = rawStateObj.optString("deepFocusBonusDate", "") == todayKey
@@ -955,17 +1142,25 @@ class StudyFlowStateStore(context: Context) {
             pomodoroBonusCountToday
         }
 
-        val newTodayMinutes = if (isStudyMode) prevState.todayMinutes + minutesCompleted else prevState.todayMinutes
-        val newSessionsToday = if (isStudyMode) prevState.sessionsToday + 1 else prevState.sessionsToday
+        // Only credit today's quota with the portion that actually occurred on today's local date!
+        val todayMinutesAdded = if (segments.isNotEmpty()) todaySplitMinutes else if (isStudyMode) minutesCompleted else 0
+        val newTodayMinutes = if (isStudyMode) prevState.todayMinutes + todayMinutesAdded else prevState.todayMinutes
+        val newSessionsToday = if (isStudyMode && todayMinutesAdded > 0) prevState.sessionsToday + 1 else prevState.sessionsToday
         val newLifetimeXp = prevState.lifetimeXp + xpEarned
         val newSpendableXp = prevState.spendableXp + xpEarned
-        val newDailyXp = (prevState.dailyXp + breakdown.baseFocusXp).coerceAtMost(prevState.dailyXpCap)
+        val todayFocusXpShare = if (isStudyMode && minutesCompleted > 0 && segments.isNotEmpty()) {
+            ((breakdown.baseFocusXp * todayMinutesAdded.toFloat()) / minutesCompleted.toFloat()).toInt()
+        } else {
+            breakdown.baseFocusXp
+        }
+        val newDailyXp = (prevState.dailyXp + todayFocusXpShare).coerceAtMost(prevState.dailyXpCap)
         val newStrictCount = if (strictCompleted) {
             prevState.personalization.strictSessionsCompleted + 1
         } else {
             prevState.personalization.strictSessionsCompleted
         }
-        val sessionLogId = if (isStudyMode) "sess_${UUID.randomUUID().toString().take(8)}" else null
+        val baseSessionId = if (isStudyMode) "sess_${UUID.randomUUID().toString().take(8)}" else null
+        val primarySegmentLogId = if (segments.size > 1) "${baseSessionId}_${segments.last().dayKey}" else baseSessionId
 
         val summary = SessionCompleteSummary(
             mode = t.mode,
@@ -984,7 +1179,7 @@ class StudyFlowStateStore(context: Context) {
             streakBonusXp = breakdown.streakBonusXp,
             dailyGoalBonusXp = breakdown.dailyGoalBonusXp,
             deepFocusBonusXp = breakdown.deepFocusBonusXp,
-            sessionLogId = sessionLogId
+            sessionLogId = primarySegmentLogId
         )
 
         timerAnchorElapsedMs = 0L
@@ -1007,6 +1202,15 @@ class StudyFlowStateStore(context: Context) {
         val updatedPersonalization = prevState.personalization.copy(
             strictSessionsCompleted = newStrictCount
         )
+        val hitDailyGoalNow = isStudyMode &&
+            prevState.todayMinutes < prevState.dailyGoalMinutes &&
+            newTodayMinutes >= prevState.dailyGoalMinutes
+        val shouldCelebrateBurst = (isStudyMode && completedNormally) || hitDailyGoalNow
+        val nextBurstTrigger = if (shouldCelebrateBurst) {
+            prevState.celebrationBurstTrigger + 1
+        } else {
+            prevState.celebrationBurstTrigger
+        }
 
         _uiState.update { st ->
             st.copy(
@@ -1020,6 +1224,7 @@ class StudyFlowStateStore(context: Context) {
                 lastCompletedSession = summary,
                 welcomeBackPrompt = false,
                 personalization = updatedPersonalization,
+                celebrationBurstTrigger = nextBurstTrigger,
                 timer = st.timer.copy(
                     mode = nextMode,
                     remainingSeconds = nextRemaining,
@@ -1033,45 +1238,91 @@ class StudyFlowStateStore(context: Context) {
 
         if (isStudyMode) {
             val subjectObj = prevState.subjects.firstOrNull { it.id == t.selectedSubjectId }
-            val nowMs = System.currentTimeMillis()
-            val hourOfDay = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-            val newLog = JSONObject().apply {
-                put("id", sessionLogId ?: "sess_${UUID.randomUUID().toString().take(8)}")
-                put("timestampMs", nowMs)
-                put("dayKey", todayKey)
-                put("hourOfDay", hourOfDay)
-                put("durationMinutes", minutesCompleted)
-                put("xpEarned", xpEarned)
-                put("subjectId", subjectObj?.id.orEmpty())
-                put("subjectName", subjectObj?.name.orEmpty())
-                if (subjectObj != null) {
-                    put("subjectColor", "#%08X".format(subjectObj.colorHex))
-                }
-                put("taskTitle", t.selectedTaskTitle.orEmpty())
-                put("energyLevel", t.energyLevel.key)
-                put("isStrictMode", t.strictModeEnabled)
+            val fallbackId = baseSessionId ?: "sess_${UUID.randomUUID().toString().take(8)}"
+            val effectiveSegments = if (segments.isNotEmpty()) {
+                segments
+            } else {
+                listOf(
+                    SplitSessionSegment(
+                        dayKey = todayKey,
+                        date = SessionTimeSplitter.currentLocalDate(),
+                        startTimeMillis = (sessionEndTimeMillis - minutesCompleted * 60_000L).coerceAtLeast(0L),
+                        endTimeMillis = sessionEndTimeMillis,
+                        durationMillis = minutesCompleted * 60_000L,
+                        durationMinutes = minutesCompleted,
+                        hourOfDay = Calendar.getInstance().get(Calendar.HOUR_OF_DAY),
+                        slotBreakdown = mapOf(StudyTimeSlot.forHour(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) to minutesCompleted)
+                    )
+                )
             }
+            val totalSegMins = effectiveSegments.sumOf { it.durationMinutes }.coerceAtLeast(1)
+            val newLogEntries = effectiveSegments.mapIndexed { idx, seg ->
+                val segXp = if (idx == effectiveSegments.lastIndex) {
+                    val priorXp = effectiveSegments.take(idx).sumOf { ((xpEarned * it.durationMinutes.toFloat()) / totalSegMins).toInt() }
+                    (xpEarned - priorXp).coerceAtLeast(0)
+                } else {
+                    ((xpEarned * seg.durationMinutes.toFloat()) / totalSegMins).toInt().coerceAtLeast(0)
+                }
+                val segId = if (effectiveSegments.size > 1) "${fallbackId}_${seg.dayKey}" else fallbackId
+                JSONObject().apply {
+                    put("id", segId)
+                    put("timestampMs", seg.endTimeMillis)
+                    put("startTimeMs", seg.startTimeMillis)
+                    put("endTimeMs", seg.endTimeMillis)
+                    put("dayKey", seg.dayKey)
+                    put("hourOfDay", seg.hourOfDay)
+                    put("durationMinutes", seg.durationMinutes)
+                    put("xpEarned", segXp)
+                    put("subjectId", subjectObj?.id.orEmpty())
+                    put("subjectName", subjectObj?.name.orEmpty())
+                    if (subjectObj != null) {
+                        put("subjectColor", "#%08X".format(subjectObj.colorHex))
+                    }
+                    put("taskTitle", t.selectedTaskTitle.orEmpty())
+                    put("energyLevel", t.energyLevel.key)
+                    put("isStrictMode", t.strictModeEnabled)
+                    put("isSplitSegment", effectiveSegments.size > 1 && idx < effectiveSegments.lastIndex)
+                    put("completedNormally", completedNormally)
+                    put("focusQualityRating", 0)
+                    val slotJson = JSONObject()
+                    seg.slotBreakdown.forEach { (slot, mins) ->
+                        if (mins > 0) slotJson.put(slot.key, mins)
+                    }
+                    put("slotMinutes", slotJson)
+                }
+            }
+
             mergeJson { json ->
-                json.put("todayMinutes", newTodayMinutes)
+                val dailyMap = json.optJSONObject("dailyMinutes") ?: JSONObject()
+                val sessionsMap = json.optJSONObject("dailySessions") ?: JSONObject()
+                val dailyXpMap = json.optJSONObject("dailyXpByDate") ?: JSONObject()
+
+                effectiveSegments.forEachIndexed { idx, seg ->
+                    val nextDayMins = dailyMap.optInt(seg.dayKey, 0).coerceAtLeast(0) + seg.durationMinutes
+                    dailyMap.put(seg.dayKey, nextDayMins)
+                    sessionsMap.put(seg.dayKey, sessionsMap.optInt(seg.dayKey, 0).coerceAtLeast(0) + 1)
+                    val segFocusXp = ((breakdown.baseFocusXp * seg.durationMinutes.toFloat()) / totalSegMins).toInt()
+                    val nextDayXp = (dailyXpMap.optInt(seg.dayKey, 0).coerceAtLeast(0) + segFocusXp)
+                        .coerceAtMost(prevState.dailyXpCap)
+                    dailyXpMap.put(seg.dayKey, nextDayXp)
+                }
+                json.put("dailyMinutes", dailyMap)
+                json.put("dailySessions", sessionsMap)
+                json.put("dailyXpByDate", dailyXpMap)
+
+                val syncedTodayMins = dailyMap.optInt(todayKey, 0).coerceAtLeast(0)
+                val syncedTodaySessions = sessionsMap.optInt(todayKey, 0).coerceAtLeast(0)
+                json.put("todayMinutes", syncedTodayMins)
                 json.put("todayMinutesDate", todayKey)
                 json.put("lastActiveDay", todayKey)
-                val dailyMap = json.optJSONObject("dailyMinutes") ?: JSONObject()
-                dailyMap.put(todayKey, newTodayMinutes)
-                json.put("dailyMinutes", dailyMap)
 
-                json.put("sessionsToday", newSessionsToday)
+                json.put("sessionsToday", syncedTodaySessions)
                 json.put("sessionsDate", todayKey)
-                val sessionsMap = json.optJSONObject("dailySessions") ?: JSONObject()
-                sessionsMap.put(todayKey, newSessionsToday)
-                json.put("dailySessions", sessionsMap)
 
                 json.put("xp", newLifetimeXp)
                 json.put("xpBalance", newSpendableXp)
                 json.put("dailyXp", newDailyXp)
                 json.put("dailyXpDate", todayKey)
-                val dailyXpMap = json.optJSONObject("dailyXpByDate") ?: JSONObject()
-                dailyXpMap.put(todayKey, newDailyXp)
-                json.put("dailyXpByDate", dailyXpMap)
                 if (awardedDailyGoalNow) {
                     json.put("dailyGoalBonusDate", todayKey)
                 }
@@ -1086,15 +1337,16 @@ class StudyFlowStateStore(context: Context) {
 
                 json.put("streak", newStreak)
                 val prevLongest = json.optInt("longestStreak", 0)
-                if (newStreak > prevLongest) {
-                    json.put("longestStreak", newStreak)
-                }
-                json.put("lastStudyDate", todayKey)
+                val bestLongest = maxOf(prevLongest, maxOf(newStreak, recalcLongest))
+                json.put("longestStreak", bestLongest)
+                json.put("lastStudyDate", effectiveSegments.maxOfOrNull { it.dayKey } ?: todayKey)
 
                 val prevHistory = json.optJSONArray("sessionHistory") ?: JSONArray()
                 val nextHistory = JSONArray()
-                nextHistory.put(newLog)
-                val maxKeep = (MAX_SESSION_HISTORY - 1).coerceAtMost(prevHistory.length())
+                // Insert newest segment first
+                newLogEntries.asReversed().forEach { nextHistory.put(it) }
+                val remainingCap = (MAX_SESSION_HISTORY - newLogEntries.size).coerceAtLeast(0)
+                val maxKeep = remainingCap.coerceAtMost(prevHistory.length())
                 for (i in 0 until maxKeep) {
                     nextHistory.put(prevHistory.optJSONObject(i) ?: continue)
                 }
@@ -1141,6 +1393,79 @@ class StudyFlowStateStore(context: Context) {
             }
             refreshInsights()
         }
+    }
+
+    /**
+     * Saves the quick 1-tap Focus Quality Rating (1–5) on a completed session (keyed with YYYY-MM-DD)
+     * and refreshes Insights averages immediately.
+     */
+    fun updateSessionFocusRating(sessionLogId: String?, rating: Int) {
+        val safeRating = rating.coerceIn(1, 5)
+        val current = _uiState.value
+        val activeSummary = current.lastCompletedSession
+        val updatedSummary = activeSummary?.copy(focusQualityRating = safeRating)
+        val targetId = sessionLogId ?: activeSummary?.sessionLogId
+        val updatedHistory = if (!targetId.isNullOrBlank()) {
+            current.sessionHistory.map { entry ->
+                if (entry.id == targetId) entry.copy(focusQualityRating = safeRating) else entry
+            }
+        } else {
+            current.sessionHistory
+        }
+        _uiState.update { st ->
+            st.copy(
+                lastCompletedSession = updatedSummary,
+                sessionHistory = updatedHistory
+            )
+        }
+        if (!targetId.isNullOrBlank()) {
+            mergeJson { json ->
+                val arr = json.optJSONArray("sessionHistory") ?: return@mergeJson
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    if (obj.optString("id") == targetId) {
+                        obj.put("focusQualityRating", safeRating)
+                        break
+                    }
+                }
+            }
+            refreshInsights()
+        }
+    }
+
+    /**
+     * Smart Anti-Burnout break trigger: saves elapsed focus progress (if >= 10m) cleanly
+     * without losing XP/time, then starts a gentle 5-minute stretch/water break.
+     */
+    fun startSmartBreak5m() {
+        val t = _uiState.value.timer
+        val elapsedSec = when (t.mode) {
+            TimerMode.COUNT_UP -> t.elapsedSeconds
+            TimerMode.FOCUS -> ((t.focusDurationMinutes * 60) - t.remainingSeconds).coerceAtLeast(0)
+            TimerMode.BREAK -> 0
+        }
+        val mins = elapsedSec / 60
+        if (mins >= TimerUiState.MIN_COUNT_UP_SAVE_MINUTES && t.mode != TimerMode.BREAK) {
+            completeCurrentSession(mins, completedNormally = true)
+        }
+        _uiState.update { st ->
+            st.copy(
+                lastCompletedSession = null,
+                timer = st.timer.copy(
+                    mode = TimerMode.BREAK,
+                    breakDurationMinutes = 5,
+                    remainingSeconds = 5 * 60,
+                    elapsedSeconds = 0,
+                    isRunning = true,
+                    isPaused = false,
+                    isFullscreen = false
+                )
+            )
+        }
+        timerAnchorElapsedMs = android.os.SystemClock.elapsedRealtime()
+        timerAnchorSeconds = 5 * 60
+        persistRunningTimerEpoch(_uiState.value.timer)
+        flushSave()
     }
 
     /** Exits Strict Mode early without awarding the +25 Strict bonus XP or incrementing Strict count. */
@@ -1214,6 +1539,206 @@ class StudyFlowStateStore(context: Context) {
         )
     }
 
+    fun setPinnedExamId(examId: String?) {
+        val clean = examId?.trim()?.ifBlank { null }
+        updateStateAndPersist(
+            transform = { st ->
+                st.copy(personalization = st.personalization.copy(pinnedExamId = clean))
+            },
+            persist = { json, st -> writePersonalization(json, st.personalization) }
+        )
+    }
+
+    fun setAnchorTask(taskId: String?, title: String?, completed: Boolean = false) {
+        val cleanTitle = title?.trim()?.take(80)?.ifBlank { null }
+        val cleanId = if (cleanTitle != null) taskId?.trim()?.ifBlank { null } else null
+        val todayKey = if (cleanTitle != null) currentDayKey() else null
+        updateStateAndPersist(
+            transform = { st ->
+                st.copy(
+                    personalization = st.personalization.copy(
+                        anchorTaskId = cleanId,
+                        anchorTaskTitle = cleanTitle,
+                        anchorTaskDayKey = todayKey,
+                        anchorTaskCompleted = if (cleanTitle != null) completed else false
+                    )
+                )
+            },
+            persist = { json, st -> writePersonalization(json, st.personalization) }
+        )
+    }
+
+    fun toggleAnchorTaskCompleted() {
+        val p = _uiState.value.personalization
+        if (p.anchorTaskTitle.isNullOrBlank()) return
+        val linkedId = p.anchorTaskId
+        if (!linkedId.isNullOrBlank() && _uiState.value.tasks.any { it.id == linkedId }) {
+            toggleTaskCompleted(linkedId)
+            return
+        }
+        val nextDone = !p.anchorTaskCompleted
+        updateStateAndPersist(
+            transform = { st ->
+                st.copy(personalization = st.personalization.copy(anchorTaskCompleted = nextDone))
+            },
+            persist = { json, st -> writePersonalization(json, st.personalization) }
+        )
+    }
+
+    fun setDynamicSkyTintEnabled(enabled: Boolean) {
+        updateStateAndPersist(
+            transform = { st ->
+                st.copy(personalization = st.personalization.copy(dynamicSkyTintEnabled = enabled))
+            },
+            persist = { json, st -> writePersonalization(json, st.personalization) }
+        )
+    }
+
+    fun setAmbientParticlesEnabled(enabled: Boolean) {
+        updateStateAndPersist(
+            transform = { st ->
+                st.copy(personalization = st.personalization.copy(ambientParticlesEnabled = enabled))
+            },
+            persist = { json, st -> writePersonalization(json, st.personalization) }
+        )
+    }
+
+    fun dismissStreakShieldNotice() {
+        _uiState.update { it.copy(streakShieldNotice = null) }
+    }
+
+    fun dismissRecoveryNotice() {
+        _uiState.update { it.copy(recoveryNotice = null) }
+    }
+
+    fun setLivePresence(snapshot: LivePresenceSnapshot) {
+        _uiState.update { it.copy(livePresence = snapshot) }
+    }
+
+    /** Awards +10 XP earned from choosing "Close App" on Calm Friction overlay. */
+    fun grantCalmFrictionXp(xpAmount: Int): Int {
+        if (xpAmount <= 0) return 0
+        val safeXp = xpAmount.coerceIn(1, 200)
+        updateStateAndPersist(
+            transform = { st ->
+                st.copy(
+                    lifetimeXp = st.lifetimeXp + safeXp,
+                    spendableXp = st.spendableXp + safeXp
+                )
+            },
+            persist = { json, st ->
+                json.put("lifetimeXp", st.lifetimeXp)
+                json.put("spendableXp", st.spendableXp)
+            }
+        )
+        return safeXp
+    }
+
+    /**
+     * Gentle non-guilt weekday Focus Debt evaluation + weekend comeback chip-away.
+     * Capped at 600m (10h) so recovery stays achievable.
+     */
+    fun evaluateDailyRecoveryAndComeback() {
+        val today = java.time.LocalDate.now()
+        val todayKey = today.toString()
+        val yesterday = today.minusDays(1)
+        val yesterdayKey = yesterday.toString()
+        val cur = _uiState.value
+        val p = cur.personalization
+        val goalMins = cur.dailyGoalMinutes.coerceAtLeast(60)
+        val isWeekend = today.dayOfWeek == java.time.DayOfWeek.SATURDAY || today.dayOfWeek == java.time.DayOfWeek.SUNDAY
+        var nextBalance = p.recoveryBalanceMinutes.coerceIn(0, 600)
+        var nextLastEval = p.recoveryLastEvaluatedDayKey
+        var nextClearedKey = p.recoveryClearedWeekendKey
+        var nextComebackCount = p.comebackBadgeEarnedCount
+        var bonusXp = 0
+        var notice: String? = null
+        var changed = false
+
+        if (nextLastEval != todayKey) {
+            val yDow = yesterday.dayOfWeek
+            val yesterdayWasWeekday = yDow != java.time.DayOfWeek.SATURDAY && yDow != java.time.DayOfWeek.SUNDAY
+            if (yesterdayWasWeekday && nextLastEval.isNotBlank()) {
+                val yMins = cur.insights.dailyMinutesByDate[yesterdayKey] ?: 0
+                val shortfall = (goalMins - yMins).coerceAtLeast(0)
+                if (shortfall > 0) {
+                    nextBalance = (nextBalance + shortfall).coerceAtMost(600)
+                }
+            }
+            nextLastEval = todayKey
+            changed = true
+        }
+
+        if (isWeekend && nextBalance > 0 && cur.todayMinutes > 0) {
+            val weekKey = "${today.year}-W${today.get(java.time.temporal.WeekFields.ISO.weekOfWeekBasedYear())}"
+            val reduced = (nextBalance - cur.todayMinutes).coerceAtLeast(0)
+            if (reduced != nextBalance) {
+                nextBalance = reduced
+                changed = true
+            }
+            if (nextBalance == 0 && nextClearedKey != weekKey) {
+                nextClearedKey = weekKey
+                nextComebackCount += 1
+                bonusXp = 150
+                notice = "Comeback badge earned! Weekend recovery cleared (+150 XP)."
+                changed = true
+            }
+        }
+
+        if (changed) {
+            updateStateAndPersist(
+                transform = { st ->
+                    val nextP = st.personalization.copy(
+                        recoveryBalanceMinutes = nextBalance,
+                        recoveryLastEvaluatedDayKey = nextLastEval,
+                        recoveryClearedWeekendKey = nextClearedKey,
+                        comebackBadgeEarnedCount = nextComebackCount,
+                        unlockedPromoBadges = if (bonusXp > 0) {
+                            st.personalization.unlockedPromoBadges + "comeback_weekend"
+                        } else {
+                            st.personalization.unlockedPromoBadges
+                        }
+                    )
+                    st.copy(
+                        lifetimeXp = st.lifetimeXp + bonusXp,
+                        spendableXp = st.spendableXp + bonusXp,
+                        personalization = nextP,
+                        insights = st.insights.copy(
+                            recoveryBalanceMinutes = nextBalance,
+                            isWeekendRecoveryActive = isWeekend
+                        ),
+                        recoveryNotice = notice ?: st.recoveryNotice
+                    )
+                },
+                persist = { json, st ->
+                    json.put("lifetimeXp", st.lifetimeXp)
+                    json.put("spendableXp", st.spendableXp)
+                    writePersonalization(json, st.personalization)
+                }
+            )
+            onRecoveryBalanceChanged?.invoke(nextBalance, nextComebackCount, System.currentTimeMillis())
+        }
+    }
+
+    /** Reloads tasks from SharedPreferences after outside-app Floating StudyBuddy edits. */
+    fun reloadTasksFromPrefs() {
+        val raw = safeGetString(prefs, KEY_STATE_JSON) ?: return
+        val root = try { JSONObject(raw) } catch (_: Throwable) { return }
+        val reloaded = readTasks(root)
+        val anchorId = _uiState.value.personalization.anchorTaskId
+        val linkedAnchor = if (!anchorId.isNullOrBlank()) reloaded.firstOrNull { it.id == anchorId } else null
+        _uiState.update { st ->
+            st.copy(
+                tasks = reloaded,
+                personalization = if (linkedAnchor != null) {
+                    st.personalization.copy(anchorTaskCompleted = linkedAnchor.completed)
+                } else {
+                    st.personalization
+                }
+            )
+        }
+    }
+
     fun setUsername(rawUsername: String) {
         val clean = rawUsername.trim().removePrefix("@").lowercase(Locale.ROOT)
         updateStateAndPersist(
@@ -1247,6 +1772,8 @@ class StudyFlowStateStore(context: Context) {
         val safeHours = dailyGoalHours.coerceIn(1, XpCalculator.MAX_DAILY_GOAL_HOURS)
         val safeGoalMinutes = (safeHours * 60).coerceIn(60, XpCalculator.MAX_DAILY_GOAL_MINUTES)
         val nextCap = XpCalculator.dailyXpCapForGoal(safeGoalMinutes)
+        val nowMs = System.currentTimeMillis()
+        persistDailyTargetPrefsOnly(safeHours.toFloat(), nowMs)
         updateStateAndPersist(
             transform = { st ->
                 st.copy(
@@ -1274,9 +1801,13 @@ class StudyFlowStateStore(context: Context) {
             persist = { json, st ->
                 json.put("dailyGoalMinutes", safeGoalMinutes)
                 json.put("plannerDailyHours", safeHours.toDouble())
+                json.put("dailyTargetUpdatedAtMs", nowMs)
                 writePersonalization(json, st.personalization)
             }
         )
+        if (!suppressAutoSync) {
+            onDailyTargetChanged?.invoke(safeHours.toFloat(), nowMs)
+        }
         refreshInsights()
     }
 
@@ -1546,26 +2077,61 @@ class StudyFlowStateStore(context: Context) {
     fun logQuickFocusMinutes(minutes: Int = 15) {
         val safeMin = minutes.coerceIn(1, 180)
         val todayKey = currentDayKey()
+        val nowMs = System.currentTimeMillis()
         val prevState = _uiState.value
+        val segments = SessionTimeSplitter.splitDurationEndingAt(safeMin, nowMs)
+            .filter { it.durationMinutes > 0 }
+        val effectiveSegments = if (segments.isNotEmpty()) {
+            segments
+        } else {
+            val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+            listOf(
+                SplitSessionSegment(
+                    dayKey = todayKey,
+                    date = SessionTimeSplitter.currentLocalDate(),
+                    startTimeMillis = (nowMs - safeMin * 60_000L).coerceAtLeast(0L),
+                    endTimeMillis = nowMs,
+                    durationMillis = safeMin * 60_000L,
+                    durationMinutes = safeMin,
+                    hourOfDay = h,
+                    slotBreakdown = mapOf(StudyTimeSlot.forHour(h) to safeMin)
+                )
+            )
+        }
+        val todayAddedMins = effectiveSegments.filter { it.dayKey == todayKey }.sumOf { it.durationMinutes }
         val xpRaw = if (safeMin >= TimerUiState.MIN_COUNT_UP_SAVE_MINUTES) safeMin else 0
         val remainingDailyXp = (prevState.dailyXpCap - prevState.dailyXp).coerceAtLeast(0)
         val xpEarned = xpRaw.coerceAtMost(remainingDailyXp)
+        val todayXpShare = if (safeMin > 0) ((xpEarned * todayAddedMins.toFloat()) / safeMin.toFloat()).toInt() else 0
 
-        val newTodayMinutes = prevState.todayMinutes + safeMin
-        val newSessionsToday = prevState.sessionsToday + 1
+        val newTodayMinutes = prevState.todayMinutes + todayAddedMins
+        val newSessionsToday = if (todayAddedMins > 0) prevState.sessionsToday + 1 else prevState.sessionsToday
         val newLifetimeXp = prevState.lifetimeXp + xpEarned
         val newSpendableXp = prevState.spendableXp + xpEarned
-        val newDailyXp = prevState.dailyXp + xpEarned
+        val newDailyXp = (prevState.dailyXp + todayXpShare).coerceAtMost(prevState.dailyXpCap)
 
         val raw = prefs.getString(KEY_STATE_JSON, null)
         val root = try { if (!raw.isNullOrBlank()) JSONObject(raw) else JSONObject() } catch (_: Exception) { JSONObject() }
-        val lastStudyDate = root.optString("lastStudyDate", "")
-        val yesterdayKey = relativeDayKey(-1)
-        val newStreak = when (lastStudyDate) {
-            todayKey -> prevState.streakDays.coerceAtLeast(1)
-            yesterdayKey -> (prevState.streakDays + 1).coerceAtLeast(1)
-            else -> 1
+        val projectedMap = mutableMapOf<String, Int>()
+        root.optJSONObject("dailyMinutes")?.let { dm ->
+            val keys = dm.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                projectedMap[k] = dm.optInt(k, 0).coerceAtLeast(0)
+            }
         }
+        effectiveSegments.forEach { seg ->
+            projectedMap[seg.dayKey] = (projectedMap[seg.dayKey] ?: 0) + seg.durationMinutes
+        }
+        val frozenSet = mutableSetOf<String>()
+        root.optJSONArray("frozenDates")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val d = arr.optString(i, "")
+                if (d.isNotBlank()) frozenSet.add(d)
+            }
+        }
+        val (recalcStreak, recalcLongest) = computeStreakFromDailyMap(projectedMap, frozenSet, todayKey)
+        val newStreak = recalcStreak.coerceAtLeast(1)
 
         _uiState.update { st ->
             st.copy(
@@ -1578,53 +2144,72 @@ class StudyFlowStateStore(context: Context) {
             )
         }
 
-        val nowMs = System.currentTimeMillis()
-        val hourOfDay = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        val newLog = JSONObject().apply {
-            put("id", "quick_${UUID.randomUUID().toString().take(8)}")
-            put("timestampMs", nowMs)
-            put("dayKey", todayKey)
-            put("hourOfDay", hourOfDay)
-            put("durationMinutes", safeMin)
-            put("xpEarned", xpEarned)
-            put("subjectId", "")
-            put("subjectName", "")
-            put("taskTitle", "Quick Log")
+        val baseId = "quick_${UUID.randomUUID().toString().take(8)}"
+        val totalSegMins = effectiveSegments.sumOf { it.durationMinutes }.coerceAtLeast(1)
+        val newLogs = effectiveSegments.mapIndexed { idx, seg ->
+            val segXp = if (idx == effectiveSegments.lastIndex) {
+                val prior = effectiveSegments.take(idx).sumOf { ((xpEarned * it.durationMinutes.toFloat()) / totalSegMins).toInt() }
+                (xpEarned - prior).coerceAtLeast(0)
+            } else {
+                ((xpEarned * seg.durationMinutes.toFloat()) / totalSegMins).toInt().coerceAtLeast(0)
+            }
+            JSONObject().apply {
+                put("id", if (effectiveSegments.size > 1) "${baseId}_${seg.dayKey}" else baseId)
+                put("timestampMs", seg.endTimeMillis)
+                put("startTimeMs", seg.startTimeMillis)
+                put("endTimeMs", seg.endTimeMillis)
+                put("dayKey", seg.dayKey)
+                put("hourOfDay", seg.hourOfDay)
+                put("durationMinutes", seg.durationMinutes)
+                put("xpEarned", segXp)
+                put("subjectId", "")
+                put("subjectName", "")
+                put("taskTitle", "Quick Log")
+                put("isSplitSegment", effectiveSegments.size > 1 && idx < effectiveSegments.lastIndex)
+                put("completedNormally", true)
+                val slotJson = JSONObject()
+                seg.slotBreakdown.forEach { (slot, mins) ->
+                    if (mins > 0) slotJson.put(slot.key, mins)
+                }
+                put("slotMinutes", slotJson)
+            }
         }
 
         mergeJson { json ->
-            json.put("todayMinutes", newTodayMinutes)
+            val dailyMap = json.optJSONObject("dailyMinutes") ?: JSONObject()
+            val sessionsMap = json.optJSONObject("dailySessions") ?: JSONObject()
+            val dailyXpMap = json.optJSONObject("dailyXpByDate") ?: JSONObject()
+            effectiveSegments.forEach { seg ->
+                dailyMap.put(seg.dayKey, dailyMap.optInt(seg.dayKey, 0).coerceAtLeast(0) + seg.durationMinutes)
+                sessionsMap.put(seg.dayKey, sessionsMap.optInt(seg.dayKey, 0).coerceAtLeast(0) + 1)
+                val segXp = ((xpEarned * seg.durationMinutes.toFloat()) / totalSegMins).toInt().coerceAtLeast(0)
+                dailyXpMap.put(seg.dayKey, (dailyXpMap.optInt(seg.dayKey, 0).coerceAtLeast(0) + segXp).coerceAtMost(prevState.dailyXpCap))
+            }
+            json.put("dailyMinutes", dailyMap)
+            json.put("dailySessions", sessionsMap)
+            json.put("dailyXpByDate", dailyXpMap)
+
+            json.put("todayMinutes", dailyMap.optInt(todayKey, 0).coerceAtLeast(0))
             json.put("todayMinutesDate", todayKey)
             json.put("lastActiveDay", todayKey)
-            val dailyMap = json.optJSONObject("dailyMinutes") ?: JSONObject()
-            dailyMap.put(todayKey, newTodayMinutes)
-            json.put("dailyMinutes", dailyMap)
 
-            json.put("sessionsToday", newSessionsToday)
+            json.put("sessionsToday", sessionsMap.optInt(todayKey, 0).coerceAtLeast(0))
             json.put("sessionsDate", todayKey)
-            val sessionsMap = json.optJSONObject("dailySessions") ?: JSONObject()
-            sessionsMap.put(todayKey, newSessionsToday)
-            json.put("dailySessions", sessionsMap)
 
             json.put("xp", newLifetimeXp)
             json.put("xpBalance", newSpendableXp)
             json.put("dailyXp", newDailyXp)
             json.put("dailyXpDate", todayKey)
-            val dailyXpMap = json.optJSONObject("dailyXpByDate") ?: JSONObject()
-            dailyXpMap.put(todayKey, newDailyXp)
-            json.put("dailyXpByDate", dailyXpMap)
 
             json.put("streak", newStreak)
             val prevLongest = json.optInt("longestStreak", 0)
-            if (newStreak > prevLongest) {
-                json.put("longestStreak", newStreak)
-            }
-            json.put("lastStudyDate", todayKey)
+            json.put("longestStreak", maxOf(prevLongest, maxOf(newStreak, recalcLongest)))
+            json.put("lastStudyDate", effectiveSegments.maxOfOrNull { it.dayKey } ?: todayKey)
 
             val prevHistory = json.optJSONArray("sessionHistory") ?: JSONArray()
             val nextHistory = JSONArray()
-            nextHistory.put(newLog)
-            val maxKeep = (MAX_SESSION_HISTORY - 1).coerceAtMost(prevHistory.length())
+            newLogs.asReversed().forEach { nextHistory.put(it) }
+            val maxKeep = (MAX_SESSION_HISTORY - newLogs.size).coerceAtLeast(0).coerceAtMost(prevHistory.length())
             for (i in 0 until maxKeep) {
                 nextHistory.put(prevHistory.optJSONObject(i) ?: continue)
             }
@@ -1721,17 +2306,26 @@ class StudyFlowStateStore(context: Context) {
         val newDailyBonusXp = prevState.dailyBonusXp + xpEarned
 
         _uiState.update { st ->
+            val syncAnchor = st.personalization.anchorTaskId == taskId
             st.copy(
                 tasks = nextTasks,
                 lifetimeXp = newLifetimeXp,
                 spendableXp = newSpendableXp,
                 dailyXp = newDailyXp,
-                dailyBonusXp = newDailyBonusXp
+                dailyBonusXp = newDailyBonusXp,
+                personalization = if (syncAnchor) {
+                    st.personalization.copy(anchorTaskCompleted = nextCompleted)
+                } else {
+                    st.personalization
+                }
             )
         }
 
         mergeJson { json ->
             json.put("tasks", tasksToJsonArray(nextTasks))
+            if (_uiState.value.personalization.anchorTaskId == taskId) {
+                writePersonalization(json, _uiState.value.personalization)
+            }
             if (xpEarned > 0) {
                 json.put("xp", newLifetimeXp)
                 json.put("xpBalance", newSpendableXp)
@@ -1844,9 +2438,15 @@ class StudyFlowStateStore(context: Context) {
             )
         }
         if (persistNow) {
+            val nowMs = System.currentTimeMillis()
+            persistDailyTargetPrefsOnly(snapped, nowMs)
             mergeJson { json ->
                 json.put("plannerDailyHours", snapped.toDouble())
                 json.put("dailyGoalMinutes", syncedGoalMinutes)
+                json.put("dailyTargetUpdatedAtMs", nowMs)
+            }
+            if (!suppressAutoSync) {
+                onDailyTargetChanged?.invoke(snapped, nowMs)
             }
             refreshInsights()
         }
@@ -2193,9 +2793,15 @@ class StudyFlowStateStore(context: Context) {
                 )
             )
         }
+        val nowMs = System.currentTimeMillis()
+        persistDailyTargetPrefsOnly(snappedHours, nowMs)
         mergeJson { json ->
             json.put("plannerDailyHours", snappedHours.toDouble())
             json.put("dailyGoalMinutes", syncedGoalMinutes)
+            json.put("dailyTargetUpdatedAtMs", nowMs)
+        }
+        if (!suppressAutoSync) {
+            onDailyTargetChanged?.invoke(snappedHours, nowMs)
         }
         refreshInsights()
 
@@ -2424,9 +3030,29 @@ class StudyFlowStateStore(context: Context) {
         }
 
         val st = _uiState.value
+        val (safeStreak, shieldNotice) = maybeAutoConsumeStreakShield(root, todayKey, st.streakDays)
+        val anchorExpired = st.personalization.anchorTaskDayKey != null &&
+            st.personalization.anchorTaskDayKey != todayKey
+        val nextPersonalization = if (anchorExpired) {
+            st.personalization.copy(
+                anchorTaskId = null,
+                anchorTaskTitle = null,
+                anchorTaskDayKey = null,
+                anchorTaskCompleted = false
+            )
+        } else {
+            st.personalization
+        }
+        if (anchorExpired) {
+            writePersonalization(root, nextPersonalization)
+            try {
+                prefs.edit().putString(KEY_STATE_JSON, root.toString()).apply()
+            } catch (_: Throwable) {
+            }
+        }
         val updatedInsights = buildInsightsSnapshot(
             root = root,
-            currentStreak = st.streakDays,
+            currentStreak = safeStreak,
             lifetimeXp = st.lifetimeXp,
             dailyGoalMinutes = st.dailyGoalMinutes,
             subjects = st.subjects
@@ -2437,6 +3063,7 @@ class StudyFlowStateStore(context: Context) {
             it.copy(
                 todayMinutes = persistedTodayMinutes,
                 sessionsToday = persistedSessionsToday,
+                streakDays = safeStreak,
                 dailyXp = persistedDailyXp,
                 dailyBonusXp = persistedDailyBonusXp,
                 dailyPomodoroBonusCount = persistedPomodoroCount,
@@ -2444,10 +3071,80 @@ class StudyFlowStateStore(context: Context) {
                 xpAdTimestamps = activeAdTimestamps,
                 freezeAdWatchedToday = persistedFreezeAdWatched,
                 insights = updatedInsights,
-                sessionHistory = refreshedSessions
+                sessionHistory = refreshedSessions,
+                personalization = nextPersonalization,
+                streakShieldNotice = shieldNotice ?: it.streakShieldNotice
             )
         }
         return true
+    }
+
+    /**
+     * Automatically consumes 1 owned Streak Shield if yesterday had 0 minutes studied
+     * and the user had an active streak prior to yesterday (Duolingo-style protection).
+     */
+    private fun maybeAutoConsumeStreakShield(
+        root: JSONObject,
+        todayKey: String,
+        fallbackStreak: Int
+    ): Pair<Int, String?> {
+        val todayDate = SessionTimeSplitter.parseLocalDateOrNull(todayKey) ?: return fallbackStreak to null
+        val yesterdayKey = todayDate.minusDays(1).format(SessionTimeSplitter.DAY_KEY_FORMATTER)
+        val dailyObj = root.optJSONObject("dailyMinutes") ?: return fallbackStreak to null
+        val dailyMap = mutableMapOf<String, Int>()
+        val keys = dailyObj.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            dailyMap[k] = dailyObj.optInt(k, 0).coerceAtLeast(0)
+        }
+        val frozenSet = mutableSetOf<String>()
+        root.optJSONArray("frozenDates")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val d = arr.optString(i, "")
+                if (d.isNotBlank()) frozenSet.add(d)
+            }
+        }
+        val yesterdayMinutes = dailyMap[yesterdayKey] ?: 0
+        val alreadyFrozenYesterday = frozenSet.contains(yesterdayKey)
+        val currentShields = root.optInt("streakFreezes", 0).coerceIn(0, MAX_STREAK_SHIELDS)
+        if (yesterdayMinutes == 0 && !alreadyFrozenYesterday && currentShields > 0) {
+            // Check whether user had an active streak ending 2 days ago
+            val twoDaysAgo = todayDate.minusDays(2)
+            var priorRun = 0
+            var cursor = twoDaysAgo
+            var guard = 0
+            while (guard < 4000) {
+                val ck = cursor.format(SessionTimeSplitter.DAY_KEY_FORMATTER)
+                if ((dailyMap[ck] ?: 0) > 0 || frozenSet.contains(ck)) {
+                    priorRun++
+                    cursor = cursor.minusDays(1)
+                    guard++
+                } else {
+                    break
+                }
+            }
+            if (priorRun > 0) {
+                frozenSet.add(yesterdayKey)
+                val updatedArr = JSONArray()
+                frozenSet.sorted().forEach { updatedArr.put(it) }
+                val nextShields = (currentShields - 1).coerceAtLeast(0)
+                root.put("streakFreezes", nextShields)
+                root.put("frozenDates", updatedArr)
+                val (recalcStreak, _) = computeStreakFromDailyMap(dailyMap, frozenSet, todayKey)
+                val savedStreak = recalcStreak.coerceAtLeast(priorRun)
+                root.put("streak", savedStreak)
+                root.put("streakDays", savedStreak)
+                try {
+                    prefs.edit().putString(KEY_STATE_JSON, root.toString()).apply()
+                } catch (_: Throwable) {
+                }
+                onStreakShieldsChanged?.invoke(nextShields, System.currentTimeMillis())
+                val dayWord = if (savedStreak == 1) "day" else "days"
+                return savedStreak to "Streak Shield used! Your $savedStreak-$dayWord streak is safe."
+            }
+        }
+        val (recalcNow, _) = computeStreakFromDailyMap(dailyMap, frozenSet, todayKey)
+        return maxOf(recalcNow, if (yesterdayMinutes > 0 || alreadyFrozenYesterday) fallbackStreak else 0) to null
     }
 
     /**
@@ -2540,7 +3237,7 @@ class StudyFlowStateStore(context: Context) {
                 if (d.isNotBlank()) frozenDates.add(d)
             }
         }
-        val streakFreezes = root.optInt("streakFreezes", 0).coerceAtLeast(0)
+        val streakFreezes = root.optInt("streakFreezes", 0).coerceIn(0, MAX_STREAK_SHIELDS)
         val longestStreak = root.optInt("longestStreak", currentStreak).coerceAtLeast(currentStreak)
 
         // Completed tasks by day key
@@ -2568,6 +3265,16 @@ class StudyFlowStateStore(context: Context) {
                 } else {
                     null
                 }
+                val slotMap = mutableMapOf<String, Int>()
+                val slotObj = obj.optJSONObject("slotMinutes")
+                if (slotObj != null) {
+                    val keys = slotObj.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        val v = slotObj.optInt(k, 0)
+                        if (v > 0) slotMap[k] = v
+                    }
+                }
                 sessionLogs.add(
                     StudySessionLog(
                         id = obj.optString("id", "sess_$i").ifBlank { "sess_$i" },
@@ -2581,7 +3288,13 @@ class StudyFlowStateStore(context: Context) {
                         subjectColorHex = subColorHex,
                         taskTitle = obj.optString("taskTitle", "").ifBlank { null },
                         energyLevel = obj.optString("energyLevel", "").ifBlank { null },
-                        isStrictMode = obj.optBoolean("isStrictMode", false)
+                        isStrictMode = obj.optBoolean("isStrictMode", false),
+                        startTimeMs = obj.optLong("startTimeMs", 0L),
+                        endTimeMs = obj.optLong("endTimeMs", 0L),
+                        slotMinutes = slotMap,
+                        isSplitSegment = obj.optBoolean("isSplitSegment", false),
+                        completedNormally = obj.optBoolean("completedNormally", true),
+                        focusQualityRating = obj.optInt("focusQualityRating", 0).coerceIn(0, 5)
                     )
                 )
             }
@@ -2679,24 +3392,56 @@ class StudyFlowStateStore(context: Context) {
             emptyList()
         }
 
-        // Peak study hours: Morning (5-11 AM), Afternoon (12-4 PM), Evening (5-8 PM), Night (9 PM-4 AM)
+        // Peak study hours using exact split slotMinutes (falls back cleanly for legacy entries)
         var morning = 0
         var afternoon = 0
         var evening = 0
         var lateNight = 0
+        val slotDays = mutableMapOf<StudyTimeSlot, MutableSet<String>>()
+        StudyTimeSlot.entries.forEach { slotDays[it] = mutableSetOf() }
         sortedSessions.forEach { sess ->
-            when (sess.hourOfDay) {
-                in 5..11 -> morning += sess.durationMinutes
-                in 12..16 -> afternoon += sess.durationMinutes
-                in 17..20 -> evening += sess.durationMinutes
-                else -> lateNight += sess.durationMinutes
+            if (sess.slotMinutes.isNotEmpty()) {
+                sess.slotMinutes.forEach { (slotKey, mins) ->
+                    val slot = StudyTimeSlot.fromKey(slotKey) ?: StudyTimeSlot.NIGHT
+                    when (slot) {
+                        StudyTimeSlot.MORNING -> morning += mins
+                        StudyTimeSlot.AFTERNOON -> afternoon += mins
+                        StudyTimeSlot.EVENING -> evening += mins
+                        StudyTimeSlot.NIGHT -> lateNight += mins
+                    }
+                    if (mins > 0) slotDays[slot]?.add(sess.dayKey)
+                }
+            } else if (sess.startTimeMs > 0L && sess.endTimeMs > sess.startTimeMs) {
+                val splitSlots = SessionTimeSplitter.splitDaySliceByTimeSlots(
+                    startTimeMillis = sess.startTimeMs,
+                    endTimeMillis = sess.endTimeMs,
+                    targetMinutes = sess.durationMinutes
+                )
+                splitSlots.forEach { (slot, mins) ->
+                    when (slot) {
+                        StudyTimeSlot.MORNING -> morning += mins
+                        StudyTimeSlot.AFTERNOON -> afternoon += mins
+                        StudyTimeSlot.EVENING -> evening += mins
+                        StudyTimeSlot.NIGHT -> lateNight += mins
+                    }
+                    if (mins > 0) slotDays[slot]?.add(sess.dayKey)
+                }
+            } else {
+                val slot = StudyTimeSlot.forHour(sess.hourOfDay)
+                when (slot) {
+                    StudyTimeSlot.MORNING -> morning += sess.durationMinutes
+                    StudyTimeSlot.AFTERNOON -> afternoon += sess.durationMinutes
+                    StudyTimeSlot.EVENING -> evening += sess.durationMinutes
+                    StudyTimeSlot.NIGHT -> lateNight += sess.durationMinutes
+                }
+                if (sess.durationMinutes > 0) slotDays[slot]?.add(sess.dayKey)
             }
         }
         val peakHourBuckets = listOf(
-            PeakHourBucket("Morning", "5–11 AM", morning),
-            PeakHourBucket("Afternoon", "12–4 PM", afternoon),
-            PeakHourBucket("Evening", "5–8 PM", evening),
-            PeakHourBucket("Night", "9 PM–4 AM", lateNight)
+            PeakHourBucket(StudyTimeSlot.MORNING.label, StudyTimeSlot.MORNING.subLabel, morning),
+            PeakHourBucket(StudyTimeSlot.AFTERNOON.label, StudyTimeSlot.AFTERNOON.subLabel, afternoon),
+            PeakHourBucket(StudyTimeSlot.EVENING.label, StudyTimeSlot.EVENING.subLabel, evening),
+            PeakHourBucket(StudyTimeSlot.NIGHT.label, StudyTimeSlot.NIGHT.subLabel, lateNight)
         )
         val peakMax = peakHourBuckets.maxOfOrNull { it.minutes } ?: 0
         val peakHourIndex = if (peakMax > 0) peakHourBuckets.indexOfFirst { it.minutes == peakMax } else -1
@@ -2827,6 +3572,92 @@ class StudyFlowStateStore(context: Context) {
             )
         }
 
+        // Focus Consistency % (last 30 days) & Peak Focus Window average
+        val daysGoalMetLast30 = (0 until 30).count { offset ->
+            val key = relativeDayKey(-offset)
+            (dailyMinutesMap[key] ?: 0) >= goalRef
+        }
+        val earliestActiveDate = dailyMinutesMap.entries
+            .filter { it.value > 0 }
+            .mapNotNull { SessionTimeSplitter.parseLocalDateOrNull(it.key) }
+            .minOrNull()
+        val trackedDaysLast30 = if (earliestActiveDate != null) {
+            val todayLd = SessionTimeSplitter.currentLocalDate()
+            val span = (java.time.temporal.ChronoUnit.DAYS.between(earliestActiveDate, todayLd).toInt() + 1)
+            span.coerceIn(1, 30)
+        } else {
+            30
+        }
+        val consistencyPercent = if (dailyMinutesMap.values.any { it > 0 }) {
+            ((daysGoalMetLast30 * 100f) / trackedDaysLast30.coerceAtLeast(1)).toInt().coerceIn(0, 100)
+        } else {
+            0
+        }
+        val peakSlotEnum = if (peakHourIndex in StudyTimeSlot.entries.indices) {
+            StudyTimeSlot.entries[peakHourIndex]
+        } else {
+            null
+        }
+        val peakSlotTotal = if (peakHourIndex in peakHourBuckets.indices) peakHourBuckets[peakHourIndex].minutes else 0
+        val peakSlotActiveDays = peakSlotEnum?.let { slotDays[it]?.size?.coerceAtLeast(1) } ?: 1
+        val peakSlotAvgMinutes = if (peakSlotTotal > 0) (peakSlotTotal / peakSlotActiveDays).coerceAtLeast(1) else 0
+        val consistencyStats = ConsistencyStats(
+            daysGoalMetLast30 = daysGoalMetLast30,
+            trackedDaysLast30 = trackedDaysLast30,
+            consistencyPercent = consistencyPercent,
+            peakSlotLabel = peakSlotEnum?.label ?: "—",
+            peakSlotAvgMinutes = peakSlotAvgMinutes,
+            peakSlotTotalMinutes = peakSlotTotal
+        )
+
+        // Session Quality & Focus Completion Rate (Regain-style)
+        val logicalCompletedSessions = sortedSessions.filter { !it.isSplitSegment }
+        val completedCount = logicalCompletedSessions.count { it.completedNormally }
+        val earlyStoppedCount = logicalCompletedSessions.count { !it.completedNormally }
+        val abandonedCount = root.optInt("abandonedSessionsTotal", 0).coerceAtLeast(0) + earlyStoppedCount
+        val totalAttempts = completedCount + abandonedCount
+        val completionRatePercent = if (totalAttempts > 0) {
+            ((completedCount * 100f) / totalAttempts).toInt().coerceIn(0, 100)
+        } else {
+            100
+        }
+        val avgSessionMinutes = if (logicalCompletedSessions.isNotEmpty()) {
+            (sortedSessions.sumOf { it.durationMinutes } / logicalCompletedSessions.size).coerceAtLeast(1)
+        } else {
+            0
+        }
+        val sessionQualityStats = SessionQualityStats(
+            averageSessionMinutes = avgSessionMinutes,
+            completedSessions = completedCount,
+            abandonedSessions = abandonedCount,
+            completionRatePercent = completionRatePercent
+        )
+
+        // Dynamic Smart Actionable Tip (short, zero emojis, derived from real split data)
+        val smartActionableTip = buildSmartActionableTip(
+            sortedSessions = sortedSessions,
+            peakSlotEnum = peakSlotEnum,
+            consistencyPercent = consistencyPercent,
+            dailyGoalMinutes = goalRef,
+            todayMinutes = dailyMinutesMap[todayKey] ?: 0,
+            currentStreak = currentStreak
+        )
+
+        val ratedLogs = sortedSessions.filter { !it.isSplitSegment && it.focusQualityRating in 1..5 }
+        val avgFocusQualityRating = if (ratedLogs.isNotEmpty()) {
+            ratedLogs.map { it.focusQualityRating }.average().toFloat()
+        } else 0f
+
+        val ghostPace = buildGhostPaceSnapshot(
+            sortedSessions = sortedSessions,
+            dailyGoalMinutes = goalRef,
+            todayMinutes = dailyMinutesMap[todayKey] ?: 0
+        )
+        val energyCurve = buildSmartEnergyCurve(sortedSessions)
+        val recoveryBalance = _uiState.value.personalization.recoveryBalanceMinutes.coerceIn(0, 600)
+        val todayDow = java.time.LocalDate.now().dayOfWeek
+        val isWeekendNow = todayDow == java.time.DayOfWeek.SATURDAY || todayDow == java.time.DayOfWeek.SUNDAY
+
         return InsightsUiState(
             focusScore = focusScore,
             focusTier = focusTier,
@@ -2845,8 +3676,227 @@ class StudyFlowStateStore(context: Context) {
             thisWeekReport = thisWeekReport,
             lastWeekReport = lastWeekReport,
             energyInsight = energyInsight,
-            dailyMinutesByDate = dailyMinutesMap.toMap()
+            dailyMinutesByDate = dailyMinutesMap.toMap(),
+            frozenDatesSet = frozenDates.toSet(),
+            consistencyStats = consistencyStats,
+            sessionQualityStats = sessionQualityStats,
+            smartActionableTip = smartActionableTip,
+            avgFocusQualityRating = avgFocusQualityRating,
+            ratedSessionsCount = ratedLogs.size,
+            ghostPace = ghostPace,
+            energyCurve = energyCurve,
+            recoveryBalanceMinutes = recoveryBalance,
+            isWeekendRecoveryActive = isWeekendNow
         )
+    }
+
+    private fun buildGhostPaceSnapshot(
+        sortedSessions: List<StudySessionLog>,
+        dailyGoalMinutes: Int,
+        todayMinutes: Int
+    ): GhostPaceSnapshot {
+        val nowCal = Calendar.getInstance()
+        val nowMinOfDay = nowCal.get(Calendar.HOUR_OF_DAY) * 60 + nowCal.get(Calendar.MINUTE)
+        val todayDate = java.time.LocalDate.now()
+        val yesterdayKey = todayDate.minusDays(1).toString()
+        val prev7Keys = (1L..7L).map { todayDate.minusDays(it).toString() }.toSet()
+
+        var yesterdayByNow = 0
+        var yesterdayTotal = 0
+        val dayByNowTotals = mutableMapOf<String, Int>()
+        val dayTotals = mutableMapOf<String, Int>()
+
+        val cal = Calendar.getInstance()
+        for (s in sortedSessions) {
+            if (s.durationMinutes <= 0) continue
+            val key = s.dateKey
+            if (key !in prev7Keys) continue
+            dayTotals[key] = (dayTotals[key] ?: 0) + s.durationMinutes
+            if (key == yesterdayKey) yesterdayTotal += s.durationMinutes
+            cal.timeInMillis = s.endedAtMillis
+            val endMinOfDay = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+            if (endMinOfDay <= nowMinOfDay) {
+                dayByNowTotals[key] = (dayByNowTotals[key] ?: 0) + s.durationMinutes
+                if (key == yesterdayKey) yesterdayByNow += s.durationMinutes
+            }
+        }
+        val activePrevDays = dayTotals.size.coerceAtLeast(1)
+        val avg7ByNow = if (dayByNowTotals.isNotEmpty()) {
+            dayByNowTotals.values.sum() / activePrevDays
+        } else 0
+        val avg7Total = if (dayTotals.isNotEmpty()) {
+            dayTotals.values.sum() / activePrevDays
+        } else 0
+
+        val deltaYesterday = todayMinutes - yesterdayByNow
+        val delta7 = todayMinutes - avg7ByNow
+        val refPace = if (yesterdayByNow > 0) yesterdayByNow else avg7ByNow
+        val safeGoal = dailyGoalMinutes.coerceAtLeast(60)
+        val paceFraction = (refPace.toFloat() / safeGoal.toFloat()).coerceIn(0f, 1f)
+
+        val caption = when {
+            yesterdayByNow > 0 && deltaYesterday > 0 -> "${deltaYesterday}m ahead of yesterday"
+            yesterdayByNow > 0 && deltaYesterday < 0 -> "${-deltaYesterday}m behind yesterday"
+            yesterdayByNow > 0 && todayMinutes > 0 -> "Matching yesterday's pace"
+            avg7ByNow > 0 && delta7 > 0 -> "${delta7}m ahead of 7-day pace"
+            avg7ByNow > 0 && delta7 < 0 -> "${-delta7}m behind your 7-day pace"
+            else -> ""
+        }
+
+        return GhostPaceSnapshot(
+            yesterdayMinutesSameTime = yesterdayByNow,
+            sevenDayAvgMinutesSameTime = avg7ByNow,
+            yesterdayTotalMinutes = yesterdayTotal,
+            sevenDayAvgTotalMinutes = avg7Total,
+            todayMinutes = todayMinutes,
+            deltaVsYesterday = deltaYesterday,
+            deltaVs7Day = delta7,
+            paceFractionOfGoal = paceFraction,
+            caption = caption
+        )
+    }
+
+    private fun buildSmartEnergyCurve(
+        sortedSessions: List<StudySessionLog>
+    ): EnergyCurveSnapshot {
+        val cutoff = java.time.LocalDate.now().minusDays(30).toString()
+        val recent = sortedSessions.filter { it.dateKey >= cutoff && it.durationMinutes > 0 }
+        val distinctDays = recent.map { it.dateKey }.distinct().size
+        if (distinctDays < 5) {
+            return EnergyCurveSnapshot(
+                hasEnoughData = false,
+                daysTracked = distinctDays,
+                recommendation = "Log ${5 - distinctDays} more day${if (5 - distinctDays == 1) "" else "s"} to unlock your personal Energy Curve."
+            )
+        }
+
+        // Group into 6 readable 3-hour windows spanning 6 AM -> 12 AM (covering student rhythms)
+        val windows = listOf(
+            6 to "6A",
+            9 to "9A",
+            12 to "12P",
+            15 to "3P",
+            18 to "6P",
+            21 to "9P"
+        )
+        val windowMinutes = IntArray(windows.size)
+        val windowSessions = IntArray(windows.size)
+        val windowQualitySum = FloatArray(windows.size)
+        val windowQualityCount = IntArray(windows.size)
+
+        val cal = Calendar.getInstance()
+        for (s in recent) {
+            cal.timeInMillis = s.endedAtMillis
+            val h = cal.get(Calendar.HOUR_OF_DAY)
+            val idx = when {
+                h < 9 -> 0
+                h < 12 -> 1
+                h < 15 -> 2
+                h < 18 -> 3
+                h < 21 -> 4
+                else -> 5
+            }
+            windowMinutes[idx] += s.durationMinutes
+            windowSessions[idx] += 1
+            if (s.focusQualityRating in 1..5) {
+                windowQualitySum[idx] += s.focusQualityRating.toFloat()
+                windowQualityCount[idx] += 1
+            }
+        }
+
+        val maxMin = windowMinutes.maxOrNull()?.coerceAtLeast(1) ?: 1
+        val points = windows.mapIndexed { idx, (startH, label) ->
+            val volScore = (windowMinutes[idx].toFloat() / maxMin.toFloat()).coerceIn(0f, 1f)
+            val avgQ = if (windowQualityCount[idx] > 0) {
+                windowQualitySum[idx] / windowQualityCount[idx]
+            } else {
+                3f
+            }
+            val qualScore = ((avgQ - 1f) / 4f).coerceIn(0f, 1f)
+            val combined = if (windowSessions[idx] == 0) 0.14f else (volScore * 0.55f + qualScore * 0.45f).coerceIn(0.18f, 1f)
+            EnergyCurvePoint(
+                hourStart = startH,
+                hourLabel = label,
+                energyScore = combined,
+                sessionCount = windowSessions[idx],
+                avgQuality = if (windowQualityCount[idx] > 0) avgQ else 0f
+            )
+        }
+
+        val peakPoint = points.maxByOrNull { it.energyScore } ?: points.first()
+        val dipPoint = points.filter { it.hourStart in 9..20 }.minByOrNull { it.energyScore } ?: points.last()
+
+        fun fmtWindow(startH: Int): String {
+            fun fmtHour(h: Int): String {
+                val safe = ((h % 24) + 24) % 24
+                val ap = if (safe < 12) "AM" else "PM"
+                val h12 = if (safe % 12 == 0) 12 else safe % 12
+                return "$h12:00 $ap"
+            }
+            return "${fmtHour(startH)} – ${fmtHour(startH + 3)}"
+        }
+
+        val peakLabel = fmtWindow(peakPoint.hourStart)
+        val dipLabel = fmtWindow(dipPoint.hourStart)
+        val rec = "$dipLabel is your dip window — switch to light revision or flashcards instead of heavy new chapters."
+
+        return EnergyCurveSnapshot(
+            hasEnoughData = true,
+            daysTracked = distinctDays,
+            points = points,
+            peakWindowLabel = peakLabel,
+            dipWindowLabel = dipLabel,
+            recommendation = rec
+        )
+    }
+
+    private fun buildSmartActionableTip(
+        sortedSessions: List<StudySessionLog>,
+        peakSlotEnum: StudyTimeSlot?,
+        consistencyPercent: Int,
+        dailyGoalMinutes: Int,
+        todayMinutes: Int,
+        currentStreak: Int
+    ): String {
+        if (sortedSessions.isEmpty()) {
+            return "Start a 25m focus session today to unlock peak hour tips and your Forest-style heatmap."
+        }
+        // Compare average session length across time-of-day slots
+        val bySlot = sortedSessions
+            .filter { !it.isSplitSegment && it.durationMinutes >= 5 }
+            .groupBy { sess ->
+                val topSlotKey = sess.slotMinutes.maxByOrNull { it.value }?.key
+                StudyTimeSlot.fromKey(topSlotKey) ?: StudyTimeSlot.forHour(sess.hourOfDay)
+            }
+        if (bySlot.size >= 2) {
+            val avgs = bySlot.mapValues { (_, list) -> list.sumOf { it.durationMinutes } / list.size }
+            val overallAvg = (sortedSessions.filter { !it.isSplitSegment }.sumOf { it.durationMinutes } /
+                sortedSessions.count { !it.isSplitSegment }.coerceAtLeast(1)).coerceAtLeast(1)
+            val best = avgs.maxByOrNull { it.value }
+            if (best != null && best.value > overallAvg) {
+                val pct = (((best.value - overallAvg) * 100f) / overallAvg).toInt().coerceIn(5, 200)
+                val nudge = when (best.key) {
+                    StudyTimeSlot.MORNING -> "try starting your first Pomodoro before 9 AM."
+                    StudyTimeSlot.AFTERNOON -> "protect a quiet afternoon block around 2 PM."
+                    StudyTimeSlot.EVENING -> "lock in your core revision window around 6 PM."
+                    StudyTimeSlot.NIGHT -> "batch your deep focus sessions after 9 PM."
+                }
+                return "You focus $pct% longer in ${best.key.label} sessions — $nudge"
+            }
+        }
+        val remainingToday = (dailyGoalMinutes - todayMinutes).coerceAtLeast(0)
+        return when {
+            remainingToday == 0 && todayMinutes > 0 ->
+                "Daily target met! A bonus 20m review locks in your ${currentStreak.coerceAtLeast(1)}-day streak."
+            consistencyPercent >= 75 ->
+                "Strong $consistencyPercent% consistency over the last 30 days — keep ${peakSlotEnum?.label ?: "your routine"} protected."
+            remainingToday in 1..60 ->
+                "Only ${StudyFlowUiState.formatMinutesCompact(remainingToday)} left to hit today's target — one focus sprint closes the gap."
+            peakSlotEnum != null ->
+                "Most of your deep work happens in ${peakSlotEnum.label} (${peakSlotEnum.subLabel}) — schedule hard subjects there."
+            else ->
+                "Keep sessions consistent at ${StudyFlowUiState.formatMinutesCompact(dailyGoalMinutes)}/day to raise your Focus Score."
+        }
     }
 
     // --- Step 6: Personalization, Quests, Badges, XP Shop, Language & Reset ---
@@ -3042,62 +4092,47 @@ class StudyFlowStateStore(context: Context) {
     fun buyOrEquipBuddySkin(skinId: String, costXp: Int): String {
         val skin = PersonalizationCatalog.buddySkinById(skinId)
         val current = _uiState.value
-        val alreadyUnlocked = current.personalization.proUnlocked ||
-            current.personalization.unlockedSkins.contains(skin.id) ||
-            skin.costXp <= 0
-        if (!alreadyUnlocked &&
-            skin.id == PersonalizationCatalog.NEW_YEAR_2027_THEME_ID &&
-            !PersonalizationCatalog.isNewYearSetAvailable(current.personalization)
-        ) {
-            return "expired"
+        val alreadyUnlocked = PersonalizationCatalog.isBuddySkinUnlocked(skin, current.personalization)
+        if (!alreadyUnlocked && skin.id == PersonalizationCatalog.NEW_YEAR_2027_THEME_ID) {
+            return if (!PersonalizationCatalog.isNewYearSetAvailable(current.personalization)) {
+                "expired"
+            } else {
+                "special_bundle"
+            }
         }
-        if (alreadyUnlocked) {
-            updateStateAndPersist(
-                transform = { st ->
-                    st.copy(
-                        personalization = st.personalization.copy(
-                            unlockedSkins = st.personalization.unlockedSkins + skin.id,
-                            equippedSkinId = skin.id
-                        )
-                    )
-                },
-                persist = { json, st -> writePersonalization(json, st.personalization) }
-            )
-            return "equipped"
-        }
-        if (current.spendableXp < costXp) {
-            return "insufficient_xp"
-        }
-        val nextBalance = current.spendableXp - costXp
-        val nextUnlocked = current.personalization.unlockedSkins + skin.id
         updateStateAndPersist(
             transform = { st ->
                 st.copy(
-                    spendableXp = nextBalance,
                     personalization = st.personalization.copy(
-                        unlockedSkins = nextUnlocked,
+                        unlockedSkins = st.personalization.unlockedSkins + skin.id,
                         equippedSkinId = skin.id
                     )
                 )
             },
-            persist = { json, st ->
-                json.put("xpBalance", nextBalance)
-                writePersonalization(json, st.personalization)
-            }
+            persist = { json, st -> writePersonalization(json, st.personalization) }
         )
-        return "purchased"
+        return "equipped"
     }
 
     fun purchaseStreakFreeze(costXp: Int = PersonalizationCatalog.STREAK_FREEZE_COST_XP): Boolean {
         val current = _uiState.value
+        if (current.insights.streakFreezes >= MAX_STREAK_SHIELDS) return false
         if (current.spendableXp < costXp) return false
         val nextBalance = current.spendableXp - costXp
-        _uiState.update { it.copy(spendableXp = nextBalance) }
+        var nextFreezes = (current.insights.streakFreezes + 1).coerceAtMost(MAX_STREAK_SHIELDS)
+        _uiState.update {
+            it.copy(
+                spendableXp = nextBalance,
+                insights = it.insights.copy(streakFreezes = nextFreezes)
+            )
+        }
         mergeJson { json ->
-            val prevFreezes = json.optInt("streakFreezes", 0).coerceAtLeast(0)
-            json.put("streakFreezes", prevFreezes + 1)
+            val prevFreezes = json.optInt("streakFreezes", 0).coerceIn(0, MAX_STREAK_SHIELDS)
+            nextFreezes = (prevFreezes + 1).coerceAtMost(MAX_STREAK_SHIELDS)
+            json.put("streakFreezes", nextFreezes)
             json.put("xpBalance", nextBalance)
         }
+        onStreakShieldsChanged?.invoke(nextFreezes, System.currentTimeMillis())
         refreshInsights()
         return true
     }
@@ -3183,8 +4218,9 @@ class StudyFlowStateStore(context: Context) {
         val effectiveXpAdsToday = if (sameDay) current.xpAdsWatchedToday else 0
         val effectiveFreezeToday = if (sameDay) current.freezeAdWatchedToday else false
         if (effectiveFreezeToday) return false
+        if (current.insights.streakFreezes >= MAX_STREAK_SHIELDS) return false
 
-        val nextFreezes = current.insights.streakFreezes + 1
+        val nextFreezes = (current.insights.streakFreezes + 1).coerceAtMost(MAX_STREAK_SHIELDS)
         updateStateAndPersist(
             transform = { st ->
                 st.copy(
@@ -3200,6 +4236,7 @@ class StudyFlowStateStore(context: Context) {
                 json.put("freezeAdWatchedToday", true)
             }
         )
+        onStreakShieldsChanged?.invoke(nextFreezes, System.currentTimeMillis())
         refreshInsights()
         return true
     }
@@ -3258,6 +4295,8 @@ class StudyFlowStateStore(context: Context) {
                             ChimeTone.entries.map { it.key },
                         unlockedSkins = p.unlockedSkins +
                             PersonalizationCatalog.BUDDY_SKINS.map { it.id },
+                        unlockedBuddyDesigns = p.unlockedBuddyDesigns +
+                            PersonalizationCatalog.BUDDY_DESIGNS.map { it.id },
                         unlockedPromoBadges = p.unlockedPromoBadges + "vip_supporter"
                     )
                 )
@@ -3267,17 +4306,21 @@ class StudyFlowStateStore(context: Context) {
     }
 
     /**
-     * Unlocks an individual Look, Palette, Accent, Wallpaper, or Clock Style using spendable XP,
-     * persists it, and immediately applies it.
+     * Equips a Buddy design if unlocked; never silently unlocks locked designs.
      */
-    fun setBuddyDesign(designId: String) {
-        val valid = PersonalizationCatalog.buddyDesignById(designId).id
+    fun setBuddyDesign(designId: String): Boolean {
+        val design = PersonalizationCatalog.buddyDesignById(designId)
+        val current = _uiState.value
+        if (!PersonalizationCatalog.isBuddyDesignUnlocked(design, current.personalization)) {
+            return false
+        }
         updateStateAndPersist(
             transform = { st ->
-                st.copy(personalization = st.personalization.copy(buddyDesignId = valid))
+                st.copy(personalization = st.personalization.copy(buddyDesignId = design.id))
             },
             persist = { json, st -> writePersonalization(json, st.personalization) }
         )
+        return true
     }
 
     fun unlockCustomization(category: String, itemId: String, costXp: Int): String {
@@ -3295,6 +4338,7 @@ class StudyFlowStateStore(context: Context) {
             "clock" -> p.proUnlocked || p.unlockedClockStyles.contains(itemId)
             "sound" -> p.proUnlocked || p.unlockedSounds.contains(itemId)
             "chime" -> p.proUnlocked || p.unlockedChimes.contains(itemId)
+            "buddy_design" -> PersonalizationCatalog.isBuddyDesignUnlocked(PersonalizationCatalog.buddyDesignById(itemId), p)
             else -> false
         }
         if (!already && isNy2027Item && !PersonalizationCatalog.isNewYearSetAvailable(p)) {
@@ -3315,7 +4359,9 @@ class StudyFlowStateStore(context: Context) {
                 unlockedWallpapers = p.unlockedWallpapers + PersonalizationCatalog.NEW_YEAR_2027_THEME_ID + PersonalizationCatalog.NEW_YEAR_2027_LIGHT_THEME_ID,
                 unlockedClockStyles = p.unlockedClockStyles + PersonalizationCatalog.NEW_YEAR_2027_CLOCK_STYLE_KEY,
                 unlockedSkins = p.unlockedSkins + PersonalizationCatalog.NEW_YEAR_2027_THEME_ID,
-                equippedSkinId = PersonalizationCatalog.NEW_YEAR_2027_THEME_ID
+                unlockedBuddyDesigns = p.unlockedBuddyDesigns + "winter_scarf",
+                equippedSkinId = PersonalizationCatalog.NEW_YEAR_2027_THEME_ID,
+                buddyDesignId = "winter_scarf"
             )
             category == "look" -> p.copy(unlockedLooks = p.unlockedLooks + itemId)
             category == "palette" -> p.copy(unlockedPalettes = p.unlockedPalettes + itemId)
@@ -3324,6 +4370,10 @@ class StudyFlowStateStore(context: Context) {
             category == "clock" -> p.copy(unlockedClockStyles = p.unlockedClockStyles + itemId)
             category == "sound" -> p.copy(unlockedSounds = p.unlockedSounds + itemId)
             category == "chime" -> p.copy(unlockedChimes = p.unlockedChimes + itemId)
+            category == "buddy_design" -> p.copy(
+                unlockedBuddyDesigns = p.unlockedBuddyDesigns + itemId,
+                buddyDesignId = itemId
+            )
             else -> p
         }
         updateStateAndPersist(
@@ -3347,6 +4397,7 @@ class StudyFlowStateStore(context: Context) {
             category == "clock" -> ClockStyle.entries.firstOrNull { it.key == itemId }?.let { setClockStyle(it) }
             category == "sound" -> AmbientSound.entries.firstOrNull { it.key == itemId }?.let { setAmbientSound(it) }
             category == "chime" -> ChimeTone.entries.firstOrNull { it.key == itemId }?.let { setChimeTone(it) }
+            category == "buddy_design" -> Unit
         }
         return if (already) "already_unlocked" else "unlocked"
     }
@@ -3386,7 +4437,9 @@ class StudyFlowStateStore(context: Context) {
                         unlockedWallpapers = st.personalization.unlockedWallpapers + PersonalizationCatalog.NEW_YEAR_2027_THEME_ID + PersonalizationCatalog.NEW_YEAR_2027_LIGHT_THEME_ID,
                         unlockedClockStyles = st.personalization.unlockedClockStyles + PersonalizationCatalog.NEW_YEAR_2027_CLOCK_STYLE_KEY,
                         unlockedSkins = st.personalization.unlockedSkins + PersonalizationCatalog.NEW_YEAR_2027_THEME_ID,
-                        equippedSkinId = PersonalizationCatalog.NEW_YEAR_2027_THEME_ID
+                        unlockedBuddyDesigns = st.personalization.unlockedBuddyDesigns + "winter_scarf",
+                        equippedSkinId = PersonalizationCatalog.NEW_YEAR_2027_THEME_ID,
+                        buddyDesignId = "winter_scarf"
                     )
                 )
             },
@@ -3497,6 +4550,7 @@ class StudyFlowStateStore(context: Context) {
                 unlockedClockStyles = emptySet(),
                 unlockedSounds = emptySet(),
                 unlockedChimes = emptySet(),
+                unlockedBuddyDesigns = setOf("classic_bot"),
                 equippedSkinId = "classic",
                 buddyDesignId = "classic_bot",
                 hasSeenOnboarding = keepLanguageAndOnboarding,
@@ -3509,7 +4563,7 @@ class StudyFlowStateStore(context: Context) {
                 root = JSONObject(),
                 currentStreak = 0,
                 lifetimeXp = 0,
-                dailyGoalMinutes = 180,
+                dailyGoalMinutes = DEFAULT_DAILY_GOAL_MINUTES,
                 subjects = emptyList()
             )
             val freshState = StudyFlowUiState(
@@ -3517,11 +4571,11 @@ class StudyFlowStateStore(context: Context) {
                 isDarkTheme = false,
                 todayMinutes = 0,
                 sessionsToday = 0,
-                dailyGoalMinutes = 180,
+                dailyGoalMinutes = DEFAULT_DAILY_GOAL_MINUTES,
                 streakDays = 0,
                 lifetimeXp = 0,
                 dailyXp = 0,
-                dailyXpCap = XpCalculator.dailyXpCapForGoal(180),
+                dailyXpCap = XpCalculator.dailyXpCapForGoal(DEFAULT_DAILY_GOAL_MINUTES),
                 dailyBonusXp = 0,
                 dailyBonusXpCap = 100,
                 spendableXp = 0,
@@ -3579,7 +4633,7 @@ class StudyFlowStateStore(context: Context) {
 
             val guestRoot = JSONObject().apply {
                 put("theme", "light")
-                put("dailyGoalMinutes", 180)
+                put("dailyGoalMinutes", DEFAULT_DAILY_GOAL_MINUTES)
                 writePersonalization(this, cleanPersonalization)
             }
             prefs.edit().putString(KEY_STATE_JSON, guestRoot.toString()).commit()
@@ -3621,7 +4675,7 @@ class StudyFlowStateStore(context: Context) {
                 root = JSONObject(),
                 currentStreak = 0,
                 lifetimeXp = 0,
-                dailyGoalMinutes = 180,
+                dailyGoalMinutes = DEFAULT_DAILY_GOAL_MINUTES,
                 subjects = emptyList()
             )
             _uiState.value = StudyFlowUiState(
@@ -3632,7 +4686,7 @@ class StudyFlowStateStore(context: Context) {
             )
             val root = JSONObject().apply {
                 put("theme", "light")
-                put("dailyGoalMinutes", 180)
+                put("dailyGoalMinutes", DEFAULT_DAILY_GOAL_MINUTES)
                 writePersonalization(this, cleanPersonalization)
             }
             prefs.edit().putString(KEY_STATE_JSON, root.toString()).commit()
@@ -3742,6 +4796,7 @@ class StudyFlowStateStore(context: Context) {
             put("unlockedClockStyles", setToJsonArray(p.unlockedClockStyles))
             put("unlockedSounds", setToJsonArray(p.unlockedSounds))
             put("unlockedChimes", setToJsonArray(p.unlockedChimes))
+            put("unlockedBuddyDesigns", setToJsonArray(p.unlockedBuddyDesigns))
             put("equippedSkinId", p.equippedSkinId)
             put("buddyDesignId", p.buddyDesignId)
             put("claimedQuestIds", setToJsonArray(p.claimedQuestIds))
@@ -3766,6 +4821,17 @@ class StudyFlowStateStore(context: Context) {
             put("pinnedTop3TaskIds", setToJsonArray(p.pinnedTop3TaskIds))
             put("nyBannerDismissed", p.nyBannerDismissed)
             put("guestId", p.guestId)
+            put("pinnedExamId", p.pinnedExamId.orEmpty())
+            put("anchorTaskId", p.anchorTaskId.orEmpty())
+            put("anchorTaskTitle", p.anchorTaskTitle.orEmpty())
+            put("anchorTaskDayKey", p.anchorTaskDayKey.orEmpty())
+            put("anchorTaskCompleted", p.anchorTaskCompleted)
+            put("dynamicSkyTintEnabled", p.dynamicSkyTintEnabled)
+            put("ambientParticlesEnabled", p.ambientParticlesEnabled)
+            put("recoveryBalanceMinutes", p.recoveryBalanceMinutes)
+            put("recoveryLastEvaluatedDayKey", p.recoveryLastEvaluatedDayKey)
+            put("recoveryClearedWeekendKey", p.recoveryClearedWeekendKey)
+            put("comebackBadgeEarnedCount", p.comebackBadgeEarnedCount)
         }
         json.put("personalization", pObj)
     }
@@ -3819,6 +4885,31 @@ class StudyFlowStateStore(context: Context) {
                 pObj.put("proUnlocked", effectivePro)
                 pObj.put("guestId", "")
                 mergedRoot.put("personalization", pObj)
+
+                // Guard against stale remote state JSON resetting a newer local daily study target
+                val localHadTarget = !strictReplace && hasSavedDailyTarget()
+                val localTargetHours = _uiState.value.planner.dailyHoursLimit.coerceIn(1f, XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat())
+                val localTargetUpdatedAt = if (strictReplace) 0L else getDailyTargetUpdatedAtMs()
+                val remoteTargetUpdatedAt = mergedRoot.optLong("dailyTargetUpdatedAtMs", 0L)
+                val remoteHasTarget = mergedRoot.has("plannerDailyHours") || mergedRoot.has("dailyGoalMinutes")
+                if (localHadTarget && (!remoteHasTarget || localTargetUpdatedAt >= remoteTargetUpdatedAt)) {
+                    val syncedMins = (localTargetHours * 60f).toInt().coerceIn(60, XpCalculator.MAX_DAILY_GOAL_MINUTES)
+                    mergedRoot.put("plannerDailyHours", localTargetHours.toDouble())
+                    mergedRoot.put("dailyGoalMinutes", syncedMins)
+                    mergedRoot.put("dailyTargetUpdatedAtMs", localTargetUpdatedAt)
+                    persistDailyTargetPrefsOnly(localTargetHours, localTargetUpdatedAt)
+                } else if (remoteHasTarget) {
+                    val rHours = if (mergedRoot.has("plannerDailyHours")) {
+                        mergedRoot.optDouble("plannerDailyHours", DEFAULT_DAILY_TARGET_HOURS.toDouble())
+                            .toFloat()
+                            .coerceIn(1f, XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat())
+                    } else {
+                        ((mergedRoot.optInt("dailyGoalMinutes", DEFAULT_DAILY_GOAL_MINUTES) / 60f)
+                            .coerceIn(1f, XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat()))
+                    }
+                    persistDailyTargetPrefsOnly(rHours, remoteTargetUpdatedAt.coerceAtLeast(1L))
+                }
+
                 prefs.edit().putString(KEY_STATE_JSON, mergedRoot.toString()).commit()
                 _uiState.value = loadInitialState().copy(
                     activeTab = currentTab,
@@ -3840,8 +4931,9 @@ class StudyFlowStateStore(context: Context) {
     }
 
     /**
-     * Restores cloud profile fields (`@username`, displayName, gender, studyTrack, dailyGoalHours)
+     * Restores cloud profile fields (`@username`, displayName, gender, studyTrack, dailyTarget)
      * fetched from `users/{uid}/studyflow/profile` right after authentication succeeds.
+     * NEVER overwrites a newer local daily target with a stale cloud default!
      */
     fun applyRemoteProfileIfPresent(profile: RemoteProfilePayload?) {
         profile ?: return
@@ -3851,22 +4943,38 @@ class StudyFlowStateStore(context: Context) {
         val nextUser = profile.username.ifBlank { cur.username }
         val nextGender = profile.gender.ifBlank { cur.gender }
         val nextTrack = profile.studyTrack.ifBlank { cur.studyTrack }
-        val hasValidGoal = profile.dailyGoalHours in 1..XpCalculator.MAX_DAILY_GOAL_HOURS
-        val safeHours = profile.dailyGoalHours.coerceIn(1, XpCalculator.MAX_DAILY_GOAL_HOURS)
-        val nextGoalMins = safeHours * 60
+
+        val remoteTargetHours = profile.dailyTargetHours
+            ?: profile.dailyGoalMinutes?.let { (it / 60f) }
+            ?: profile.dailyGoalHours?.toFloat()
+        val remoteHasValidGoal = remoteTargetHours != null && remoteTargetHours in 1f..XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat()
+        val localHasSavedTarget = hasSavedDailyTarget()
+        val localTargetUpdatedAt = getDailyTargetUpdatedAtMs()
+        val shouldApplyRemoteGoal = remoteHasValidGoal && (
+            !localHasSavedTarget ||
+                (profile.dailyTargetUpdatedAtMs > 0L && profile.dailyTargetUpdatedAtMs > localTargetUpdatedAt)
+            )
+        val safeRemoteHours = (remoteTargetHours ?: DEFAULT_DAILY_TARGET_HOURS)
+            .let { (Math.round(it * 2f) / 2f).coerceIn(1f, XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat()) }
+        val nextGoalMins = (safeRemoteHours * 60f).toInt().coerceIn(60, XpCalculator.MAX_DAILY_GOAL_MINUTES)
+        val appliedTimestamp = if (profile.dailyTargetUpdatedAtMs > 0L) profile.dailyTargetUpdatedAtMs else System.currentTimeMillis()
+
         suppressAutoSync = true
         try {
+            if (shouldApplyRemoteGoal) {
+                persistDailyTargetPrefsOnly(safeRemoteHours, appliedTimestamp)
+            }
             updateStateAndPersist(
                 transform = { st ->
-                    val effectiveGoalMins = if (hasValidGoal) nextGoalMins else st.dailyGoalMinutes
+                    val effectiveGoalMins = if (shouldApplyRemoteGoal) nextGoalMins else st.dailyGoalMinutes
                     st.copy(
                         dailyGoalMinutes = effectiveGoalMins,
                         dailyXpCap = XpCalculator.dailyXpCapForGoal(effectiveGoalMins),
-                        planner = if (hasValidGoal) {
+                        planner = if (shouldApplyRemoteGoal) {
                             st.planner.copy(
-                                dailyHoursLimit = safeHours.toFloat(),
+                                dailyHoursLimit = safeRemoteHours,
                                 generatedBlocks = generateAdaptiveStudyBlocks(
-                                    dailyHoursLimit = safeHours.toFloat(),
+                                    dailyHoursLimit = safeRemoteHours,
                                     restDays = st.planner.restDays,
                                     targets = st.planner.targets
                                 )
@@ -3884,9 +4992,10 @@ class StudyFlowStateStore(context: Context) {
                     )
                 },
                 persist = { json, st ->
-                    if (hasValidGoal) {
+                    if (shouldApplyRemoteGoal) {
                         json.put("dailyGoalMinutes", st.dailyGoalMinutes)
-                        json.put("plannerDailyHours", safeHours.toDouble())
+                        json.put("plannerDailyHours", safeRemoteHours.toDouble())
+                        json.put("dailyTargetUpdatedAtMs", appliedTimestamp)
                     }
                     writePersonalization(json, st.personalization)
                 }
@@ -3926,6 +5035,14 @@ class StudyFlowStateStore(context: Context) {
             if (!raw.isNullOrBlank()) {
                 prefs.edit().putString(KEY_STATE_JSON, raw).commit()
             }
+            val snap = _uiState.value
+            com.mayank.studyflow.widgets.StudyFlowWidgetUpdater.saveSnapshot(
+                context = appContext,
+                dateKey = currentDayKey(),
+                todayMinutes = snap.todayMinutes,
+                dailyGoalMinutes = snap.dailyGoalMinutes,
+                streakDays = snap.streakDays
+            )
         } catch (_: Throwable) {
         }
     }
@@ -4059,7 +5176,12 @@ class StudyFlowStateStore(context: Context) {
                         )
                     )
                 }
-                completeCurrentSession(TimerUiState.MAX_COUNT_UP_MINUTES, completedNormally = true)
+                val realEndMs = (startEpochMs + maxSec * 1_000L).coerceAtMost(nowMs)
+                completeCurrentSession(
+                    minutesCompleted = TimerUiState.MAX_COUNT_UP_MINUTES,
+                    completedNormally = true,
+                    sessionEndTimeMillis = realEndMs
+                )
                 return true
             }
             timerAnchorElapsedMs = SystemClock.elapsedRealtime()
@@ -4098,7 +5220,11 @@ class StudyFlowStateStore(context: Context) {
                         )
                     )
                 }
-                completeCurrentSession(targetMins, completedNormally = true)
+                completeCurrentSession(
+                    minutesCompleted = targetMins,
+                    completedNormally = true,
+                    sessionEndTimeMillis = endEpochMs.coerceAtMost(nowMs)
+                )
                 return true
             }
             timerAnchorElapsedMs = SystemClock.elapsedRealtime()
@@ -4157,6 +5283,11 @@ class StudyFlowStateStore(context: Context) {
     companion object {
         const val PREFS_NAME = "studyflow_prefs"
         const val KEY_STATE_JSON = "studyflow_step6_v1"
+        const val DEFAULT_DAILY_TARGET_HOURS = 4f
+        const val DEFAULT_DAILY_GOAL_MINUTES = 240
+        private const val KEY_DAILY_TARGET_HOURS = "daily_target_hours_v1"
+        private const val KEY_DAILY_TARGET_UPDATED_AT_MS = "daily_target_updated_at_ms_v1"
+        private const val KEY_HAS_SAVED_DAILY_TARGET = "has_saved_daily_target_v1"
         private const val KEY_TIMER_RUNNING = "timer_running"
         private const val KEY_TIMER_PAUSED = "timer_paused"
         private const val KEY_TIMER_END_EPOCH_MS = "timer_end_epoch_ms"
@@ -4173,5 +5304,6 @@ class StudyFlowStateStore(context: Context) {
 
         const val MIN_BUDDY_OFFSET_DP = -280f
         const val MAX_BUDDY_OFFSET_DP = 0f
+        const val MAX_STREAK_SHIELDS = 2
     }
 }

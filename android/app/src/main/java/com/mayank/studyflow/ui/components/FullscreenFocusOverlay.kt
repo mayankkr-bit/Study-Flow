@@ -38,6 +38,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Coffee
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MusicNote
@@ -88,10 +89,14 @@ import com.mayank.studyflow.data.ChimeTone
 import com.mayank.studyflow.data.TimerMode
 import com.mayank.studyflow.data.TimerUiState
 import com.mayank.studyflow.ui.theme.AuroraBackdrop
+import com.mayank.studyflow.ui.theme.DeskMicroParticlesOverlay
+import com.mayank.studyflow.ui.theme.DynamicSkyTintOverlay
 import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.GradientPillButton
+import com.mayank.studyflow.ui.theme.InteractiveWindowFogOverlay
 import com.mayank.studyflow.ui.theme.LocalAppStrings
 import com.mayank.studyflow.ui.theme.LocalHapticsHelper
+import com.mayank.studyflow.ui.theme.PersonalizationCatalog
 import com.mayank.studyflow.ui.theme.StudyFlowTheme
 
 /**
@@ -106,6 +111,10 @@ fun FullscreenFocusOverlay(
     subjectName: String?,
     subjectColor: Color?,
     wallpaperId: String = "obsidian_pro",
+    dynamicSkyTintEnabled: Boolean = false,
+    ambientParticlesEnabled: Boolean = true,
+    celebrationBurstTrigger: Int = 0,
+    ghostPaceFraction: Float = 0f,
     buddySkinId: String = "classic",
     buddyDesignId: String = "classic_bot",
     userLevel: Int = 1,
@@ -119,7 +128,8 @@ fun FullscreenFocusOverlay(
     onSelectAmbientSound: (AmbientSound) -> Unit,
     onAmbientVolumeChange: (Float, Boolean) -> Unit,
     onSelectChimeTone: (ChimeTone) -> Unit,
-    onPreviewChime: (ChimeTone) -> Unit
+    onPreviewChime: (ChimeTone) -> Unit,
+    onTakeSmartBreak5m: () -> Unit = {}
 ) {
     val haptics = LocalHapticsHelper.current
     var audioSheetOpen by remember { mutableStateOf(false) }
@@ -127,6 +137,7 @@ fun FullscreenFocusOverlay(
     var strictExitOpen by remember { mutableStateOf(false) }
     var oledSaverEnabled by remember { mutableStateOf(false) }
     var burnInStep by remember { mutableIntStateOf(0) }
+    var breakNudgeDismissed by remember(timer.focusDurationMinutes, timer.mode) { mutableStateOf(false) }
     val strictLocked = timer.strictModeEnabled && timer.isRunning && timer.mode != TimerMode.BREAK
 
     LaunchedEffect(visible) {
@@ -213,6 +224,13 @@ fun FullscreenFocusOverlay(
             elapsedSeconds in 0..9
         val graceSecondsLeft = (10 - elapsedSeconds).coerceIn(1, 10)
         val isUnderTenMinutes = timer.mode != TimerMode.BREAK && elapsedSeconds < (TimerUiState.MIN_COUNT_UP_SAVE_MINUTES * 60)
+        val showSmartBreakNudge = timer.isRunning &&
+            timer.mode != TimerMode.BREAK &&
+            elapsedSeconds >= 50 * 60 &&
+            !breakNudgeDismissed
+        LaunchedEffect(elapsedSeconds < 60) {
+            if (elapsedSeconds < 60) breakNudgeDismissed = false
+        }
 
         Box(
             modifier = Modifier
@@ -224,6 +242,20 @@ fun FullscreenFocusOverlay(
                     modifier = Modifier.fillMaxSize(),
                     wallpaperId = wallpaperId,
                     animated = false
+                )
+                DynamicSkyTintOverlay(
+                    enabled = dynamicSkyTintEnabled,
+                    modifier = Modifier.fillMaxSize()
+                )
+                DeskMicroParticlesOverlay(
+                    enabled = ambientParticlesEnabled,
+                    wallpaperId = wallpaperId,
+                    modifier = Modifier.fillMaxSize()
+                )
+                InteractiveWindowFogOverlay(
+                    enabled = PersonalizationCatalog.isAmbientWindowTheme(wallpaperId),
+                    isPaused = timer.isPaused,
+                    modifier = Modifier.fillMaxSize()
                 )
             }
 
@@ -404,6 +436,112 @@ fun FullscreenFocusOverlay(
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center
                     )
+
+                    AnimatedVisibility(
+                        visible = showSmartBreakNudge && !oledSaverEnabled,
+                        enter = fadeIn(tween(240, easing = FastOutSlowInEasing)),
+                        exit = fadeOut(tween(180, easing = FastOutSlowInEasing))
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = if (isLightFs) Color.White.copy(alpha = 0.86f) else Color(0xFF0F172A).copy(alpha = 0.78f),
+                            border = BorderStroke(1.dp, accent.copy(alpha = 0.42f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 12.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(CircleShape)
+                                            .background(accent.copy(alpha = 0.16f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Coffee,
+                                            contentDescription = null,
+                                            tint = accent,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "StudyBuddy · ${elapsedSeconds / 60}m deep focus",
+                                            color = onFsPrimary,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "Time for a quick 5-minute stretch & water break?",
+                                            color = onFsSecondary,
+                                            fontSize = 10.5.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = accent,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(50))
+                                            .clickable {
+                                                haptics.confirm()
+                                                breakNudgeDismissed = true
+                                                onTakeSmartBreak5m()
+                                            }
+                                    ) {
+                                        Text(
+                                            text = "Take 5m Break",
+                                            color = Color.White,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 1,
+                                            modifier = Modifier.padding(vertical = 7.dp)
+                                        )
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = fsGlassFill,
+                                        border = BorderStroke(1.dp, fsGlassBorder),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(50))
+                                            .clickable {
+                                                haptics.tick()
+                                                breakNudgeDismissed = true
+                                            }
+                                    ) {
+                                        Text(
+                                            text = "Keep Going",
+                                            color = onFsPrimary,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 1,
+                                            modifier = Modifier.padding(vertical = 7.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
                 // Center clock: pure-black dimmed 1Hz OLED Saver vs bold animated InteractiveTimerDial
@@ -467,7 +605,9 @@ fun FullscreenFocusOverlay(
                             subjectColor = accent,
                             onDragDurationChange = { _, _ -> },
                             dialSize = 312.dp,
-                            isFullscreen = true
+                            isFullscreen = true,
+                            celebrationBurstTrigger = celebrationBurstTrigger,
+                            ghostPaceFraction = ghostPaceFraction
                         )
 
                         // Calm Study Buddy + rotating motivational study quote

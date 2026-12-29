@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Autorenew
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Coffee
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Lock
@@ -50,6 +51,8 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.TaskAlt
@@ -63,6 +66,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -79,6 +83,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -87,6 +92,7 @@ import com.mayank.studyflow.data.ChimeTone
 import com.mayank.studyflow.data.ClockFont
 import com.mayank.studyflow.data.ClockStyle
 import com.mayank.studyflow.data.FocusTaskOption
+import com.mayank.studyflow.data.PlannerTarget
 import com.mayank.studyflow.data.StudyFlowUiState
 import com.mayank.studyflow.data.StudySubject
 import com.mayank.studyflow.data.TimerMode
@@ -147,7 +153,14 @@ fun TimerScreen(
     onSelectEnergyLevel: (EnergyLevel) -> Unit = {},
     onToggleStrictMode: (Boolean) -> Unit = {},
     onToggleExamWeekMode: (Boolean) -> Unit = {},
+    onPinExam: (String?) -> Unit = {},
+    onTakeSmartBreak5m: () -> Unit = {},
+    onSetAnchorTask: (String?, String?, Boolean) -> Unit = { _, _, _ -> },
+    onToggleAnchorTaskCompleted: () -> Unit = {},
     onUnlockCustomization: (String, String, Int) -> String,
+    onOpenSpecialThemeDetail: () -> Unit = {},
+    onOpenStudyRooms: () -> Unit = {},
+    onToggleFloatingBuddy: () -> Unit = {},
     onShowToast: (String) -> Unit
 ) {
     val colors = StudyFlowTheme.colors
@@ -165,17 +178,38 @@ fun TimerScreen(
     var audioSheetOpen by remember { mutableStateOf(false) }
     var taskPickerOpen by remember { mutableStateOf(false) }
     var strictInfoOpen by remember { mutableStateOf(false) }
+    var examSheetOpen by remember { mutableStateOf(false) }
+    var anchorSheetOpen by remember { mutableStateOf(false) }
+    var breakNudgeDismissed by remember(timer.focusDurationMinutes, timer.mode) { mutableStateOf(false) }
 
-    val nearestExamInfo = remember(state.planner.targets) {
+    val upcomingExams = remember(state.planner.targets) {
         val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val now = Date()
         state.planner.targets.mapNotNull { t ->
             val d = runCatching { fmt.parse(t.examDateKey) }.getOrNull() ?: return@mapNotNull null
             val days = ((d.time - now.time) / 86_400_000L).toInt()
             if (days >= 0) t to days else null
-        }.minByOrNull { it.second }
+        }.sortedBy { it.second }
+    }
+    val pinnedExamInfo = remember(upcomingExams, state.personalization.pinnedExamId) {
+        val pinId = state.personalization.pinnedExamId
+        (if (!pinId.isNullOrBlank()) upcomingExams.firstOrNull { it.first.id == pinId } else null)
+            ?: upcomingExams.firstOrNull()
     }
     val examWeekActive = state.personalization.examWeekMinimalMode
+
+    val timerElapsedSeconds = when (timer.mode) {
+        TimerMode.COUNT_UP -> timer.elapsedSeconds.coerceAtLeast(0)
+        TimerMode.FOCUS -> ((timer.focusDurationMinutes * 60) - timer.remainingSeconds).coerceAtLeast(0)
+        TimerMode.BREAK -> ((timer.breakDurationMinutes * 60) - timer.remainingSeconds).coerceAtLeast(0)
+    }
+    val showSmartBreakNudge = timer.isRunning &&
+        timer.mode != TimerMode.BREAK &&
+        timerElapsedSeconds >= 50 * 60 &&
+        !breakNudgeDismissed
+    LaunchedEffect(timerElapsedSeconds < 60) {
+        if (timerElapsedSeconds < 60) breakNudgeDismissed = false
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -186,13 +220,124 @@ fun TimerScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            // Non-intrusive StudyBuddy Smart Break nudge after 50+ continuous focus minutes
+            AnimatedVisibility(
+                visible = showSmartBreakNudge,
+                enter = fadeIn(tween(240, easing = FastOutSlowInEasing)),
+                exit = fadeOut(tween(180, easing = FastOutSlowInEasing))
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = colors.accentStart.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, colors.accentStart.copy(alpha = 0.40f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.accentStart.copy(alpha = 0.18f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Coffee,
+                                    contentDescription = null,
+                                    tint = colors.accentStart,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "StudyBuddy · ${timerElapsedSeconds / 60}m deep focus",
+                                    color = colors.textPrimary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "Ready for a quick 5-minute stretch & water break?",
+                                    color = colors.textSecondary,
+                                    fontSize = 10.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = colors.accentStart,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable {
+                                        haptics.confirm()
+                                        breakNudgeDismissed = true
+                                        onTakeSmartBreak5m()
+                                    }
+                            ) {
+                                Text(
+                                    text = "Take 5m Break",
+                                    color = Color.White,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(vertical = 7.dp)
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = colors.pillBg,
+                                border = BorderStroke(1.dp, colors.cardBorder),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable {
+                                        haptics.tick()
+                                        breakNudgeDismissed = true
+                                    }
+                            ) {
+                                Text(
+                                    text = "Keep Going",
+                                    color = colors.textPrimary,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(vertical = 7.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // EXAM-WEEK MINIMAL MODE (razor-clean distraction-free view when toggled ON)
             if (examWeekActive) {
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = colors.accentStart.copy(alpha = 0.12f),
                     border = BorderStroke(1.dp, colors.accentStart.copy(alpha = 0.38f)),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .clickable {
+                            haptics.tick()
+                            examSheetOpen = true
+                        }
                 ) {
                     Row(
                         modifier = Modifier
@@ -220,8 +365,9 @@ fun TimerScreen(
                                     fontWeight = FontWeight.ExtraBold
                                 )
                                 Text(
-                                    text = nearestExamInfo?.let { (exam, days) ->
-                                        "${exam.name} · ${days}d"
+                                    text = pinnedExamInfo?.let { (exam, days) ->
+                                        val dLabel = if (days == 1) "1 day left" else "$days days left"
+                                        "${exam.name} · $dLabel"
                                     } ?: strings.examWeekNoExamSub,
                                     color = colors.textPrimary,
                                     fontSize = 14.sp,
@@ -340,51 +486,151 @@ fun TimerScreen(
                     }
                 }
             } else {
-            // Auto-suggest Exam-Week Minimal Mode banner when nearest exam <= 7 days away
-            val examSoon = nearestExamInfo?.takeIf { it.second <= 7 }
-            if (examSoon != null) {
+            // Sleek minimal Pinned Exam Countdown Pill (always accessible at top of Timer)
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = if (pinnedExamInfo != null) colors.accentStart.copy(alpha = 0.11f) else colors.pillBg,
+                border = BorderStroke(
+                    1.dp,
+                    if (pinnedExamInfo != null) colors.accentStart.copy(alpha = 0.34f) else colors.cardBorder
+                ),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .clickable {
+                        haptics.tick()
+                        examSheetOpen = true
+                    }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Event,
+                        contentDescription = null,
+                        tint = if (pinnedExamInfo != null) colors.accentStart else colors.textSecondary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = pinnedExamInfo?.let { (exam, days) ->
+                            val dLabel = if (days == 0) "Today" else if (days == 1) "1 day left" else "$days days left"
+                            "${exam.name} · $dLabel"
+                        } ?: "Pin exam countdown",
+                        color = if (pinnedExamInfo != null) colors.textPrimary else colors.textSecondary,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.Shield,
+                        contentDescription = null,
+                        tint = colors.accentStart.copy(alpha = 0.72f),
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+            }
+
+            // Live Students Focusing pill (real cloud + deterministic companions, tappable for Study Rooms) + quick StudyBuddy toggle
+            var companionClockMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+            LaunchedEffect(Unit) {
+                while (true) {
+                    delay(15_000L)
+                    companionClockMs = System.currentTimeMillis()
+                }
+            }
+            val liveCount = remember(state.livePresence.focusingNowCount, companionClockMs / 15_000L) {
+                com.mayank.studyflow.data.AmbientCompanionsEngine.globalFocusingCount(
+                    realCloudCount = state.livePresence.focusingNowCount,
+                    utcNowMs = companionClockMs
+                )
+            }
+            val liveDotPulse = if (LocalAnimationsActive.current) {
+                val inf = rememberInfiniteTransition(label = "liveDot")
+                inf.animateFloat(
+                    initialValue = 0.45f,
+                    targetValue = 1f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(durationMillis = 1_100, easing = FastOutSlowInEasing),
+                        repeatMode = RepeatMode.Reverse
+                    ),
+                    label = "liveDotAlpha"
+                ).value
+            } else {
+                1f
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = colors.accentStart.copy(alpha = 0.12f),
-                    border = BorderStroke(1.dp, colors.accentStart.copy(alpha = 0.36f)),
+                    shape = RoundedCornerShape(50),
+                    color = Color(0xFF10B981).copy(alpha = if (colors.isDark) 0.14f else 0.10f),
+                    border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.36f)),
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(50))
                         .clickable {
-                            haptics.confirm()
-                            onToggleExamWeekMode(true)
+                            haptics.tick()
+                            onOpenStudyRooms()
                         }
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Event,
-                                contentDescription = null,
-                                tint = colors.accentStart,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = strings.examWeekBannerFmt.format(examSoon.first.name, examSoon.second),
-                                color = colors.textPrimary,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .graphicsLayer { alpha = liveDotPulse }
+                                .clip(CircleShape)
+                                .background(Color(0xFF10B981))
+                        )
                         Text(
-                            text = strings.examWeekTurnOnBtn,
-                            color = colors.accentStart,
+                            text = if (state.livePresence.isLiveFromCloud) {
+                                "$liveCount focusing right now"
+                            } else {
+                                "$liveCount focusing right now"
+                            },
+                            color = if (colors.isDark) Color(0xFFA7F3D0) else Color(0xFF047857),
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.ExtraBold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = colors.pillBg,
+                    border = BorderStroke(1.dp, colors.cardBorder),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .clickable {
+                            haptics.tick()
+                            onToggleFloatingBuddy()
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SmartToy,
+                            contentDescription = "Floating StudyBuddy",
+                            tint = colors.accentStart,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = "Buddy",
+                            color = colors.textPrimary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -490,8 +736,46 @@ fun TimerScreen(
                 onDragDurationChange = onDialDurationChange,
                 dialSize = 264.dp,
                 isFullscreen = false,
-                onDoubleTap = onEnterFullscreen
+                onDoubleTap = onEnterFullscreen,
+                celebrationBurstTrigger = state.celebrationBurstTrigger,
+                ghostPaceFraction = state.insights.ghostPace.paceFractionOfGoal
             )
+            if (state.insights.ghostPace.caption.isNotBlank()) {
+                val gp = state.insights.ghostPace
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = if (gp.deltaMinutes >= 0) {
+                        colors.success.copy(alpha = if (colors.isDark) 0.14f else 0.10f)
+                    } else {
+                        colors.pillBg
+                    },
+                    border = BorderStroke(
+                        1.dp,
+                        if (gp.deltaMinutes >= 0) colors.success.copy(alpha = 0.36f) else colors.cardBorder
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.TrendingUp,
+                            contentDescription = null,
+                            tint = if (gp.deltaMinutes >= 0) colors.success else colors.textSecondary,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = gp.caption,
+                            color = if (gp.deltaMinutes >= 0) colors.success else colors.textSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
             if (!timer.isRunning) {
                 Text(
                     text = strings.fullscreenDoubleTapHint,
@@ -500,6 +784,98 @@ fun TimerScreen(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+            }
+
+            // Daily "Anchor Task" Pin — just ONE main task for today (resets at local midnight)
+            val anchorTitle = state.personalization.anchorTaskTitle
+            val anchorDone = state.personalization.anchorTaskCompleted
+            val anchorCheckScale by animateFloatAsState(
+                targetValue = if (anchorDone) 1f else 0.85f,
+                animationSpec = tween(220, easing = FastOutSlowInEasing),
+                label = "anchorCheckScale"
+            )
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = when {
+                    !anchorTitle.isNullOrBlank() && anchorDone -> colors.success.copy(alpha = 0.14f)
+                    !anchorTitle.isNullOrBlank() -> colors.accentStart.copy(alpha = 0.12f)
+                    else -> colors.pillBg
+                },
+                border = BorderStroke(
+                    1.dp,
+                    when {
+                        !anchorTitle.isNullOrBlank() && anchorDone -> colors.success.copy(alpha = 0.45f)
+                        !anchorTitle.isNullOrBlank() -> colors.accentStart.copy(alpha = 0.36f)
+                        else -> colors.cardBorder
+                    }
+                ),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .clickable {
+                        haptics.tick()
+                        anchorSheetOpen = true
+                    }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    if (!anchorTitle.isNullOrBlank()) {
+                        Box(
+                            modifier = Modifier
+                                .size(20.dp)
+                                .graphicsLayer {
+                                    scaleX = anchorCheckScale
+                                    scaleY = anchorCheckScale
+                                }
+                                .clip(CircleShape)
+                                .background(if (anchorDone) colors.success else Color.Transparent)
+                                .border(
+                                    1.5.dp,
+                                    if (anchorDone) colors.success else colors.accentStart,
+                                    CircleShape
+                                )
+                                .clickable {
+                                    haptics.confirm()
+                                    onToggleAnchorTaskCompleted()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (anchorDone) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = "Anchor task completed",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = anchorTitle,
+                            color = if (anchorDone) colors.textSecondary else colors.textPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 220.dp)
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.Flag,
+                            contentDescription = null,
+                            tint = colors.accentStart,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "Pin today's Anchor Task",
+                            color = colors.textSecondary,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
+                }
             }
 
             // 6. Focus Task Card
@@ -1118,6 +1494,10 @@ fun TimerScreen(
                     }
                 }
             },
+            onOpenSpecialThemeDetail = {
+                styleSheetOpen = false
+                onOpenSpecialThemeDetail()
+            },
             onDismiss = { styleSheetOpen = false }
         )
 
@@ -1152,6 +1532,54 @@ fun TimerScreen(
                 onNavigateToTasks()
             },
             onDismiss = { taskPickerOpen = false }
+        )
+
+        PinnedExamModeSheet(
+            visible = examSheetOpen,
+            exams = upcomingExams,
+            pinnedExamId = state.personalization.pinnedExamId,
+            examModeEnabled = examWeekActive,
+            onPinExam = { examId ->
+                haptics.tick()
+                onPinExam(examId)
+            },
+            onToggleExamMode = { enabled ->
+                haptics.confirm()
+                onToggleExamWeekMode(enabled)
+                onShowToast(
+                    if (enabled) "Exam Mode ON · Strict Blocker activated"
+                    else "Exam Mode OFF · Previous blocker settings restored"
+                )
+            },
+            onDismiss = { examSheetOpen = false }
+        )
+
+        AnchorTaskSheet(
+            visible = anchorSheetOpen,
+            tasks = state.tasks,
+            currentAnchorId = state.personalization.anchorTaskId,
+            currentAnchorTitle = state.personalization.anchorTaskTitle,
+            currentAnchorDone = state.personalization.anchorTaskCompleted,
+            onPickTask = { task ->
+                haptics.confirm()
+                onSetAnchorTask(task.id, task.title, task.completed)
+                anchorSheetOpen = false
+            },
+            onSetCustomAnchor = { customTitle ->
+                haptics.confirm()
+                onSetAnchorTask(null, customTitle, false)
+                anchorSheetOpen = false
+            },
+            onToggleComplete = {
+                haptics.confirm()
+                onToggleAnchorTaskCompleted()
+            },
+            onClearAnchor = {
+                haptics.tick()
+                onSetAnchorTask(null, null, false)
+                anchorSheetOpen = false
+            },
+            onDismiss = { anchorSheetOpen = false }
         )
     }
 }
@@ -1539,6 +1967,7 @@ private fun ClockStyleAndFontSheet(
     onSelectStyle: (ClockStyle) -> Unit,
     onSelectFont: (ClockFont) -> Unit,
     onUnlockClockStyle: (ClockStyle) -> Boolean,
+    onOpenSpecialThemeDetail: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val colors = StudyFlowTheme.colors
@@ -1681,7 +2110,12 @@ private fun ClockStyleAndFontSheet(
                                     .clickable {
                                         haptics.tick()
                                         if (!isUnlocked) {
-                                            previewLockedStyle = style
+                                            if (PersonalizationCatalog.isNewYearSpecialEntry("clock", style.key, personalization)) {
+                                                previewLockedStyle = null
+                                                onOpenSpecialThemeDetail()
+                                            } else {
+                                                previewLockedStyle = style
+                                            }
                                         } else {
                                             previewLockedStyle = null
                                             onSelectStyle(style)
@@ -2130,3 +2564,495 @@ private fun FocusTaskPickerSheet(
         }
     }
 }
+
+@Composable
+private fun PinnedExamModeSheet(
+    visible: Boolean,
+    exams: List<Pair<PlannerTarget, Int>>,
+    pinnedExamId: String?,
+    examModeEnabled: Boolean,
+    onPinExam: (String?) -> Unit,
+    onToggleExamMode: (Boolean) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = StudyFlowTheme.colors
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(180, easing = FastOutSlowInEasing)),
+        exit = fadeOut(tween(150, easing = FastOutSlowInEasing)),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.56f))
+                .clickable(onClick = onDismiss),
+            contentAlignment = Alignment.Center
+        ) {
+            GlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 380.dp)
+                    .padding(horizontal = 20.dp)
+                    .clickable(enabled = false) {},
+                shape = RoundedCornerShape(24.dp),
+                elevated = true
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Event,
+                                contentDescription = null,
+                                tint = colors.accentStart,
+                                modifier = Modifier.size(19.dp)
+                            )
+                            Text(
+                                text = "Exam Countdown & Mode",
+                                color = colors.textPrimary,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(colors.pillBg)
+                                .clickable(onClick = onDismiss),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Close",
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+
+                    // One-tap Exam Mode toggle that also enables strictest Distraction Lock + Reels/Shorts Blocker
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (examModeEnabled) colors.accentStart.copy(alpha = 0.14f) else colors.pillBg,
+                        border = BorderStroke(
+                            1.dp,
+                            if (examModeEnabled) colors.accentStart.copy(alpha = 0.45f) else colors.cardBorder
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(9.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Shield,
+                                    contentDescription = null,
+                                    tint = if (examModeEnabled) colors.accentStart else colors.textSecondary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Column {
+                                    Text(
+                                        text = "Exam Mode",
+                                        color = colors.textPrimary,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "Locks Reels, Shorts & strict limits during focus hours (06:00–23:00)",
+                                        color = colors.textSecondary,
+                                        fontSize = 10.5.sp,
+                                        lineHeight = 14.sp
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Switch(
+                                checked = examModeEnabled,
+                                onCheckedChange = onToggleExamMode,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = colors.accentStart
+                                )
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "PIN PRIMARY EXAM",
+                        color = colors.textSecondary,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp
+                    )
+
+                    if (exams.isEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = colors.pillBg,
+                            border = BorderStroke(1.dp, colors.cardBorder),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Add an exam date in the Calendar tab to pin its countdown right on your Timer.",
+                                color = colors.textSecondary,
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            exams.forEach { (exam, days) ->
+                                val isPinned = if (pinnedExamId.isNullOrBlank()) {
+                                    exam.id == exams.first().first.id
+                                } else {
+                                    exam.id == pinnedExamId
+                                }
+                                val daysText = if (days == 0) "Today" else if (days == 1) "1 day left" else "$days days left"
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (isPinned) colors.accentStart.copy(alpha = 0.14f) else colors.pillBg,
+                                    border = BorderStroke(
+                                        width = if (isPinned) 1.3.dp else 1.dp,
+                                        color = if (isPinned) colors.accentStart else colors.cardBorder
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable { onPinExam(exam.id) }
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = exam.name,
+                                                color = colors.textPrimary,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = "${exam.examDateKey} · $daysText",
+                                                color = if (isPinned) colors.accentStart else colors.textSecondary,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                        }
+                                        if (isPinned) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription = "Pinned",
+                                                tint = colors.accentStart,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    GradientPillButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Done",
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AnchorTaskSheet(
+    visible: Boolean,
+    tasks: List<FocusTaskOption>,
+    currentAnchorId: String?,
+    currentAnchorTitle: String?,
+    currentAnchorDone: Boolean,
+    onPickTask: (FocusTaskOption) -> Unit,
+    onSetCustomAnchor: (String) -> Unit,
+    onToggleComplete: () -> Unit,
+    onClearAnchor: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = StudyFlowTheme.colors
+    var customInput by remember(visible) { mutableStateOf("") }
+    val activeTasks = remember(tasks) { tasks.filter { !it.completed }.take(8) }
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(180, easing = FastOutSlowInEasing)),
+        exit = fadeOut(tween(150, easing = FastOutSlowInEasing)),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.56f))
+                .clickable(onClick = onDismiss),
+            contentAlignment = Alignment.Center
+        ) {
+            GlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 380.dp)
+                    .padding(horizontal = 20.dp)
+                    .clickable(enabled = false) {},
+                shape = RoundedCornerShape(24.dp),
+                elevated = true
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Flag,
+                                contentDescription = null,
+                                tint = colors.accentStart,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Today's Anchor Task",
+                                color = colors.textPrimary,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(colors.pillBg)
+                                .clickable(onClick = onDismiss),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Close",
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "Pick ONE main goal for today. Resets automatically at midnight.",
+                        color = colors.textSecondary,
+                        fontSize = 11.5.sp
+                    )
+
+                    if (!currentAnchorTitle.isNullOrBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (currentAnchorDone) colors.success.copy(alpha = 0.14f) else colors.accentStart.copy(alpha = 0.12f),
+                            border = BorderStroke(
+                                1.dp,
+                                if (currentAnchorDone) colors.success.copy(alpha = 0.40f) else colors.accentStart.copy(alpha = 0.36f)
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable(onClick = onToggleComplete)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(22.dp)
+                                            .clip(CircleShape)
+                                            .background(if (currentAnchorDone) colors.success else Color.Transparent)
+                                            .border(
+                                                1.5.dp,
+                                                if (currentAnchorDone) colors.success else colors.accentStart,
+                                                CircleShape
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (currentAnchorDone) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = currentAnchorTitle,
+                                        color = colors.textPrimary,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text(
+                                    text = "Clear",
+                                    color = colors.textSecondary,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable(onClick = onClearAnchor)
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = customInput,
+                            onValueChange = { customInput = it.take(80) },
+                            singleLine = true,
+                            placeholder = { Text("Type your #1 task for today…", fontSize = 12.sp) },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = colors.accentStart,
+                                unfocusedBorderColor = colors.cardBorder,
+                                focusedTextColor = colors.textPrimary,
+                                unfocusedTextColor = colors.textPrimary
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (customInput.isNotBlank()) colors.accentStart else colors.cardBorder,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable(enabled = customInput.isNotBlank()) {
+                                    onSetCustomAnchor(customInput.trim())
+                                }
+                        ) {
+                            Text(
+                                text = "Pin",
+                                color = Color.White,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp)
+                            )
+                        }
+                    }
+
+                    if (activeTasks.isNotEmpty()) {
+                        Text(
+                            text = "OR PICK FROM TASKS",
+                            color = colors.textSecondary,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            activeTasks.forEach { task ->
+                                val selected = task.id == currentAnchorId
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (selected) colors.accentStart.copy(alpha = 0.14f) else colors.pillBg,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (selected) colors.accentStart else colors.cardBorder
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable { onPickTask(task) }
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = task.title,
+                                            color = colors.textPrimary,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        if (selected) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription = null,
+                                                tint = colors.accentStart,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+

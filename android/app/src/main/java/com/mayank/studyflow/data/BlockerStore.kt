@@ -43,7 +43,11 @@ data class BlockerSettings(
     val strictLockLimits: Boolean = false,
     val schedules: List<AutoBlockSchedule> = emptyList(),
     val unlockPhraseEnabled: Boolean = false,
-    val unlockPhraseText: String = BlockerStore.DEFAULT_UNLOCK_PHRASE
+    val unlockPhraseText: String = BlockerStore.DEFAULT_UNLOCK_PHRASE,
+    val calmFrictionEnabled: Boolean = true,
+    val earnScreenTimeEnabled: Boolean = true,
+    val earnFocusRatioMinutes: Int = 30,
+    val earnRewardRatioMinutes: Int = 5
 ) {
     val anyShortsEnabled: Boolean
         get() = blockYouTubeShorts || blockInstagramReels || blockFacebookReels || blockSnapchatSpotlight
@@ -93,10 +97,20 @@ object BlockerStore {
     private const val KEY_STRICT_FOCUS_ACTIVE = "strict_focus_active"
     private const val KEY_BLOCK_COUNT_DATE = "block_count_date"
     private const val KEY_BLOCK_COUNT_TODAY = "block_count_today"
+    private const val KEY_BLOCK_COUNT_TOTAL = "block_count_total"
     private const val KEY_TEMP_BREAKS_JSON = "temp_breaks_json"
     private const val KEY_SCHEDULES_JSON = "auto_block_schedules_json"
     private const val KEY_UNLOCK_PHRASE_ENABLED = "unlock_phrase_enabled"
     private const val KEY_UNLOCK_PHRASE_TEXT = "unlock_phrase_text"
+    private const val KEY_EXAM_MODE_ACTIVE = "exam_mode_blocker_active"
+    private const val KEY_EXAM_MODE_SNAPSHOT = "exam_mode_blocker_snapshot"
+    private const val EXAM_MODE_SCHEDULE_ID = "exam_mode_guard"
+    private const val KEY_CALM_FRICTION_ENABLED = "calm_friction_enabled"
+    private const val KEY_EARN_SCREEN_TIME_ENABLED = "earn_screen_time_enabled"
+    private const val KEY_EARN_FOCUS_RATIO_MIN = "earn_focus_ratio_min"
+    private const val KEY_EARN_REWARD_RATIO_MIN = "earn_reward_ratio_min"
+    private const val KEY_EARNED_SECONDS_BANK = "earned_seconds_bank"
+    private const val KEY_PENDING_FRICTION_XP = "pending_friction_xp"
 
     const val DEFAULT_UNLOCK_PHRASE = "I choose short-term scrolling over my goal."
 
@@ -225,7 +239,11 @@ object BlockerStore {
             strictLockLimits = p.getBoolean(KEY_STRICT_LOCK_LIMITS, false),
             schedules = schedulesList,
             unlockPhraseEnabled = p.getBoolean(KEY_UNLOCK_PHRASE_ENABLED, false),
-            unlockPhraseText = unlockPhrase
+            unlockPhraseText = unlockPhrase,
+            calmFrictionEnabled = p.getBoolean(KEY_CALM_FRICTION_ENABLED, true),
+            earnScreenTimeEnabled = p.getBoolean(KEY_EARN_SCREEN_TIME_ENABLED, true),
+            earnFocusRatioMinutes = p.getInt(KEY_EARN_FOCUS_RATIO_MIN, 30).coerceIn(10, 120),
+            earnRewardRatioMinutes = p.getInt(KEY_EARN_REWARD_RATIO_MIN, 5).coerceIn(1, 30)
         )
     }
 
@@ -263,6 +281,10 @@ object BlockerStore {
                 .putString(KEY_SCHEDULES_JSON, schedulesArr.toString())
                 .putBoolean(KEY_UNLOCK_PHRASE_ENABLED, settings.unlockPhraseEnabled)
                 .putString(KEY_UNLOCK_PHRASE_TEXT, settings.unlockPhraseText.trim().ifBlank { DEFAULT_UNLOCK_PHRASE })
+                .putBoolean(KEY_CALM_FRICTION_ENABLED, settings.calmFrictionEnabled)
+                .putBoolean(KEY_EARN_SCREEN_TIME_ENABLED, settings.earnScreenTimeEnabled)
+                .putInt(KEY_EARN_FOCUS_RATIO_MIN, settings.earnFocusRatioMinutes.coerceIn(10, 120))
+                .putInt(KEY_EARN_REWARD_RATIO_MIN, settings.earnRewardRatioMinutes.coerceIn(1, 30))
                 .commit()
         } catch (_: Throwable) {
         }
@@ -339,6 +361,97 @@ object BlockerStore {
         }
     }
 
+    fun isExamModeActive(context: Context): Boolean {
+        return try {
+            prefs(context).getBoolean(KEY_EXAM_MODE_ACTIVE, false)
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /**
+     * One-tap Exam Mode override persisted across restarts.
+     * Turning ON saves a snapshot of prior Shorts/Reels/strict-lock settings, enables all
+     * short-video blockers + strict lock + a daily 06:00-23:00 focus-hours guard schedule.
+     * Turning OFF restores the user's exact previous settings without losing custom blocked apps.
+     */
+    fun setExamModeActive(context: Context, enabled: Boolean) {
+        try {
+            val p = prefs(context)
+            val alreadyActive = p.getBoolean(KEY_EXAM_MODE_ACTIVE, false)
+            if (enabled == alreadyActive) return
+            val current = load(context)
+            if (enabled) {
+                val snapshot = JSONObject().apply {
+                    put("yt", current.blockYouTubeShorts)
+                    put("ig", current.blockInstagramReels)
+                    put("fb", current.blockFacebookReels)
+                    put("snap", current.blockSnapchatSpotlight)
+                    put("mode", current.shortsBlockMode.key)
+                    put("strict", current.strictLockLimits)
+                }
+                val hasExamSchedule = current.schedules.any { it.id == EXAM_MODE_SCHEDULE_ID }
+                val updatedSchedules = if (hasExamSchedule) {
+                    current.schedules.map { if (it.id == EXAM_MODE_SCHEDULE_ID) it.copy(enabled = true) else it }
+                } else {
+                    current.schedules + AutoBlockSchedule(
+                        id = EXAM_MODE_SCHEDULE_ID,
+                        label = "Exam Mode Focus Hours",
+                        startMinutes = 6 * 60,
+                        endMinutes = 23 * 60,
+                        daysOfWeek = setOf(
+                            Calendar.MONDAY, Calendar.TUESDAY, Calendar.WEDNESDAY,
+                            Calendar.THURSDAY, Calendar.FRIDAY, Calendar.SATURDAY, Calendar.SUNDAY
+                        ),
+                        enabled = true
+                    )
+                }
+                p.edit()
+                    .putBoolean(KEY_EXAM_MODE_ACTIVE, true)
+                    .putString(KEY_EXAM_MODE_SNAPSHOT, snapshot.toString())
+                    .commit()
+                save(
+                    context,
+                    current.copy(
+                        blockYouTubeShorts = true,
+                        blockInstagramReels = true,
+                        blockFacebookReels = true,
+                        blockSnapchatSpotlight = true,
+                        shortsBlockMode = ShortsBlockMode.ALWAYS,
+                        strictLockLimits = true,
+                        schedules = updatedSchedules
+                    )
+                )
+            } else {
+                val snapRaw = p.getString(KEY_EXAM_MODE_SNAPSHOT, null)
+                val restored = if (!snapRaw.isNullOrBlank()) {
+                    try {
+                        val s = JSONObject(snapRaw)
+                        current.copy(
+                            blockYouTubeShorts = s.optBoolean("yt", current.blockYouTubeShorts),
+                            blockInstagramReels = s.optBoolean("ig", current.blockInstagramReels),
+                            blockFacebookReels = s.optBoolean("fb", current.blockFacebookReels),
+                            blockSnapchatSpotlight = s.optBoolean("snap", current.blockSnapchatSpotlight),
+                            shortsBlockMode = ShortsBlockMode.fromKey(s.optString("mode", current.shortsBlockMode.key)),
+                            strictLockLimits = s.optBoolean("strict", false),
+                            schedules = current.schedules.filterNot { it.id == EXAM_MODE_SCHEDULE_ID }
+                        )
+                    } catch (_: Throwable) {
+                        current.copy(schedules = current.schedules.filterNot { it.id == EXAM_MODE_SCHEDULE_ID })
+                    }
+                } else {
+                    current.copy(schedules = current.schedules.filterNot { it.id == EXAM_MODE_SCHEDULE_ID })
+                }
+                p.edit()
+                    .putBoolean(KEY_EXAM_MODE_ACTIVE, false)
+                    .remove(KEY_EXAM_MODE_SNAPSHOT)
+                    .commit()
+                save(context, restored)
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
     /**
      * Reads active Focus/Count-Up timer state directly from StudyFlow's persisted timer prefs.
      * Returns Pair(isActiveFocusSession, remainingMinutes).
@@ -408,7 +521,7 @@ object BlockerStore {
         )
     }
 
-    /** Increments today's blocked distractions count and returns the updated count. */
+    /** Increments today's and all-time blocked distractions counts and returns the updated today count. */
     fun recordBlockEvent(context: Context): Int {
         return try {
             val p = prefs(context)
@@ -416,9 +529,11 @@ object BlockerStore {
             val storedDate = p.getString(KEY_BLOCK_COUNT_DATE, "").orEmpty()
             val prev = if (storedDate == today) p.getInt(KEY_BLOCK_COUNT_TODAY, 0) else 0
             val next = (prev + 1).coerceAtLeast(1)
+            val prevTotal = p.getInt(KEY_BLOCK_COUNT_TOTAL, prev.coerceAtLeast(0)).coerceAtLeast(0)
             p.edit()
                 .putString(KEY_BLOCK_COUNT_DATE, today)
                 .putInt(KEY_BLOCK_COUNT_TODAY, next)
+                .putInt(KEY_BLOCK_COUNT_TOTAL, prevTotal + 1)
                 .commit()
             next
         } catch (_: Throwable) {
@@ -437,6 +552,18 @@ object BlockerStore {
                 0
             }
             count to (count * 3)
+        } catch (_: Throwable) {
+            0 to 0
+        }
+    }
+
+    /** Returns Pair(totalBlockedCount, estimatedTotalMinutesSaved). */
+    fun getAllTimeBlockStats(context: Context): Pair<Int, Int> {
+        return try {
+            val p = prefs(context)
+            val todayCount = getTodayBlockStats(context).first
+            val total = p.getInt(KEY_BLOCK_COUNT_TOTAL, todayCount).coerceAtLeast(todayCount)
+            total to (total * 3)
         } catch (_: Throwable) {
             0 to 0
         }
@@ -464,6 +591,79 @@ object BlockerStore {
             until > System.currentTimeMillis()
         } catch (_: Throwable) {
             false
+        }
+    }
+
+    /** Returns the user's current earned distraction bank in whole minutes. */
+    fun getEarnedMinutesBank(context: Context): Int {
+        return try {
+            val secs = prefs(context).getInt(KEY_EARNED_SECONDS_BANK, 0).coerceAtLeast(0)
+            secs / 60
+        } catch (_: Throwable) {
+            0
+        }
+    }
+
+    /** Credits earned distraction minutes proportionally after a completed focus session. */
+    fun creditEarnedFocusMinutes(context: Context, focusedMinutes: Int): Int {
+        if (focusedMinutes <= 0) return getEarnedMinutesBank(context)
+        return try {
+            val s = load(context)
+            if (!s.earnScreenTimeEnabled) return getEarnedMinutesBank(context)
+            val ratioFocus = s.earnFocusRatioMinutes.coerceIn(10, 120).toFloat()
+            val ratioReward = s.earnRewardRatioMinutes.coerceIn(1, 30).toFloat()
+            val earnedSecs = ((focusedMinutes / ratioFocus) * ratioReward * 60f).toInt().coerceAtLeast(0)
+            val p = prefs(context)
+            val prevSecs = p.getInt(KEY_EARNED_SECONDS_BANK, 0).coerceAtLeast(0)
+            val nextSecs = (prevSecs + earnedSecs).coerceAtMost(180 * 60) // Cap at 3h banked
+            p.edit().putInt(KEY_EARNED_SECONDS_BANK, nextSecs).commit()
+            nextSecs / 60
+        } catch (_: Throwable) {
+            0
+        }
+    }
+
+    /**
+     * Spends minutes from the Earned Minutes Bank to temporarily unlock a distracting app.
+     * The app automatically re-locks in StudyFlowBlockerService when the temp break expires.
+     */
+    fun spendEarnedMinutesForApp(context: Context, packageName: String, minutesToSpend: Int): Boolean {
+        if (packageName.isBlank() || minutesToSpend <= 0) return false
+        return try {
+            val p = prefs(context)
+            val costSecs = minutesToSpend * 60
+            val availSecs = p.getInt(KEY_EARNED_SECONDS_BANK, 0).coerceAtLeast(0)
+            if (availSecs < costSecs) return false
+            p.edit().putInt(KEY_EARNED_SECONDS_BANK, (availSecs - costSecs).coerceAtLeast(0)).commit()
+            grantTempBreak(context, packageName, costSecs * 1000L)
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /** Records a Calm Friction save (+10 XP queued for StudyFlowStateStore to credit on resume). */
+    fun recordCalmFrictionSaved(context: Context, xpBonus: Int = 10) {
+        try {
+            recordBlockEvent(context)
+            val p = prefs(context)
+            val prev = p.getInt(KEY_PENDING_FRICTION_XP, 0).coerceAtLeast(0)
+            p.edit().putInt(KEY_PENDING_FRICTION_XP, (prev + xpBonus).coerceAtMost(200)).commit()
+        } catch (_: Throwable) {
+        }
+    }
+
+    /** Atomically consumes queued Calm Friction XP awarded while blocking other apps. */
+    fun consumePendingFrictionXp(context: Context): Int {
+        return try {
+            val p = prefs(context)
+            val pending = p.getInt(KEY_PENDING_FRICTION_XP, 0).coerceAtLeast(0)
+            if (pending > 0) {
+                p.edit().putInt(KEY_PENDING_FRICTION_XP, 0).commit()
+            }
+            pending
+        } catch (_: Throwable) {
+            0
         }
     }
 

@@ -46,10 +46,12 @@ import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.HourglassBottom
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
@@ -119,6 +121,7 @@ fun BlockerScreen(
     wallpaperId: String,
     isStrictFocusRunning: Boolean,
     studyFlowTodayMinutes: Int = 0,
+    embeddedInTab: Boolean = false,
     onOpenPermissionsHub: () -> Unit,
     onEnableFocusBlocker: () -> Unit = {},
     onClose: () -> Unit
@@ -144,6 +147,7 @@ fun BlockerScreen(
         var loadingApps by remember { mutableStateOf(true) }
         var searchQuery by remember { mutableStateOf("") }
         var showAllApps by remember { mutableStateOf(false) }
+        var earnedMinutesBank by remember { mutableIntStateOf(BlockerStore.getEarnedMinutesBank(context)) }
 
         var disclosureOpen by remember { mutableStateOf(false) }
         var blockerSetupOpen by remember { mutableStateOf(false) }
@@ -171,6 +175,7 @@ fun BlockerScreen(
                 loadingApps = true
                 settings = BlockerStore.load(context)
                 permStatus = PermissionsHelper.snapshot(context)
+                earnedMinutesBank = BlockerStore.getEarnedMinutesBank(context)
                 if (activeSubTab == 2 && permStatus.usageAccess) {
                     screenTimeSummary = withContext(Dispatchers.IO) {
                         BlockerStore.getTodayScreenTimeSummary(context, maxTopApps = 6)
@@ -194,6 +199,7 @@ fun BlockerScreen(
                 if (event == Lifecycle.Event.ON_RESUME) {
                     permStatus = PermissionsHelper.snapshot(context)
                     batteryUnrestricted = PermissionsHelper.isIgnoringBatteryOptimizations(context)
+                    earnedMinutesBank = BlockerStore.getEarnedMinutesBank(context)
                 }
             }
             lifecycleOwner.lifecycle.addObserver(observer)
@@ -219,12 +225,14 @@ fun BlockerScreen(
         val insets = WindowInsets.safeDrawing.asPaddingValues()
 
         Box(modifier = Modifier.fillMaxSize()) {
-            AuroraBackdrop(wallpaperId = wallpaperId)
+            if (!embeddedInTab) {
+                AuroraBackdrop(wallpaperId = wallpaperId)
+            }
 
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(insets)
+                    .then(if (embeddedInTab) Modifier else Modifier.padding(insets))
             ) {
                 // Header
                 Row(
@@ -304,24 +312,26 @@ fun BlockerScreen(
                                 fontWeight = FontWeight.Bold
                             )
                         }
-                        Surface(
-                            shape = CircleShape,
-                            color = colors.cardSurfaceElevated,
-                            modifier = Modifier
-                                .size(38.dp)
-                                .border(1.dp, colors.cardBorder, CircleShape)
-                                .clickable {
-                                    haptics.tap()
-                                    onClose()
+                        if (!embeddedInTab) {
+                            Surface(
+                                shape = CircleShape,
+                                color = colors.cardSurfaceElevated,
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .border(1.dp, colors.cardBorder, CircleShape)
+                                    .clickable {
+                                        haptics.tap()
+                                        onClose()
+                                    }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = strings.commonDone,
+                                        tint = colors.textPrimary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
                                 }
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = strings.commonDone,
-                                    tint = colors.textPrimary,
-                                    modifier = Modifier.size(18.dp)
-                                )
                             }
                         }
                     }
@@ -365,13 +375,43 @@ fun BlockerScreen(
                                 maxLines = 1
                             )
                         }
-                        Text(
-                            text = String.format(strings.blockerTimeReclaimedSubFmt, blockedToday),
-                            color = colors.accentStart,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1
-                        )
+                        Column(
+                            horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = Color(0xFF0EA5E9).copy(alpha = if (colors.isDark) 0.18f else 0.12f),
+                                border = BorderStroke(1.dp, Color(0xFF0EA5E9).copy(alpha = 0.36f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.HourglassBottom,
+                                        contentDescription = null,
+                                        tint = Color(0xFF0EA5E9),
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                    Text(
+                                        text = "${earnedMinutesBank}m banked",
+                                        color = if (colors.isDark) Color(0xFF7DD3FC) else Color(0xFF0369A1),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                            Text(
+                                text = String.format(strings.blockerTimeReclaimedSubFmt, blockedToday),
+                                color = colors.accentStart,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
 
@@ -1183,9 +1223,135 @@ fun BlockerScreen(
                             }
                         }
                     }
+                    // DIVISION E: Calm Friction & Unlock With Focus Economy
+                    GlassCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            SectionHeaderRow(
+                                icon = Icons.Rounded.SelfImprovement,
+                                tint = Color(0xFF10B981),
+                                title = "Calm Friction",
+                                subtitle = "Show a 3-second frosted breath screen before distracting apps open."
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "3s Mindful Breathing Overlay",
+                                        color = colors.textPrimary,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "Earn +10 XP every time you choose Close App instead.",
+                                        color = colors.textSecondary,
+                                        fontSize = 11.5.sp
+                                    )
+                                }
+                                Switch(
+                                    checked = settings.calmFrictionEnabled,
+                                    enabled = !lockedByStrict,
+                                    onCheckedChange = { enable ->
+                                        haptics.tap()
+                                        persistSettings(settings.copy(calmFrictionEnabled = enable))
+                                    },
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = Color.White,
+                                        checkedTrackColor = Color(0xFF10B981)
+                                    )
+                                )
+                            }
+                        }
+                    }
+
+                    GlassCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            SectionHeaderRow(
+                                icon = Icons.Rounded.HourglassBottom,
+                                tint = Color(0xFF0EA5E9),
+                                title = "Unlock With Focus",
+                                subtitle = "Earn distraction minutes from focused study. Apps re-lock automatically at 0m."
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Earned Screen Time Bank",
+                                        color = colors.textPrimary,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "${earnedMinutesBank}m available · ${settings.earnFocusRatioMinutes}m focus = ${settings.earnRewardRatioMinutes}m reward",
+                                        color = colors.textSecondary,
+                                        fontSize = 11.5.sp
+                                    )
+                                }
+                                Switch(
+                                    checked = settings.earnScreenTimeEnabled,
+                                    enabled = !lockedByStrict,
+                                    onCheckedChange = { enable ->
+                                        haptics.tap()
+                                        persistSettings(settings.copy(earnScreenTimeEnabled = enable))
+                                    },
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = Color.White,
+                                        checkedTrackColor = Color(0xFF0EA5E9)
+                                    )
+                                )
+                            }
+                            if (settings.earnScreenTimeEnabled) {
+                                val presets = listOf(15 to 5, 30 to 5, 45 to 5, 60 to 10)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    presets.forEach { (focusReq, reward) ->
+                                        val selected = settings.earnFocusRatioMinutes == focusReq &&
+                                            settings.earnRewardRatioMinutes == reward
+                                        Surface(
+                                            shape = RoundedCornerShape(50),
+                                            color = if (selected) Color(0xFF0EA5E9) else colors.cardSurfaceElevated,
+                                            border = BorderStroke(
+                                                1.dp,
+                                                if (selected) Color(0xFF0EA5E9) else colors.cardBorder
+                                            ),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(50))
+                                                .clickable(enabled = !lockedByStrict) {
+                                                    haptics.tap()
+                                                    persistSettings(
+                                                        settings.copy(
+                                                            earnFocusRatioMinutes = focusReq,
+                                                            earnRewardRatioMinutes = reward
+                                                        )
+                                                    )
+                                                }
+                                        ) {
+                                            Text(
+                                                text = "${focusReq}m -> ${reward}m",
+                                                color = if (selected) Color.White else colors.textPrimary,
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     } // end activeSubTab == 0
 
-                    Spacer(modifier = Modifier.height(22.dp))
+                    Spacer(modifier = Modifier.height(if (embeddedInTab) 108.dp else 22.dp))
                 }
             }
 

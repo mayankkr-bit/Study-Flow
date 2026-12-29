@@ -422,7 +422,7 @@ class AppStrings(
     val chimeChord: String get() = map["chimeChord"] ?: "Rising Triad"
     val clockClassic: String get() = map["clockClassic"] ?: "Classic Ring"
     val clockNeon: String get() = map["clockNeon"] ?: "Neon Glow"
-    val clockMinimal: String get() = map["clockMinimal"] ?: "Minimal Dial"
+    val clockMinimal: String get() = map["clockMinimal"] ?: "Analog Watch"
     val clockFlip: String get() = map["clockFlip"] ?: "Flip Clock"
     val clockHourglass: String get() = map["clockHourglass"] ?: "Hourglass"
     val clockOrbit: String get() = map["clockOrbit"] ?: "Planet Orbit"
@@ -796,6 +796,7 @@ class AppStrings(
         StudyTab.TASKS -> tabTasks
         StudyTab.PLAN -> tabPlan
         StudyTab.CALENDAR -> tabCalendar
+        StudyTab.BLOCKER -> tabBlock
         StudyTab.MORE -> tabMore
     }
 
@@ -843,7 +844,7 @@ class AppStrings(
     fun clockStyleLabel(style: ClockStyle): String = when (style) {
         ClockStyle.FLIP_CARD -> clockFlip
         ClockStyle.RADIAL_ARC -> clockClassic
-        ClockStyle.SWISS_BOLD -> clockMinimal
+        ClockStyle.ANALOG_WATCH -> clockMinimal
         ClockStyle.SPLIT_DIGIT -> clockSplitDigit
         ClockStyle.SOFT_HALO -> clockPulse
         ClockStyle.NEO_GLASS -> clockNeon
@@ -1229,7 +1230,7 @@ internal fun englishBaseMap(): Map<String, String> = buildMap(758) {
         put("chimeChord", "Rising Triad")
         put("clockClassic", "Radial Arc Chrono")
         put("clockNeon", "Neo-Glass Digital")
-        put("clockMinimal", "Swiss Bold")
+        put("clockMinimal", "Analog Watch")
         put("clockFlip", "Minimal Flip-Card")
         put("clockHourglass", "Hourglass")
         put("clockOrbit", "Planet Orbit")
@@ -1998,7 +1999,7 @@ private fun hindiStrings(): AppStrings = AppStrings(
         put("chimeChord", "राइज़िंग ट्रायड")
         put("clockClassic", "रेडियल आर्क क्रोनो")
         put("clockNeon", "नियो-ग्लास डिजिटल")
-        put("clockMinimal", "स्विस बोल्ड")
+        put("clockMinimal", "एनालॉग वॉच")
         put("clockFlip", "मिनिमल फ़्लिप-कार्ड")
         put("clockHourglass", "ऑवरग्लास")
         put("clockOrbit", "प्लैनेट ऑर्बिट")
@@ -2764,7 +2765,7 @@ private fun spanishStrings(): AppStrings = AppStrings(
         put("chimeChord", "Acorde")
         put("clockClassic", "Arco Radial Crono")
         put("clockNeon", "Neo-Glass Digital")
-        put("clockMinimal", "Swiss Bold")
+        put("clockMinimal", "Analog Watch")
         put("clockFlip", "Flip-Card Minimal")
         put("clockHourglass", "Arena")
         put("clockOrbit", "Órbita")
@@ -3530,7 +3531,7 @@ private fun frenchStrings(): AppStrings = AppStrings(
         put("chimeChord", "Accord")
         put("clockClassic", "Arc Radial Chrono")
         put("clockNeon", "Neo-Glass Digital")
-        put("clockMinimal", "Swiss Bold")
+        put("clockMinimal", "Analog Watch")
         put("clockFlip", "Flip-Card Minimal")
         put("clockHourglass", "Sablier")
         put("clockOrbit", "Orbite")
@@ -4296,7 +4297,7 @@ private fun germanStrings(): AppStrings = AppStrings(
         put("chimeChord", "Akkord")
         put("clockClassic", "Radial-Arc Chrono")
         put("clockNeon", "Neo-Glass Digital")
-        put("clockMinimal", "Swiss Bold")
+        put("clockMinimal", "Analog Watch")
         put("clockFlip", "Minimal Flip-Card")
         put("clockHourglass", "Sanduhr")
         put("clockOrbit", "Orbit")
@@ -5062,7 +5063,7 @@ private fun portugueseStrings(): AppStrings = AppStrings(
         put("chimeChord", "Acorde")
         put("clockClassic", "Arco Radial Crono")
         put("clockNeon", "Neo-Glass Digital")
-        put("clockMinimal", "Swiss Bold")
+        put("clockMinimal", "Analog Watch")
         put("clockFlip", "Flip-Card Minimal")
         put("clockHourglass", "Ampulheta")
         put("clockOrbit", "Órbita")

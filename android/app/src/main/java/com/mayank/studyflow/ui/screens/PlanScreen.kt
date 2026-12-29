@@ -52,6 +52,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -59,6 +60,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.mayank.studyflow.data.XpCalculator
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -485,8 +487,19 @@ private fun PlannerSettingsCard(
     val colors = StudyFlowTheme.colors
     val strings = LocalAppStrings.current
     val haptics = LocalHapticsHelper.current
-    var sliderValue by remember(dailyHoursLimit) { mutableFloatStateOf(dailyHoursLimit) }
-    var lastHapticStep by remember(dailyHoursLimit) { mutableIntStateOf((dailyHoursLimit * 2f).roundToInt()) }
+    val maxHours = XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat()
+    var sliderValue by remember(dailyHoursLimit) { mutableFloatStateOf(dailyHoursLimit.coerceIn(1f, maxHours)) }
+    var lastHapticStep by remember(dailyHoursLimit) { mutableIntStateOf((sliderValue * 2f).roundToInt()) }
+    var hasUnpersistedDrag by remember(dailyHoursLimit) { mutableStateOf(false) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            if (hasUnpersistedDrag) {
+                val snapped = ((sliderValue * 2f).roundToInt() / 2f).coerceIn(1f, maxHours)
+                onDailyHoursChange(snapped, true)
+            }
+        }
+    }
 
     val formattedHours = remember(sliderValue, strings) {
         val snapped = (sliderValue * 2f).roundToInt() / 2f
@@ -543,11 +556,12 @@ private fun PlannerSettingsCard(
                         .border(1.dp, colors.cardBorder, CircleShape)
                         .clickable {
                             val next = ((sliderValue - 0.5f) * 2f).roundToInt() / 2f
-                            val clamped = next.coerceIn(1f, 12f)
+                            val clamped = next.coerceIn(1f, maxHours)
                             if (clamped != sliderValue) {
                                 haptics.tick()
                                 sliderValue = clamped
                                 lastHapticStep = (clamped * 2f).roundToInt()
+                                hasUnpersistedDrag = false
                                 onDailyHoursChange(clamped, true)
                             }
                         },
@@ -583,11 +597,12 @@ private fun PlannerSettingsCard(
                         .border(1.dp, colors.cardBorder, CircleShape)
                         .clickable {
                             val next = ((sliderValue + 0.5f) * 2f).roundToInt() / 2f
-                            val clamped = next.coerceIn(1f, 12f)
+                            val clamped = next.coerceIn(1f, maxHours)
                             if (clamped != sliderValue) {
                                 haptics.tick()
                                 sliderValue = clamped
                                 lastHapticStep = (clamped * 2f).roundToInt()
+                                hasUnpersistedDrag = false
                                 onDailyHoursChange(clamped, true)
                             }
                         },
@@ -608,6 +623,7 @@ private fun PlannerSettingsCard(
             value = sliderValue,
             onValueChange = { raw ->
                 sliderValue = raw
+                hasUnpersistedDrag = true
                 val step = (raw * 2f).roundToInt()
                 if (step != lastHapticStep) {
                     lastHapticStep = step
@@ -616,10 +632,11 @@ private fun PlannerSettingsCard(
                 }
             },
             onValueChangeFinished = {
-                val snapped = (sliderValue * 2f).roundToInt() / 2f
+                val snapped = ((sliderValue * 2f).roundToInt() / 2f).coerceIn(1f, maxHours)
+                hasUnpersistedDrag = false
                 onDailyHoursChange(snapped, true)
             },
-            valueRange = 1f..20f,
+            valueRange = 1f..maxHours,
             steps = 37,
             colors = SliderDefaults.colors(
                 thumbColor = colors.accentStart,

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Icon
@@ -53,6 +54,7 @@ private fun StudyTab.heroIcon(): ImageVector = when (this) {
     StudyTab.TASKS -> Icons.Rounded.CheckBox
     StudyTab.PLAN -> Icons.Rounded.EventNote
     StudyTab.CALENDAR -> Icons.Rounded.CalendarMonth
+    StudyTab.BLOCKER -> Icons.Rounded.Shield
     StudyTab.MORE -> Icons.Rounded.GridView
 }
 
@@ -62,6 +64,7 @@ private fun StudyTab.plannedHighlights(): List<String> = when (this) {
     StudyTab.TASKS -> listOf("Priority & subject-tagged study tasks", "Estimated duration & quick-add modal", "One-tap load into the Focus Timer")
     StudyTab.PLAN -> listOf("Daily goals & structured time blocks", "Auto-Pomodoro switch (clear of Study Buddy)", "Flexible rest-day schedule chips")
     StudyTab.CALENDAR -> listOf("Live exam countdown cards", "Daily study schedule & history view", "AlarmManager smart daily reminders")
+    StudyTab.BLOCKER -> listOf("App & Reels blocking during focus", "Calm Friction 3-second breath screen", "Unlock With Focus earned minutes bank")
     StudyTab.MORE -> listOf("Theme & wallpaper look presets", "Clock styles, XP Shop & Buddy skins", "JSON backup import/export & guide")
 }
 

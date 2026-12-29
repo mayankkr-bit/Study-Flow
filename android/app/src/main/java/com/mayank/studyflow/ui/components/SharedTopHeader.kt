@@ -27,10 +27,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.MilitaryTech
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -190,6 +191,43 @@ fun SharedTopHeader(
                     }
                 }
 
+                // Active Streak Shield badge next to flame (Duolingo-style, up to 2 held)
+                val shieldCount = state.insights.streakFreezes.coerceIn(0, 2)
+                if (shieldCount > 0) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = Color(0xFF38BDF8).copy(alpha = if (colors.isDark) 0.18f else 0.14f),
+                        border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.50f)),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable {
+                                haptics.tick()
+                                onOpenShop()
+                            }
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Shield,
+                                contentDescription = "Streak Shields: $shieldCount",
+                                tint = if (colors.isDark) Color(0xFF7DD3FC) else Color(0xFF0284C7),
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Text(
+                                text = "$shieldCount",
+                                color = if (colors.isDark) Color(0xFFBAE6FD) else Color(0xFF0369A1),
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+
                 // Badges Showcase Trophy button with subtle unlocked count dot
                 Box {
                     HeaderIconButton(
@@ -217,11 +255,11 @@ fun SharedTopHeader(
                     }
                 }
 
-                // Compete / Leaderboard & Study Circles icon button
+                // Study Rooms & Leaderboard quick icon button
                 if (!state.personalization.examWeekMinimalMode) {
                     HeaderIconButton(
-                        icon = Icons.Rounded.EmojiEvents,
-                        contentDescription = strings.socialSheetTitle,
+                        icon = Icons.Rounded.Groups,
+                        contentDescription = "Study Rooms",
                         onClick = {
                             haptics.tick()
                             onOpenCompete()

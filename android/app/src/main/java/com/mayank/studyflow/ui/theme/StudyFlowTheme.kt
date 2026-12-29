@@ -12,6 +12,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -49,6 +50,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -60,6 +62,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mayank.studyflow.data.ClockFont
+import java.util.Calendar
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -637,6 +640,170 @@ fun AuroraBackdrop(
                             center = rim
                         )
                     }
+                    WallpaperMotif.AMBIENT_WINDOW_RAIN -> {
+                        // Subtle deep window wash
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(glowA.copy(alpha = if (colors.isDark) 0.24f else 0.16f), Color.Transparent),
+                                center = Offset(w * 0.28f, h * 0.18f),
+                                radius = w * 0.85f
+                            ),
+                            radius = w * 0.85f,
+                            center = Offset(w * 0.28f, h * 0.18f)
+                        )
+                        // Minimal architectural window pane lines
+                        val frameColor = (if (colors.isDark) Color(0xFF94A3B8) else Color(0xFF475569))
+                            .copy(alpha = if (colors.isDark) 0.14f else 0.10f)
+                        drawLine(
+                            color = frameColor,
+                            start = Offset(w * 0.50f, 0f),
+                            end = Offset(w * 0.50f, h),
+                            strokeWidth = 2.dp.toPx()
+                        )
+                        drawLine(
+                            color = frameColor,
+                            start = Offset(0f, h * 0.44f),
+                            end = Offset(w, h * 0.44f),
+                            strokeWidth = 2.dp.toPx()
+                        )
+                        // Crisp diagonal rain streaks drifting along the glass
+                        val progress01 = (p / (Math.PI * 2.0)).toFloat().coerceIn(0f, 1f)
+                        val streakColor = (if (colors.isDark) Color(0xFFBAE6FD) else Color(0xFF0284C7))
+                            .copy(alpha = if (colors.isDark) 0.28f else 0.16f)
+                        for (i in 0 until 28) {
+                            val baseX = ((i * 41 + 9) % 100) / 100f
+                            val baseY = ((i * 29 + 7) % 100) / 100f
+                            val speed = 1.6f + (i % 3) * 0.65f
+                            val ry = ((baseY + progress01 * speed) % 1.15f - 0.08f) * h
+                            val rx = ((baseX - progress01 * speed * 0.22f + 4f) % 1f) * w
+                            val len = (14f + (i % 4) * 7f).dp.toPx()
+                            drawLine(
+                                color = streakColor,
+                                start = Offset(rx, ry),
+                                end = Offset(rx - len * 0.24f, ry + len),
+                                strokeWidth = 1.15.dp.toPx(),
+                                cap = StrokeCap.Round
+                            )
+                        }
+                        // Tiny condensation droplets along lower sill
+                        val dropColor = (if (colors.isDark) Color(0xFFE0F2FE) else Color(0xFF38BDF8))
+                            .copy(alpha = if (colors.isDark) 0.24f else 0.16f)
+                        for (i in 0 until 14) {
+                            val dx = ((i * 71 + 11) % 94 + 3) / 100f * w
+                            val dy = h * (0.44f + ((i * 19) % 45) / 100f)
+                            drawCircle(
+                                color = dropColor,
+                                radius = (1.6f + (i % 3) * 0.7f).dp.toPx(),
+                                center = Offset(dx, dy)
+                            )
+                        }
+                    }
+                    WallpaperMotif.AMBIENT_WINDOW_SKYLINE -> {
+                        // Subtle horizon night glow
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(glowB.copy(alpha = 0.24f), glowA.copy(alpha = 0.14f), Color.Transparent),
+                                center = Offset(w * 0.50f, h * 0.72f),
+                                radius = w * 0.90f
+                            ),
+                            radius = w * 0.90f,
+                            center = Offset(w * 0.50f, h * 0.72f)
+                        )
+                        // High-altitude stars
+                        for (i in 0 until 20) {
+                            val sx = ((i * 61 + 13) % 96 + 2) / 100f * w
+                            val sy = ((i * 37 + 5) % 46 + 4) / 100f * h
+                            val tw = 0.3f + 0.55f * (0.5f + 0.5f * sin(p + i * 0.9f))
+                            drawCircle(
+                                color = Color.White.copy(alpha = if (colors.isDark) tw * 0.38f else 0.12f),
+                                radius = (1.0f + (i % 2) * 0.5f).dp.toPx(),
+                                center = Offset(sx, sy)
+                            )
+                        }
+                        // Minimal city skyline silhouette blocks at bottom
+                        val buildingColor = (if (colors.isDark) Color(0xFF020617) else Color(0xFF1E293B))
+                            .copy(alpha = if (colors.isDark) 0.72f else 0.18f)
+                        val heights = floatArrayOf(0.18f, 0.28f, 0.22f, 0.34f, 0.26f, 0.30f, 0.19f, 0.29f, 0.23f)
+                        val bw = w / heights.size
+                        heights.forEachIndexed { idx, hf ->
+                            val top = h * (1f - hf)
+                            val left = idx * bw + 1.5.dp.toPx()
+                            val width = (bw - 3.dp.toPx()).coerceAtLeast(4f)
+                            drawRect(
+                                color = buildingColor,
+                                topLeft = Offset(left, top),
+                                size = androidx.compose.ui.geometry.Size(width, h - top)
+                            )
+                            // Gentle glowing apartment/office window dots
+                            val cols = 2
+                            val rows = ((hf * 18).toInt()).coerceIn(2, 6)
+                            for (r in 0 until rows) {
+                                for (c in 0 until cols) {
+                                    if ((idx * 7 + r * 3 + c) % 3 != 0) continue
+                                    val pulse = 0.55f + 0.45f * sin(p + idx * 0.8f + r * 0.6f)
+                                    val wx = left + width * (0.28f + c * 0.34f)
+                                    val wy = top + 12.dp.toPx() + r * 14.dp.toPx()
+                                    if (wy < h - 8.dp.toPx()) {
+                                        drawRect(
+                                            color = Color(0xFFFDE68A).copy(alpha = (if (colors.isDark) 0.40f else 0.24f) * pulse),
+                                            topLeft = Offset(wx, wy),
+                                            size = androidx.compose.ui.geometry.Size(3.dp.toPx(), 4.5.dp.toPx())
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    WallpaperMotif.AMBIENT_WINDOW_SNOW -> {
+                        // Warm cabin interior glow at bottom + cool night frost at top
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(Color(0xFFF59E0B).copy(alpha = if (colors.isDark) 0.16f else 0.11f), Color.Transparent),
+                                center = Offset(w * 0.50f, h * 0.90f),
+                                radius = w * 0.88f
+                            ),
+                            radius = w * 0.88f,
+                            center = Offset(w * 0.50f, h * 0.90f)
+                        )
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(glowA.copy(alpha = if (colors.isDark) 0.22f else 0.16f), Color.Transparent),
+                                center = Offset(w * 0.25f, h * 0.16f),
+                                radius = w * 0.78f
+                            ),
+                            radius = w * 0.78f,
+                            center = Offset(w * 0.25f, h * 0.16f)
+                        )
+                        // Subtle warm wood cabin mullion lines
+                        val mullionColor = (if (colors.isDark) Color(0xFFD6B48A) else Color(0xFF92400E))
+                            .copy(alpha = if (colors.isDark) 0.12f else 0.08f)
+                        drawLine(
+                            color = mullionColor,
+                            start = Offset(w * 0.50f, 0f),
+                            end = Offset(w * 0.50f, h),
+                            strokeWidth = 2.5.dp.toPx()
+                        )
+                        drawLine(
+                            color = mullionColor,
+                            start = Offset(0f, h * 0.48f),
+                            end = Offset(w, h * 0.48f),
+                            strokeWidth = 2.5.dp.toPx()
+                        )
+                        // Soft drifting snow dots
+                        val progress01 = (p / (Math.PI * 2.0)).toFloat().coerceIn(0f, 1f)
+                        for (i in 0 until 26) {
+                            val baseX = ((i * 59 + 13) % 100) / 100f
+                            val sway = sin(p + i * 0.85f) * 0.024f
+                            val fx = ((baseX + sway).coerceIn(0.01f, 0.99f)) * w
+                            val fy = (((i * 31 % 100) / 100f + progress01 * (1f + (i % 2))) % 1f) * h
+                            drawCircle(
+                                color = (if (colors.isDark) Color(0xFFF1F5F9) else Color(0xFF60A5FA))
+                                    .copy(alpha = if (colors.isDark) 0.46f else 0.24f),
+                                radius = (1.3f + (i % 3) * 0.75f).dp.toPx(),
+                                center = Offset(fx, fy)
+                            )
+                        }
+                    }
                     else -> {
                         val c1 = Offset(
                             x = w * (0.20f + 0.08f * cos(p) * drift),
@@ -795,3 +962,236 @@ fun GradientPillButton(
         )
     }
 }
+
+/**
+ * Optional time-of-day atmospheric tint blended softly over the background
+ * while keeping text contrast crisp across all four phases:
+ * - Morning (5–11): Soft dawn blue
+ * - Afternoon (11–17): Crisp slate
+ * - Evening (17–20): Warm dusk amber
+ * - Night (20–5): Deep obsidian
+ */
+@Composable
+fun DynamicSkyTintOverlay(
+    enabled: Boolean,
+    modifier: Modifier = Modifier
+) {
+    if (!enabled) return
+    val colors = StudyFlowTheme.colors
+    val hour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
+    val (topTint, botTint) = remember(hour, colors.isDark) {
+        when (hour) {
+            in 5..10 -> Color(0xFF38BDF8).copy(alpha = if (colors.isDark) 0.14f else 0.12f) to
+                Color(0xFF93C5FD).copy(alpha = if (colors.isDark) 0.06f else 0.05f)
+            in 11..16 -> Color(0xFF64748B).copy(alpha = if (colors.isDark) 0.12f else 0.09f) to
+                Color(0xFF94A3B8).copy(alpha = if (colors.isDark) 0.05f else 0.04f)
+            in 17..19 -> Color(0xFFF59E0B).copy(alpha = if (colors.isDark) 0.14f else 0.11f) to
+                Color(0xFFFB923C).copy(alpha = if (colors.isDark) 0.06f else 0.04f)
+            else -> Color(0xFF0B1120).copy(alpha = if (colors.isDark) 0.30f else 0.10f) to
+                Color(0xFF1E293B).copy(alpha = if (colors.isDark) 0.18f else 0.05f)
+        }
+    }
+    Spacer(
+        modifier = modifier
+            .fillMaxSize()
+            .drawBehind {
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(topTint, Color.Transparent, botTint)
+                    )
+                )
+            }
+    )
+}
+
+private enum class DeskParticleMode {
+    DUST_MOTES,
+    RAIN_STREAKS,
+    SNOW_DOTS
+}
+
+/**
+ * Ultra-lightweight Canvas micro-particles capped at 22 particles.
+ * Adapts automatically to the active wallpaper theme and pauses whenever
+ * the app is backgrounded or Battery Saver is active (`LocalAnimationsActive`).
+ */
+@Composable
+fun DeskMicroParticlesOverlay(
+    enabled: Boolean,
+    wallpaperId: String,
+    modifier: Modifier = Modifier
+) {
+    if (!enabled) return
+    val colors = StudyFlowTheme.colors
+    val animationsActive = LocalAnimationsActive.current
+    val mode = remember(wallpaperId) {
+        val id = wallpaperId.lowercase()
+        when {
+            "rain" in id || "storm" in id || "monsoon" in id || "drizzle" in id -> DeskParticleMode.RAIN_STREAKS
+            "frost" in id || "snow" in id || "winter" in id || "arctic" in id || "ice" in id -> DeskParticleMode.SNOW_DOTS
+            else -> DeskParticleMode.DUST_MOTES
+        }
+    }
+    val seeds = remember {
+        List(22) { idx ->
+            val fx = ((idx * 37 + 13) % 100) / 100f
+            val fy = ((idx * 53 + 29) % 100) / 100f
+            val speed = 0.55f + ((idx * 17) % 10) * 0.08f
+            val size = 1.2f + ((idx * 11) % 5) * 0.45f
+            Triple(fx, fy, speed to size)
+        }
+    }
+    val phaseState = if (animationsActive) {
+        val inf = rememberInfiniteTransition(label = "deskParticles")
+        inf.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 16_000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "deskParticlePhase"
+        )
+    } else {
+        rememberUpdatedState(0.25f)
+    }
+
+    Canvas(
+        modifier = modifier
+            .fillMaxSize()
+            .clipToBounds()
+    ) {
+        val w = size.width
+        val h = size.height
+        if (w <= 0f || h <= 0f) return@Canvas
+        val t = phaseState.value
+
+        when (mode) {
+            DeskParticleMode.RAIN_STREAKS -> {
+                val streakColor = (if (colors.isDark) Color(0xFFBAE6FD) else Color(0xFF0284C7))
+                    .copy(alpha = if (colors.isDark) 0.22f else 0.14f)
+                seeds.forEach { (fx, fy, meta) ->
+                    val speed = meta.first * 3.8f
+                    val y = ((fy + t * speed) % 1.15f - 0.08f) * h
+                    val x = ((fx - t * speed * 0.26f + 4f) % 1f) * w
+                    val len = (10f + meta.second * 6f).dp.toPx()
+                    drawLine(
+                        color = streakColor,
+                        start = Offset(x, y),
+                        end = Offset(x - len * 0.26f, y + len),
+                        strokeWidth = 1.1.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+            DeskParticleMode.SNOW_DOTS -> {
+                val snowColor = (if (colors.isDark) Color.White else Color(0xFF60A5FA))
+                    .copy(alpha = if (colors.isDark) 0.42f else 0.26f)
+                seeds.forEachIndexed { idx, (fx, fy, meta) ->
+                    val speed = meta.first * 1.1f
+                    val sway = sin((t * 2.0 * Math.PI + idx).toDouble()).toFloat() * 14.dp.toPx()
+                    val y = ((fy + t * speed) % 1.08f - 0.04f) * h
+                    val x = (fx * w + sway + w) % w
+                    drawCircle(
+                        color = snowColor,
+                        radius = (meta.second * 0.95f).dp.toPx(),
+                        center = Offset(x, y)
+                    )
+                }
+            }
+            DeskParticleMode.DUST_MOTES -> {
+                val moteColor = (if (colors.isDark) Color(0xFFFDE68A) else colors.accentStart)
+                    .copy(alpha = if (colors.isDark) 0.22f else 0.11f)
+                seeds.forEachIndexed { idx, (fx, fy, meta) ->
+                    val driftX = sin((t * 2.0 * Math.PI + idx * 0.9).toDouble()).toFloat() * 18.dp.toPx()
+                    val driftY = cos((t * 2.0 * Math.PI + idx * 0.7).toDouble()).toFloat() * 20.dp.toPx()
+                    val x = (fx * w + driftX + w) % w
+                    val y = (fy * h + driftY + h) % h
+                    val pulse = 0.55f + 0.45f * sin((t * 4.0 * Math.PI + idx).toDouble()).toFloat()
+                    drawCircle(
+                        color = moteColor.copy(alpha = moteColor.alpha * pulse),
+                        radius = (meta.second * 1.05f).dp.toPx(),
+                        center = Offset(x, y)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Interactive Fog Effect for Ambient Window themes:
+ * Fades subtle frosted condensation over the window glass when the session is paused,
+ * and smoothly clears back to crystal clarity over ~600ms when resumed.
+ */
+@Composable
+fun InteractiveWindowFogOverlay(
+    enabled: Boolean,
+    isPaused: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val fogAlpha by animateFloatAsState(
+        targetValue = if (enabled && isPaused) 1f else 0f,
+        animationSpec = tween(durationMillis = 600, easing = FastOutSlowInEasing),
+        label = "ambientWindowFog"
+    )
+    if (fogAlpha <= 0.005f) return
+
+    val colors = StudyFlowTheme.colors
+    Canvas(
+        modifier = modifier
+            .fillMaxSize()
+            .clipToBounds()
+            .graphicsLayer { alpha = fogAlpha }
+    ) {
+        val w = size.width
+        val h = size.height
+        if (w <= 0f || h <= 0f) return@Canvas
+
+        val frostTint = if (colors.isDark) Color(0xFFCBD5E1) else Color(0xFFF8FAFC)
+        val frostEdge = if (colors.isDark) Color(0xFF94A3B8) else Color(0xFFE2E8F0)
+
+        // Overall frosted mist veil
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    frostTint.copy(alpha = if (colors.isDark) 0.24f else 0.34f),
+                    frostTint.copy(alpha = if (colors.isDark) 0.16f else 0.24f),
+                    frostEdge.copy(alpha = if (colors.isDark) 0.28f else 0.40f)
+                )
+            )
+        )
+
+        // Corner condensation blooms
+        val blooms = listOf(
+            Offset(w * 0.12f, h * 0.14f) to w * 0.56f,
+            Offset(w * 0.88f, h * 0.18f) to w * 0.52f,
+            Offset(w * 0.18f, h * 0.86f) to w * 0.62f,
+            Offset(w * 0.86f, h * 0.84f) to w * 0.58f
+        )
+        blooms.forEach { (center, radius) ->
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(frostTint.copy(alpha = if (colors.isDark) 0.26f else 0.38f), Color.Transparent),
+                    center = center,
+                    radius = radius
+                ),
+                radius = radius,
+                center = center
+            )
+        }
+
+        // Delicate mist droplets along the lower half
+        val dropletColor = frostTint.copy(alpha = if (colors.isDark) 0.26f else 0.42f)
+        for (i in 0 until 20) {
+            val dx = ((i * 53 + 17) % 94 + 3) / 100f * w
+            val dy = h * (0.28f + ((i * 37) % 68) / 100f)
+            drawCircle(
+                color = dropletColor,
+                radius = (2.2f + (i % 4) * 1.4f).dp.toPx(),
+                center = Offset(dx, dy)
+            )
+        }
+    }
+}
+
