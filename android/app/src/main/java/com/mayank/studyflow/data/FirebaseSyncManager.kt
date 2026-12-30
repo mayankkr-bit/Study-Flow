@@ -299,9 +299,9 @@ class FirebaseSyncManager(context: Context) {
         }
     }
 
-    fun clearPendingMutation(uid: String) {
+    fun clearPendingMutation(uid: String, pushedUpToMs: Long = Long.MAX_VALUE) {
         try {
-            if (prefs.getString(KEY_DIRTY_UID, null) == uid) {
+            if (prefs.getString(KEY_DIRTY_UID, null) == uid && getLastLocalMutationMs() <= pushedUpToMs) {
                 prefs.edit().remove(KEY_DIRTY_UID).commit()
             }
         } catch (_: Throwable) {
@@ -825,7 +825,8 @@ class FirebaseSyncManager(context: Context) {
         rawStateJson: String,
         proUnlocked: Boolean,
         silent: Boolean = false,
-        expectedUid: String? = null
+        expectedUid: String? = null,
+        pushedMutationMs: Long = getLastLocalMutationMs()
     ): Result<Long> {
         if (!isFirebaseConfigured()) {
             return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
@@ -854,7 +855,7 @@ class FirebaseSyncManager(context: Context) {
 
         // When offline, enqueue into Firestore's persistent cache without blocking on server ack.
         if (!isOnline()) {
-            markLocalMutationPending(targetUid, nowMs)
+            markLocalMutationPending(targetUid, maxOf(nowMs, getLastLocalMutationMs()))
             try {
                 val batch = db.batch()
                 batch.set(docRef, payload, SetOptions.merge())
@@ -899,7 +900,7 @@ class FirebaseSyncManager(context: Context) {
             }
 
             saveLastSyncedAtMs(targetUid, nowMs)
-            clearPendingMutation(targetUid)
+            clearPendingMutation(targetUid, pushedMutationMs)
             _accountState.update {
                 if (it.uid == targetUid) {
                     it.copy(

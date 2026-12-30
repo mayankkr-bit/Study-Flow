@@ -993,7 +993,7 @@ class FloatingBuddyService : Service() {
                 if (pers != null && pers.optString("anchorTaskId") == taskId) {
                     pers.put("anchorTaskCompleted", newCompleted)
                 }
-                prefs.edit().putString(KEY_STATE_JSON, root.toString()).apply()
+                prefs.edit().putString(KEY_STATE_JSON, root.toString()).commit()
                 refreshTasksFromPrefs()
                 broadcastTasksUpdated()
             }
@@ -1031,7 +1031,7 @@ class FloatingBuddyService : Service() {
                 updatedArr.put(arr.get(i))
             }
             root.put("tasks", updatedArr)
-            prefs.edit().putString(KEY_STATE_JSON, root.toString()).apply()
+            prefs.edit().putString(KEY_STATE_JSON, root.toString()).commit()
             input.setText("")
             hideKeyboard(input)
             setInputFocusable(false)

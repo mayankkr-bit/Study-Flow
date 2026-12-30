@@ -302,11 +302,15 @@ class MainActivity : ComponentActivity() {
                                 if (authEpoch.get() != epoch || authTransitionInProgress.get()) return@withLock
                                 if (syncManager.currentUid() != activeUid) return@withLock
                                 if (!syncManager.hasPendingChangesFor(activeUid)) return@withLock
+                                val snapshotMutationMs = syncManager.getLastLocalMutationMs()
+                                val snapshotJson = stateStore.exportRawStateJson()
+                                val snapshotPro = stateStore.uiState.value.personalization.proUnlocked
                                 syncManager.pushState(
-                                    rawStateJson = stateStore.exportRawStateJson(),
-                                    proUnlocked = stateStore.uiState.value.personalization.proUnlocked,
+                                    rawStateJson = snapshotJson,
+                                    proUnlocked = snapshotPro,
                                     silent = true,
-                                    expectedUid = activeUid
+                                    expectedUid = activeUid,
+                                    pushedMutationMs = snapshotMutationMs
                                 )
                             }
                         } catch (e: CancellationException) {
@@ -1197,11 +1201,13 @@ class MainActivity : ComponentActivity() {
                     // 1. Upload any pending local changes made offline or before the debounce fired
                     val hadPending = syncManager.hasPendingChangesFor(activeUid)
                     if (hadPending) {
+                        val snapshotMutationMs = syncManager.getLastLocalMutationMs()
                         val pushRes = syncManager.pushState(
                             rawStateJson = stateStore.exportRawStateJson(),
                             proUnlocked = stateStore.uiState.value.personalization.proUnlocked,
                             silent = true,
-                            expectedUid = activeUid
+                            expectedUid = activeUid,
+                            pushedMutationMs = snapshotMutationMs
                         )
                         if (authEpoch.get() != epoch || syncManager.currentUid() != activeUid) return@withLock
                         // Never overwrite un-uploaded local changes (like a new theme) with a stale cloud snapshot.
@@ -1216,7 +1222,9 @@ class MainActivity : ComponentActivity() {
                     if (authEpoch.get() != epoch || syncManager.currentUid() != activeUid) return@withLock
                     val pulled = pulledRes.getOrNull()
                     if (pulled != null && !pulled.isFromCache && !pulled.stateJson.isNullOrBlank()) {
-                        val remoteIsNewer = prevSyncedMs <= 0L || pulled.updatedAtMs > prevSyncedMs
+                        val lastLocalMutationMs = syncManager.getLastLocalMutationMs()
+                        val remoteIsNewer = (prevSyncedMs <= 0L || pulled.updatedAtMs > prevSyncedMs) &&
+                            pulled.updatedAtMs > lastLocalMutationMs
                         if (remoteIsNewer && !syncManager.hasPendingChangesFor(activeUid)) {
                             stateStore.applyRemoteCloudState(
                                 remoteJson = pulled.stateJson,
@@ -2082,18 +2090,21 @@ class MainActivity : ComponentActivity() {
         if (!syncManager.hasPendingChangesFor(activeUid)) return
         val epoch = authEpoch.get()
         autoSyncJob?.cancel()
-        val rawJson = stateStore.exportRawStateJson()
-        val pro = stateStore.uiState.value.personalization.proUnlocked
         lifecycleScope.launch {
             try {
                 authSyncMutex.withLock {
                     if (authEpoch.get() != epoch || authTransitionInProgress.get()) return@withLock
                     if (syncManager.currentUid() != activeUid) return@withLock
+                    if (!syncManager.hasPendingChangesFor(activeUid)) return@withLock
+                    val snapshotMutationMs = syncManager.getLastLocalMutationMs()
+                    val rawJson = stateStore.exportRawStateJson()
+                    val pro = stateStore.uiState.value.personalization.proUnlocked
                     syncManager.pushState(
                         rawStateJson = rawJson,
                         proUnlocked = pro,
                         silent = true,
-                        expectedUid = activeUid
+                        expectedUid = activeUid,
+                        pushedMutationMs = snapshotMutationMs
                     )
                 }
             } catch (e: CancellationException) {

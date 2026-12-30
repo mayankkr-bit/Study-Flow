@@ -165,11 +165,14 @@ class StudyFlowStateStore(context: Context) {
     private fun safeGetString(store: android.content.SharedPreferences, key: String): String? {
         return try {
             store.getString(key, null)
-        } catch (_: Throwable) {
+        } catch (_: ClassCastException) {
             try {
-                store.edit().remove(key).apply()
+                store.edit().remove(key).commit()
             } catch (_: Throwable) {
             }
+            null
+        } catch (t: Throwable) {
+            android.util.Log.e("StudyFlowStateStore", "safeGetString failed for $key", t)
             null
         }
     }
@@ -354,6 +357,7 @@ class StudyFlowStateStore(context: Context) {
         val continuousMode = root.optBoolean("continuousMode", false)
         val autoFullscreenOnStart = root.optBoolean("autoFullscreenOnStart", true)
         val soundMuted = root.optBoolean("soundMuted", false)
+        val strictModeEnabled = root.optBoolean("strictModeEnabled", false)
         val selectedSubjectId = root.optString("selectedSubjectId", "").ifBlank { null }
 
         val subjects = readSubjects(root)
@@ -498,6 +502,7 @@ class StudyFlowStateStore(context: Context) {
                 continuousModeEnabled = continuousMode,
                 autoFullscreenOnStart = autoFullscreenOnStart,
                 soundMuted = soundMuted,
+                strictModeEnabled = strictModeEnabled,
                 selectedSubjectId = validSelectedSubject
             ),
             insights = insights,
@@ -1921,7 +1926,10 @@ class StudyFlowStateStore(context: Context) {
     }
 
     fun setStrictModeEnabled(enabled: Boolean) {
-        _uiState.update { it.copy(timer = it.timer.copy(strictModeEnabled = enabled)) }
+        updateStateAndPersist(
+            transform = { it.copy(timer = it.timer.copy(strictModeEnabled = enabled)) },
+            persist = { json, _ -> json.put("strictModeEnabled", enabled) }
+        )
     }
 
     fun setExamWeekMinimalMode(enabled: Boolean) {
@@ -3545,7 +3553,7 @@ class StudyFlowStateStore(context: Context) {
                 }
             }
             try {
-                prefs.edit().putString(KEY_STATE_JSON, root.toString()).apply()
+                prefs.edit().putString(KEY_STATE_JSON, root.toString()).commit()
             } catch (_: Throwable) {
             }
         }
@@ -3571,7 +3579,7 @@ class StudyFlowStateStore(context: Context) {
         if (anchorExpired) {
             writePersonalization(root, nextPersonalization)
             try {
-                prefs.edit().putString(KEY_STATE_JSON, root.toString()).apply()
+                prefs.edit().putString(KEY_STATE_JSON, root.toString()).commit()
             } catch (_: Throwable) {
             }
         }
@@ -3660,7 +3668,7 @@ class StudyFlowStateStore(context: Context) {
                 root.put("streak", savedStreak)
                 root.put("streakDays", savedStreak)
                 try {
-                    prefs.edit().putString(KEY_STATE_JSON, root.toString()).apply()
+                    prefs.edit().putString(KEY_STATE_JSON, root.toString()).commit()
                 } catch (_: Throwable) {
                 }
                 onStreakShieldsChanged?.invoke(nextShields, System.currentTimeMillis())
@@ -6117,13 +6125,15 @@ class StudyFlowStateStore(context: Context) {
         val raw = safeGetString(prefs, KEY_STATE_JSON)
         val root = try {
             if (!raw.isNullOrBlank()) JSONObject(raw) else JSONObject()
-        } catch (_: Throwable) {
-            JSONObject()
+        } catch (t: Throwable) {
+            android.util.Log.e("StudyFlowStateStore", "mergeJson failed to parse existing state JSON; aborting overwrite", t)
+            return
         }
         try {
             mutator(root)
             prefs.edit().putString(KEY_STATE_JSON, root.toString()).commit()
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            android.util.Log.e("StudyFlowStateStore", "mergeJson failed to commit state JSON", t)
         }
         if (!suppressAutoSync) {
             onLocalDataMutated?.invoke()
