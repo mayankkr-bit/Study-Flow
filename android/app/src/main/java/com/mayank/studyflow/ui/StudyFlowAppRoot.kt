@@ -514,13 +514,7 @@ fun StudyFlowAppRoot(
             !state.timer.isFullscreen &&
             !showLanguagePicker &&
             !showProfileSetup &&
-            (replayTourOpen || (
-                !showSplash &&
-                    isAuthReady &&
-                    !showGuide &&
-                    state.personalization.hasSeenOnboarding &&
-                    !state.personalization.tourCompleted
-                ))
+            replayTourOpen
         val showPermissionsSetup = !state.timer.isRunning &&
             !state.timer.isFullscreen &&
             !showSplash &&

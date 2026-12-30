@@ -167,10 +167,6 @@ class StudyFlowStateStore(context: Context) {
     private fun loadInitialState(): StudyFlowUiState = try {
         loadInitialStateUnsafe()
     } catch (_: Throwable) {
-        try {
-            prefs.edit().remove(KEY_STATE_JSON).apply()
-        } catch (_: Throwable) {
-        }
         val fallbackHasLang = hasCompletedLanguageSelectionFlag()
         val fallbackLang = getSavedLanguageCodeFlag() ?: "en"
         StudyFlowUiState(
@@ -186,10 +182,6 @@ class StudyFlowStateStore(context: Context) {
         val root = try {
             if (!raw.isNullOrBlank()) JSONObject(raw) else JSONObject()
         } catch (_: Throwable) {
-            try {
-                prefs.edit().remove(KEY_STATE_JSON).apply()
-            } catch (_: Throwable) {
-            }
             JSONObject()
         }
 
@@ -825,6 +817,7 @@ class StudyFlowStateStore(context: Context) {
                 writePersonalization(json, st.personalization)
             }
         )
+        flushSave()
     }
 
     fun setAlertsEnabled(enabled: Boolean) {
@@ -4306,6 +4299,7 @@ class StudyFlowStateStore(context: Context) {
                 writePersonalization(json, st.personalization)
             }
         )
+        flushSave()
     }
 
     fun setAccent(accentId: String) {
