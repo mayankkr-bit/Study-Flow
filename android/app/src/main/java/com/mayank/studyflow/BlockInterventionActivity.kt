@@ -101,7 +101,7 @@ class BlockInterventionActivity : ComponentActivity() {
         var langCode = "en"
         try {
             val sp = getSharedPreferences(StudyFlowStateStore.PREFS_NAME, Context.MODE_PRIVATE)
-            val raw = sp.getString("state_json", null)
+            val raw = sp.getString(StudyFlowStateStore.KEY_STATE_JSON, null)
             if (!raw.isNullOrBlank()) {
                 val root = JSONObject(raw)
                 val pObj = root.optJSONObject("personalization")

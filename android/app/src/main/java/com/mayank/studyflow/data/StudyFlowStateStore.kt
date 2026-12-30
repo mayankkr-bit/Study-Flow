@@ -255,7 +255,7 @@ class StudyFlowStateStore(context: Context) {
         val personalization = readPersonalization(root, isDark)
         val resolvedPalette = PersonalizationCatalog.paletteById(personalization.paletteId)
         val resolvedWallpaper = PersonalizationCatalog.wallpaperById(personalization.wallpaperId)
-        val effectiveIsDark = if (resolvedWallpaper.isLight) false else resolvedPalette.isDark
+        val effectiveIsDark = isDark
         val safePaletteId = if (resolvedPalette.isDark == effectiveIsDark) {
             resolvedPalette.id
         } else if (effectiveIsDark) {
@@ -263,7 +263,15 @@ class StudyFlowStateStore(context: Context) {
         } else {
             "pearl_white_crimson"
         }
-        val syncedPersonalization = personalization.copy(paletteId = safePaletteId)
+        val safeWallpaperId = if (resolvedWallpaper.isLight == effectiveIsDark) {
+            if (effectiveIsDark) "obsidian_pro" else "pearl_blush"
+        } else {
+            resolvedWallpaper.id
+        }
+        val syncedPersonalization = personalization.copy(
+            paletteId = safePaletteId,
+            wallpaperId = safeWallpaperId
+        )
 
         val validSelectedSubject = if (subjects.any { it.id == selectedSubjectId }) selectedSubjectId else null
         val insights = buildInsightsSnapshot(
@@ -380,9 +388,11 @@ class StudyFlowStateStore(context: Context) {
         val hapticsEnabled = pObj.optBoolean("hapticsEnabled", true)
         val allLooksUnlocked = pObj.optBoolean("proUnlocked", pObj.optBoolean("allLooksUnlocked", false))
         val hasSeenOnboarding = pObj.optBoolean("hasSeenOnboarding", false)
-        val tourCompleted = pObj.optBoolean("tourCompleted", false)
         val examWeekMinimalMode = pObj.optBoolean("examWeekMinimalMode", false)
         val username = pObj.optString("username", "").trim()
+        val tourCompleted = runCatching { flagsPrefs.getBoolean(KEY_TOUR_COMPLETED, false) }.getOrDefault(false) ||
+            pObj.optBoolean("tourCompleted", false) ||
+            (hasSeenOnboarding && (username.isNotBlank() || root.optInt("xp", 0) > 0))
         val displayName = pObj.optString("displayName", "").trim()
         val gender = pObj.optString("gender", "").trim()
         val studyTrack = pObj.optString("studyTrack", "").trim()
@@ -793,7 +803,12 @@ class StudyFlowStateStore(context: Context) {
             if (nextDark) PersonalizationCatalog.NEW_YEAR_2027_THEME_ID
             else PersonalizationCatalog.NEW_YEAR_2027_LIGHT_THEME_ID
         } else {
-            p.wallpaperId
+            val currentWallpaper = PersonalizationCatalog.wallpaperById(p.wallpaperId)
+            when {
+                nextDark && currentWallpaper.isLight -> "obsidian_pro"
+                !nextDark && !currentWallpaper.isLight -> "pearl_blush"
+                else -> p.wallpaperId
+            }
         }
         updateStateAndPersist(
             transform = {
@@ -4270,11 +4285,20 @@ class StudyFlowStateStore(context: Context) {
 
     fun setPalette(paletteId: String) {
         val palette = PersonalizationCatalog.paletteById(paletteId)
+        val currentWallpaper = PersonalizationCatalog.wallpaperById(_uiState.value.personalization.wallpaperId)
+        val nextWallpaperId = when {
+            palette.isDark && currentWallpaper.isLight -> "obsidian_pro"
+            !palette.isDark && !currentWallpaper.isLight -> "pearl_blush"
+            else -> _uiState.value.personalization.wallpaperId
+        }
         updateStateAndPersist(
             transform = { st ->
                 st.copy(
                     isDarkTheme = palette.isDark,
-                    personalization = st.personalization.copy(paletteId = palette.id)
+                    personalization = st.personalization.copy(
+                        paletteId = palette.id,
+                        wallpaperId = nextWallpaperId
+                    )
                 )
             },
             persist = { json, st ->
@@ -4815,6 +4839,9 @@ class StudyFlowStateStore(context: Context) {
     }
 
     fun markTourCompleted() {
+        runCatching {
+            flagsPrefs.edit().putBoolean(KEY_TOUR_COMPLETED, true).commit()
+        }
         if (_uiState.value.personalization.tourCompleted) return
         updateStateAndPersist(
             transform = { st ->
@@ -5315,9 +5342,25 @@ class StudyFlowStateStore(context: Context) {
                     pObj.put("unlockedBuddyDesigns", setToJsonArray(readStringSet(pObj, "unlockedBuddyDesigns") + localP.unlockedBuddyDesigns))
                     pObj.put("unlockedPromoBadges", setToJsonArray(readStringSet(pObj, "unlockedPromoBadges") + localP.unlockedPromoBadges))
                 }
+                val remoteHadOnboarding = pObj.optBoolean("hasSeenOnboarding", false)
                 pObj.put("guestId", "")
                 pObj.put("hasSeenOnboarding", true)
                 pObj.put("hasSelectedLanguage", true)
+                // Never let a remote sync reset a completed tour, and mark tour done when restoring a returning cloud account.
+                val preservedTourCompleted = pObj.optBoolean("tourCompleted", false) ||
+                    localP.tourCompleted ||
+                    runCatching { flagsPrefs.getBoolean(KEY_TOUR_COMPLETED, false) }.getOrDefault(false)
+                val isReturningAccount = mergedRoot.optInt("xp", 0) > 0 ||
+                    pObj.optString("username", "").isNotBlank() ||
+                    remoteHadOnboarding ||
+                    pObj.optBoolean("profileCompleted", false) ||
+                    (mergedRoot.optJSONArray("sessionHistory")?.length() ?: 0) > 0 ||
+                    (mergedRoot.optJSONArray("tasks")?.length() ?: 0) > 0
+                val resolvedTourCompleted = preservedTourCompleted || isReturningAccount
+                pObj.put("tourCompleted", resolvedTourCompleted)
+                if (resolvedTourCompleted) {
+                    runCatching { flagsPrefs.edit().putBoolean(KEY_TOUR_COMPLETED, true).commit() }
+                }
                 val savedLang = getSavedLanguageCodeFlag()
                 if (!savedLang.isNullOrBlank() && pObj.optString("languageCode", "").isBlank()) {
                     pObj.put("languageCode", savedLang)
@@ -5816,6 +5859,7 @@ class StudyFlowStateStore(context: Context) {
         private const val APP_FLAGS_PREFS_NAME = "studyflow_app_flags_prefs"
         private const val KEY_HAS_COMPLETED_LANGUAGE_SELECTION = "sf_has_completed_language_selection"
         private const val KEY_SELECTED_LANGUAGE_CODE = "sf_selected_language_code"
+        private const val KEY_TOUR_COMPLETED = "sf_tour_completed"
         private const val MAX_SESSION_HISTORY = 200
 
         const val MIN_BUDDY_OFFSET_DP = -280f

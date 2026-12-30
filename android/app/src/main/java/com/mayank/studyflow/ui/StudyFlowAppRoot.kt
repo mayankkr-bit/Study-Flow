@@ -595,6 +595,7 @@ fun StudyFlowAppRoot(
                 blockerOpen ||
                 badgesSheetOpen ||
                 availableUpdate != null ||
+                competeSheetOpen ||
                 (state.timer.isFullscreen && !state.timer.isRunning) ||
                 state.lastCompletedSession != null ||
                 shopOpen ||
