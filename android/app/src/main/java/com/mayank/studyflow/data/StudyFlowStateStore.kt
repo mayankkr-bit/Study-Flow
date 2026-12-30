@@ -251,9 +251,13 @@ class StudyFlowStateStore(context: Context) {
 
     private fun loadInitialState(): StudyFlowUiState = try {
         loadInitialStateUnsafe()
-    } catch (_: Throwable) {
+    } catch (t: Throwable) {
+        android.util.Log.e("StudyFlowStateStore", "loadInitialState failed; using safe fallback", t)
         val fallbackHasLang = hasCompletedLanguageSelectionFlag()
         val fallbackLang = getSavedLanguageCodeFlag() ?: "en"
+        val (fallbackHours, _) = readSavedDailyTargetHours(JSONObject())
+        val fallbackGoalMins = Math.round(fallbackHours * 60f)
+            .coerceIn(60, XpCalculator.MAX_DAILY_GOAL_MINUTES)
         val fallbackDark = if (hasSavedThemeFlag()) {
             runCatching { flagsPrefs.getBoolean(KEY_THEME_IS_DARK, false) }.getOrDefault(false)
         } else {
@@ -273,6 +277,9 @@ class StudyFlowStateStore(context: Context) {
         } else null
         StudyFlowUiState(
             isDarkTheme = fallbackDark,
+            dailyGoalMinutes = fallbackGoalMins,
+            dailyXpCap = XpCalculator.dailyXpCapForGoal(fallbackGoalMins),
+            planner = PlannerUiState(dailyHoursLimit = fallbackHours),
             personalization = PersonalizationState(
                 lookId = fallbackLook ?: if (fallbackDark) "look_obsidian_pro" else "look_crimson_pearl",
                 paletteId = fallbackPalette ?: if (fallbackDark) "obsidian_pro" else "pearl_white_crimson",
@@ -4172,7 +4179,9 @@ class StudyFlowStateStore(context: Context) {
             todayMinutes = dailyMinutesMap[todayKey] ?: 0
         )
         val energyCurve = buildSmartEnergyCurve(sortedSessions)
-        val recoveryBalance = _uiState.value.personalization.recoveryBalanceMinutes.coerceIn(0, 600)
+        val recoveryBalance = root.optJSONObject("personalization")
+            ?.optInt("recoveryBalanceMinutes", 0)
+            ?.coerceIn(0, 600) ?: 0
         val todayDow = java.time.LocalDate.now().dayOfWeek
         val isWeekendNow = todayDow == java.time.DayOfWeek.SATURDAY || todayDow == java.time.DayOfWeek.SUNDAY
 

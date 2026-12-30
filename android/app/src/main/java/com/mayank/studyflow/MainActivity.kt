@@ -475,6 +475,9 @@ class MainActivity : ComponentActivity() {
                 val looksEmptyLocal = snap.lifetimeXp == 0 &&
                     snap.todayMinutes == 0 &&
                     snap.subjects.isEmpty() &&
+                    snap.tasks.isEmpty() &&
+                    snap.planner.targets.isEmpty() &&
+                    !stateStore.hasSavedDailyTarget() &&
                     snap.personalization.username.isBlank() &&
                     !syncManager.hasPendingChangesFor(uid)
                 if (looksEmptyLocal && syncManager.isOnline() && !authTransitionInProgress.get()) {
