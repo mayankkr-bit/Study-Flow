@@ -186,7 +186,7 @@ fun InsightsScreen(
     onOpenCompete: () -> Unit = {},
     onOpenCalendar: () -> Unit = {},
     onOpenPlan: () -> Unit = {},
-    onApplySmartSchedule: (Int, List<com.mayank.studyflow.data.StudyBlock>) -> Unit = { _, _ -> },
+    onApplySmartSchedule: (Float, List<com.mayank.studyflow.data.StudyBlock>) -> Unit = { _, _ -> },
     onShowToast: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -484,7 +484,8 @@ fun InsightsScreen(
                 state = state,
                 onBuildTodayPlan = { hrs, blocks ->
                     onApplySmartSchedule(hrs, blocks)
-                    onShowToast("Added ${blocks.size} smart blocks (${hrs}h) to Plan & Calendar")
+                    val label = com.mayank.studyflow.data.StudyFlowUiState.formatHoursCompact(Math.round(hrs * 60f))
+                    onShowToast("Added ${blocks.size} smart blocks ($label) to Plan & Calendar")
                 },
                 onOpenPlanTab = onOpenPlan,
                 initiallyExpanded = false

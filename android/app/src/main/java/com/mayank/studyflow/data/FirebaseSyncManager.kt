@@ -109,7 +109,8 @@ data class RemoteProfilePayload(
     val bestStreak: Int = 0,
     val streakShields: Int? = null,
     val recoveryBalanceMinutes: Int = 0,
-    val comebackBadgeEarnedCount: Int = 0
+    val comebackBadgeEarnedCount: Int = 0,
+    val isFromCache: Boolean = false
 )
 
 @Immutable
@@ -146,6 +147,7 @@ class FirebaseSyncManager(context: Context) {
 
     private val _isAuthReady = MutableStateFlow(false)
     val isAuthReady: StateFlow<Boolean> = _isAuthReady.asStateFlow()
+    val isAuthResolved: StateFlow<Boolean> = isAuthReady
 
     @Volatile
     private var offlineCacheConfigured = false
@@ -175,9 +177,7 @@ class FirebaseSyncManager(context: Context) {
             val listener = FirebaseAuth.AuthStateListener { auth ->
                 val user = auth.currentUser
                 if (user != null) {
-                    if (getLastSignedInUid().isNullOrBlank()) {
-                        setActiveAccountUid(user.uid)
-                    }
+                    setActiveAccountUid(user.uid)
                 }
                 refreshSessionState()
                 _isAuthReady.value = true
@@ -247,6 +247,14 @@ class FirebaseSyncManager(context: Context) {
         }
     }
 
+    fun isPersistedSignedIn(): Boolean = try {
+        prefs.getBoolean(KEY_IS_SIGNED_IN, false) ||
+            currentUid() != null ||
+            !getLastSignedInUid().isNullOrBlank()
+    } catch (_: Throwable) {
+        currentUid() != null
+    }
+
     fun getLastSignedInUid(): String? = try {
         prefs.getString(KEY_LAST_SIGNED_IN_UID, null)?.takeIf { it.isNotBlank() }
     } catch (_: Throwable) {
@@ -256,7 +264,10 @@ class FirebaseSyncManager(context: Context) {
     fun setActiveAccountUid(uid: String) {
         if (uid.isBlank()) return
         try {
-            prefs.edit().putString(KEY_LAST_SIGNED_IN_UID, uid).commit()
+            prefs.edit()
+                .putBoolean(KEY_IS_SIGNED_IN, true)
+                .putString(KEY_LAST_SIGNED_IN_UID, uid)
+                .commit()
         } catch (_: Throwable) {
         }
     }
@@ -955,13 +966,9 @@ class FirebaseSyncManager(context: Context) {
                 .document("state")
 
             val snapshot = withContext(Dispatchers.IO) {
-                if (isOnline()) {
-                    try {
-                        docRef.get(Source.SERVER).awaitTask()
-                    } catch (_: Throwable) {
-                        docRef.get(Source.CACHE).awaitTask()
-                    }
-                } else {
+                try {
+                    docRef.get(Source.SERVER).awaitTask()
+                } catch (_: Throwable) {
                     docRef.get(Source.CACHE).awaitTask()
                 }
             }
@@ -971,11 +978,15 @@ class FirebaseSyncManager(context: Context) {
 
             val fromCache = snapshot.metadata.isFromCache
             if (!snapshot.exists()) {
+                if (fromCache) {
+                    // Never mistake an empty offline cache for a confirmed non-existent server document.
+                    return Result.failure(IllegalStateException("Server state unavailable; keeping local data."))
+                }
                 _accountState.update {
                     if (it.uid == targetUid) {
                         it.copy(
                             isBusy = if (silent) it.isBusy else false,
-                            syncStatus = if (fromCache && !isOnline()) CloudSyncStatus.OFFLINE_QUEUED else CloudSyncStatus.UP_TO_DATE
+                            syncStatus = CloudSyncStatus.UP_TO_DATE
                         )
                     } else it
                 }
@@ -1045,27 +1056,18 @@ class FirebaseSyncManager(context: Context) {
         return try {
             val userRef = db.collection("users").document(targetUid)
             val primaryRef = userRef.collection("studyflow").document("profile")
-            val onlineNow = isOnline()
             val (uRes, pRes) = withContext(Dispatchers.IO) {
                 val uAttempt = runCatching {
-                    if (onlineNow) {
-                        try {
-                            userRef.get(Source.SERVER).awaitTask()
-                        } catch (_: Throwable) {
-                            userRef.get(Source.CACHE).awaitTask()
-                        }
-                    } else {
+                    try {
+                        userRef.get(Source.SERVER).awaitTask()
+                    } catch (_: Throwable) {
                         userRef.get(Source.CACHE).awaitTask()
                     }
                 }
                 val pAttempt = runCatching {
-                    if (onlineNow) {
-                        try {
-                            primaryRef.get(Source.SERVER).awaitTask()
-                        } catch (_: Throwable) {
-                            primaryRef.get(Source.CACHE).awaitTask()
-                        }
-                    } else {
+                    try {
+                        primaryRef.get(Source.SERVER).awaitTask()
+                    } catch (_: Throwable) {
                         primaryRef.get(Source.CACHE).awaitTask()
                     }
                 }
@@ -1085,12 +1087,13 @@ class FirebaseSyncManager(context: Context) {
             val primarySnap = pRes.getOrNull()
             val hasUser = userSnap != null && userSnap.exists()
             val hasPrimary = primarySnap != null && primarySnap.exists()
+            val profileFromCache = (userSnap?.metadata?.isFromCache == true) || (primarySnap?.metadata?.isFromCache == true)
             if (!hasUser && !hasPrimary) {
-                if (uRes.isFailure || pRes.isFailure) {
+                if (uRes.isFailure || pRes.isFailure || profileFromCache) {
                     return Result.failure(
                         uRes.exceptionOrNull()
                             ?: pRes.exceptionOrNull()
-                            ?: IllegalStateException("Partial cloud profile read failure.")
+                            ?: IllegalStateException("Server profile unavailable; keeping local data.")
                     )
                 }
                 return Result.success(null)
@@ -1188,7 +1191,8 @@ class FirebaseSyncManager(context: Context) {
                 comebackBadgeEarnedCount = maxOf(
                     (userSnap?.getLong("comebackBadgeEarnedCount") ?: 0L).toInt().coerceAtLeast(0),
                     (primarySnap?.getLong("comebackBadgeEarnedCount") ?: 0L).toInt().coerceAtLeast(0)
-                )
+                ),
+                isFromCache = profileFromCache
             )
             Result.success(payload)
         } catch (e: CancellationException) {
@@ -2801,7 +2805,8 @@ class FirebaseSyncManager(context: Context) {
                             "fromDisplayName" to displayName,
                             "message" to "$senderLabel sent you a Focus Spark — stay locked in!",
                             "createdAtMs" to nowMs
-                        )
+                        ),
+                        SetOptions.merge()
                     )
                     .awaitTask()
             }
@@ -2941,6 +2946,7 @@ class FirebaseSyncManager(context: Context) {
         private const val APP_CONFIG_COLLECTION = "app_config"
         private const val ANNOUNCEMENT_DOC_ID = "announcement"
         private const val KEY_LAST_SYNCED_PREFIX = "last_synced_ms_"
+        private const val KEY_IS_SIGNED_IN = "is_signed_in"
         private const val KEY_LAST_SIGNED_IN_UID = "last_signed_in_uid"
         private const val KEY_DIRTY_UID = "dirty_for_uid"
         private const val KEY_LAST_LOCAL_MUTATION_MS = "last_local_mutation_ms"

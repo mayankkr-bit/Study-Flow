@@ -43,7 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -70,6 +70,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -217,8 +218,14 @@ object StudyFlowIntelligenceEngine {
     fun generateTodaySchedule(
         state: StudyFlowUiState,
         availableHours: Int
+    ): List<SmartScheduleBlockItem> = generateTodaySchedule(state, availableHours.toFloat())
+
+    fun generateTodaySchedule(
+        state: StudyFlowUiState,
+        availableHours: Float
     ): List<SmartScheduleBlockItem> {
-        val totalMinutes = (availableHours.coerceIn(1, 20)) * 60
+        val safeHours = (Math.round(availableHours * 2f) / 2f).coerceIn(1f, 20f)
+        val totalMinutes = Math.round(safeHours * 60f)
         val nowCal = Calendar.getInstance()
         val todayKey = DAY_KEY_FMT.format(nowCal.time)
         val todayLabel = "Today · ${LABEL_FMT.format(nowCal.time)}"
@@ -305,8 +312,8 @@ object StudyFlowIntelligenceEngine {
             )
         }
 
-        val blockLength = if (availableHours >= 4) 50 else 35
-        val breakLength = if (availableHours >= 4) 10 else 5
+        val blockLength = if (safeHours >= 4f) 50 else 35
+        val breakLength = if (safeHours >= 4f) 10 else 5
         val unitMinutes = blockLength + breakLength
         val blockCount = (totalMinutes / unitMinutes).coerceIn(2, 8)
 
@@ -368,7 +375,7 @@ object StudyFlowIntelligenceEngine {
 @Composable
 fun StudyFlowIntelligenceCard(
     state: StudyFlowUiState,
-    onBuildTodayPlan: (Int, List<StudyBlock>) -> Unit,
+    onBuildTodayPlan: (Float, List<StudyBlock>) -> Unit,
     onOpenPlanTab: () -> Unit = {},
     initiallyExpanded: Boolean = true,
     modifier: Modifier = Modifier
@@ -386,8 +393,9 @@ fun StudyFlowIntelligenceCard(
         state.personalization.pinnedTop3TaskIds
     ) { StudyFlowIntelligenceEngine.computeBrief(state) }
 
+    val goalHours = (state.dailyGoalMinutes / 60f).coerceIn(1f, 20f)
     var expanded by remember { mutableStateOf(initiallyExpanded) }
-    var selectedHours by remember { mutableIntStateOf(4) }
+    var selectedHours by remember(state.dailyGoalMinutes) { mutableFloatStateOf(goalHours) }
     var previewBlocks by remember { mutableStateOf<List<SmartScheduleBlockItem>>(emptyList()) }
     var planBuiltSuccess by remember { mutableStateOf(false) }
 
@@ -564,7 +572,7 @@ fun StudyFlowIntelligenceCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     listOf(2, 4, 6, 8).forEach { hrs ->
-                        val selected = selectedHours == hrs
+                        val selected = abs(selectedHours - hrs.toFloat()) < 0.01f
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = if (selected) colors.accentStart.copy(alpha = 0.18f) else colors.pillBg,
@@ -577,7 +585,7 @@ fun StudyFlowIntelligenceCard(
                                 .clip(RoundedCornerShape(12.dp))
                                 .clickable {
                                     haptics.tick()
-                                    selectedHours = hrs
+                                    selectedHours = hrs.toFloat()
                                     planBuiltSuccess = false
                                 }
                         ) {
@@ -611,7 +619,7 @@ fun StudyFlowIntelligenceCard(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "Build Today's Plan (${selectedHours}h)",
+                        text = "Build Today's Plan (${StudyFlowUiState.formatHoursCompact(Math.round(selectedHours * 60f))})",
                         color = Color.White,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
@@ -709,7 +717,7 @@ fun StudyFlowIntelligenceCard(
 @Composable
 fun StudyFlowIntelligenceChip(
     state: StudyFlowUiState,
-    onQuickBuildPlan: (Int, List<StudyBlock>) -> Unit,
+    onQuickBuildPlan: (Float, List<StudyBlock>) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = StudyFlowTheme.colors
@@ -722,7 +730,8 @@ fun StudyFlowIntelligenceChip(
         state.sessionHistory
     ) { StudyFlowIntelligenceEngine.computeBrief(state) }
 
-    val defaultHrs = state.planner.dailyHoursLimit.roundToInt().coerceIn(1, 20)
+    val goalHours = (state.dailyGoalMinutes / 60f).coerceIn(1f, 20f)
+    val goalLabel = StudyFlowUiState.formatHoursCompact(state.dailyGoalMinutes)
 
     Surface(
         shape = RoundedCornerShape(18.dp),
@@ -775,12 +784,12 @@ fun StudyFlowIntelligenceChip(
                     .clip(RoundedCornerShape(50))
                     .clickable {
                         haptics.confirm()
-                        val blocks = StudyFlowIntelligenceEngine.generateTodaySchedule(state, defaultHrs)
-                        onQuickBuildPlan(defaultHrs, blocks.map { it.studyBlock })
+                        val blocks = StudyFlowIntelligenceEngine.generateTodaySchedule(state, goalHours)
+                        onQuickBuildPlan(goalHours, blocks.map { it.studyBlock })
                     }
             ) {
                 Text(
-                    text = "Build ${defaultHrs}h",
+                    text = "Build $goalLabel",
                     color = Color.White,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.ExtraBold,

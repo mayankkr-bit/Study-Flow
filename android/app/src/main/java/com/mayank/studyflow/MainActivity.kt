@@ -23,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
@@ -49,6 +50,7 @@ import com.mayank.studyflow.data.RoomReactionType
 import com.mayank.studyflow.data.StudyFlowStateStore
 import com.mayank.studyflow.data.StudyTab
 import com.mayank.studyflow.data.TimerMode
+import com.mayank.studyflow.data.XpCalculator
 import com.mayank.studyflow.ui.StudyFlowAppRoot
 import com.mayank.studyflow.ui.theme.appStringsFor
 import com.mayank.studyflow.widgets.StudyFlowWidgetUpdater
@@ -219,14 +221,10 @@ class MainActivity : ComponentActivity() {
         try {
             stateStore = StudyFlowStateStore(applicationContext)
             syncManager = FirebaseSyncManager(applicationContext)
-            // Guard against leftover local state from a genuinely different UID after process restart.
-            // Never wipe a signed-in user's local data simply because lastSignedInUid wasn't recorded yet.
+            // Never wipe local SharedPreferences during onCreate() before checking Firestore on Source.SERVER.
             val bootUid = syncManager.currentUid()
             val lastUid = syncManager.getLastSignedInUid()
-            if (bootUid != null && lastUid != null && lastUid != bootUid) {
-                stateStore.resetLocalStateForAccountSwitch()
-                syncManager.setActiveAccountUid(bootUid)
-            } else if (bootUid != null && lastUid == null) {
+            if (bootUid != null && lastUid == null) {
                 syncManager.setActiveAccountUid(bootUid)
             }
 
@@ -331,7 +329,7 @@ class MainActivity : ComponentActivity() {
                     lifecycleScope.launch {
                         try {
                             if (authEpoch.get() != epoch || syncManager.currentUid() != activeUid) return@launch
-                            val mins = (targetHours * 60f).toInt().coerceIn(60, 1200)
+                            val mins = Math.round(targetHours * 60f).coerceIn(60, 1200)
                             syncManager.pushDailyTarget(
                                 dailyTargetHours = targetHours,
                                 dailyGoalMinutes = mins,
@@ -433,7 +431,28 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val uiState by stateStore.uiState.collectAsStateWithLifecycle()
+            val dailyGoalMinutes by stateStore.dailyGoalMinutes.collectAsStateWithLifecycle()
             val isAuthReady by syncManager.isAuthReady.collectAsStateWithLifecycle()
+            val isPersistedSignedIn = remember(uiState.cloudAccount.isSignedIn, uiState.cloudAccount.uid, isAuthReady) {
+                syncManager.isPersistedSignedIn()
+            }
+            val syncedUiState = remember(uiState, dailyGoalMinutes) {
+                val safeGoalMins = dailyGoalMinutes.coerceIn(60, XpCalculator.MAX_DAILY_GOAL_MINUTES)
+                val safeHours = safeGoalMins / 60f
+                val safeCap = XpCalculator.dailyXpCapForGoal(safeGoalMins)
+                if (uiState.dailyGoalMinutes == safeGoalMins &&
+                    kotlin.math.abs(uiState.planner.dailyHoursLimit - safeHours) < 0.001f &&
+                    uiState.dailyXpCap == safeCap
+                ) {
+                    uiState
+                } else {
+                    uiState.copy(
+                        dailyGoalMinutes = safeGoalMins,
+                        dailyXpCap = safeCap,
+                        planner = uiState.planner.copy(dailyHoursLimit = safeHours)
+                    )
+                }
+            }
             var showSplash by rememberSaveable { mutableStateOf(!stateStore.uiState.value.timer.isRunning) }
             val canDismissSplash = isAuthReady && !isInitialAuthRestoreRunning
 
@@ -564,9 +583,10 @@ class MainActivity : ComponentActivity() {
             }
 
             StudyFlowAppRoot(
-                state = uiState,
+                state = syncedUiState,
                 showSplash = showSplash,
                 isAuthReady = isAuthReady,
+                isPersistedSignedIn = isPersistedSignedIn,
                 canDismissSplash = canDismissSplash,
                 onSplashFinished = { showSplash = false },
                 onSelectTab = { tab ->
@@ -698,7 +718,7 @@ class MainActivity : ComponentActivity() {
                 onDeletePlannerTarget = { targetId -> stateStore.deletePlannerTarget(targetId) },
                 onStartStudyBlock = { block -> stateStore.startFocusForStudyBlock(block) },
                 onConvertBlockToTask = { block -> stateStore.convertBlockToTask(block) },
-                onApplySmartSchedule = { hrs, blocks -> stateStore.applySmartSchedule(hrs, blocks) },
+                onApplySmartSchedule = { hrs: Float, blocks -> stateStore.applySmartSchedule(hrs, blocks) },
                 onSaveExam = { existingId, name, colorHex, examDateKey, targetNotes, dailyReminderEnabled ->
                     stateStore.saveExam(
                         existingId = existingId,
@@ -1067,9 +1087,10 @@ class MainActivity : ComponentActivity() {
             } else if ((switchingFromDifferentAccount || switchingFromGuest) &&
                 stateResult.isSuccess &&
                 profileResult.isSuccess &&
+                pulledState == null &&
                 pulledProfile == null
             ) {
-                // Only clear old account/guest data when the server genuinely confirmed the new account has no docs yet.
+                // Only clear old account/guest data when Source.SERVER genuinely confirmed both docs do not exist.
                 stateStore.resetLocalStateForAccountSwitch()
             }
 
@@ -1174,12 +1195,13 @@ class MainActivity : ComponentActivity() {
                         }?.getOrNull()
                         if (authEpoch.get() == epoch && syncManager.currentUid() == activeUid && profile != null) {
                             val localUpdatedAt = stateStore.getDailyTargetUpdatedAtMs()
-                            val localHours = stateStore.uiState.value.planner.dailyHoursLimit
+                            val localGoalMins = stateStore.dailyGoalMinutes.value
+                            val localHours = localGoalMins / 60f
                             stateStore.applyRemoteProfileIfPresent(profile)
                             if (stateStore.hasSavedDailyTarget() && localUpdatedAt > profile.dailyTargetUpdatedAtMs && syncManager.isOnline()) {
                                 syncManager.pushDailyTarget(
                                     dailyTargetHours = localHours,
-                                    dailyGoalMinutes = (localHours * 60f).toInt().coerceIn(60, 1200),
+                                    dailyGoalMinutes = localGoalMins.coerceIn(60, 1200),
                                     updatedAtMs = localUpdatedAt,
                                     expectedUid = activeUid
                                 )
@@ -1366,23 +1388,60 @@ class MainActivity : ComponentActivity() {
                             audioEngine.stopAmbient()
                         }
                         publicRoomCounts = emptyMap()
-                publicRoomDirectory = emptyList()
-                        stateStore.resetLocalStateForAccountSwitch()
-                        syncManager.setActiveAccountUid(newUid)
-                        if (name.isNotBlank()) {
-                            stateStore.updateProfileDetails(
-                                displayName = name.trim(),
-                                gender = "",
-                                studyTrack = ""
-                            )
+                        publicRoomDirectory = emptyList()
+                        // Always check Source.SERVER before wiping local data or writing an initial document.
+                        val (existingStateRes, existingProfileRes) = coroutineScope {
+                            val stDef = async {
+                                withTimeoutOrNull(CLOUD_RESTORE_TIMEOUT_MS) {
+                                    syncManager.pullState(expectedUid = newUid, silent = true)
+                                } ?: Result.failure(IllegalStateException("Server state check timed out"))
+                            }
+                            val prDef = async {
+                                withTimeoutOrNull(CLOUD_RESTORE_TIMEOUT_MS) {
+                                    syncManager.pullProfile(expectedUid = newUid)
+                                } ?: Result.failure(IllegalStateException("Server profile check timed out"))
+                            }
+                            stDef.await() to prDef.await()
                         }
-                        stateStore.flushSave()
-                        syncManager.pushState(
-                            rawStateJson = stateStore.exportRawStateJson(),
-                            proUnlocked = false,
-                            silent = true,
-                            expectedUid = newUid
-                        )
+                        if (authEpoch.get() != epoch || syncManager.currentUid() != newUid) return@withLock
+                        val existingState = existingStateRes.getOrNull()
+                        val existingProfile = existingProfileRes.getOrNull()
+                        val hasExistingRemote = (existingState != null && !existingState.stateJson.isNullOrBlank()) || existingProfile != null
+                        syncManager.setActiveAccountUid(newUid)
+                        if (hasExistingRemote) {
+                            if (existingState != null && !existingState.stateJson.isNullOrBlank()) {
+                                stateStore.applyRemoteCloudState(
+                                    remoteJson = existingState.stateJson,
+                                    remoteProUnlocked = existingState.proUnlocked,
+                                    strictReplace = true
+                                )
+                            }
+                            if (existingProfile != null) {
+                                stateStore.applyRemoteProfileIfPresent(existingProfile)
+                            }
+                            stateStore.markOnboardingSeen()
+                            stateStore.flushSave()
+                        } else if (existingStateRes.isSuccess && existingProfileRes.isSuccess) {
+                            stateStore.resetLocalStateForAccountSwitch()
+                            if (name.isNotBlank()) {
+                                stateStore.updateProfileDetails(
+                                    displayName = name.trim(),
+                                    gender = "",
+                                    studyTrack = ""
+                                )
+                            }
+                            stateStore.flushSave()
+                            syncManager.pushState(
+                                rawStateJson = stateStore.exportRawStateJson(),
+                                proUnlocked = false,
+                                silent = true,
+                                expectedUid = newUid
+                            )
+                        } else {
+                            // Server check failed; keep local state and do NOT overwrite Firestore with empty defaults.
+                            stateStore.markOnboardingSeen()
+                            stateStore.flushSave()
+                        }
                     }
                 } finally {
                     authTransitionInProgress.set(false)

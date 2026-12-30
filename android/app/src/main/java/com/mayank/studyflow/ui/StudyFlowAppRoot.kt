@@ -161,6 +161,7 @@ fun StudyFlowAppRoot(
     state: StudyFlowUiState,
     showSplash: Boolean,
     isAuthReady: Boolean = true,
+    isPersistedSignedIn: Boolean = false,
     canDismissSplash: Boolean = true,
     onSplashFinished: () -> Unit,
     onSelectTab: (StudyTab) -> Unit,
@@ -209,7 +210,7 @@ fun StudyFlowAppRoot(
     onDeletePlannerTarget: (String) -> Unit,
     onStartStudyBlock: (StudyBlock) -> Unit,
     onConvertBlockToTask: (StudyBlock) -> Unit,
-    onApplySmartSchedule: (Int, List<StudyBlock>) -> Unit = { _, _ -> },
+    onApplySmartSchedule: (Float, List<StudyBlock>) -> Unit = { _, _ -> },
     onSaveExam: (String?, String, Long, String, String, Boolean) -> Unit,
     onUpdateDailyReminder: (Boolean, Int, Int) -> Unit,
     onApplyLook: (CompleteLookPreset) -> Unit,
@@ -488,6 +489,7 @@ fun StudyFlowAppRoot(
             !state.personalization.hasSelectedLanguage &&
             !state.timer.isRunning &&
             !state.timer.isFullscreen
+        val isEffectivelySignedIn = state.cloudAccount.isSignedIn || isPersistedSignedIn
         val showProfileSetup = !showSplash &&
             isAuthReady &&
             !showLanguagePicker &&
@@ -496,13 +498,13 @@ fun StudyFlowAppRoot(
             !state.timer.isRunning &&
             !state.timer.isFullscreen
         val needsSignIn = isAuthReady &&
-            !state.cloudAccount.isSignedIn &&
+            !isEffectivelySignedIn &&
             state.personalization.guestId.isBlank()
         val showGuide = !state.timer.isRunning &&
             !state.timer.isFullscreen &&
             !showLanguagePicker &&
             !showProfileSetup &&
-            (guideOpen || (!showSplash && isAuthReady && (needsSignIn || !state.personalization.hasSeenOnboarding)))
+            (guideOpen || (!showSplash && isAuthReady && (needsSignIn || (!isEffectivelySignedIn && !state.personalization.hasSeenOnboarding))))
         val showTour = !state.timer.isRunning &&
             !state.timer.isFullscreen &&
             !showLanguagePicker &&
@@ -552,13 +554,16 @@ fun StudyFlowAppRoot(
             }
         }
 
-        LaunchedEffect(state.cloudAccount.isSignedIn, pendingAuthOnboarding) {
-            if (pendingAuthOnboarding && state.cloudAccount.isSignedIn) {
-                pendingAuthOnboarding = false
-                guideOpen = false
-                // Only mark onboarding seen here so signing into an existing account
-                // never overwrites the user's saved daily study target with a default 2h.
-                onMarkOnboardingSeen()
+        LaunchedEffect(isAuthReady, isEffectivelySignedIn, pendingAuthOnboarding) {
+            if (isAuthReady && isEffectivelySignedIn) {
+                if (pendingAuthOnboarding || guideOpen) {
+                    pendingAuthOnboarding = false
+                    guideOpen = false
+                }
+                if (!state.personalization.hasSeenOnboarding) {
+                    // Repair missing onboarding flag for already signed-in users without touching daily goal or data.
+                    onMarkOnboardingSeen()
+                }
             }
         }
 

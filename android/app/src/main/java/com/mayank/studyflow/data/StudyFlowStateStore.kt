@@ -32,6 +32,9 @@ class StudyFlowStateStore(context: Context) {
     private val _uiState = MutableStateFlow(loadInitialState())
     val uiState: StateFlow<StudyFlowUiState> = _uiState.asStateFlow()
 
+    private val _dailyGoalMinutes = MutableStateFlow(_uiState.value.dailyGoalMinutes)
+    val dailyGoalMinutes: StateFlow<Int> = _dailyGoalMinutes.asStateFlow()
+
     private var timerAnchorElapsedMs: Long = 0L
     private var timerAnchorSeconds: Int = 0
     private var lastKnownDayKey: String = currentDayKey()
@@ -51,7 +54,9 @@ class StudyFlowStateStore(context: Context) {
     var onEntitlementsChanged: (() -> Unit)? = null
 
     fun hasSavedDailyTarget(): Boolean = try {
-        prefs.getBoolean(KEY_HAS_SAVED_DAILY_TARGET, false) || prefs.contains(KEY_DAILY_TARGET_HOURS)
+        prefs.getBoolean(KEY_HAS_SAVED_DAILY_TARGET, false) ||
+            prefs.contains(KEY_DAILY_GOAL_MINUTES) ||
+            prefs.contains(KEY_DAILY_TARGET_HOURS)
     } catch (_: Throwable) {
         false
     }
@@ -63,17 +68,32 @@ class StudyFlowStateStore(context: Context) {
     }
 
     private fun readSavedDailyTargetHours(root: JSONObject): Pair<Float, Boolean> {
-        // 1. Authoritative dedicated SharedPreferences key (written synchronously with commit())
+        // 1. Authoritative dedicated SharedPreferences Int key (written synchronously with commit())
         try {
-            if (prefs.contains(KEY_DAILY_TARGET_HOURS)) {
-                val saved = prefs.getFloat(KEY_DAILY_TARGET_HOURS, -1f)
-                if (saved in 1f..XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat()) {
-                    return saved to true
+            if (prefs.contains(KEY_DAILY_GOAL_MINUTES)) {
+                val savedMins = prefs.getInt(KEY_DAILY_GOAL_MINUTES, -1)
+                if (savedMins in 60..XpCalculator.MAX_DAILY_GOAL_MINUTES) {
+                    val snapped = (Math.round((savedMins / 60f) * 2f) / 2f)
+                        .coerceIn(1f, XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat())
+                    return snapped to true
                 }
             }
         } catch (_: Throwable) {
         }
-        // 2. Fallback to persisted JSON snapshot (for seamless upgrade from older builds)
+        // 2. Seamless upgrade from legacy Float key
+        try {
+            if (prefs.contains(KEY_DAILY_TARGET_HOURS)) {
+                val saved = prefs.getFloat(KEY_DAILY_TARGET_HOURS, -1f)
+                if (saved in 1f..XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat()) {
+                    val snapped = (Math.round(saved * 2f) / 2f)
+                        .coerceIn(1f, XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat())
+                    persistDailyTargetPrefsOnly(snapped, getDailyTargetUpdatedAtMs())
+                    return snapped to true
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        // 3. Fallback to persisted JSON snapshot (for seamless upgrade from older builds)
         if (root.has("plannerDailyHours")) {
             val fromJson = root.optDouble("plannerDailyHours", DEFAULT_DAILY_TARGET_HOURS.toDouble())
                 .toFloat()
@@ -88,14 +108,16 @@ class StudyFlowStateStore(context: Context) {
             persistDailyTargetPrefsOnly(snapped, root.optLong("dailyTargetUpdatedAtMs", System.currentTimeMillis()))
             return snapped to true
         }
-        // 3. First-ever launch only: default to 4 hours
+        // 4. First-ever launch only: default to 4 hours
         return DEFAULT_DAILY_TARGET_HOURS to false
     }
 
     private fun persistDailyTargetPrefsOnly(hours: Float, updatedAtMs: Long) {
         val snapped = (Math.round(hours * 2f) / 2f).coerceIn(1f, XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat())
+        val goalMins = Math.round(snapped * 60f).coerceIn(60, XpCalculator.MAX_DAILY_GOAL_MINUTES)
         try {
             prefs.edit()
+                .putInt(KEY_DAILY_GOAL_MINUTES, goalMins)
                 .putFloat(KEY_DAILY_TARGET_HOURS, snapped)
                 .putLong(KEY_DAILY_TARGET_UPDATED_AT_MS, updatedAtMs)
                 .putBoolean(KEY_HAS_SAVED_DAILY_TARGET, true)
@@ -2478,8 +2500,9 @@ class StudyFlowStateStore(context: Context) {
 
     fun setPlannerDailyHours(hours: Float, persistNow: Boolean = true) {
         val snapped = (Math.round(hours * 2f) / 2f).coerceIn(1f, XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat())
-        val syncedGoalMinutes = (snapped * 60f).toInt().coerceIn(60, XpCalculator.MAX_DAILY_GOAL_MINUTES)
+        val syncedGoalMinutes = Math.round(snapped * 60f).coerceIn(60, XpCalculator.MAX_DAILY_GOAL_MINUTES)
         val nextDailyXpCap = XpCalculator.dailyXpCapForGoal(syncedGoalMinutes)
+        _dailyGoalMinutes.value = syncedGoalMinutes
         _uiState.update { st ->
             val blocks = generateAdaptiveStudyBlocks(
                 dailyHoursLimit = snapped,
@@ -2831,12 +2854,19 @@ class StudyFlowStateStore(context: Context) {
      * tasks into CalendarScreen so the user's whole day aligns offline.
      */
     fun applySmartSchedule(availableHours: Int, smartBlocks: List<StudyBlock>) {
+        applySmartSchedule(availableHours.toFloat(), smartBlocks)
+    }
+
+    fun applySmartSchedule(availableHours: Float, smartBlocks: List<StudyBlock>) {
         if (smartBlocks.isEmpty()) return
-        val snappedHours = availableHours.toFloat().coerceIn(1f, XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat())
-        val syncedGoalMinutes = (snappedHours * 60f).toInt().coerceIn(60, XpCalculator.MAX_DAILY_GOAL_MINUTES)
+        val snappedHours = (Math.round(availableHours * 2f) / 2f)
+            .coerceIn(1f, XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat())
+        val syncedGoalMinutes = Math.round(snappedHours * 60f)
+            .coerceIn(60, XpCalculator.MAX_DAILY_GOAL_MINUTES)
         val nextDailyXpCap = XpCalculator.dailyXpCapForGoal(syncedGoalMinutes)
         val todayKey = currentDayKey()
 
+        _dailyGoalMinutes.value = syncedGoalMinutes
         _uiState.update { st ->
             val keptBlocks = st.planner.generatedBlocks.filterNot {
                 it.id.startsWith("smart_") && it.dayKey == todayKey
@@ -4750,6 +4780,7 @@ class StudyFlowStateStore(context: Context) {
                 freezeAdWatchedToday = false,
                 dailyPomodoroBonusCount = 0
             )
+            _dailyGoalMinutes.value = DEFAULT_DAILY_GOAL_MINUTES
             _uiState.value = freshState
 
             val guestRoot = JSONObject().apply {
@@ -4800,6 +4831,7 @@ class StudyFlowStateStore(context: Context) {
                 dailyGoalMinutes = DEFAULT_DAILY_GOAL_MINUTES,
                 subjects = emptyList()
             )
+            _dailyGoalMinutes.value = DEFAULT_DAILY_GOAL_MINUTES
             _uiState.value = StudyFlowUiState(
                 activeTab = StudyTab.TIMER,
                 insights = cleanInsights,
@@ -4847,6 +4879,7 @@ class StudyFlowStateStore(context: Context) {
                 lastCompletedSession = null,
                 welcomeBackPrompt = false
             )
+            _dailyGoalMinutes.value = _uiState.value.dailyGoalMinutes
             val root = JSONObject().apply {
                 writePersonalization(this, cleanPersonalization)
             }
@@ -4895,6 +4928,7 @@ class StudyFlowStateStore(context: Context) {
                 lastCompletedSession = null,
                 welcomeBackPrompt = false
             )
+            _dailyGoalMinutes.value = _uiState.value.dailyGoalMinutes
             val root = JSONObject().apply {
                 writePersonalization(this, cleanPersonalization)
             }
@@ -4989,7 +5023,7 @@ class StudyFlowStateStore(context: Context) {
         }
         suppressAutoSync = true
         try {
-            if (strictReplace) {
+            if (strictReplace && mergedRoot != null && mergedRoot.length() > 0) {
                 timerAnchorElapsedMs = 0L
                 timerAnchorSeconds = 0
                 lastKnownDayKey = currentDayKey()
@@ -5039,7 +5073,7 @@ class StudyFlowStateStore(context: Context) {
                 val remoteTargetUpdatedAt = mergedRoot.optLong("dailyTargetUpdatedAtMs", 0L)
                 val remoteHasTarget = mergedRoot.has("plannerDailyHours") || mergedRoot.has("dailyGoalMinutes")
                 if (localHadTarget && (!remoteHasTarget || localTargetUpdatedAt >= remoteTargetUpdatedAt)) {
-                    val syncedMins = (localTargetHours * 60f).toInt().coerceIn(60, XpCalculator.MAX_DAILY_GOAL_MINUTES)
+                    val syncedMins = Math.round(localTargetHours * 60f).coerceIn(60, XpCalculator.MAX_DAILY_GOAL_MINUTES)
                     mergedRoot.put("plannerDailyHours", localTargetHours.toDouble())
                     mergedRoot.put("dailyGoalMinutes", syncedMins)
                     mergedRoot.put("dailyTargetUpdatedAtMs", localTargetUpdatedAt)
@@ -5057,7 +5091,7 @@ class StudyFlowStateStore(context: Context) {
                 }
 
                 prefs.edit().putString(KEY_STATE_JSON, mergedRoot.toString()).commit()
-                _uiState.value = loadInitialState().copy(
+                val restored = loadInitialState().copy(
                     activeTab = currentTab,
                     cloudAccount = currentCloud,
                     leaderboardEntries = if (strictReplace) emptyList() else _uiState.value.leaderboardEntries,
@@ -5066,6 +5100,8 @@ class StudyFlowStateStore(context: Context) {
                     lastCompletedSession = if (strictReplace) null else _uiState.value.lastCompletedSession,
                     welcomeBackPrompt = if (strictReplace) false else _uiState.value.welcomeBackPrompt
                 )
+                _dailyGoalMinutes.value = restored.dailyGoalMinutes
+                _uiState.value = restored
                 syncAllReminders()
             } else if (remoteProUnlocked && !localPro) {
                 unlockAllLooks()
@@ -5212,6 +5248,7 @@ class StudyFlowStateStore(context: Context) {
                     writePersonalization(json, st.personalization)
                 }
             )
+            _dailyGoalMinutes.value = _uiState.value.dailyGoalMinutes
             if (milestonesOrGoalChanged) {
                 refreshInsights()
             }
@@ -5499,6 +5536,7 @@ class StudyFlowStateStore(context: Context) {
         const val KEY_STATE_JSON = "studyflow_step6_v1"
         const val DEFAULT_DAILY_TARGET_HOURS = 4f
         const val DEFAULT_DAILY_GOAL_MINUTES = 240
+        private const val KEY_DAILY_GOAL_MINUTES = "daily_goal_minutes"
         private const val KEY_DAILY_TARGET_HOURS = "daily_target_hours_v1"
         private const val KEY_DAILY_TARGET_UPDATED_AT_MS = "daily_target_updated_at_ms_v1"
         private const val KEY_HAS_SAVED_DAILY_TARGET = "has_saved_daily_target_v1"

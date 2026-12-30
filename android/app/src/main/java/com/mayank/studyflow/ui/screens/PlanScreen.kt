@@ -52,9 +52,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -107,7 +105,7 @@ fun PlanScreen(
     onDeleteTarget: (String) -> Unit,
     onStartStudyBlock: (StudyBlock) -> Unit,
     onConvertBlockToTask: (StudyBlock) -> Unit,
-    onApplySmartSchedule: (Int, List<StudyBlock>) -> Unit = { _, _ -> },
+    onApplySmartSchedule: (Float, List<StudyBlock>) -> Unit = { _, _ -> },
     onShowToast: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -157,7 +155,8 @@ fun PlanScreen(
                 state = state,
                 onQuickBuildPlan = { hrs, blocks ->
                     onApplySmartSchedule(hrs, blocks)
-                    onShowToast("Built ${blocks.size} smart blocks for today (${hrs}h)")
+                    val label = StudyFlowUiState.formatHoursCompact(Math.round(hrs * 60f))
+                    onShowToast("Built ${blocks.size} smart blocks for today ($label)")
                 }
             )
         }
@@ -165,7 +164,7 @@ fun PlanScreen(
         // 1. Adaptive Study Planner Settings Card
         item(key = "planner_settings_card") {
             PlannerSettingsCard(
-                dailyHoursLimit = planner.dailyHoursLimit,
+                dailyGoalMinutes = state.dailyGoalMinutes,
                 restDays = planner.restDays,
                 onDailyHoursChange = onSetDailyHours,
                 onToggleRestDay = onToggleRestDay
@@ -479,7 +478,7 @@ fun PlanScreen(
 
 @Composable
 private fun PlannerSettingsCard(
-    dailyHoursLimit: Float,
+    dailyGoalMinutes: Int,
     restDays: Set<Int>,
     onDailyHoursChange: (Float, Boolean) -> Unit,
     onToggleRestDay: (Int) -> Unit
@@ -488,21 +487,13 @@ private fun PlannerSettingsCard(
     val strings = LocalAppStrings.current
     val haptics = LocalHapticsHelper.current
     val maxHours = XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat()
-    var sliderValue by remember(dailyHoursLimit) { mutableFloatStateOf(dailyHoursLimit.coerceIn(1f, maxHours)) }
-    var lastHapticStep by remember(dailyHoursLimit) { mutableIntStateOf((sliderValue * 2f).roundToInt()) }
-    var hasUnpersistedDrag by remember(dailyHoursLimit) { mutableStateOf(false) }
+    val authoritativeHours = (dailyGoalMinutes / 60f).coerceIn(1f, maxHours)
+    var activeDragHours by remember { mutableStateOf<Float?>(null) }
+    var lastHapticStep by remember { mutableIntStateOf((authoritativeHours * 2f).roundToInt()) }
+    val displayHours = activeDragHours ?: authoritativeHours
 
-    DisposableEffect(Unit) {
-        onDispose {
-            if (hasUnpersistedDrag) {
-                val snapped = ((sliderValue * 2f).roundToInt() / 2f).coerceIn(1f, maxHours)
-                onDailyHoursChange(snapped, true)
-            }
-        }
-    }
-
-    val formattedHours = remember(sliderValue, strings) {
-        val snapped = (sliderValue * 2f).roundToInt() / 2f
+    val formattedHours = remember(displayHours, strings) {
+        val snapped = (displayHours * 2f).roundToInt() / 2f
         val num = if (snapped % 1f == 0f) "${snapped.toInt()}" else "$snapped"
         "$num${strings.commonHourShort}"
     }
@@ -555,13 +546,13 @@ private fun PlannerSettingsCard(
                         .background(colors.pillBg)
                         .border(1.dp, colors.cardBorder, CircleShape)
                         .clickable {
-                            val next = ((sliderValue - 0.5f) * 2f).roundToInt() / 2f
+                            val base = activeDragHours ?: authoritativeHours
+                            val next = ((base - 0.5f) * 2f).roundToInt() / 2f
                             val clamped = next.coerceIn(1f, maxHours)
-                            if (clamped != sliderValue) {
+                            if (clamped != authoritativeHours) {
                                 haptics.tick()
-                                sliderValue = clamped
+                                activeDragHours = null
                                 lastHapticStep = (clamped * 2f).roundToInt()
-                                hasUnpersistedDrag = false
                                 onDailyHoursChange(clamped, true)
                             }
                         },
@@ -596,13 +587,13 @@ private fun PlannerSettingsCard(
                         .background(colors.pillBg)
                         .border(1.dp, colors.cardBorder, CircleShape)
                         .clickable {
-                            val next = ((sliderValue + 0.5f) * 2f).roundToInt() / 2f
+                            val base = activeDragHours ?: authoritativeHours
+                            val next = ((base + 0.5f) * 2f).roundToInt() / 2f
                             val clamped = next.coerceIn(1f, maxHours)
-                            if (clamped != sliderValue) {
+                            if (clamped != authoritativeHours) {
                                 haptics.tick()
-                                sliderValue = clamped
+                                activeDragHours = null
                                 lastHapticStep = (clamped * 2f).roundToInt()
-                                hasUnpersistedDrag = false
                                 onDailyHoursChange(clamped, true)
                             }
                         },
@@ -620,20 +611,21 @@ private fun PlannerSettingsCard(
 
         Spacer(modifier = Modifier.height(6.dp))
         Slider(
-            value = sliderValue,
+            value = displayHours,
             onValueChange = { raw ->
-                sliderValue = raw
-                hasUnpersistedDrag = true
+                activeDragHours = raw
                 val step = (raw * 2f).roundToInt()
                 if (step != lastHapticStep) {
                     lastHapticStep = step
                     haptics.tick()
-                    onDailyHoursChange(step / 2f, false)
+                    onDailyHoursChange(step / 2f, true)
                 }
             },
             onValueChangeFinished = {
-                val snapped = ((sliderValue * 2f).roundToInt() / 2f).coerceIn(1f, maxHours)
-                hasUnpersistedDrag = false
+                val snapped = (((activeDragHours ?: authoritativeHours) * 2f).roundToInt() / 2f)
+                    .coerceIn(1f, maxHours)
+                activeDragHours = null
+                lastHapticStep = (snapped * 2f).roundToInt()
                 onDailyHoursChange(snapped, true)
             },
             valueRange = 1f..maxHours,

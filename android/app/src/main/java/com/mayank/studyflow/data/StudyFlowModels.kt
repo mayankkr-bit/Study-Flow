@@ -748,7 +748,7 @@ data class StudyFlowUiState(
     val streakDays: Int = 0,
     val lifetimeXp: Int = 0,
     val dailyXp: Int = 0,
-    val dailyXpCap: Int = 360,
+    val dailyXpCap: Int = 240,
     val dailyBonusXp: Int = 0,
     val dailyBonusXpCap: Int = 100,
     val spendableXp: Int = 0,
@@ -850,6 +850,15 @@ data class StudyFlowUiState(
             val hours = safe / 60
             val mins = safe % 60
             return if (mins == 0) "${hours}h" else "${hours}h ${mins}m"
+        }
+
+        fun formatHoursCompact(minutes: Int): String {
+            val safe = minutes.coerceAtLeast(0)
+            return when {
+                safe % 60 == 0 -> "${safe / 60}h"
+                safe % 30 == 0 -> "${safe / 60}.5h"
+                else -> formatMinutesCompact(safe)
+            }
         }
     }
 }
