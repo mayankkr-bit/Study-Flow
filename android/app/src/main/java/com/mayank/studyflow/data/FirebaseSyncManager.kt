@@ -1108,8 +1108,8 @@ class FirebaseSyncManager(context: Context) {
                     (primarySnap?.getLong("streak") ?: 0L).toInt().coerceAtLeast(0)
                 ),
                 bestStreak = maxOf(
-                    (userSnap?.getLong("bestStreak") ?: 0L).toInt().coerceAtLeast(0),
-                    (primarySnap?.getLong("bestStreak") ?: 0L).toInt().coerceAtLeast(0)
+                    (userSnap?.getLong("bestStreak") ?: userSnap?.getLong("longestStreak") ?: 0L).toInt().coerceAtLeast(0),
+                    (primarySnap?.getLong("bestStreak") ?: primarySnap?.getLong("longestStreak") ?: 0L).toInt().coerceAtLeast(0)
                 ),
                 streakShields = resolvedShields,
                 recoveryBalanceMinutes = maxOf(
@@ -1160,7 +1160,7 @@ class FirebaseSyncManager(context: Context) {
         val xp = root.optInt("xp", root.optInt("lifetimeXp", 0)).coerceAtLeast(0)
         val coins = root.optInt("xpBalance", root.optInt("spendableXp", xp)).coerceAtLeast(0)
         val streak = root.optInt("streak", root.optInt("streakDays", 0)).coerceAtLeast(0)
-        val bestStreak = root.optInt("bestStreak", streak).coerceAtLeast(streak)
+        val bestStreak = root.optInt("longestStreak", root.optInt("bestStreak", streak)).coerceAtLeast(streak)
         val shields = root.optInt("streakFreezes", 0).coerceIn(0, 2)
         val recoveryMins = pObj.optInt("recoveryBalanceMinutes", 0).coerceIn(0, 600)
         val comebackCount = pObj.optInt("comebackBadgeEarnedCount", 0).coerceAtLeast(0)
@@ -1238,7 +1238,7 @@ class FirebaseSyncManager(context: Context) {
             "xp" to state.lifetimeXp.coerceAtLeast(0),
             "coins" to state.spendableXp.coerceAtLeast(0),
             "streak" to state.streakDays.coerceAtLeast(0),
-            "bestStreak" to state.insights.bestStreak.coerceAtLeast(state.streakDays),
+            "bestStreak" to state.insights.longestStreakDays.coerceAtLeast(state.streakDays),
             "streakShields" to state.insights.streakFreezes.coerceIn(0, 2),
             "streakFreezes" to state.insights.streakFreezes.coerceIn(0, 2),
             "recoveryBalance" to p.recoveryBalanceMinutes.coerceIn(0, 600),

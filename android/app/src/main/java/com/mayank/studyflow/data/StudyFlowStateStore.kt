@@ -5082,7 +5082,7 @@ class StudyFlowStateStore(context: Context) {
             beforeState.spendableXp
         }
         val nextStreak = maxOf(beforeState.streakDays, profile.streak.coerceAtLeast(0))
-        val nextBestStreak = maxOf(beforeState.insights.bestStreak, profile.bestStreak.coerceAtLeast(0), nextStreak)
+        val nextBestStreak = maxOf(beforeState.insights.longestStreakDays, profile.bestStreak.coerceAtLeast(0), nextStreak)
         val nextShields = profile.streakShields?.let {
             maxOf(beforeState.insights.streakFreezes, it).coerceIn(0, MAX_STREAK_SHIELDS)
         } ?: beforeState.insights.streakFreezes
@@ -5093,7 +5093,7 @@ class StudyFlowStateStore(context: Context) {
             nextLifetimeXp != beforeState.lifetimeXp ||
             nextSpendableXp != beforeState.spendableXp ||
             nextStreak != beforeState.streakDays ||
-            nextBestStreak != beforeState.insights.bestStreak ||
+            nextBestStreak != beforeState.insights.longestStreakDays ||
             nextShields != beforeState.insights.streakFreezes ||
             nextRecoveryMins != cur.recoveryBalanceMinutes ||
             nextComebackCount != cur.comebackBadgeEarnedCount
@@ -5114,7 +5114,7 @@ class StudyFlowStateStore(context: Context) {
                         dailyGoalMinutes = effectiveGoalMins,
                         dailyXpCap = XpCalculator.dailyXpCapForGoal(effectiveGoalMins),
                         insights = st.insights.copy(
-                            bestStreak = maxOf(st.insights.bestStreak, nextBestStreak),
+                            longestStreakDays = maxOf(st.insights.longestStreakDays, nextBestStreak),
                             streakFreezes = maxOf(st.insights.streakFreezes, nextShields).coerceIn(0, MAX_STREAK_SHIELDS)
                         ),
                         planner = if (shouldApplyRemoteGoal) {
@@ -5135,8 +5135,7 @@ class StudyFlowStateStore(context: Context) {
                             gender = nextGender,
                             studyTrack = nextTrack,
                             profileCompleted = stP.profileCompleted || profile.profileCompleted || nextUser.isNotBlank(),
-                            proUnlocked = stP.proUnlocked || mergedPro,
-                            allLooksUnlocked = stP.allLooksUnlocked || mergedAllLooks,
+                            allLooksUnlocked = stP.allLooksUnlocked || mergedPro || mergedAllLooks,
                             unlockedLooks = stP.unlockedLooks + mergedLooks,
                             unlockedPalettes = stP.unlockedPalettes + mergedPalettes,
                             unlockedAccents = stP.unlockedAccents + mergedAccents,
@@ -5161,7 +5160,9 @@ class StudyFlowStateStore(context: Context) {
                     json.put("xp", maxOf(json.optInt("xp", 0), st.lifetimeXp))
                     json.put("xpBalance", if (shouldRestoreCoins) maxOf(json.optInt("xpBalance", 0), st.spendableXp) else st.spendableXp)
                     json.put("streak", maxOf(json.optInt("streak", 0), st.streakDays))
-                    json.put("bestStreak", maxOf(json.optInt("bestStreak", 0), st.insights.bestStreak))
+                    val mergedLongest = maxOf(json.optInt("longestStreak", 0), json.optInt("bestStreak", 0), st.insights.longestStreakDays)
+                    json.put("longestStreak", mergedLongest)
+                    json.put("bestStreak", mergedLongest)
                     json.put("streakFreezes", maxOf(json.optInt("streakFreezes", 0), st.insights.streakFreezes).coerceIn(0, MAX_STREAK_SHIELDS))
                     writePersonalization(json, st.personalization)
                 }
