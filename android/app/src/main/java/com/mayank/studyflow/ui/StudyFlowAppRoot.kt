@@ -160,6 +160,8 @@ import kotlin.math.roundToInt
 fun StudyFlowAppRoot(
     state: StudyFlowUiState,
     showSplash: Boolean,
+    isAuthReady: Boolean = true,
+    canDismissSplash: Boolean = true,
     onSplashFinished: () -> Unit,
     onSelectTab: (StudyTab) -> Unit,
     onToggleAlerts: () -> Unit,
@@ -482,26 +484,32 @@ fun StudyFlowAppRoot(
         }
         val activeSubjectColor = activeSubject?.let { Color(it.colorHex) }
         val showLanguagePicker = !showSplash &&
+            isAuthReady &&
             !state.personalization.hasSelectedLanguage &&
             !state.timer.isRunning &&
             !state.timer.isFullscreen
         val showProfileSetup = !showSplash &&
+            isAuthReady &&
             !showLanguagePicker &&
             state.cloudAccount.isSignedIn &&
             !state.personalization.profileCompleted &&
             !state.timer.isRunning &&
             !state.timer.isFullscreen
+        val needsSignIn = isAuthReady &&
+            !state.cloudAccount.isSignedIn &&
+            state.personalization.guestId.isBlank()
         val showGuide = !state.timer.isRunning &&
             !state.timer.isFullscreen &&
             !showLanguagePicker &&
             !showProfileSetup &&
-            (guideOpen || (!showSplash && !state.personalization.hasSeenOnboarding))
+            (guideOpen || (!showSplash && isAuthReady && (needsSignIn || !state.personalization.hasSeenOnboarding)))
         val showTour = !state.timer.isRunning &&
             !state.timer.isFullscreen &&
             !showLanguagePicker &&
             !showProfileSetup &&
             (replayTourOpen || (
                 !showSplash &&
+                    isAuthReady &&
                     !showGuide &&
                     state.personalization.hasSeenOnboarding &&
                     !state.personalization.tourCompleted
@@ -509,6 +517,7 @@ fun StudyFlowAppRoot(
         val showPermissionsSetup = !state.timer.isRunning &&
             !state.timer.isFullscreen &&
             !showSplash &&
+            isAuthReady &&
             !showProfileSetup &&
             !showGuide &&
             !showTour &&
@@ -583,10 +592,12 @@ fun StudyFlowAppRoot(
                 state.activeTab != StudyTab.TIMER
         ) {
             when {
-                showSplash -> onSplashFinished()
+                showSplash -> if (canDismissSplash) onSplashFinished()
                 showGuide -> {
-                    guideOpen = false
-                    onMarkOnboardingSeen()
+                    if (guideOpen || !needsSignIn) {
+                        guideOpen = false
+                        onMarkOnboardingSeen()
+                    }
                 }
                 showTour -> {
                     replayTourOpen = false
@@ -2155,9 +2166,10 @@ fun StudyFlowAppRoot(
                 )
             }
 
-            // Full-screen pure Compose Canvas theme-aware splash (~2.6s)
+            // Full-screen pure Compose Canvas theme-aware splash (waits until Firebase Auth finishes restoring)
             SplashScreen(
                 visible = showSplash,
+                canDismiss = canDismissSplash,
                 onFinished = onSplashFinished
             )
 

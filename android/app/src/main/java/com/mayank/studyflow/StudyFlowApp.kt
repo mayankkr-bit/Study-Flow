@@ -26,11 +26,15 @@ class StudyFlowApp : Application() {
 
     private fun configureFirebaseAsync() {
         val appContext = applicationContext
+        try {
+            if (FirebaseApp.getApps(appContext).isEmpty()) {
+                FirebaseApp.initializeApp(appContext)
+            }
+        } catch (_: Throwable) {
+            // Stay safely in offline mode if google-services.json is missing
+        }
         startupExecutor.execute {
             try {
-                if (FirebaseApp.getApps(appContext).isEmpty()) {
-                    FirebaseApp.initializeApp(appContext)
-                }
                 if (FirebaseApp.getApps(appContext).isNotEmpty()) {
                     val settings = FirebaseFirestoreSettings.Builder()
                         .setLocalCacheSettings(PersistentCacheSettings.newBuilder().build())
@@ -43,7 +47,7 @@ class StudyFlowApp : Application() {
                     }
                 }
             } catch (_: Throwable) {
-                // Stay safely in offline mode if google-services.json is missing or Firestore already started
+                // Ignore if Firestore was already configured
             }
         }
     }

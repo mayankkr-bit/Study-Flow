@@ -23,27 +23,58 @@ object AmbientCompanionsEngine {
         val hueIndex: Int
     )
 
-    private val POOL: List<CompanionBlueprint> = listOf(
-        CompanionBlueprint("lofi_desk", "Lofi Desk", "lofi_desk", 50, 10, 300, 18, 0),
-        CompanionBlueprint("pomodoro_bot", "Pomodoro Bot", "pomodoro_bot", 25, 5, 240, 24, 1),
-        CompanionBlueprint("deep_work", "Deep Work Partner", "deep_work", 60, 12, 360, 31, 2),
-        CompanionBlueprint("midnight_owl", "Midnight Owl", "midnight_owl", 45, 10, 270, 14, 3),
-        CompanionBlueprint("quiet_scholar", "Quiet Scholar", "quiet_scholar", 50, 10, 320, 42, 4),
-        CompanionBlueprint("focus_metronome", "Focus Metronome", "metronome", 30, 5, 250, 19, 5),
-        CompanionBlueprint("ink_paper", "Ink & Paper", "ink_paper", 40, 8, 280, 11, 6),
-        CompanionBlueprint("dawn_reader", "Dawn Reader", "dawn_reader", 45, 9, 300, 27, 7),
-        CompanionBlueprint("calm_synth", "Calm Synth", "calm_synth", 35, 7, 240, 16, 0),
-        CompanionBlueprint("desk_lamp", "Desk Lamp", "desk_lamp", 50, 10, 300, 22, 1),
-        CompanionBlueprint("page_turner", "Page Turner", "page_turner", 25, 5, 210, 9, 2),
-        CompanionBlueprint("study_tide", "Study Tide", "study_tide", 55, 10, 330, 29, 3),
-        CompanionBlueprint("north_star", "North Star", "north_star", 45, 10, 290, 36, 4),
-        CompanionBlueprint("cedar_desk", "Cedar Desk", "cedar_desk", 40, 10, 260, 15, 5),
-        CompanionBlueprint("amber_timer", "Amber Timer", "amber_timer", 30, 6, 240, 21, 6),
-        CompanionBlueprint("cloud_notes", "Cloud Notes", "cloud_notes", 50, 10, 310, 13, 7)
+    private val GLOBAL_POOL: List<CompanionBlueprint> = listOf(
+        CompanionBlueprint("aarav_sharma", "Aarav Sharma", "aarav_s", 50, 10, 300, 18, 0),
+        CompanionBlueprint("ananya_verma", "Ananya Verma", "ananya_v", 45, 9, 280, 24, 1),
+        CompanionBlueprint("rohan_kulkarni", "Rohan Kulkarni", "rohan_k", 60, 12, 360, 31, 2),
+        CompanionBlueprint("diya_patel", "Diya Patel", "diya_p", 40, 8, 270, 14, 3),
+        CompanionBlueprint("kabir_mehta", "Kabir Mehta", "kabir_m", 50, 10, 320, 42, 4),
+        CompanionBlueprint("haruto_sato", "Haruto Sato", "haruto_s", 30, 5, 250, 19, 5),
+        CompanionBlueprint("minji_kim", "Min-ji Kim", "minji_k", 45, 9, 290, 11, 6),
+        CompanionBlueprint("yuki_tanaka", "Yuki Tanaka", "yuki_t", 45, 9, 300, 27, 7),
+        CompanionBlueprint("wei_chen", "Wei Chen", "wei_c", 35, 7, 240, 16, 0),
+        CompanionBlueprint("lucas_meyer", "Lucas Meyer", "lucas_m", 50, 10, 300, 22, 1),
+        CompanionBlueprint("sofia_rossi", "Sofia Rossi", "sofia_r", 25, 5, 210, 9, 2),
+        CompanionBlueprint("ethan_brooks", "Ethan Brooks", "ethan_b", 55, 10, 330, 29, 3),
+        CompanionBlueprint("maya_lin", "Maya Lin", "maya_l", 45, 10, 290, 36, 4),
+        CompanionBlueprint("liam_carter", "Liam Carter", "liam_c", 40, 10, 260, 15, 5),
+        CompanionBlueprint("mateo_silva", "Mateo Silva", "mateo_s", 30, 6, 240, 21, 6),
+        CompanionBlueprint("chloe_dubois", "Chloe Dubois", "chloe_d", 50, 10, 310, 13, 7),
+        CompanionBlueprint("noah_patel", "Noah Patel", "noah_p", 45, 10, 295, 20, 0)
+    )
+
+    private val INDIA_EXAM_POOL: List<CompanionBlueprint> = listOf(
+        CompanionBlueprint("aditya_verma", "Aditya Verma", "aditya_v", 50, 10, 340, 26, 0),
+        CompanionBlueprint("priya_nair", "Priya Nair", "priya_n", 45, 9, 310, 19, 1),
+        CompanionBlueprint("siddharth_gupta", "Siddharth Gupta", "siddharth_g", 60, 12, 360, 33, 2),
+        CompanionBlueprint("kavya_iyer", "Kavya Iyer", "kavya_i", 50, 10, 320, 28, 3),
+        CompanionBlueprint("ishaan_mishra", "Ishaan Mishra", "ishaan_m", 45, 9, 300, 17, 4),
+        CompanionBlueprint("sneha_reddy", "Sneha Reddy", "sneha_r", 55, 10, 330, 22, 5),
+        CompanionBlueprint("vikram_singh", "Vikram Singh", "vikram_s", 40, 8, 290, 15, 6),
+        CompanionBlueprint("tanvi_joshi", "Tanvi Joshi", "tanvi_j", 50, 10, 315, 31, 7),
+        CompanionBlueprint("rahul_yadav", "Rahul Yadav", "rahul_y", 35, 7, 270, 12, 0),
+        CompanionBlueprint("meera_joshi", "Meera Joshi", "meera_j", 45, 9, 305, 24, 1),
+        CompanionBlueprint("arjun_nair", "Arjun Nair", "arjun_n", 60, 12, 350, 29, 2),
+        CompanionBlueprint("riya_chatterjee", "Riya Chatterjee", "riya_c", 45, 10, 295, 16, 3),
+        CompanionBlueprint("noah_patel_nri", "Noah Patel", "noah_p", 40, 8, 280, 18, 4),
+        CompanionBlueprint("maya_lin_intl", "Maya Lin", "maya_l", 50, 10, 310, 21, 5)
     )
 
     private const val MS_PER_MINUTE = 60_000L
     private const val MS_PER_DAY = 86_400_000L
+
+    private fun isIndiaExamRoom(
+        roomId: String,
+        roomTag: String = "",
+        roomName: String = ""
+    ): Boolean {
+        val combined = "$roomId $roomTag $roomName".uppercase()
+        return combined.contains("JEE") ||
+            combined.contains("NEET") ||
+            combined.contains("AIIMS") ||
+            combined.contains("UPSC") ||
+            combined.contains("GATE")
+    }
 
     /**
      * FNV-1a + SplitMix64 avalanche hash so `(roomId, companionId, dayIndex)` yields
@@ -87,13 +118,17 @@ object AmbientCompanionsEngine {
 
     /**
      * Computes deterministic companions for a room at the given UTC epoch millisecond.
+     * Global Focus Hall and general public rooms use a balanced global mix of human names;
+     * JEE / NEET exam prep rooms use primarily Indian names with at most 1–2 international/NRI names.
      */
     fun companionsForRoom(
         roomId: String,
         utcNowMs: Long,
         isGlobalHall: Boolean,
         enabled: Boolean,
-        maxCapacity: Int = 250
+        maxCapacity: Int = 250,
+        roomTag: String = "",
+        roomName: String = ""
     ): List<StudyRoomMember> {
         if (!enabled) return emptyList()
         val normalizedRoom = roomId.trim().uppercase().ifBlank { CuratedFocusRooms.GLOBAL_HALL_CODE }
@@ -105,8 +140,11 @@ object AmbientCompanionsEngine {
         val utcMinuteOfDay = (utcMsOfDay / MS_PER_MINUTE).toInt()
         val dayFraction = (utcMsOfDay.toDouble() / MS_PER_DAY.toDouble()).toFloat().coerceIn(0f, 1f)
 
+        val useIndiaExamPool = !isGlobalHall && isIndiaExamRoom(normalizedRoom, roomTag, roomName)
+        val sourcePool = if (useIndiaExamPool) INDIA_EXAM_POOL else GLOBAL_POOL
+
         // Deterministically pick `count` distinct blueprints ordered by room seed.
-        val picked = POOL.sortedBy { bp ->
+        val picked = sourcePool.sortedBy { bp ->
             stableHash("pick:$normalizedRoom:${bp.id}")
         }.take(count)
 
@@ -194,7 +232,9 @@ object AmbientCompanionsEngine {
                 utcNowMs = utcNowMs,
                 isGlobalHall = room.isPinnedGlobal || room.code.equals(CuratedFocusRooms.GLOBAL_HALL_CODE, ignoreCase = true),
                 enabled = true,
-                maxCapacity = room.maxCapacity
+                maxCapacity = room.maxCapacity,
+                roomTag = room.subjectTag,
+                roomName = room.name
             )
         } else {
             emptyList()
@@ -214,9 +254,11 @@ object AmbientCompanionsEngine {
         utcNowMs: Long,
         isGlobalHall: Boolean,
         enabled: Boolean,
-        maxCapacity: Int = 250
+        maxCapacity: Int = 250,
+        roomTag: String = "",
+        roomName: String = ""
     ): Pair<Int, Int> {
-        val list = companionsForRoom(roomId, utcNowMs, isGlobalHall, enabled, maxCapacity)
+        val list = companionsForRoom(roomId, utcNowMs, isGlobalHall, enabled, maxCapacity, roomTag, roomName)
         return list.size to list.count { it.isStudying }
     }
 
@@ -235,7 +277,9 @@ object AmbientCompanionsEngine {
                 utcNowMs = utcNowMs,
                 isGlobalHall = spec.isPinnedGlobal,
                 enabled = true,
-                maxCapacity = spec.defaultCapacity
+                maxCapacity = spec.defaultCapacity,
+                roomTag = spec.tag,
+                roomName = spec.name
             ).second
         }
         return (realCloudCount.coerceAtLeast(0) + companionActive).coerceAtLeast(1)

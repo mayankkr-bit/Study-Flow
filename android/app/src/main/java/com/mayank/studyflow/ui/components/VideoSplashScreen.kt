@@ -59,14 +59,20 @@ import kotlin.math.sin
 @Composable
 fun SplashScreen(
     visible: Boolean,
+    canDismiss: Boolean = true,
     onFinished: () -> Unit
 ) {
+    var minDelayElapsed by remember { mutableStateOf(false) }
     var finishTriggered by remember { mutableStateOf(false) }
 
     LaunchedEffect(visible) {
-        if (!visible || finishTriggered) return@LaunchedEffect
-        delay(2550L)
-        if (!finishTriggered) {
+        if (!visible) return@LaunchedEffect
+        delay(1850L)
+        minDelayElapsed = true
+    }
+
+    LaunchedEffect(visible, minDelayElapsed, canDismiss) {
+        if (visible && minDelayElapsed && canDismiss && !finishTriggered) {
             finishTriggered = true
             onFinished()
         }

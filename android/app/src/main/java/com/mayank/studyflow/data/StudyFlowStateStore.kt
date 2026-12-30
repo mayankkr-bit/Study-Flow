@@ -4577,6 +4577,48 @@ class StudyFlowStateStore(context: Context) {
         markOnboardingSeen()
     }
 
+    /**
+     * Marks an explicit user choice to use StudyFlow offline as a Guest (triggered ONLY when
+     * the user taps "Continue as Guest"). Never calls Firebase anonymous sign-in.
+     */
+    fun startExplicitGuestSession(dailyHours: Int, focusTags: List<String>) {
+        val currentGuestId = _uiState.value.personalization.guestId
+        val nextGuestId = currentGuestId.ifBlank { generateGuestId() }
+        updateStateAndPersist(
+            transform = { st ->
+                st.copy(
+                    personalization = st.personalization.copy(
+                        guestId = nextGuestId,
+                        hasSeenOnboarding = true
+                    )
+                )
+            },
+            persist = { json, st -> writePersonalization(json, st.personalization) }
+        )
+        completeOnboardingSetup(dailyHours, focusTags)
+    }
+
+    /**
+     * Clears local session and account cache on Sign Out while keeping the saved language choice.
+     * Leaves guestId blank and hasSeenOnboarding = false so reopening while signed out cleanly
+     * displays Google Sign-In, Email Sign-In, and Continue as Guest options.
+     */
+    fun resetForSignOut(keepLanguage: Boolean = true) {
+        val prevLang = if (keepLanguage) {
+            getSavedLanguageCodeFlag() ?: _uiState.value.personalization.languageCode.ifBlank { "en" }
+        } else {
+            "en"
+        }
+        if (keepLanguage) {
+            persistLanguageSelectionFlag(prevLang, completed = true)
+        }
+        resetToFreshGuestState(
+            keepLanguageAndOnboarding = keepLanguage,
+            assignGuestId = false,
+            markOnboardingSeenOnReset = false
+        )
+    }
+
     private fun generateGuestId(): String =
         "guest_${UUID.randomUUID().toString().replace("-", "").take(16)}"
 
@@ -4585,7 +4627,11 @@ class StudyFlowStateStore(context: Context) {
      * (0 XP, 0 study time, empty tasks/exams/subjects, default theme + 2 free basic sounds/chimes, fresh guestId).
      * Does NOT trigger cloud upload callbacks.
      */
-    fun resetToFreshGuestState(keepLanguageAndOnboarding: Boolean = true): String {
+    fun resetToFreshGuestState(
+        keepLanguageAndOnboarding: Boolean = true,
+        assignGuestId: Boolean = true,
+        markOnboardingSeenOnReset: Boolean = keepLanguageAndOnboarding
+    ): String {
         val prevLang = if (keepLanguageAndOnboarding) {
             getSavedLanguageCodeFlag() ?: _uiState.value.personalization.languageCode.ifBlank { "en" }
         } else {
@@ -4596,7 +4642,7 @@ class StudyFlowStateStore(context: Context) {
             persistLanguageSelectionFlag(prevLang, completed = true)
         }
         val notifPrompted = try { prefs.getBoolean("sf_notif_prompted", false) } catch (_: Throwable) { false }
-        val freshGuestId = generateGuestId()
+        val freshGuestId = if (assignGuestId) generateGuestId() else ""
         suppressAutoSync = true
         try {
             timerAnchorElapsedMs = 0L
@@ -4628,9 +4674,9 @@ class StudyFlowStateStore(context: Context) {
                 unlockedBuddyDesigns = setOf("classic_bot"),
                 equippedSkinId = "classic",
                 buddyDesignId = "classic_bot",
-                hasSeenOnboarding = keepLanguageAndOnboarding,
-                tourCompleted = keepLanguageAndOnboarding,
-                permissionsSetupSeen = keepLanguageAndOnboarding,
+                hasSeenOnboarding = markOnboardingSeenOnReset,
+                tourCompleted = markOnboardingSeenOnReset,
+                permissionsSetupSeen = markOnboardingSeenOnReset,
                 hasSelectedLanguage = keepLangFlag,
                 guestId = freshGuestId
             )
@@ -4978,12 +5024,11 @@ class StudyFlowStateStore(context: Context) {
                     pObj.put("unlockedPromoBadges", setToJsonArray(readStringSet(pObj, "unlockedPromoBadges") + localP.unlockedPromoBadges))
                 }
                 pObj.put("guestId", "")
-                if (hasCompletedLanguageSelectionFlag()) {
-                    pObj.put("hasSelectedLanguage", true)
-                    val savedLang = getSavedLanguageCodeFlag()
-                    if (!savedLang.isNullOrBlank() && pObj.optString("languageCode", "").isBlank()) {
-                        pObj.put("languageCode", savedLang)
-                    }
+                pObj.put("hasSeenOnboarding", true)
+                pObj.put("hasSelectedLanguage", true)
+                val savedLang = getSavedLanguageCodeFlag()
+                if (!savedLang.isNullOrBlank() && pObj.optString("languageCode", "").isBlank()) {
+                    pObj.put("languageCode", savedLang)
                 }
                 mergedRoot.put("personalization", pObj)
 

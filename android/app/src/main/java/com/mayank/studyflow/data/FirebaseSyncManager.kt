@@ -144,6 +144,9 @@ class FirebaseSyncManager(context: Context) {
     private val _accountState = MutableStateFlow(readInitialAccountState())
     val accountState: StateFlow<CloudAccountState> = _accountState.asStateFlow()
 
+    private val _isAuthReady = MutableStateFlow(false)
+    val isAuthReady: StateFlow<Boolean> = _isAuthReady.asStateFlow()
+
     @Volatile
     private var offlineCacheConfigured = false
 
@@ -154,7 +157,20 @@ class FirebaseSyncManager(context: Context) {
     }
 
     private fun attachAuthStateListenerSafely() {
-        if (!hasFirebaseApp() || authStateListener != null) return
+        try {
+            if (FirebaseApp.getApps(appContext).isEmpty()) {
+                FirebaseApp.initializeApp(appContext)
+            }
+        } catch (_: Throwable) {
+        }
+        if (!hasFirebaseApp()) {
+            _isAuthReady.value = true
+            return
+        }
+        if (authStateListener != null) {
+            _isAuthReady.value = true
+            return
+        }
         try {
             val listener = FirebaseAuth.AuthStateListener { auth ->
                 val user = auth.currentUser
@@ -162,15 +178,15 @@ class FirebaseSyncManager(context: Context) {
                     if (getLastSignedInUid().isNullOrBlank()) {
                         setActiveAccountUid(user.uid)
                     }
-                    refreshSessionState()
-                } else {
-                    refreshSessionState()
                 }
+                refreshSessionState()
+                _isAuthReady.value = true
             }
             authStateListener = listener
             FirebaseAuth.getInstance().addAuthStateListener(listener)
         } catch (_: Throwable) {
             authStateListener = null
+            _isAuthReady.value = true
         }
     }
 
@@ -433,7 +449,7 @@ class FirebaseSyncManager(context: Context) {
             } else {
                 CloudSyncStatus.IDLE
             }
-            userToAccountState(
+            val next = userToAccountState(
                 user = user,
                 isConfigured = true,
                 lastSyncedAtMs = lastSynced,
@@ -441,6 +457,7 @@ class FirebaseSyncManager(context: Context) {
                 syncStatus = keepStatus,
                 statusMessage = if (prev.uid == user?.uid) prev.statusMessage else null
             )
+            if (next == prev) prev else next
         }
     }
 
@@ -899,8 +916,13 @@ class FirebaseSyncManager(context: Context) {
 
     /**
      * Pulls the cloud snapshot strictly from `users/{uid}/studyflow/state`.
+     * Tries `Source.SERVER` first when online and gracefully falls back to `Source.CACHE`
+     * if the server request fails (e.g., flaky Wi-Fi or captive portal).
      */
-    suspend fun pullState(expectedUid: String? = null): Result<RemoteSyncPayload?> {
+    suspend fun pullState(
+        expectedUid: String? = null,
+        silent: Boolean = false
+    ): Result<RemoteSyncPayload?> {
         if (!isFirebaseConfigured()) {
             return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
         }
@@ -913,14 +935,16 @@ class FirebaseSyncManager(context: Context) {
         val db = firestoreDb()
             ?: return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
 
-        _accountState.update {
-            if (it.uid == targetUid) {
-                it.copy(
-                    isBusy = true,
-                    syncStatus = CloudSyncStatus.SYNCING,
-                    statusMessage = null
-                )
-            } else it
+        if (!silent) {
+            _accountState.update {
+                if (it.uid == targetUid) {
+                    it.copy(
+                        isBusy = true,
+                        syncStatus = CloudSyncStatus.SYNCING,
+                        statusMessage = null
+                    )
+                } else it
+            }
         }
 
         return try {
@@ -930,9 +954,16 @@ class FirebaseSyncManager(context: Context) {
                 .collection("studyflow")
                 .document("state")
 
-            val source = if (isOnline()) Source.SERVER else Source.CACHE
             val snapshot = withContext(Dispatchers.IO) {
-                docRef.get(source).awaitTask()
+                if (isOnline()) {
+                    try {
+                        docRef.get(Source.SERVER).awaitTask()
+                    } catch (_: Throwable) {
+                        docRef.get(Source.CACHE).awaitTask()
+                    }
+                } else {
+                    docRef.get(Source.CACHE).awaitTask()
+                }
             }
             if (currentUid() != targetUid) {
                 return Result.failure(CancellationException("Account changed during cloud pull."))
@@ -943,7 +974,7 @@ class FirebaseSyncManager(context: Context) {
                 _accountState.update {
                     if (it.uid == targetUid) {
                         it.copy(
-                            isBusy = false,
+                            isBusy = if (silent) it.isBusy else false,
                             syncStatus = if (fromCache && !isOnline()) CloudSyncStatus.OFFLINE_QUEUED else CloudSyncStatus.UP_TO_DATE
                         )
                     } else it
@@ -960,7 +991,7 @@ class FirebaseSyncManager(context: Context) {
             _accountState.update {
                 if (it.uid == targetUid) {
                     it.copy(
-                        isBusy = false,
+                        isBusy = if (silent) it.isBusy else false,
                         lastSyncedAtMs = if (updatedAtMs > 0L) updatedAtMs else it.lastSyncedAtMs,
                         syncStatus = if (fromCache && !isOnline()) CloudSyncStatus.OFFLINE_QUEUED else CloudSyncStatus.UP_TO_DATE
                     )
@@ -982,7 +1013,7 @@ class FirebaseSyncManager(context: Context) {
                 _accountState.update {
                     if (it.uid == targetUid) {
                         it.copy(
-                            isBusy = false,
+                            isBusy = if (silent) it.isBusy else false,
                             syncStatus = if (offlineNow) CloudSyncStatus.OFFLINE_QUEUED else CloudSyncStatus.ERROR
                         )
                     } else it
@@ -995,6 +1026,8 @@ class FirebaseSyncManager(context: Context) {
     /**
      * Fetches the user's cloud profile and permanent entitlements by merging both
      * `users/{uid}` and `users/{uid}/studyflow/profile`.
+     * Properly returns `Result.failure` when reads fail so callers never mistake a network error
+     * for a missing cloud document.
      */
     suspend fun pullProfile(expectedUid: String? = null): Result<RemoteProfilePayload?> {
         if (!isFirebaseConfigured()) {
@@ -1012,18 +1045,54 @@ class FirebaseSyncManager(context: Context) {
         return try {
             val userRef = db.collection("users").document(targetUid)
             val primaryRef = userRef.collection("studyflow").document("profile")
-            val source = if (isOnline()) Source.SERVER else Source.CACHE
-            val (userSnap, primarySnap) = withContext(Dispatchers.IO) {
-                val uSnap = runCatching { userRef.get(source).awaitTask() }.getOrNull()
-                val pSnap = runCatching { primaryRef.get(source).awaitTask() }.getOrNull()
-                uSnap to pSnap
+            val onlineNow = isOnline()
+            val (uRes, pRes) = withContext(Dispatchers.IO) {
+                val uAttempt = runCatching {
+                    if (onlineNow) {
+                        try {
+                            userRef.get(Source.SERVER).awaitTask()
+                        } catch (_: Throwable) {
+                            userRef.get(Source.CACHE).awaitTask()
+                        }
+                    } else {
+                        userRef.get(Source.CACHE).awaitTask()
+                    }
+                }
+                val pAttempt = runCatching {
+                    if (onlineNow) {
+                        try {
+                            primaryRef.get(Source.SERVER).awaitTask()
+                        } catch (_: Throwable) {
+                            primaryRef.get(Source.CACHE).awaitTask()
+                        }
+                    } else {
+                        primaryRef.get(Source.CACHE).awaitTask()
+                    }
+                }
+                uAttempt to pAttempt
             }
             if (currentUid() != targetUid) {
                 return Result.failure(CancellationException("Account changed during profile pull."))
             }
+            if (uRes.isFailure && pRes.isFailure) {
+                return Result.failure(
+                    uRes.exceptionOrNull()
+                        ?: pRes.exceptionOrNull()
+                        ?: IllegalStateException("Could not load cloud profile.")
+                )
+            }
+            val userSnap = uRes.getOrNull()
+            val primarySnap = pRes.getOrNull()
             val hasUser = userSnap != null && userSnap.exists()
             val hasPrimary = primarySnap != null && primarySnap.exists()
             if (!hasUser && !hasPrimary) {
+                if (uRes.isFailure || pRes.isFailure) {
+                    return Result.failure(
+                        uRes.exceptionOrNull()
+                            ?: pRes.exceptionOrNull()
+                            ?: IllegalStateException("Partial cloud profile read failure.")
+                    )
+                }
                 return Result.success(null)
             }
 

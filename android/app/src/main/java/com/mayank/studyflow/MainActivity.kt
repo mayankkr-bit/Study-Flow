@@ -55,6 +55,8 @@ import com.mayank.studyflow.widgets.StudyFlowWidgetUpdater
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -100,6 +102,8 @@ class MainActivity : ComponentActivity() {
     private var remoteAnnouncement by mutableStateOf<RemoteAnnouncement?>(null)
     private var pendingActionRoute by mutableStateOf<String?>(null)
     private var lastAnnouncementFetchMs: Long = 0L
+    private var lastOnStartSyncElapsedMs: Long = 0L
+    private var isInitialAuthRestoreRunning by mutableStateOf(false)
     private var floatingBuddyReceiverRegistered = false
     private val listenerLock = Any()
     @Volatile
@@ -429,7 +433,34 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val uiState by stateStore.uiState.collectAsStateWithLifecycle()
+            val isAuthReady by syncManager.isAuthReady.collectAsStateWithLifecycle()
             var showSplash by rememberSaveable { mutableStateOf(!stateStore.uiState.value.timer.isRunning) }
+            val canDismissSplash = isAuthReady && !isInitialAuthRestoreRunning
+
+            // If Firebase Auth restores an existing session on a fresh/empty local cache (e.g., reinstall),
+            // hold the splash briefly while hydrating the user's real Firestore data first.
+            LaunchedEffect(isAuthReady) {
+                if (!isAuthReady) return@LaunchedEffect
+                val uid = syncManager.currentUid() ?: return@LaunchedEffect
+                val snap = stateStore.uiState.value
+                val looksEmptyLocal = snap.lifetimeXp == 0 &&
+                    snap.todayMinutes == 0 &&
+                    snap.subjects.isEmpty() &&
+                    snap.personalization.username.isBlank() &&
+                    !syncManager.hasPendingChangesFor(uid)
+                if (looksEmptyLocal && syncManager.isOnline() && !authTransitionInProgress.get()) {
+                    isInitialAuthRestoreRunning = true
+                    val epoch = authEpoch.incrementAndGet()
+                    try {
+                        recoverCloudAccountAfterSignIn(expectedUid = uid, epoch = epoch)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Throwable) {
+                    } finally {
+                        isInitialAuthRestoreRunning = false
+                    }
+                }
+            }
 
             // Keep screen awake ONLY while the timer is actively running in Fullscreen Focus
             DisposableEffect(uiState.timer.isFullscreen, uiState.timer.isRunning) {
@@ -535,6 +566,8 @@ class MainActivity : ComponentActivity() {
             StudyFlowAppRoot(
                 state = uiState,
                 showSplash = showSplash,
+                isAuthReady = isAuthReady,
+                canDismissSplash = canDismissSplash,
                 onSplashFinished = { showSplash = false },
                 onSelectTab = { tab ->
                     val changed = tab != stateStore.uiState.value.activeTab
@@ -728,7 +761,11 @@ class MainActivity : ComponentActivity() {
                 onSignOut = { handleSignOut() },
                 onDeleteAccount = { handleDeleteAccount() },
                 onCompleteOnboardingSetup = { hours, tags ->
-                    stateStore.completeOnboardingSetup(hours, tags)
+                    if (syncManager.currentUid() != null) {
+                        stateStore.completeOnboardingSetup(hours, tags)
+                    } else {
+                        stateStore.startExplicitGuestSession(hours, tags)
+                    }
                 },
                 onMarkOnboardingSeen = { stateStore.markOnboardingSeen() },
                 onMarkTourCompleted = { stateStore.markTourCompleted() },
@@ -980,10 +1017,33 @@ class MainActivity : ComponentActivity() {
         authSyncMutex.withLock {
             if (authEpoch.get() != epoch || syncManager.currentUid() != expectedUid) return@withLock
 
-            // Only wipe leftover local data when switching away from a different account or an active guest session.
             val previousUid = syncManager.getLastSignedInUid()
             val hasGuestSession = stateStore.uiState.value.personalization.guestId.isNotBlank()
-            if ((previousUid != null && previousUid != expectedUid) || (previousUid == null && hasGuestSession)) {
+            val switchingFromDifferentAccount = previousUid != null && previousUid != expectedUid
+            val switchingFromGuest = previousUid == null && hasGuestSession
+
+            // 1. ALWAYS read Firestore FIRST before wiping or mutating any local data.
+            val (stateResult, profileResult) = coroutineScope {
+                val stateDeferred = async {
+                    withTimeoutOrNull(CLOUD_RESTORE_TIMEOUT_MS) {
+                        syncManager.pullState(expectedUid = expectedUid, silent = false)
+                    } ?: Result.failure(IllegalStateException("Cloud state sync timed out; keeping local cache."))
+                }
+                val profileDeferred = async {
+                    withTimeoutOrNull(CLOUD_RESTORE_TIMEOUT_MS) {
+                        syncManager.pullProfile(expectedUid = expectedUid)
+                    } ?: Result.failure(IllegalStateException("Cloud profile sync timed out; keeping local cache."))
+                }
+                stateDeferred.await() to profileDeferred.await()
+            }
+            if (authEpoch.get() != epoch || syncManager.currentUid() != expectedUid) return@withLock
+
+            val pulledState = stateResult.getOrNull()
+            val pulledProfile = profileResult.getOrNull()
+            val hasRemoteState = pulledState != null && !pulledState.stateJson.isNullOrBlank()
+
+            // Stop active guest/previous-account background services only after checking cloud state.
+            if (switchingFromDifferentAccount || switchingFromGuest) {
                 FocusTimerService.stop(this@MainActivity)
                 FloatingBuddyService.stop(this@MainActivity)
                 NotificationHelper.cancelAwayNudge(this@MainActivity)
@@ -993,61 +1053,57 @@ class MainActivity : ComponentActivity() {
                 }
                 publicRoomCounts = emptyMap()
                 publicRoomDirectory = emptyList()
-                stateStore.resetLocalStateForAccountSwitch()
-                syncManager.setActiveAccountUid(expectedUid)
-            } else if (previousUid == null) {
-                syncManager.setActiveAccountUid(expectedUid)
             }
 
-            val stateResult = withTimeoutOrNull(STARTUP_NETWORK_TIMEOUT_MS) {
-                syncManager.pullState(expectedUid = expectedUid)
-            } ?: Result.failure(IllegalStateException("Cloud state sync timed out; using local cache."))
-            if (authEpoch.get() != epoch || syncManager.currentUid() != expectedUid) return@withLock
-
-            val profileResult = withTimeoutOrNull(STARTUP_NETWORK_TIMEOUT_MS) {
-                syncManager.pullProfile(expectedUid = expectedUid)
-            } ?: Result.failure(IllegalStateException("Cloud profile sync timed out; using local cache."))
-            if (authEpoch.get() != epoch || syncManager.currentUid() != expectedUid) return@withLock
-
-            val pulledState = stateResult.getOrNull()
-            val pulledProfile = profileResult.getOrNull()
-            val hasRemoteState = pulledState != null && !pulledState.stateJson.isNullOrBlank()
+            syncManager.setActiveAccountUid(expectedUid)
 
             if (hasRemoteState) {
+                // Hydrate directly from the user's real Firestore snapshot (replaces prior account/guest cleanly).
                 stateStore.applyRemoteCloudState(
                     remoteJson = pulledState!!.stateJson,
                     remoteProUnlocked = pulledState.proUnlocked,
-                    strictReplace = true
+                    strictReplace = switchingFromDifferentAccount || switchingFromGuest
                 )
+            } else if ((switchingFromDifferentAccount || switchingFromGuest) &&
+                stateResult.isSuccess &&
+                profileResult.isSuccess &&
+                pulledProfile == null
+            ) {
+                // Only clear old account/guest data when the server genuinely confirmed the new account has no docs yet.
+                stateStore.resetLocalStateForAccountSwitch()
             }
+
             if (pulledProfile != null) {
                 stateStore.applyRemoteProfileIfPresent(pulledProfile)
             }
+
             if (hasRemoteState || pulledProfile != null) {
+                stateStore.markOnboardingSeen()
                 stateStore.flushSave()
                 syncStreakShieldReminder()
                 publishLiveSocialStatus()
                 handleRefreshRoom()
-                return@withLock
-            }
-
-            // Only initialize the new account doc when the server confirmed NEITHER state NOR profile doc exists yet.
-            // Never overwrite existing cloud purchases, streaks, or study history on a transient error or partial restore.
-            if (stateResult.isSuccess && pulledState == null && profileResult.isSuccess && pulledProfile == null && syncManager.isOnline()) {
-                syncManager.pushState(
-                    rawStateJson = stateStore.exportRawStateJson(),
-                    proUnlocked = stateStore.uiState.value.personalization.proUnlocked,
-                    silent = true,
-                    expectedUid = expectedUid
-                )
+            } else {
+                // Account has no cloud doc yet (or network failed). Ensure onboarding isn't flashed,
+                // and NEVER overwrite Firestore users/{uid} with default empty values on sign-in!
+                stateStore.markOnboardingSeen()
+                stateStore.flushSave()
             }
         }
     }
 
     private fun triggerAutoCloudSync(reason: String) {
         if (!::syncManager.isInitialized || !::stateStore.isInitialized) return
+        if (!syncManager.isAuthReady.value) return
         val activeUid = syncManager.currentUid() ?: return
         if (authTransitionInProgress.get()) return
+        if (reason == "onStart") {
+            val nowElapsed = SystemClock.elapsedRealtime()
+            if (lastOnStartSyncElapsedMs != 0L && nowElapsed - lastOnStartSyncElapsedMs < 30_000L) {
+                return
+            }
+            lastOnStartSyncElapsedMs = nowElapsed
+        }
         val epoch = authEpoch.get()
         if (!syncManager.isOnline()) {
             if (syncManager.hasPendingChangesFor(activeUid)) {
@@ -1080,10 +1136,10 @@ class MainActivity : ComponentActivity() {
                         if (authEpoch.get() != epoch || syncManager.currentUid() != activeUid) return@withLock
                     }
 
-                    // 2. Pull latest cloud state from server on ON_START or reconnect (bounded timeout so UI never hangs)
+                    // 2. Pull latest cloud state from server on ON_START or reconnect (silent so UI never flickers)
                     val prevSyncedMs = syncManager.getLastSyncedAtMs(activeUid)
                     val pulledRes = withTimeoutOrNull(STARTUP_NETWORK_TIMEOUT_MS) {
-                        syncManager.pullState(expectedUid = activeUid)
+                        syncManager.pullState(expectedUid = activeUid, silent = true)
                     } ?: Result.failure(IllegalStateException("Cloud pull timed out"))
                     if (authEpoch.get() != epoch || syncManager.currentUid() != activeUid) return@withLock
                     val pulled = pulledRes.getOrNull()
@@ -1101,6 +1157,7 @@ class MainActivity : ComponentActivity() {
                             syncStreakShieldReminder()
                         }
                     } else if (pulledRes.isSuccess && pulled == null && syncManager.isOnline() && !hadPending) {
+                        // Do NOT push empty local defaults on startup! Only restore profile if present.
                         val existingProfileRes = withTimeoutOrNull(STARTUP_NETWORK_TIMEOUT_MS) {
                             syncManager.pullProfile(expectedUid = activeUid)
                         } ?: Result.failure(IllegalStateException("Cloud profile check timed out"))
@@ -1108,13 +1165,6 @@ class MainActivity : ComponentActivity() {
                         val existingProfile = existingProfileRes.getOrNull()
                         if (existingProfile != null) {
                             stateStore.applyRemoteProfileIfPresent(existingProfile)
-                        } else if (existingProfileRes.isSuccess && syncManager.isOnline()) {
-                            syncManager.pushState(
-                                rawStateJson = stateStore.exportRawStateJson(),
-                                proUnlocked = stateStore.uiState.value.personalization.proUnlocked,
-                                silent = true,
-                                expectedUid = activeUid
-                            )
                         }
                     }
 
@@ -1498,8 +1548,8 @@ class MainActivity : ComponentActivity() {
                         audioEngine.stopAmbient()
                     }
                     publicRoomCounts = emptyMap()
-                publicRoomDirectory = emptyList()
-                    stateStore.resetToFreshGuestState(keepLanguageAndOnboarding = true)
+                    publicRoomDirectory = emptyList()
+                    stateStore.resetForSignOut(keepLanguage = true)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -2076,7 +2126,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
             if (::syncManager.isInitialized) {
-                syncManager.refreshSessionState()
+                if (syncManager.currentUid() != syncManager.accountState.value.uid) {
+                    syncManager.refreshSessionState()
+                }
                 val activeUid = syncManager.currentUid()
                 val epoch = authEpoch.get()
                 if (activeUid != null && !authTransitionInProgress.get()) {
@@ -2167,7 +2219,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         private const val AUTO_SYNC_DEBOUNCE_MS = 3_500L
         private const val SIGN_OUT_FLUSH_TIMEOUT_MS = 4_000L
-        private const val STARTUP_NETWORK_TIMEOUT_MS = 2_500L
+        private const val STARTUP_NETWORK_TIMEOUT_MS = 6_000L
+        private const val CLOUD_RESTORE_TIMEOUT_MS = 12_000L
         private const val ROOM_ACTION_TIMEOUT_MS = 10_000L
         const val ACTION_SHORTCUT_START_25M = "com.mayank.studyflow.ACTION_SHORTCUT_START_25M"
         const val ACTION_SHORTCUT_QUICK_ADD_TASK = "com.mayank.studyflow.ACTION_SHORTCUT_QUICK_ADD_TASK"

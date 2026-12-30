@@ -1069,7 +1069,9 @@ private fun StudyCircleSection(
                     utcNowMs = utcNowMs,
                     isGlobalHall = item.isPinnedGlobal,
                     enabled = item.companionsEnabled,
-                    maxCapacity = item.maxCapacity
+                    maxCapacity = item.maxCapacity,
+                    roomTag = item.subjectTag,
+                    roomName = item.name
                 )
                 item to (item.realFocusingCount + compFocusing)
             }
