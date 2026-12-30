@@ -1103,7 +1103,17 @@ class MainActivity : ComponentActivity() {
 
             syncManager.setActiveAccountUid(expectedUid)
 
-            if (hasRemoteState) {
+            val hasPendingSameAccount = !switchingFromDifferentAccount &&
+                !switchingFromGuest &&
+                syncManager.hasPendingChangesFor(expectedUid)
+            if (hasPendingSameAccount && syncManager.isOnline()) {
+                syncManager.pushState(
+                    rawStateJson = stateStore.exportRawStateJson(),
+                    proUnlocked = stateStore.uiState.value.personalization.proUnlocked,
+                    silent = true,
+                    expectedUid = expectedUid
+                )
+            } else if (hasRemoteState && !hasPendingSameAccount) {
                 // Hydrate directly from the user's real Firestore snapshot (replaces prior account/guest cleanly).
                 stateStore.applyRemoteCloudState(
                     remoteJson = pulledState!!.stateJson,
@@ -1174,13 +1184,15 @@ class MainActivity : ComponentActivity() {
                     // 1. Upload any pending local changes made offline or before the debounce fired
                     val hadPending = syncManager.hasPendingChangesFor(activeUid)
                     if (hadPending) {
-                        syncManager.pushState(
+                        val pushRes = syncManager.pushState(
                             rawStateJson = stateStore.exportRawStateJson(),
                             proUnlocked = stateStore.uiState.value.personalization.proUnlocked,
                             silent = true,
                             expectedUid = activeUid
                         )
                         if (authEpoch.get() != epoch || syncManager.currentUid() != activeUid) return@withLock
+                        // Never overwrite un-uploaded local changes (like a new theme) with a stale cloud snapshot.
+                        if (pushRes.isFailure || syncManager.hasPendingChangesFor(activeUid)) return@withLock
                     }
 
                     // 2. Pull latest cloud state from server on ON_START or reconnect (silent so UI never flickers)

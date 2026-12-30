@@ -164,13 +164,84 @@ class StudyFlowStateStore(context: Context) {
         }
     }
 
+    private fun hasSavedThemeFlag(): Boolean = try {
+        flagsPrefs.getBoolean(KEY_HAS_SAVED_THEME, false)
+    } catch (_: Throwable) {
+        false
+    }
+
+    private fun getSavedThemeUpdatedAtMs(): Long = try {
+        flagsPrefs.getLong(KEY_THEME_UPDATED_AT_MS, 0L)
+    } catch (_: Throwable) {
+        0L
+    }
+
+    private fun persistThemeFlags(
+        isDark: Boolean,
+        lookId: String,
+        paletteId: String,
+        accentId: String,
+        wallpaperId: String,
+        updatedAtMs: Long
+    ) {
+        try {
+            flagsPrefs.edit()
+                .putBoolean(KEY_HAS_SAVED_THEME, true)
+                .putBoolean(KEY_THEME_IS_DARK, isDark)
+                .putString(KEY_THEME_LOOK_ID, lookId)
+                .putString(KEY_THEME_PALETTE_ID, paletteId)
+                .putString(KEY_THEME_ACCENT_ID, accentId)
+                .putString(KEY_THEME_WALLPAPER_ID, wallpaperId)
+                .putLong(KEY_THEME_UPDATED_AT_MS, updatedAtMs)
+                .commit()
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun clearThemeFlags() {
+        try {
+            flagsPrefs.edit()
+                .remove(KEY_HAS_SAVED_THEME)
+                .remove(KEY_THEME_IS_DARK)
+                .remove(KEY_THEME_LOOK_ID)
+                .remove(KEY_THEME_PALETTE_ID)
+                .remove(KEY_THEME_ACCENT_ID)
+                .remove(KEY_THEME_WALLPAPER_ID)
+                .remove(KEY_THEME_UPDATED_AT_MS)
+                .commit()
+        } catch (_: Throwable) {
+        }
+    }
+
     private fun loadInitialState(): StudyFlowUiState = try {
         loadInitialStateUnsafe()
     } catch (_: Throwable) {
         val fallbackHasLang = hasCompletedLanguageSelectionFlag()
         val fallbackLang = getSavedLanguageCodeFlag() ?: "en"
+        val fallbackDark = if (hasSavedThemeFlag()) {
+            runCatching { flagsPrefs.getBoolean(KEY_THEME_IS_DARK, false) }.getOrDefault(false)
+        } else {
+            false
+        }
+        val fallbackPalette = if (hasSavedThemeFlag()) {
+            runCatching { flagsPrefs.getString(KEY_THEME_PALETTE_ID, null) }.getOrNull()?.takeIf { it.isNotBlank() }
+        } else null
+        val fallbackWallpaper = if (hasSavedThemeFlag()) {
+            runCatching { flagsPrefs.getString(KEY_THEME_WALLPAPER_ID, null) }.getOrNull()?.takeIf { it.isNotBlank() }
+        } else null
+        val fallbackAccent = if (hasSavedThemeFlag()) {
+            runCatching { flagsPrefs.getString(KEY_THEME_ACCENT_ID, null) }.getOrNull()?.takeIf { it.isNotBlank() }
+        } else null
+        val fallbackLook = if (hasSavedThemeFlag()) {
+            runCatching { flagsPrefs.getString(KEY_THEME_LOOK_ID, null) }.getOrNull()?.takeIf { it.isNotBlank() }
+        } else null
         StudyFlowUiState(
+            isDarkTheme = fallbackDark,
             personalization = PersonalizationState(
+                lookId = fallbackLook ?: if (fallbackDark) "look_obsidian_pro" else "look_crimson_pearl",
+                paletteId = fallbackPalette ?: if (fallbackDark) "obsidian_pro" else "pearl_white_crimson",
+                accentId = fallbackAccent ?: "crimson_rose_coral",
+                wallpaperId = fallbackWallpaper ?: if (fallbackDark) "obsidian_pro" else "pearl_blush",
                 languageCode = fallbackLang,
                 hasSelectedLanguage = fallbackHasLang
             )
@@ -191,8 +262,25 @@ class StudyFlowStateStore(context: Context) {
         val (plannerDailyHours, _) = readSavedDailyTargetHours(root)
         val dailyGoalMinutes = (plannerDailyHours * 60f).toInt()
             .coerceIn(60, XpCalculator.MAX_DAILY_GOAL_MINUTES)
-        val themeStr = root.optString("theme", "light").lowercase(Locale.ROOT)
-        val isDark = themeStr == "dark"
+        val flagHasTheme = hasSavedThemeFlag()
+        val flagThemeUpdatedAt = getSavedThemeUpdatedAtMs()
+        val rootThemeUpdatedAt = root.optLong("themeUpdatedAtMs", 0L)
+        val rawPersObj = root.optJSONObject("personalization")
+        val rawPaletteIdInRoot = rawPersObj?.optString("paletteId", "").orEmpty()
+        val rawWallpaperIdInRoot = rawPersObj?.optString("wallpaperId", "").orEmpty()
+        val hasExplicitTheme = root.has("theme") && root.optString("theme", "").isNotBlank()
+        val isDarkFromRoot = when {
+            hasExplicitTheme -> root.optString("theme", "light").lowercase(Locale.ROOT) == "dark"
+            rawPaletteIdInRoot.isNotBlank() -> PersonalizationCatalog.paletteById(rawPaletteIdInRoot).isDark
+            rawWallpaperIdInRoot.isNotBlank() -> !PersonalizationCatalog.wallpaperById(rawWallpaperIdInRoot).isLight
+            else -> false
+        }
+        val useFlagTheme = flagHasTheme && flagThemeUpdatedAt >= rootThemeUpdatedAt
+        val isDark = if (useFlagTheme) {
+            runCatching { flagsPrefs.getBoolean(KEY_THEME_IS_DARK, isDarkFromRoot) }.getOrDefault(isDarkFromRoot)
+        } else {
+            isDarkFromRoot
+        }
         val rawStreakDays = root.optInt("streak", root.optInt("streakDays", 0)).coerceAtLeast(0)
         val (streakDays, streakShieldNotice) = maybeAutoConsumeStreakShield(root, todayKey, rawStreakDays)
         val lifetimeXp = root.optInt("xp", root.optInt("lifetimeXp", 0)).coerceAtLeast(0)
@@ -245,8 +333,32 @@ class StudyFlowStateStore(context: Context) {
         )
         val sessionHistory = readSessionHistory(root, todayKey)
         val personalization = readPersonalization(root, isDark)
-        val resolvedPalette = PersonalizationCatalog.paletteById(personalization.paletteId)
-        val resolvedWallpaper = PersonalizationCatalog.wallpaperById(personalization.wallpaperId)
+        val baseLookId = if (useFlagTheme) {
+            runCatching { flagsPrefs.getString(KEY_THEME_LOOK_ID, null) }.getOrNull()?.takeIf { it.isNotBlank() }
+                ?: personalization.lookId
+        } else {
+            personalization.lookId
+        }
+        val basePaletteId = if (useFlagTheme) {
+            runCatching { flagsPrefs.getString(KEY_THEME_PALETTE_ID, null) }.getOrNull()?.takeIf { it.isNotBlank() }
+                ?: personalization.paletteId
+        } else {
+            personalization.paletteId
+        }
+        val baseAccentId = if (useFlagTheme) {
+            runCatching { flagsPrefs.getString(KEY_THEME_ACCENT_ID, null) }.getOrNull()?.takeIf { it.isNotBlank() }
+                ?: personalization.accentId
+        } else {
+            personalization.accentId
+        }
+        val baseWallpaperId = if (useFlagTheme) {
+            runCatching { flagsPrefs.getString(KEY_THEME_WALLPAPER_ID, null) }.getOrNull()?.takeIf { it.isNotBlank() }
+                ?: personalization.wallpaperId
+        } else {
+            personalization.wallpaperId
+        }
+        val resolvedPalette = PersonalizationCatalog.paletteById(basePaletteId)
+        val resolvedWallpaper = PersonalizationCatalog.wallpaperById(baseWallpaperId)
         val effectiveIsDark = isDark
         val safePaletteId = if (resolvedPalette.isDark == effectiveIsDark) {
             resolvedPalette.id
@@ -261,7 +373,9 @@ class StudyFlowStateStore(context: Context) {
             resolvedWallpaper.id
         }
         val syncedPersonalization = personalization.copy(
+            lookId = baseLookId,
             paletteId = safePaletteId,
+            accentId = baseAccentId,
             wallpaperId = safeWallpaperId
         )
 
@@ -802,6 +916,15 @@ class StudyFlowStateStore(context: Context) {
                 else -> p.wallpaperId
             }
         }
+        val themeNowMs = System.currentTimeMillis()
+        persistThemeFlags(
+            isDark = nextDark,
+            lookId = p.lookId,
+            paletteId = nextPaletteId,
+            accentId = p.accentId,
+            wallpaperId = nextWallpaperId,
+            updatedAtMs = themeNowMs
+        )
         updateStateAndPersist(
             transform = {
                 it.copy(
@@ -814,6 +937,7 @@ class StudyFlowStateStore(context: Context) {
             },
             persist = { json, st ->
                 json.put("theme", if (nextDark) "dark" else "light")
+                json.put("themeUpdatedAtMs", themeNowMs)
                 writePersonalization(json, st.personalization)
             }
         )
@@ -4257,33 +4381,60 @@ class StudyFlowStateStore(context: Context) {
 
     fun applyCompleteLook(look: CompleteLookPreset) {
         val palette = PersonalizationCatalog.paletteById(look.paletteId)
+        val themeNowMs = System.currentTimeMillis()
+        val resolvedWallpaper = PersonalizationCatalog.wallpaperById(look.wallpaperId)
+        val safeWallpaperId = if (resolvedWallpaper.isLight == palette.isDark) {
+            if (palette.isDark) "obsidian_pro" else "pearl_blush"
+        } else {
+            resolvedWallpaper.id
+        }
+        persistThemeFlags(
+            isDark = palette.isDark,
+            lookId = look.id,
+            paletteId = palette.id,
+            accentId = look.accentId,
+            wallpaperId = safeWallpaperId,
+            updatedAtMs = themeNowMs
+        )
         updateStateAndPersist(
             transform = { st ->
                 st.copy(
                     isDarkTheme = palette.isDark,
                     personalization = st.personalization.copy(
                         lookId = look.id,
-                        paletteId = look.paletteId,
+                        paletteId = palette.id,
                         accentId = look.accentId,
-                        wallpaperId = look.wallpaperId
+                        wallpaperId = safeWallpaperId
                     )
                 )
             },
             persist = { json, st ->
                 json.put("theme", if (palette.isDark) "dark" else "light")
+                json.put("themeUpdatedAtMs", themeNowMs)
                 writePersonalization(json, st.personalization)
             }
         )
+        flushSave()
     }
 
     fun setPalette(paletteId: String) {
         val palette = PersonalizationCatalog.paletteById(paletteId)
-        val currentWallpaper = PersonalizationCatalog.wallpaperById(_uiState.value.personalization.wallpaperId)
+        val currentP = _uiState.value.personalization
+        val currentWallpaper = PersonalizationCatalog.wallpaperById(currentP.wallpaperId)
         val nextWallpaperId = when {
             palette.isDark && currentWallpaper.isLight -> "obsidian_pro"
             !palette.isDark && !currentWallpaper.isLight -> "pearl_blush"
-            else -> _uiState.value.personalization.wallpaperId
+            else -> currentP.wallpaperId
         }
+        val themeNowMs = System.currentTimeMillis()
+        persistThemeFlags(
+            isDark = palette.isDark,
+            lookId = currentP.lookId,
+            paletteId = palette.id,
+            accentId = currentP.accentId,
+            wallpaperId = nextWallpaperId,
+            updatedAtMs = themeNowMs
+        )
         updateStateAndPersist(
             transform = { st ->
                 st.copy(
@@ -4296,6 +4447,7 @@ class StudyFlowStateStore(context: Context) {
             },
             persist = { json, st ->
                 json.put("theme", if (palette.isDark) "dark" else "light")
+                json.put("themeUpdatedAtMs", themeNowMs)
                 writePersonalization(json, st.personalization)
             }
         )
@@ -4304,18 +4456,35 @@ class StudyFlowStateStore(context: Context) {
 
     fun setAccent(accentId: String) {
         val accent = PersonalizationCatalog.accentById(accentId)
+        val current = _uiState.value
+        val currentP = current.personalization
+        val themeNowMs = System.currentTimeMillis()
+        persistThemeFlags(
+            isDark = current.isDarkTheme,
+            lookId = currentP.lookId,
+            paletteId = currentP.paletteId,
+            accentId = accent.id,
+            wallpaperId = currentP.wallpaperId,
+            updatedAtMs = themeNowMs
+        )
         updateStateAndPersist(
             transform = { st ->
                 st.copy(personalization = st.personalization.copy(accentId = accent.id))
             },
-            persist = { json, st -> writePersonalization(json, st.personalization) }
+            persist = { json, st ->
+                json.put("theme", if (st.isDarkTheme) "dark" else "light")
+                json.put("themeUpdatedAtMs", themeNowMs)
+                writePersonalization(json, st.personalization)
+            }
         )
+        flushSave()
     }
 
     fun setWallpaper(wallpaperId: String) {
         val wp = PersonalizationCatalog.wallpaperById(wallpaperId)
         val nextDark = !wp.isLight
-        val currentPalette = PersonalizationCatalog.paletteById(_uiState.value.personalization.paletteId)
+        val currentP = _uiState.value.personalization
+        val currentPalette = PersonalizationCatalog.paletteById(currentP.paletteId)
         val nextPaletteId = if (currentPalette.isDark == nextDark) {
             currentPalette.id
         } else if (nextDark) {
@@ -4323,6 +4492,15 @@ class StudyFlowStateStore(context: Context) {
         } else {
             "pearl_white_crimson"
         }
+        val themeNowMs = System.currentTimeMillis()
+        persistThemeFlags(
+            isDark = nextDark,
+            lookId = currentP.lookId,
+            paletteId = nextPaletteId,
+            accentId = currentP.accentId,
+            wallpaperId = wp.id,
+            updatedAtMs = themeNowMs
+        )
         updateStateAndPersist(
             transform = { st ->
                 st.copy(
@@ -4335,9 +4513,11 @@ class StudyFlowStateStore(context: Context) {
             },
             persist = { json, st ->
                 json.put("theme", if (nextDark) "dark" else "light")
+                json.put("themeUpdatedAtMs", themeNowMs)
                 writePersonalization(json, st.personalization)
             }
         )
+        flushSave()
     }
 
     fun setLanguage(code: String) {
@@ -5089,6 +5269,7 @@ class StudyFlowStateStore(context: Context) {
             timerAnchorSeconds = 0
             lastKnownDayKey = currentDayKey()
             prefs.edit().clear().commit()
+            clearThemeFlags()
             if (notifPrompted) {
                 prefs.edit().putBoolean("sf_notif_prompted", true).commit()
             }
@@ -5137,6 +5318,7 @@ class StudyFlowStateStore(context: Context) {
             timerAnchorSeconds = 0
             lastKnownDayKey = currentDayKey()
             prefs.edit().clear().commit()
+            clearThemeFlags()
             if (notifPrompted) {
                 prefs.edit().putBoolean("sf_notif_prompted", true).commit()
             }
@@ -5383,6 +5565,45 @@ class StudyFlowStateStore(context: Context) {
                             .coerceIn(1f, XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat()))
                     }
                     persistDailyTargetPrefsOnly(rHours, remoteTargetUpdatedAt.coerceAtLeast(1L))
+                }
+
+                // Guard against stale remote state JSON reverting a newer local theme/palette/accent/wallpaper.
+                val localHadTheme = !strictReplace && hasSavedThemeFlag()
+                val localThemeUpdatedAt = if (strictReplace) 0L else getSavedThemeUpdatedAtMs()
+                val remoteThemeUpdatedAt = mergedRoot.optLong("themeUpdatedAtMs", 0L)
+                val remoteHasTheme = mergedRoot.has("theme") ||
+                    pObj.optString("paletteId", "").isNotBlank() ||
+                    pObj.optString("wallpaperId", "").isNotBlank()
+                if (localHadTheme && (!remoteHasTheme || localThemeUpdatedAt >= remoteThemeUpdatedAt)) {
+                    val curSt = _uiState.value
+                    val curP = curSt.personalization
+                    mergedRoot.put("theme", if (curSt.isDarkTheme) "dark" else "light")
+                    mergedRoot.put("themeUpdatedAtMs", localThemeUpdatedAt)
+                    pObj.put("lookId", curP.lookId)
+                    pObj.put("paletteId", curP.paletteId)
+                    pObj.put("accentId", curP.accentId)
+                    pObj.put("wallpaperId", curP.wallpaperId)
+                    mergedRoot.put("personalization", pObj)
+                } else if (remoteHasTheme) {
+                    val rPaletteId = pObj.optString("paletteId", "pearl_white_crimson").ifBlank { "pearl_white_crimson" }
+                    val rAccentId = pObj.optString("accentId", "crimson_rose_coral").ifBlank { "crimson_rose_coral" }
+                    val rWallpaperId = pObj.optString("wallpaperId", "pearl_blush").ifBlank { "pearl_blush" }
+                    val rIsDark = if (mergedRoot.has("theme") && mergedRoot.optString("theme", "").isNotBlank()) {
+                        mergedRoot.optString("theme", "light").lowercase(Locale.ROOT) == "dark"
+                    } else {
+                        PersonalizationCatalog.paletteById(rPaletteId).isDark
+                    }
+                    val rLookId = pObj.optString("lookId", if (rIsDark) "look_obsidian_pro" else "look_crimson_pearl")
+                        .ifBlank { if (rIsDark) "look_obsidian_pro" else "look_crimson_pearl" }
+                    mergedRoot.put("theme", if (rIsDark) "dark" else "light")
+                    persistThemeFlags(
+                        isDark = rIsDark,
+                        lookId = rLookId,
+                        paletteId = rPaletteId,
+                        accentId = rAccentId,
+                        wallpaperId = rWallpaperId,
+                        updatedAtMs = remoteThemeUpdatedAt.coerceAtLeast(1L)
+                    )
                 }
 
                 prefs.edit().putString(KEY_STATE_JSON, mergedRoot.toString()).commit()
@@ -5854,6 +6075,13 @@ class StudyFlowStateStore(context: Context) {
         private const val KEY_HAS_COMPLETED_LANGUAGE_SELECTION = "sf_has_completed_language_selection"
         private const val KEY_SELECTED_LANGUAGE_CODE = "sf_selected_language_code"
         private const val KEY_TOUR_COMPLETED = "sf_tour_completed"
+        private const val KEY_HAS_SAVED_THEME = "sf_has_saved_theme"
+        private const val KEY_THEME_IS_DARK = "sf_theme_is_dark"
+        private const val KEY_THEME_LOOK_ID = "sf_theme_look_id"
+        private const val KEY_THEME_PALETTE_ID = "sf_theme_palette_id"
+        private const val KEY_THEME_ACCENT_ID = "sf_theme_accent_id"
+        private const val KEY_THEME_WALLPAPER_ID = "sf_theme_wallpaper_id"
+        private const val KEY_THEME_UPDATED_AT_MS = "sf_theme_updated_at_ms"
         private const val MAX_SESSION_HISTORY = 200
 
         const val MIN_BUDDY_OFFSET_DP = -280f

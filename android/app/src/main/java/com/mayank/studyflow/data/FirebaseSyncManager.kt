@@ -279,7 +279,7 @@ class FirebaseSyncManager(context: Context) {
             prefs.edit()
                 .putString(KEY_DIRTY_UID, uid)
                 .putLong(KEY_LAST_LOCAL_MUTATION_MS, atMs)
-                .apply()
+                .commit()
         } catch (_: Throwable) {
         }
     }
@@ -296,7 +296,7 @@ class FirebaseSyncManager(context: Context) {
     fun clearPendingMutation(uid: String) {
         try {
             if (prefs.getString(KEY_DIRTY_UID, null) == uid) {
-                prefs.edit().remove(KEY_DIRTY_UID).apply()
+                prefs.edit().remove(KEY_DIRTY_UID).commit()
             }
         } catch (_: Throwable) {
         }
@@ -336,7 +336,7 @@ class FirebaseSyncManager(context: Context) {
     private fun saveLastSyncedAtMs(uid: String, timestampMs: Long) {
         if (uid.isBlank() || currentUid() != uid) return
         try {
-            prefs.edit().putLong(syncedKeyFor(uid), timestampMs).apply()
+            prefs.edit().putLong(syncedKeyFor(uid), timestampMs).commit()
         } catch (_: Throwable) {
         }
     }
