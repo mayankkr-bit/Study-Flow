@@ -83,6 +83,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var updateChecker: AppUpdateChecker
     private lateinit var reviewManager: InAppReviewManager
     private var autoSyncJob: Job? = null
+    private var dailyTargetSyncJob: Job? = null
     private var cloudSyncJob: Job? = null
     private var socialSyncJob: Job? = null
     private val authSyncMutex = Mutex()
@@ -318,27 +319,36 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // Sync explicit daily study target changes immediately to Firestore `users/{uid}` and profile doc
+        // Sync explicit daily study target changes cleanly (debounced & cancelled to prevent racing slider writes)
         stateStore.onDailyTargetChanged = { targetHours, updatedAtMs ->
             try {
                 stateStore.flushSave()
                 StudyFlowWidgetUpdater.updateAllWidgets(this@MainActivity)
                 val activeUid = syncManager.currentUid()
                 val epoch = authEpoch.get()
-                if (activeUid != null && !authTransitionInProgress.get() && syncManager.isOnline()) {
-                    lifecycleScope.launch {
-                        try {
-                            if (authEpoch.get() != epoch || syncManager.currentUid() != activeUid) return@launch
-                            val mins = Math.round(targetHours * 60f).coerceIn(60, 1200)
-                            syncManager.pushDailyTarget(
-                                dailyTargetHours = targetHours,
-                                dailyGoalMinutes = mins,
-                                updatedAtMs = updatedAtMs,
-                                expectedUid = activeUid
-                            )
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Throwable) {
+                if (activeUid != null && !authTransitionInProgress.get()) {
+                    syncManager.markLocalMutationPending(activeUid, updatedAtMs)
+                    if (!syncManager.isOnline()) {
+                        syncManager.setSyncStatus(CloudSyncStatus.OFFLINE_QUEUED)
+                    } else {
+                        dailyTargetSyncJob?.cancel()
+                        dailyTargetSyncJob = lifecycleScope.launch {
+                            try {
+                                delay(300L)
+                                if (authEpoch.get() != epoch || authTransitionInProgress.get()) return@launch
+                                if (syncManager.currentUid() != activeUid) return@launch
+                                val mins = Math.round(targetHours * 60f).coerceIn(60, 1200)
+                                syncManager.pushDailyTarget(
+                                    dailyTargetHours = targetHours,
+                                    dailyGoalMinutes = mins,
+                                    updatedAtMs = updatedAtMs,
+                                    expectedUid = activeUid
+                                )
+                                flushCloudSyncNow()
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Throwable) {
+                            }
                         }
                     }
                 }
@@ -2314,7 +2324,7 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
-        private const val AUTO_SYNC_DEBOUNCE_MS = 3_500L
+        private const val AUTO_SYNC_DEBOUNCE_MS = 1_200L
         private const val SIGN_OUT_FLUSH_TIMEOUT_MS = 4_000L
         private const val STARTUP_NETWORK_TIMEOUT_MS = 6_000L
         private const val CLOUD_RESTORE_TIMEOUT_MS = 12_000L

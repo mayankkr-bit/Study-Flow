@@ -56,56 +56,70 @@ class StudyFlowStateStore(context: Context) {
     fun hasSavedDailyTarget(): Boolean = try {
         prefs.getBoolean(KEY_HAS_SAVED_DAILY_TARGET, false) ||
             prefs.contains(KEY_DAILY_GOAL_MINUTES) ||
-            prefs.contains(KEY_DAILY_TARGET_HOURS)
+            prefs.contains(KEY_DAILY_TARGET_HOURS) ||
+            flagsPrefs.getBoolean(KEY_HAS_SAVED_DAILY_TARGET, false) ||
+            flagsPrefs.contains(KEY_DAILY_GOAL_MINUTES) ||
+            flagsPrefs.contains(KEY_DAILY_TARGET_HOURS)
     } catch (_: Throwable) {
         false
     }
 
     fun getDailyTargetUpdatedAtMs(): Long = try {
-        prefs.getLong(KEY_DAILY_TARGET_UPDATED_AT_MS, 0L)
+        maxOf(
+            prefs.getLong(KEY_DAILY_TARGET_UPDATED_AT_MS, 0L),
+            flagsPrefs.getLong(KEY_DAILY_TARGET_UPDATED_AT_MS, 0L)
+        )
     } catch (_: Throwable) {
         0L
     }
 
     private fun readSavedDailyTargetHours(root: JSONObject): Pair<Float, Boolean> {
-        // 1. Authoritative dedicated SharedPreferences Int key (written synchronously with commit())
-        try {
-            if (prefs.contains(KEY_DAILY_GOAL_MINUTES)) {
-                val savedMins = prefs.getInt(KEY_DAILY_GOAL_MINUTES, -1)
-                if (savedMins in 60..XpCalculator.MAX_DAILY_GOAL_MINUTES) {
-                    val snapped = (Math.round((savedMins / 60f) * 2f) / 2f)
-                        .coerceIn(1f, XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat())
-                    return snapped to true
-                }
-            }
-        } catch (_: Throwable) {
+        // 1. Authoritative dedicated SharedPreferences Int key (written synchronously with commit() to both prefs & flagsPrefs)
+        val prefsMins = runCatching { if (prefs.contains(KEY_DAILY_GOAL_MINUTES)) prefs.getInt(KEY_DAILY_GOAL_MINUTES, -1) else -1 }.getOrDefault(-1)
+        val flagsMins = runCatching { if (flagsPrefs.contains(KEY_DAILY_GOAL_MINUTES)) flagsPrefs.getInt(KEY_DAILY_GOAL_MINUTES, -1) else -1 }.getOrDefault(-1)
+        val prefsUpdatedAt = runCatching { prefs.getLong(KEY_DAILY_TARGET_UPDATED_AT_MS, 0L) }.getOrDefault(0L)
+        val flagsUpdatedAt = runCatching { flagsPrefs.getLong(KEY_DAILY_TARGET_UPDATED_AT_MS, 0L) }.getOrDefault(0L)
+        val bestMins = when {
+            prefsMins in 60..XpCalculator.MAX_DAILY_GOAL_MINUTES && flagsMins in 60..XpCalculator.MAX_DAILY_GOAL_MINUTES ->
+                if (flagsUpdatedAt > prefsUpdatedAt) flagsMins else prefsMins
+            prefsMins in 60..XpCalculator.MAX_DAILY_GOAL_MINUTES -> prefsMins
+            flagsMins in 60..XpCalculator.MAX_DAILY_GOAL_MINUTES -> flagsMins
+            else -> -1
+        }
+        if (bestMins in 60..XpCalculator.MAX_DAILY_GOAL_MINUTES) {
+            val snapped = (Math.round((bestMins / 60f) * 2f) / 2f)
+                .coerceIn(1f, XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat())
+            return snapped to true
         }
         // 2. Seamless upgrade from legacy Float key
-        try {
-            if (prefs.contains(KEY_DAILY_TARGET_HOURS)) {
-                val saved = prefs.getFloat(KEY_DAILY_TARGET_HOURS, -1f)
-                if (saved in 1f..XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat()) {
-                    val snapped = (Math.round(saved * 2f) / 2f)
-                        .coerceIn(1f, XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat())
-                    persistDailyTargetPrefsOnly(snapped, getDailyTargetUpdatedAtMs())
-                    return snapped to true
-                }
-            }
-        } catch (_: Throwable) {
+        val prefsFloat = runCatching { if (prefs.contains(KEY_DAILY_TARGET_HOURS)) prefs.getFloat(KEY_DAILY_TARGET_HOURS, -1f) else -1f }.getOrDefault(-1f)
+        val flagsFloat = runCatching { if (flagsPrefs.contains(KEY_DAILY_TARGET_HOURS)) flagsPrefs.getFloat(KEY_DAILY_TARGET_HOURS, -1f) else -1f }.getOrDefault(-1f)
+        val savedFloat = when {
+            prefsFloat in 1f..XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat() -> prefsFloat
+            flagsFloat in 1f..XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat() -> flagsFloat
+            else -> -1f
         }
-        // 3. Fallback to persisted JSON snapshot (for seamless upgrade from older builds)
+        if (savedFloat in 1f..XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat()) {
+            val snapped = (Math.round(savedFloat * 2f) / 2f)
+                .coerceIn(1f, XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat())
+            persistDailyTargetPrefsOnly(snapped, getDailyTargetUpdatedAtMs())
+            return snapped to true
+        }
+        // 3. Fallback to persisted JSON snapshot (never invent a fake "now" timestamp so real cloud values win)
+        val jsonTs = root.optLong("dailyTargetUpdatedAtMs", 0L).coerceAtLeast(0L)
         if (root.has("plannerDailyHours")) {
             val fromJson = root.optDouble("plannerDailyHours", DEFAULT_DAILY_TARGET_HOURS.toDouble())
                 .toFloat()
                 .coerceIn(1f, XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat())
-            persistDailyTargetPrefsOnly(fromJson, root.optLong("dailyTargetUpdatedAtMs", System.currentTimeMillis()))
-            return fromJson to true
+            val snapped = (Math.round(fromJson * 2f) / 2f).coerceIn(1f, XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat())
+            persistDailyTargetPrefsOnly(snapped, jsonTs)
+            return snapped to true
         }
         if (root.has("dailyGoalMinutes")) {
             val fromMins = (root.optInt("dailyGoalMinutes", DEFAULT_DAILY_GOAL_MINUTES) / 60f)
                 .coerceIn(1f, XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat())
             val snapped = (Math.round(fromMins * 2f) / 2f).coerceIn(1f, XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat())
-            persistDailyTargetPrefsOnly(snapped, root.optLong("dailyTargetUpdatedAtMs", System.currentTimeMillis()))
+            persistDailyTargetPrefsOnly(snapped, jsonTs)
             return snapped to true
         }
         // 4. First-ever launch only: default to 4 hours
@@ -115,12 +129,34 @@ class StudyFlowStateStore(context: Context) {
     private fun persistDailyTargetPrefsOnly(hours: Float, updatedAtMs: Long) {
         val snapped = (Math.round(hours * 2f) / 2f).coerceIn(1f, XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat())
         val goalMins = Math.round(snapped * 60f).coerceIn(60, XpCalculator.MAX_DAILY_GOAL_MINUTES)
+        val safeTs = updatedAtMs.coerceAtLeast(0L)
         try {
             prefs.edit()
                 .putInt(KEY_DAILY_GOAL_MINUTES, goalMins)
                 .putFloat(KEY_DAILY_TARGET_HOURS, snapped)
-                .putLong(KEY_DAILY_TARGET_UPDATED_AT_MS, updatedAtMs)
+                .putLong(KEY_DAILY_TARGET_UPDATED_AT_MS, safeTs)
                 .putBoolean(KEY_HAS_SAVED_DAILY_TARGET, true)
+                .commit()
+        } catch (_: Throwable) {
+        }
+        try {
+            flagsPrefs.edit()
+                .putInt(KEY_DAILY_GOAL_MINUTES, goalMins)
+                .putFloat(KEY_DAILY_TARGET_HOURS, snapped)
+                .putLong(KEY_DAILY_TARGET_UPDATED_AT_MS, safeTs)
+                .putBoolean(KEY_HAS_SAVED_DAILY_TARGET, true)
+                .commit()
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun clearDailyTargetFlags() {
+        try {
+            flagsPrefs.edit()
+                .remove(KEY_DAILY_GOAL_MINUTES)
+                .remove(KEY_DAILY_TARGET_HOURS)
+                .remove(KEY_DAILY_TARGET_UPDATED_AT_MS)
+                .remove(KEY_HAS_SAVED_DAILY_TARGET)
                 .commit()
         } catch (_: Throwable) {
         }
@@ -2124,6 +2160,7 @@ class StudyFlowStateStore(context: Context) {
         val safeGoalMinutes = (safeHours * 60).coerceIn(60, XpCalculator.MAX_DAILY_GOAL_MINUTES)
         val nextCap = XpCalculator.dailyXpCapForGoal(safeGoalMinutes)
         val nowMs = System.currentTimeMillis()
+        _dailyGoalMinutes.value = safeGoalMinutes
         persistDailyTargetPrefsOnly(safeHours.toFloat(), nowMs)
         updateStateAndPersist(
             transform = { st ->
@@ -2156,6 +2193,7 @@ class StudyFlowStateStore(context: Context) {
                 writePersonalization(json, st.personalization)
             }
         )
+        flushSave()
         if (!suppressAutoSync) {
             onDailyTargetChanged?.invoke(safeHours.toFloat(), nowMs)
         }
@@ -2916,6 +2954,7 @@ class StudyFlowStateStore(context: Context) {
                 json.put("dailyGoalMinutes", syncedGoalMinutes)
                 json.put("dailyTargetUpdatedAtMs", nowMs)
             }
+            flushSave()
             if (!suppressAutoSync) {
                 onDailyTargetChanged?.invoke(snapped, nowMs)
             }
@@ -3278,6 +3317,7 @@ class StudyFlowStateStore(context: Context) {
             json.put("dailyGoalMinutes", syncedGoalMinutes)
             json.put("dailyTargetUpdatedAtMs", nowMs)
         }
+        flushSave()
         if (!suppressAutoSync) {
             onDailyTargetChanged?.invoke(snappedHours, nowMs)
         }
@@ -5270,6 +5310,7 @@ class StudyFlowStateStore(context: Context) {
             lastKnownDayKey = currentDayKey()
             prefs.edit().clear().commit()
             clearThemeFlags()
+            clearDailyTargetFlags()
             if (notifPrompted) {
                 prefs.edit().putBoolean("sf_notif_prompted", true).commit()
             }
@@ -5319,6 +5360,7 @@ class StudyFlowStateStore(context: Context) {
             lastKnownDayKey = currentDayKey()
             prefs.edit().clear().commit()
             clearThemeFlags()
+            clearDailyTargetFlags()
             if (notifPrompted) {
                 prefs.edit().putBoolean("sf_notif_prompted", true).commit()
             }
@@ -5556,14 +5598,17 @@ class StudyFlowStateStore(context: Context) {
                     mergedRoot.put("dailyTargetUpdatedAtMs", localTargetUpdatedAt)
                     persistDailyTargetPrefsOnly(localTargetHours, localTargetUpdatedAt)
                 } else if (remoteHasTarget) {
-                    val rHours = if (mergedRoot.has("plannerDailyHours")) {
+                    val rawHours = if (mergedRoot.has("plannerDailyHours")) {
                         mergedRoot.optDouble("plannerDailyHours", DEFAULT_DAILY_TARGET_HOURS.toDouble())
                             .toFloat()
-                            .coerceIn(1f, XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat())
                     } else {
-                        ((mergedRoot.optInt("dailyGoalMinutes", DEFAULT_DAILY_GOAL_MINUTES) / 60f)
-                            .coerceIn(1f, XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat()))
+                        mergedRoot.optInt("dailyGoalMinutes", DEFAULT_DAILY_GOAL_MINUTES) / 60f
                     }
+                    val rHours = (Math.round(rawHours * 2f) / 2f)
+                        .coerceIn(1f, XpCalculator.MAX_DAILY_GOAL_HOURS.toFloat())
+                    val rMins = Math.round(rHours * 60f).coerceIn(60, XpCalculator.MAX_DAILY_GOAL_MINUTES)
+                    mergedRoot.put("plannerDailyHours", rHours.toDouble())
+                    mergedRoot.put("dailyGoalMinutes", rMins)
                     persistDailyTargetPrefsOnly(rHours, remoteTargetUpdatedAt.coerceAtLeast(1L))
                 }
 
@@ -5686,7 +5731,29 @@ class StudyFlowStateStore(context: Context) {
         val nextRecoveryMins = maxOf(cur.recoveryBalanceMinutes, profile.recoveryBalanceMinutes.coerceAtLeast(0)).coerceIn(0, 600)
         val nextComebackCount = maxOf(cur.comebackBadgeEarnedCount, profile.comebackBadgeEarnedCount.coerceAtLeast(0))
 
+        val remoteHasThemeInProfile = !profile.theme.isNullOrBlank() ||
+            !profile.paletteId.isNullOrBlank() ||
+            !profile.wallpaperId.isNullOrBlank()
+        val localHasSavedTheme = hasSavedThemeFlag()
+        val localThemeUpdatedAt = getSavedThemeUpdatedAtMs()
+        val shouldApplyRemoteTheme = remoteHasThemeInProfile && (
+            !localHasSavedTheme ||
+                (profile.themeUpdatedAtMs > 0L && profile.themeUpdatedAtMs > localThemeUpdatedAt)
+            )
+        val rPaletteId = profile.paletteId?.takeIf { it.isNotBlank() } ?: cur.paletteId
+        val rAccentId = profile.accentId?.takeIf { it.isNotBlank() } ?: cur.accentId
+        val rWallpaperId = profile.wallpaperId?.takeIf { it.isNotBlank() } ?: cur.wallpaperId
+        val rIsDark = when {
+            profile.theme?.lowercase(Locale.ROOT) == "dark" -> true
+            profile.theme?.lowercase(Locale.ROOT) == "light" -> false
+            !profile.paletteId.isNullOrBlank() -> PersonalizationCatalog.paletteById(rPaletteId).isDark
+            else -> beforeState.isDarkTheme
+        }
+        val rLookId = profile.lookId?.takeIf { it.isNotBlank() } ?: cur.lookId
+        val appliedThemeTs = if (profile.themeUpdatedAtMs > 0L) profile.themeUpdatedAtMs else System.currentTimeMillis()
+
         val milestonesOrGoalChanged = shouldApplyRemoteGoal ||
+            shouldApplyRemoteTheme ||
             nextLifetimeXp != beforeState.lifetimeXp ||
             nextSpendableXp != beforeState.spendableXp ||
             nextStreak != beforeState.streakDays ||
@@ -5700,11 +5767,22 @@ class StudyFlowStateStore(context: Context) {
             if (shouldApplyRemoteGoal) {
                 persistDailyTargetPrefsOnly(safeRemoteHours, appliedTimestamp)
             }
+            if (shouldApplyRemoteTheme) {
+                persistThemeFlags(
+                    isDark = rIsDark,
+                    lookId = rLookId,
+                    paletteId = rPaletteId,
+                    accentId = rAccentId,
+                    wallpaperId = rWallpaperId,
+                    updatedAtMs = appliedThemeTs
+                )
+            }
             updateStateAndPersist(
                 transform = { st ->
                     val effectiveGoalMins = if (shouldApplyRemoteGoal) nextGoalMins else st.dailyGoalMinutes
                     val stP = st.personalization
                     st.copy(
+                        isDarkTheme = if (shouldApplyRemoteTheme) rIsDark else st.isDarkTheme,
                         lifetimeXp = maxOf(st.lifetimeXp, nextLifetimeXp),
                         spendableXp = if (shouldRestoreCoins) maxOf(st.spendableXp, nextSpendableXp) else st.spendableXp,
                         streakDays = maxOf(st.streakDays, nextStreak),
@@ -5727,6 +5805,10 @@ class StudyFlowStateStore(context: Context) {
                             st.planner
                         },
                         personalization = stP.copy(
+                            lookId = if (shouldApplyRemoteTheme) rLookId else stP.lookId,
+                            paletteId = if (shouldApplyRemoteTheme) rPaletteId else stP.paletteId,
+                            accentId = if (shouldApplyRemoteTheme) rAccentId else stP.accentId,
+                            wallpaperId = if (shouldApplyRemoteTheme) rWallpaperId else stP.wallpaperId,
                             displayName = nextDisplay,
                             username = nextUser,
                             gender = nextGender,
@@ -5753,6 +5835,10 @@ class StudyFlowStateStore(context: Context) {
                         json.put("dailyGoalMinutes", st.dailyGoalMinutes)
                         json.put("plannerDailyHours", safeRemoteHours.toDouble())
                         json.put("dailyTargetUpdatedAtMs", appliedTimestamp)
+                    }
+                    if (shouldApplyRemoteTheme) {
+                        json.put("theme", if (st.isDarkTheme) "dark" else "light")
+                        json.put("themeUpdatedAtMs", appliedThemeTs)
                     }
                     json.put("xp", maxOf(json.optInt("xp", 0), st.lifetimeXp))
                     json.put("xpBalance", if (shouldRestoreCoins) maxOf(json.optInt("xpBalance", 0), st.spendableXp) else st.spendableXp)

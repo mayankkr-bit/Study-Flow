@@ -110,6 +110,12 @@ data class RemoteProfilePayload(
     val streakShields: Int? = null,
     val recoveryBalanceMinutes: Int = 0,
     val comebackBadgeEarnedCount: Int = 0,
+    val theme: String? = null,
+    val themeUpdatedAtMs: Long = 0L,
+    val lookId: String? = null,
+    val paletteId: String? = null,
+    val accentId: String? = null,
+    val wallpaperId: String? = null,
     val isFromCache: Boolean = false
 )
 
@@ -1137,6 +1143,14 @@ class FirebaseSyncManager(context: Context) {
             val shieldsPrimary = (primarySnap?.getLong("streakShields") ?: primarySnap?.getLong("streakFreezes"))?.toInt()?.coerceIn(0, 2)
             val resolvedShields = listOfNotNull(shieldsUser, shieldsPrimary).maxOrNull()
 
+            val uThemeTs = userSnap?.getLong("themeUpdatedAtMs") ?: 0L
+            val pThemeTs = primarySnap?.getLong("themeUpdatedAtMs") ?: 0L
+            val useUserTheme = uThemeTs >= pThemeTs && (
+                !userSnap?.getString("theme").isNullOrBlank() ||
+                    !userSnap?.getString("paletteId").isNullOrBlank()
+                )
+            val themeSnap = if (useUserTheme) userSnap else primarySnap
+            val resolvedThemeTs = maxOf(uThemeTs, pThemeTs)
             val payload = RemoteProfilePayload(
                 displayName = primarySnap?.getString("displayName")?.takeIf { it.isNotBlank() }
                     ?: userSnap?.getString("displayName").orEmpty(),
@@ -1192,6 +1206,12 @@ class FirebaseSyncManager(context: Context) {
                     (userSnap?.getLong("comebackBadgeEarnedCount") ?: 0L).toInt().coerceAtLeast(0),
                     (primarySnap?.getLong("comebackBadgeEarnedCount") ?: 0L).toInt().coerceAtLeast(0)
                 ),
+                theme = themeSnap?.getString("theme")?.takeIf { it.isNotBlank() },
+                themeUpdatedAtMs = resolvedThemeTs,
+                lookId = themeSnap?.getString("lookId")?.takeIf { it.isNotBlank() },
+                paletteId = themeSnap?.getString("paletteId")?.takeIf { it.isNotBlank() },
+                accentId = themeSnap?.getString("accentId")?.takeIf { it.isNotBlank() },
+                wallpaperId = themeSnap?.getString("wallpaperId")?.takeIf { it.isNotBlank() },
                 isFromCache = profileFromCache
             )
             Result.success(payload)
@@ -1238,7 +1258,7 @@ class FirebaseSyncManager(context: Context) {
         val recoveryMins = pObj.optInt("recoveryBalanceMinutes", 0).coerceIn(0, 600)
         val comebackCount = pObj.optInt("comebackBadgeEarnedCount", 0).coerceAtLeast(0)
 
-        hashMapOf<String, Any>(
+        val summary = hashMapOf<String, Any>(
             "proUnlocked" to (proUnlocked || pObj.optBoolean("proUnlocked", pObj.optBoolean("allLooksUnlocked", false))),
             "allLooksUnlocked" to (proUnlocked || pObj.optBoolean("allLooksUnlocked", false)),
             "purchasedThemes" to (unlockedLooks + unlockedPalettes).distinct(),
@@ -1264,8 +1284,41 @@ class FirebaseSyncManager(context: Context) {
             "recoveryBalance" to recoveryMins,
             "recoveryBalanceMinutes" to recoveryMins,
             "comebackBadgeEarnedCount" to comebackCount,
+            "clockStyle" to root.optString("clockStyle", ""),
+            "clockFont" to root.optString("clockFont", ""),
+            "ambientSound" to root.optString("ambientSound", ""),
+            "chimeTone" to root.optString("chimeTone", ""),
+            "continuousMode" to root.optBoolean("continuousMode", false),
+            "autoPomodoro" to root.optBoolean("autoPomodoro", false),
+            "autoFullscreenOnStart" to root.optBoolean("autoFullscreenOnStart", true),
+            "languageCode" to pObj.optString("languageCode", ""),
+            "hasSeenOnboarding" to pObj.optBoolean("hasSeenOnboarding", false),
+            "tourCompleted" to pObj.optBoolean("tourCompleted", false),
             "updatedAtMs" to nowMs
         )
+        if (root.has("plannerDailyHours") || root.has("dailyGoalMinutes")) {
+            val rawHours = if (root.has("plannerDailyHours")) {
+                root.optDouble("plannerDailyHours", 4.0).toFloat()
+            } else {
+                root.optInt("dailyGoalMinutes", 240) / 60f
+            }
+            val snapped = (Math.round(rawHours * 2f) / 2f).coerceIn(1f, 20f)
+            val mins = Math.round(snapped * 60f).coerceIn(60, 1200)
+            summary["dailyTargetHours"] = snapped.toDouble()
+            summary["dailyGoalHours"] = kotlin.math.round(snapped).toInt().coerceIn(1, 20)
+            summary["dailyGoalMinutes"] = mins
+            summary["dailyTargetUpdatedAtMs"] = root.optLong("dailyTargetUpdatedAtMs", 0L)
+        }
+        val themeVal = root.optString("theme", "").trim()
+        if (themeVal.isNotEmpty()) {
+            summary["theme"] = themeVal
+            summary["themeUpdatedAtMs"] = root.optLong("themeUpdatedAtMs", 0L)
+            summary["lookId"] = pObj.optString("lookId", "")
+            summary["paletteId"] = pObj.optString("paletteId", "")
+            summary["accentId"] = pObj.optString("accentId", "")
+            summary["wallpaperId"] = pObj.optString("wallpaperId", "")
+        }
+        summary
     } catch (_: Throwable) {
         emptyMap()
     }
