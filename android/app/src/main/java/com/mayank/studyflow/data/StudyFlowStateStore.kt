@@ -228,6 +228,7 @@ class StudyFlowStateStore(context: Context) {
         val chimeKey = root.optString("chimeTone", ChimeTone.SOFT_BELL.key)
         val chimeTone = ChimeTone.entries.firstOrNull { it.key == chimeKey } ?: ChimeTone.SOFT_BELL
         val autoPomodoro = root.optBoolean("autoPomodoro", false)
+        val continuousMode = root.optBoolean("continuousMode", false)
         val autoFullscreenOnStart = root.optBoolean("autoFullscreenOnStart", true)
         val soundMuted = root.optBoolean("soundMuted", false)
         val selectedSubjectId = root.optString("selectedSubjectId", "").ifBlank { null }
@@ -337,9 +338,10 @@ class StudyFlowStateStore(context: Context) {
                 ambientVolume = ambientVolume,
                 chimeTone = chimeTone,
                 autoPomodoroEnabled = autoPomodoro,
-            autoFullscreenOnStart = true,
-            soundMuted = soundMuted,
-            selectedSubjectId = validSelectedSubject
+                continuousModeEnabled = continuousMode,
+                autoFullscreenOnStart = autoFullscreenOnStart,
+                soundMuted = soundMuted,
+                selectedSubjectId = validSelectedSubject
             ),
             insights = insights,
             dailyGoalTitle = dailyGoalTitle,
@@ -582,6 +584,27 @@ class StudyFlowStateStore(context: Context) {
             val priority = TaskPriority.entries.firstOrNull { it.key == priorityKey } ?: TaskPriority.MEDIUM
             val dueDateKey = obj.optString("dueDateKey", "").ifBlank { null }
             val xpAwarded = obj.optBoolean("xpAwarded", completed)
+            val estimatedPomodoros = obj.optInt("estimatedPomodoros", 1).coerceIn(1, 12)
+            val completedPomodoros = obj.optInt("completedPomodoros", 0).coerceIn(0, 999)
+            val isHalfTime = obj.optBoolean("isHalfTime", false)
+            val notes = obj.optString("notes", "").take(2000)
+            val subTasksArr = obj.optJSONArray("subTasks")
+            val subTasks = mutableListOf<SubTaskItem>()
+            if (subTasksArr != null) {
+                for (j in 0 until subTasksArr.length()) {
+                    val sObj = subTasksArr.optJSONObject(j) ?: continue
+                    val sTitle = sObj.optString("title", "").trim()
+                    if (sTitle.isEmpty()) continue
+                    val sId = sObj.optString("id", "sub_${i}_$j").ifBlank { "sub_${i}_$j" }
+                    subTasks.add(
+                        SubTaskItem(
+                            id = sId,
+                            title = sTitle,
+                            completed = sObj.optBoolean("completed", false)
+                        )
+                    )
+                }
+            }
             list.add(
                 FocusTaskOption(
                     id = id,
@@ -591,7 +614,12 @@ class StudyFlowStateStore(context: Context) {
                     completed = completed,
                     priority = priority,
                     dueDateKey = dueDateKey,
-                    xpAwarded = xpAwarded
+                    xpAwarded = xpAwarded,
+                    estimatedPomodoros = estimatedPomodoros,
+                    completedPomodoros = completedPomodoros,
+                    isHalfTime = isHalfTime,
+                    subTasks = subTasks,
+                    notes = notes
                 )
             )
         }
@@ -993,6 +1021,90 @@ class StudyFlowStateStore(context: Context) {
     }
 
     /**
+     * Smoothly extends an active or paused Focus/countdown session by [extraMinutes] (e.g. +5 or +10)
+     * without resetting, pausing, or losing elapsed progress. Persists the updated end timestamp
+     * and total duration immediately so extended time survives backgrounding or reopening.
+     */
+    fun extendActiveSession(extraMinutes: Int): Int {
+        val safeExtra = extraMinutes.coerceIn(1, 60)
+        var addedMinutes = 0
+        var updatedTimer: TimerUiState? = null
+        _uiState.update { current ->
+            val t = current.timer
+            if (t.mode != TimerMode.FOCUS || (!t.isRunning && !t.isPaused)) return@update current
+            val nextTargetMinutes = (t.focusDurationMinutes + safeExtra)
+                .coerceIn(TimerUiState.MIN_FOCUS_MINUTES, TimerUiState.MAX_FOCUS_MINUTES)
+            val deltaMinutes = nextTargetMinutes - t.focusDurationMinutes
+            if (deltaMinutes <= 0) return@update current
+            val deltaSeconds = deltaMinutes * 60
+            val nextRemaining = (t.remainingSeconds + deltaSeconds)
+                .coerceAtMost(TimerUiState.MAX_FOCUS_MINUTES * 60)
+            addedMinutes = deltaMinutes
+            if (t.isRunning && timerAnchorElapsedMs > 0L) {
+                timerAnchorSeconds += deltaSeconds
+            }
+            val nextTimer = t.copy(
+                focusDurationMinutes = nextTargetMinutes,
+                remainingSeconds = nextRemaining
+            )
+            updatedTimer = nextTimer
+            current.copy(timer = nextTimer)
+        }
+        val persisted = updatedTimer
+        if (persisted != null && addedMinutes > 0) {
+            if (persisted.isRunning) {
+                persistRunningTimerEpoch(persisted)
+            } else if (persisted.isPaused) {
+                persistPausedTimerState(persisted)
+            }
+        }
+        return addedMinutes
+    }
+
+    /**
+     * Ends a running or ready Short/Long Break immediately and transitions back to Focus mode.
+     * If Continuous Mode is enabled, auto-starts the next Focus block seamlessly.
+     */
+    fun skipBreak() {
+        val currentTimer = _uiState.value.timer
+        if (currentTimer.mode != TimerMode.BREAK) return
+        val shouldAutoStart = currentTimer.continuousModeEnabled
+        var startedState: TimerUiState? = null
+        _uiState.update { current ->
+            val t = current.timer
+            val nextRemaining = t.focusDurationMinutes * 60
+            val nextTimer = if (shouldAutoStart) {
+                timerAnchorElapsedMs = SystemClock.elapsedRealtime()
+                timerAnchorSeconds = nextRemaining
+                t.copy(
+                    mode = TimerMode.FOCUS,
+                    remainingSeconds = nextRemaining,
+                    elapsedSeconds = 0,
+                    isRunning = true,
+                    isPaused = false
+                )
+            } else {
+                timerAnchorElapsedMs = 0L
+                timerAnchorSeconds = 0
+                t.copy(
+                    mode = TimerMode.FOCUS,
+                    remainingSeconds = nextRemaining,
+                    elapsedSeconds = 0,
+                    isRunning = false,
+                    isPaused = false
+                )
+            }
+            if (shouldAutoStart) startedState = nextTimer
+            current.copy(timer = nextTimer)
+        }
+        if (startedState != null) {
+            persistRunningTimerEpoch(startedState!!)
+        } else {
+            clearPersistedTimerState()
+        }
+    }
+
+    /**
      * Advances the running timer using monotonic elapsedRealtime.
      * Returns true when a session completed and triggered [StudyFlowUiState.lastCompletedSession].
      */
@@ -1258,12 +1370,27 @@ class StudyFlowStateStore(context: Context) {
         timerAnchorSeconds = 0
         clearPersistedTimerState()
 
-        val nextMode = if (t.autoPomodoroEnabled && t.mode == TimerMode.FOCUS) {
-            TimerMode.BREAK
-        } else if (t.autoPomodoroEnabled && t.mode == TimerMode.BREAK) {
-            TimerMode.FOCUS
+        // Auto-increment completedPomodoros on the active task when a Focus block finishes
+        val completedTaskId = if (t.mode == TimerMode.FOCUS && completedNormally) t.selectedTaskId else null
+        val updatedTasks = if (!completedTaskId.isNullOrBlank() && prevState.tasks.any { it.id == completedTaskId }) {
+            prevState.tasks.map { task ->
+                if (task.id == completedTaskId) {
+                    task.copy(completedPomodoros = (task.completedPomodoros + 1).coerceAtMost(999))
+                } else {
+                    task
+                }
+            }
         } else {
-            t.mode
+            prevState.tasks
+        }
+        val didIncrementTaskPomodoro = updatedTasks !== prevState.tasks
+
+        val shouldContinuousRestart = t.continuousModeEnabled && t.mode == TimerMode.FOCUS && completedNormally
+        val nextMode = when {
+            shouldContinuousRestart -> TimerMode.FOCUS
+            t.autoPomodoroEnabled && t.mode == TimerMode.FOCUS -> TimerMode.BREAK
+            t.autoPomodoroEnabled && t.mode == TimerMode.BREAK -> TimerMode.FOCUS
+            else -> t.mode
         }
         val nextRemaining = when (nextMode) {
             TimerMode.FOCUS -> t.focusDurationMinutes * 60
@@ -1284,7 +1411,29 @@ class StudyFlowStateStore(context: Context) {
             prevState.celebrationBurstTrigger
         }
 
+        var autoRestartedTimer: TimerUiState? = null
         _uiState.update { st ->
+            val nextTimerState = if (shouldContinuousRestart) {
+                timerAnchorElapsedMs = SystemClock.elapsedRealtime()
+                timerAnchorSeconds = nextRemaining
+                st.timer.copy(
+                    mode = TimerMode.FOCUS,
+                    remainingSeconds = nextRemaining,
+                    elapsedSeconds = 0,
+                    isRunning = true,
+                    isPaused = false,
+                    isFullscreen = t.isFullscreen
+                ).also { autoRestartedTimer = it }
+            } else {
+                st.timer.copy(
+                    mode = nextMode,
+                    remainingSeconds = nextRemaining,
+                    elapsedSeconds = 0,
+                    isRunning = false,
+                    isPaused = false,
+                    isFullscreen = false
+                )
+            }
             st.copy(
                 todayMinutes = newTodayMinutes,
                 sessionsToday = newSessionsToday,
@@ -1293,20 +1442,15 @@ class StudyFlowStateStore(context: Context) {
                 spendableXp = newSpendableXp,
                 dailyXp = newDailyXp,
                 dailyPomodoroBonusCount = nextPomodoroBonusCount,
+                tasks = updatedTasks,
                 lastCompletedSession = summary,
                 welcomeBackPrompt = false,
                 personalization = updatedPersonalization,
                 celebrationBurstTrigger = nextBurstTrigger,
-                timer = st.timer.copy(
-                    mode = nextMode,
-                    remainingSeconds = nextRemaining,
-                    elapsedSeconds = 0,
-                    isRunning = false,
-                    isPaused = false,
-                    isFullscreen = false
-                )
+                timer = nextTimerState
             )
         }
+        autoRestartedTimer?.let { persistRunningTimerEpoch(it) }
 
         if (isStudyMode) {
             val subjectObj = prevState.subjects.firstOrNull { it.id == t.selectedSubjectId }
@@ -1423,6 +1567,9 @@ class StudyFlowStateStore(context: Context) {
                     nextHistory.put(prevHistory.optJSONObject(i) ?: continue)
                 }
                 json.put("sessionHistory", nextHistory)
+                if (didIncrementTaskPomodoro) {
+                    json.put("tasks", tasksToJsonArray(updatedTasks))
+                }
                 writePersonalization(json, updatedPersonalization)
             }
             refreshInsights()
@@ -2042,6 +2189,11 @@ class StudyFlowStateStore(context: Context) {
         mergeJson { json -> json.put("autoPomodoro", enabled) }
     }
 
+    fun setContinuousModeEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(timer = it.timer.copy(continuousModeEnabled = enabled)) }
+        mergeJson { json -> json.put("continuousMode", enabled) }
+    }
+
     fun setAutoFullscreenOnStart(enabled: Boolean) {
         _uiState.update { it.copy(timer = it.timer.copy(autoFullscreenOnStart = enabled)) }
         mergeJson { json -> json.put("autoFullscreenOnStart", enabled) }
@@ -2344,6 +2496,97 @@ class StudyFlowStateStore(context: Context) {
         persistTasks(nextTasks)
     }
 
+    fun saveTaskFull(
+        existingId: String?,
+        title: String,
+        subjectId: String?,
+        priority: TaskPriority,
+        durationMinutes: Int,
+        dueDateKey: String?,
+        estimatedPomodoros: Int,
+        isHalfTime: Boolean,
+        subTasks: List<SubTaskItem>,
+        notes: String
+    ) {
+        val trimmed = title.trim().take(60)
+        if (trimmed.isEmpty()) return
+        val safeDur = durationMinutes.coerceIn(5, 180)
+        val cleanDue = dueDateKey?.trim()?.ifBlank { null }
+        val safeEst = estimatedPomodoros.coerceIn(1, 12)
+        val safeNotes = notes.take(2000)
+        val safeSubTasks = subTasks
+            .mapNotNull { st ->
+                val t = st.title.trim().take(120)
+                if (t.isEmpty()) null else st.copy(title = t)
+            }
+
+        val currentTasks = _uiState.value.tasks
+        val nextTasks = if (existingId != null && currentTasks.any { it.id == existingId }) {
+            currentTasks.map { task ->
+                if (task.id == existingId) {
+                    task.copy(
+                        title = trimmed,
+                        subjectId = subjectId,
+                        priority = priority,
+                        durationMinutes = safeDur,
+                        dueDateKey = cleanDue,
+                        estimatedPomodoros = safeEst,
+                        isHalfTime = isHalfTime,
+                        subTasks = safeSubTasks,
+                        notes = safeNotes
+                    )
+                } else {
+                    task
+                }
+            }
+        } else {
+            val newTask = FocusTaskOption(
+                id = "task_${UUID.randomUUID().toString().take(8)}",
+                title = trimmed,
+                subjectId = subjectId,
+                durationMinutes = safeDur,
+                completed = false,
+                priority = priority,
+                dueDateKey = cleanDue,
+                xpAwarded = false,
+                estimatedPomodoros = safeEst,
+                completedPomodoros = 0,
+                isHalfTime = isHalfTime,
+                subTasks = safeSubTasks,
+                notes = safeNotes
+            )
+            listOf(newTask) + currentTasks
+        }
+
+        _uiState.update { st ->
+            st.copy(
+                tasks = nextTasks,
+                timer = if (existingId != null && st.timer.selectedTaskId == existingId) {
+                    st.timer.copy(selectedTaskTitle = trimmed)
+                } else {
+                    st.timer
+                }
+            )
+        }
+        persistTasks(nextTasks)
+    }
+
+    fun toggleSubTaskCompleted(taskId: String, subTaskId: String) {
+        val nextTasks = _uiState.value.tasks.map { task ->
+            if (task.id == taskId) {
+                task.copy(
+                    subTasks = task.subTasks.map { sub ->
+                        if (sub.id == subTaskId) sub.copy(completed = !sub.completed) else sub
+                    }
+                )
+            } else {
+                task
+            }
+        }
+        _uiState.update { it.copy(tasks = nextTasks) }
+        persistTasks(nextTasks)
+    }
+
     fun restoreTask(task: FocusTaskOption) {
         val currentTasks = _uiState.value.tasks
         if (currentTasks.any { it.id == task.id }) return
@@ -2490,6 +2733,21 @@ class StudyFlowStateStore(context: Context) {
                     put("priority", task.priority.key)
                     put("dueDateKey", task.dueDateKey.orEmpty())
                     put("xpAwarded", task.xpAwarded)
+                    put("estimatedPomodoros", task.estimatedPomodoros.coerceIn(1, 12))
+                    put("completedPomodoros", task.completedPomodoros.coerceIn(0, 999))
+                    put("isHalfTime", task.isHalfTime)
+                    put("notes", task.notes.take(2000))
+                    val subArr = JSONArray()
+                    task.subTasks.forEach { sub ->
+                        subArr.put(
+                            JSONObject().apply {
+                                put("id", sub.id)
+                                put("title", sub.title)
+                                put("completed", sub.completed)
+                            }
+                        )
+                    }
+                    put("subTasks", subArr)
                 }
             )
         }
@@ -5391,11 +5649,14 @@ class StudyFlowStateStore(context: Context) {
         if (wasPaused) {
             val savedRem = try { prefs.getInt(KEY_TIMER_REMAINING_SECONDS, totalSeconds) } catch (_: Throwable) { totalSeconds }
             val savedElapsed = try { prefs.getInt(KEY_TIMER_ELAPSED_SECONDS, 0) } catch (_: Throwable) { 0 }
+            val targetMins = (totalSeconds / 60).coerceAtLeast(1)
             _uiState.update { st ->
                 if (st.timer.isRunning) return@update st
                 st.copy(
                     timer = st.timer.copy(
                         mode = mode,
+                        focusDurationMinutes = if (mode == TimerMode.FOCUS) targetMins.coerceIn(TimerUiState.MIN_FOCUS_MINUTES, TimerUiState.MAX_FOCUS_MINUTES) else st.timer.focusDurationMinutes,
+                        breakDurationMinutes = if (mode == TimerMode.BREAK) targetMins.coerceIn(TimerUiState.MIN_BREAK_MINUTES, TimerUiState.MAX_BREAK_MINUTES) else st.timer.breakDurationMinutes,
                         remainingSeconds = savedRem.coerceAtLeast(0),
                         elapsedSeconds = savedElapsed.coerceAtLeast(0),
                         isRunning = false,

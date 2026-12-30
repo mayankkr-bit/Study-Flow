@@ -133,6 +133,10 @@ import com.mayank.studyflow.data.StudySubject
 import com.mayank.studyflow.data.SubjectTimeSlice
 import com.mayank.studyflow.data.WeeklyDayComparison
 import com.mayank.studyflow.data.WeeklyReportData
+import com.mayank.studyflow.ui.components.FocusGoalCalendarCard
+import com.mayank.studyflow.ui.components.FocusTimeHorizontalBarsCard
+import com.mayank.studyflow.ui.components.PomodoroRecordsTimelineCard
+import com.mayank.studyflow.ui.components.ProjectTimeDistributionDonutCard
 import com.mayank.studyflow.ui.components.StudyFlowIntelligenceCard
 import com.mayank.studyflow.ui.components.StudyFlowLogo
 import com.mayank.studyflow.ui.insights.DailyMomentumCardGenerator
@@ -452,6 +456,33 @@ fun InsightsScreen(
                 sessions = periodSummary.periodSessions,
                 subjects = state.subjects,
                 fallbackSlices = if (selectedRange == InsightsTimeRange.YEARLY) insights.subjectSlices else emptyList()
+            )
+        }
+
+        // Section 7b — Focus To-Do Style Reports (Pure Compose Canvas)
+        item(key = "focus_todo_horizontal_bars") {
+            FocusTimeHorizontalBarsCard(
+                sessions = periodSummary.periodSessions,
+                subjects = state.subjects
+            )
+        }
+        item(key = "focus_todo_project_donut") {
+            ProjectTimeDistributionDonutCard(
+                sessions = periodSummary.periodSessions,
+                subjects = state.subjects
+            )
+        }
+        item(key = "focus_todo_pomodoro_records") {
+            PomodoroRecordsTimelineCard(
+                sessions = state.sessionHistory,
+                subjects = state.subjects
+            )
+        }
+        item(key = "focus_todo_goal_calendar") {
+            FocusGoalCalendarCard(
+                sessions = state.sessionHistory,
+                dailyMinutesByDate = insights.dailyMinutesByDate,
+                dailyGoalMinutes = dailyGoalMin
             )
         }
 

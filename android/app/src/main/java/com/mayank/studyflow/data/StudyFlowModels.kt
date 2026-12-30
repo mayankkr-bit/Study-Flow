@@ -60,8 +60,8 @@ enum class TimerMode(val key: String, val label: String) {
 
 enum class ClockStyle(val key: String, val label: String, val shortHint: String, val costXp: Int = 0) {
     FLIP_CARD("flip", "Minimal Flip-Card", "Spring split flip tiles", 0),
-    RADIAL_ARC("classic", "Radial Arc Chrono", "Bold sweep chronometer", 0),
-    ANALOG_WATCH("minimal", "Analog Watch", "Classic sweeping dial", 0),
+    RADIAL_ARC("classic", "Minimal Ring", "Thin arc & starry night", 0),
+    ANALOG_WATCH("minimal", "Minimal Analog", "Precision 60-tick dial", 0),
     SPLIT_DIGIT("split_digit", "Studio Split-Digit", "Editorial dual-card clock", 350),
     SOFT_HALO("pulse", "Soft Halo Analog", "Warm analog halo sweep", 600),
     NEO_GLASS("neon", "Neo-Glass Digital", "Frosted luminous ring", 900),
@@ -337,7 +337,8 @@ data class StudySubject(
 )
 
 enum class TaskPriority(val key: String, val label: String, val colorHex: Long) {
-    LOW("low", "Low", 0xFF34D399L),
+    NONE("none", "None", 0xFF94A3B8L),
+    LOW("low", "Low", 0xFF38BDF8L),
     MEDIUM("medium", "Medium", 0xFFFBBF24L),
     HIGH("high", "High", 0xFFFB7185L)
 }
@@ -463,6 +464,13 @@ data class PlannerUiState(
 )
 
 @Immutable
+data class SubTaskItem(
+    val id: String,
+    val title: String,
+    val completed: Boolean = false
+)
+
+@Immutable
 data class FocusTaskOption(
     val id: String,
     val title: String,
@@ -471,7 +479,12 @@ data class FocusTaskOption(
     val completed: Boolean = false,
     val priority: TaskPriority = TaskPriority.MEDIUM,
     val dueDateKey: String? = null,
-    val xpAwarded: Boolean = false
+    val xpAwarded: Boolean = false,
+    val estimatedPomodoros: Int = 1,
+    val completedPomodoros: Int = 0,
+    val isHalfTime: Boolean = false,
+    val subTasks: List<SubTaskItem> = emptyList(),
+    val notes: String = ""
 )
 
 @Immutable
@@ -526,6 +539,7 @@ data class TimerUiState(
     val ambientVolume: Float = 0.55f,
     val chimeTone: ChimeTone = ChimeTone.SOFT_BELL,
     val autoPomodoroEnabled: Boolean = false,
+    val continuousModeEnabled: Boolean = false,
     val autoFullscreenOnStart: Boolean = true,
     val soundMuted: Boolean = false,
     val selectedSubjectId: String? = null, // null == "All"

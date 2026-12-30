@@ -661,7 +661,19 @@ class MainActivity : ComponentActivity() {
                 onSelectChimeTone = { tone -> stateStore.setChimeTone(tone) },
                 onPreviewChime = { tone -> audioEngine.playChime(tone) },
                 onToggleAutoPomodoro = { enabled -> stateStore.setAutoPomodoroEnabled(enabled) },
+                onToggleContinuousMode = { enabled -> stateStore.setContinuousModeEnabled(enabled) },
                 onToggleAutoFullscreen = { enabled -> stateStore.setAutoFullscreenOnStart(enabled) },
+                onExtendSession = { extraMinutes ->
+                    val added = stateStore.extendActiveSession(extraMinutes)
+                    if (added > 0) {
+                        syncTimerForegroundService()
+                    }
+                    added
+                },
+                onSkipBreak = {
+                    stateStore.skipBreak()
+                    syncTimerForegroundService()
+                },
                 onToggleSoundMuted = { stateStore.toggleSoundMuted() },
                 onStartBreakAfterComplete = {
                     stateStore.startBreakAfterComplete()
@@ -695,6 +707,20 @@ class MainActivity : ComponentActivity() {
                 onLogQuickMinutes = { mins -> stateStore.logQuickFocusMinutes(mins) },
                 onSaveTask = { existingId, title, subjectId, priority, duration, due ->
                     stateStore.saveTask(existingId, title, subjectId, priority, duration, due)
+                },
+                onSaveTaskFull = { existingId, title, subjectId, priority, duration, due, estPomos, isHalfTime, subTasks, notes ->
+                    stateStore.saveTaskFull(
+                        existingId = existingId,
+                        title = title,
+                        subjectId = subjectId,
+                        priority = priority,
+                        durationMinutes = duration,
+                        dueDateKey = due,
+                        estimatedPomodoros = estPomos,
+                        isHalfTime = isHalfTime,
+                        subTasks = subTasks,
+                        notes = notes
+                    )
                 },
                 onToggleTaskCompleted = { taskId -> stateStore.toggleTaskCompleted(taskId) },
                 onDeleteTask = { taskId -> stateStore.deleteTask(taskId) },

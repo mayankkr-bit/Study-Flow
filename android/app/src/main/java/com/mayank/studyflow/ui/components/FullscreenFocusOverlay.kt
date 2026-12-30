@@ -129,7 +129,9 @@ fun FullscreenFocusOverlay(
     onAmbientVolumeChange: (Float, Boolean) -> Unit,
     onSelectChimeTone: (ChimeTone) -> Unit,
     onPreviewChime: (ChimeTone) -> Unit,
-    onTakeSmartBreak5m: () -> Unit = {}
+    onTakeSmartBreak5m: () -> Unit = {},
+    onExtendSession: (Int) -> Int = { 0 },
+    onSkipBreak: () -> Unit = {}
 ) {
     val haptics = LocalHapticsHelper.current
     var audioSheetOpen by remember { mutableStateOf(false) }
@@ -137,6 +139,7 @@ fun FullscreenFocusOverlay(
     var strictExitOpen by remember { mutableStateOf(false) }
     var oledSaverEnabled by remember { mutableStateOf(false) }
     var burnInStep by remember { mutableIntStateOf(0) }
+    var lastExtendTapMs by remember { mutableStateOf(0L) }
     var breakNudgeDismissed by remember(timer.focusDurationMinutes, timer.mode) { mutableStateOf(false) }
     val strictLocked = timer.strictModeEnabled && timer.isRunning && timer.mode != TimerMode.BREAK
 
@@ -680,6 +683,73 @@ fun FullscreenFocusOverlay(
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium
                     )
+
+                    if (timer.mode == TimerMode.FOCUS && (timer.isRunning || timer.isPaused)) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            listOf(5, 10).forEach { extra ->
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = fsGlassFill,
+                                    border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable {
+                                            val now = System.currentTimeMillis()
+                                            if (now - lastExtendTapMs < 350L) return@clickable
+                                            lastExtendTapMs = now
+                                            haptics.confirm()
+                                            onExtendSession(extra)
+                                        }
+                                ) {
+                                    Text(
+                                        text = "+${extra}m",
+                                        color = onFsPrimary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp)
+                                    )
+                                }
+                            }
+                        }
+                    } else if (timer.mode == TimerMode.BREAK) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = fsGlassFill,
+                            border = BorderStroke(1.dp, fsGlassBorder),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable {
+                                    haptics.confirm()
+                                    onSkipBreak()
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PlayArrow,
+                                    contentDescription = "Skip Break",
+                                    tint = accent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "Skip Break",
+                                    color = onFsPrimary,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
 
                     if (strictLocked) {
                         Row(

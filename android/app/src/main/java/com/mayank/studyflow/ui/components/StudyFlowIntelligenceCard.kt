@@ -260,7 +260,7 @@ object StudyFlowIntelligenceEngine {
                     difficulty = when (task.priority) {
                         TaskPriority.HIGH -> SubjectDifficulty.HARD
                         TaskPriority.MEDIUM -> SubjectDifficulty.MEDIUM
-                        TaskPriority.LOW -> SubjectDifficulty.EASY
+                        TaskPriority.LOW, TaskPriority.NONE -> SubjectDifficulty.EASY
                     },
                     daysUntilExam = 1,
                     taskTitle = task.title

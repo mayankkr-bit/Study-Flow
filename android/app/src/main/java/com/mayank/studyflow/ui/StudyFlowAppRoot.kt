@@ -83,6 +83,7 @@ import com.mayank.studyflow.AdManager
 import com.mayank.studyflow.AvailableUpdate
 import com.mayank.studyflow.data.AmbientSound
 import com.mayank.studyflow.data.ChimeTone
+import com.mayank.studyflow.data.SubTaskItem
 import com.mayank.studyflow.data.ClockFont
 import com.mayank.studyflow.data.ClockStyle
 import com.mayank.studyflow.data.EnergyLevel
@@ -192,7 +193,10 @@ fun StudyFlowAppRoot(
     onSelectChimeTone: (ChimeTone) -> Unit,
     onPreviewChime: (ChimeTone) -> Unit,
     onToggleAutoPomodoro: (Boolean) -> Unit,
+    onToggleContinuousMode: (Boolean) -> Unit = {},
     onToggleAutoFullscreen: (Boolean) -> Unit,
+    onExtendSession: (Int) -> Int = { 0 },
+    onSkipBreak: () -> Unit = {},
     onToggleSoundMuted: () -> Unit,
     onStartBreakAfterComplete: () -> Unit,
     onDismissSessionComplete: () -> Unit,
@@ -200,6 +204,7 @@ fun StudyFlowAppRoot(
     onUpdateGoalTitle: (String) -> Unit,
     onLogQuickMinutes: (Int) -> Unit,
     onSaveTask: (String?, String, String?, TaskPriority, Int, String?) -> Unit,
+    onSaveTaskFull: ((String?, String, String?, TaskPriority, Int, String?, Int, Boolean, List<SubTaskItem>, String) -> Unit)? = null,
     onToggleTaskCompleted: (String) -> Int,
     onDeleteTask: (String) -> Unit,
     onRestoreTask: (FocusTaskOption) -> Unit = {},
@@ -1132,7 +1137,11 @@ fun StudyFlowAppRoot(
                                     onSelectChimeTone = onSelectChimeTone,
                                     onPreviewChime = onPreviewChime,
                                     onToggleAutoPomodoro = onToggleAutoPomodoro,
+                                    onToggleContinuousMode = onToggleContinuousMode,
                                     onToggleAutoFullscreen = onToggleAutoFullscreen,
+                                    onExtendSession = onExtendSession,
+                                    onSkipBreak = onSkipBreak,
+                                    onToggleTaskCompleted = onToggleTaskCompleted,
                                     onSelectEnergyLevel = onSelectEnergyLevel,
                                     onToggleStrictMode = onToggleStrictMode,
                                     onToggleExamWeekMode = onToggleExamWeekMode,
@@ -1256,6 +1265,7 @@ fun StudyFlowAppRoot(
                                                 onUpdateGoalTitle = onUpdateGoalTitle,
                                                 onLogQuickMinutes = onLogQuickMinutes,
                                                 onSaveTask = onSaveTask,
+                                                onSaveTaskFull = onSaveTaskFull,
                                                 onToggleTaskCompleted = onToggleTaskCompleted,
                                                 onDeleteTask = onDeleteTask,
                                                 onRestoreTask = onRestoreTask,
@@ -1923,7 +1933,9 @@ fun StudyFlowAppRoot(
                 onAmbientVolumeChange = onAmbientVolumeChange,
                 onSelectChimeTone = onSelectChimeTone,
                 onPreviewChime = onPreviewChime,
-                onTakeSmartBreak5m = onTakeSmartBreak5m
+                onTakeSmartBreak5m = onTakeSmartBreak5m,
+                onExtendSession = onExtendSession,
+                onSkipBreak = onSkipBreak
             )
 
             // 60-120fps Confetti celebration + Session Complete summary sheet

@@ -649,7 +649,11 @@ fun InteractiveTimerDial(
                 }
             }
 
-            // Center readout (crisp spring-animated tabular numerals in both light and dark modes)
+            // Center readout (ultra-clean thin sans typography on Minimal Ring landscape, bold on others)
+            val isMinimalRing = timer.clockStyle == ClockStyle.RADIAL_ARC
+            val readoutPrimary = if (isMinimalRing) Color(0xFFF8FAFC) else colors.textPrimary
+            val readoutSecondary = if (isMinimalRing) Color(0xFFCBD5E1).copy(alpha = 0.82f) else colors.textSecondary
+            val readoutAccent = if (isMinimalRing) Color(0xFFE2E8F0) else accentA
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
@@ -658,9 +662,10 @@ fun InteractiveTimerDial(
                 if (!subjectName.isNullOrBlank()) {
                     Text(
                         text = subjectName,
-                        color = accentA,
-                        fontSize = if (isFullscreen) 14.sp else 12.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        color = readoutAccent,
+                        fontSize = if (isFullscreen) 13.5.sp else 11.5.sp,
+                        fontWeight = if (isMinimalRing) FontWeight.Medium else FontWeight.SemiBold,
+                        letterSpacing = if (isMinimalRing) 0.5.sp else 0.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -670,10 +675,11 @@ fun InteractiveTimerDial(
                 Text(
                     text = timer.formattedClock,
                     style = timer.clockFont.toClockTextStyle(
-                        fontSize = if (isFullscreen) 60.sp else 48.sp,
-                        color = colors.textPrimary
+                        fontSize = if (isFullscreen) 64.sp else 52.sp,
+                        color = readoutPrimary
                     ).copy(
-                        fontWeight = FontWeight.Bold
+                        fontWeight = if (isMinimalRing) FontWeight.Thin else FontWeight.Bold,
+                        letterSpacing = if (isMinimalRing) 2.sp else 0.sp
                     ),
                     maxLines = 1
                 )
@@ -682,9 +688,10 @@ fun InteractiveTimerDial(
 
                 Text(
                     text = statusText,
-                    color = colors.textSecondary,
-                    fontSize = if (isFullscreen) 13.sp else 11.5.sp,
-                    fontWeight = FontWeight.Medium,
+                    color = readoutSecondary,
+                    fontSize = if (isFullscreen) 12.5.sp else 11.sp,
+                    fontWeight = if (isMinimalRing) FontWeight.Normal else FontWeight.Medium,
+                    letterSpacing = if (isMinimalRing) 0.4.sp else 0.sp,
                     maxLines = 1
                 )
             }
@@ -1888,98 +1895,176 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawClassicRing(
 ) {
     val topLeft = Offset(cx - radius, cy - radius)
     val sz = Size(radius * 2f, radius * 2f)
-    val boldStroke = if (mini) progressStroke * 1.15f else maxOf(progressStroke, 12.dp.toPx())
+    val thinTrackW = if (mini) 1.5.dp.toPx() else 2.dp.toPx()
+    val thinArcW = if (mini) 2.2.dp.toPx() else 3.dp.toPx()
 
-    // Ambient radial wash behind the arc
-    if (radius > 0f) {
+    // Clipped dark-slate starry night mountain landscape inside the ring (Focus To-Do luxury look)
+    val innerR = (radius - thinArcW * 1.4f).coerceAtLeast(1f)
+    val innerCircle = Path().apply {
+        addOval(Rect(cx - innerR, cy - innerR, cx + innerR, cy + innerR))
+    }
+    clipPath(innerCircle) {
+        // Deep slate twilight vertical sky gradient
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    Color(0xFF0B1220),
+                    Color(0xFF132035),
+                    Color(0xFF1F3148),
+                    Color(0xFF283B52)
+                ),
+                startY = cy - innerR,
+                endY = cy + innerR
+            ),
+            topLeft = Offset(cx - innerR, cy - innerR),
+            size = Size(innerR * 2f, innerR * 2f)
+        )
+
+        // Soft moonlit atmospheric glow near upper horizon
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(accentA.copy(alpha = 0.14f), Color.Transparent),
-                center = Offset(cx, cy),
-                radius = radius * 1.25f
+                colors = listOf(
+                    Color(0xFFE0F2FE).copy(alpha = 0.16f),
+                    accentA.copy(alpha = 0.06f),
+                    Color.Transparent
+                ),
+                center = Offset(cx + innerR * 0.24f, cy - innerR * 0.34f),
+                radius = innerR * 0.72f
             ),
-            radius = radius * 1.25f,
+            radius = innerR * 0.72f,
+            center = Offset(cx + innerR * 0.24f, cy - innerR * 0.34f)
+        )
+
+        // Subtle deterministic starfield
+        if (!mini) {
+            val stars = listOf(
+                Triple(-0.56f, -0.52f, 1.3f),
+                Triple(-0.32f, -0.66f, 0.9f),
+                Triple(-0.10f, -0.58f, 1.1f),
+                Triple(0.18f, -0.70f, 1.0f),
+                Triple(0.46f, -0.54f, 1.2f),
+                Triple(-0.68f, -0.24f, 0.8f),
+                Triple(0.62f, -0.28f, 0.95f),
+                Triple(-0.42f, -0.34f, 0.75f),
+                Triple(0.06f, -0.44f, 0.8f),
+                Triple(0.36f, -0.32f, 0.7f),
+                Triple(-0.20f, -0.78f, 0.85f),
+                Triple(0.54f, -0.10f, 0.7f)
+            )
+            stars.forEachIndexed { idx, (sx, sy, sr) ->
+                drawCircle(
+                    color = Color.White.copy(alpha = if (idx % 3 == 0) 0.72f else 0.42f),
+                    radius = sr.dp.toPx(),
+                    center = Offset(cx + sx * innerR, cy + sy * innerR)
+                )
+            }
+        } else {
+            drawCircle(
+                color = Color.White.copy(alpha = 0.65f),
+                radius = 0.9.dp.toPx(),
+                center = Offset(cx - innerR * 0.36f, cy - innerR * 0.42f)
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = 0.50f),
+                radius = 0.8.dp.toPx(),
+                center = Offset(cx + innerR * 0.30f, cy - innerR * 0.50f)
+            )
+        }
+
+        // Distant mountain ridge silhouette
+        val farRidge = Path().apply {
+            moveTo(cx - innerR, cy + innerR)
+            lineTo(cx - innerR, cy + innerR * 0.44f)
+            lineTo(cx - innerR * 0.56f, cy + innerR * 0.24f)
+            lineTo(cx - innerR * 0.20f, cy + innerR * 0.42f)
+            lineTo(cx + innerR * 0.16f, cy + innerR * 0.18f)
+            lineTo(cx + innerR * 0.54f, cy + innerR * 0.40f)
+            lineTo(cx + innerR * 0.82f, cy + innerR * 0.28f)
+            lineTo(cx + innerR, cy + innerR * 0.48f)
+            lineTo(cx + innerR, cy + innerR)
+            close()
+        }
+        drawPath(farRidge, color = Color(0xFF152236).copy(alpha = 0.78f))
+
+        // Foreground slate mountain ridge silhouette
+        val nearRidge = Path().apply {
+            moveTo(cx - innerR, cy + innerR)
+            lineTo(cx - innerR, cy + innerR * 0.60f)
+            lineTo(cx - innerR * 0.64f, cy + innerR * 0.42f)
+            lineTo(cx - innerR * 0.28f, cy + innerR * 0.58f)
+            lineTo(cx + innerR * 0.08f, cy + innerR * 0.38f)
+            lineTo(cx + innerR * 0.46f, cy + innerR * 0.62f)
+            lineTo(cx + innerR * 0.76f, cy + innerR * 0.48f)
+            lineTo(cx + innerR, cy + innerR * 0.64f)
+            lineTo(cx + innerR, cy + innerR)
+            close()
+        }
+        drawPath(nearRidge, color = Color(0xFF0A111D).copy(alpha = 0.90f))
+
+        // Subtle inner rim vignette for crisp glass finish
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.24f)),
+                center = Offset(cx, cy),
+                radius = innerR
+            ),
+            radius = innerR,
             center = Offset(cx, cy)
         )
     }
 
-    // Crisp segmented tick marks inside the ring
-    if (!mini) {
-        val tickOuter = radius - boldStroke * 0.95f
-        for (i in 0 until 60) {
-            val isMajor = i % 5 == 0
-            val angle = (i * 6.0 - 90.0) * (PI / 180.0)
-            val inner = tickOuter - (if (isMajor) 8.5.dp.toPx() else 4.dp.toPx())
-            drawLine(
-                color = if (isMajor) accentA.copy(alpha = 0.65f) else trackColor.copy(alpha = 0.42f),
-                start = Offset(cx + cos(angle).toFloat() * inner, cy + sin(angle).toFloat() * inner),
-                end = Offset(cx + cos(angle).toFloat() * tickOuter, cy + sin(angle).toFloat() * tickOuter),
-                strokeWidth = if (isMajor) 2.2.dp.toPx() else 1.2.dp.toPx(),
-                cap = StrokeCap.Round
-            )
-        }
-    }
-
-    // Bold track ring
+    // Ultra-crisp 2.dp translucent white base track ring
     drawArc(
-        color = trackColor,
+        color = Color.White.copy(alpha = 0.22f),
         startAngle = -90f,
         sweepAngle = 360f,
         useCenter = false,
         topLeft = topLeft,
         size = sz,
-        style = Stroke(width = boldStroke * 0.72f, cap = StrokeCap.Round)
+        style = Stroke(width = thinTrackW, cap = StrokeCap.Round)
     )
 
-    // Subtle tinted drop shadow beneath active arc for jewel-toned depth
-    drawArc(
-        color = Color.Black.copy(alpha = if (mini) 0.08f else 0.14f),
-        startAngle = -90f,
-        sweepAngle = arcFraction * 360f,
-        useCenter = false,
-        topLeft = Offset(topLeft.x, topLeft.y + (if (mini) 1.dp else 3.dp).toPx()),
-        size = sz,
-        style = Stroke(width = boldStroke * 1.05f, cap = StrokeCap.Round)
-    )
-
-    // Soft ambient glow halo behind active arc
-    drawArc(
-        brush = Brush.sweepGradient(listOf(accentA.copy(alpha = 0.28f), accentB.copy(alpha = 0.28f), accentA.copy(alpha = 0.28f)), Offset(cx, cy)),
-        startAngle = -90f,
-        sweepAngle = arcFraction * 360f,
-        useCenter = false,
-        topLeft = topLeft,
-        size = sz,
-        style = Stroke(width = boldStroke * 2.1f, cap = StrokeCap.Round)
-    )
-
-    // Bold 12dp+ sweep-gradient progress arc
-    drawArc(
-        brush = Brush.sweepGradient(
-            colors = listOf(accentA, accentB, accentA),
-            center = Offset(cx, cy)
-        ),
-        startAngle = -90f,
-        sweepAngle = arcFraction * 360f,
-        useCenter = false,
-        topLeft = topLeft,
-        size = sz,
-        style = Stroke(width = boldStroke, cap = StrokeCap.Round)
-    )
-
-    // Crisp jewel specular highlight ribbon along the inner edge of active arc
-    drawArc(
-        color = Color.White.copy(alpha = 0.34f),
-        startAngle = -90f,
-        sweepAngle = arcFraction * 360f,
-        useCenter = false,
-        topLeft = topLeft,
-        size = sz,
-        style = Stroke(width = boldStroke * 0.22f, cap = StrokeCap.Round)
-    )
+    // Soft outer ambient glow beneath the animated progress arc
+    val sweep = arcFraction.coerceIn(0f, 1f) * 360f
+    if (sweep > 0.5f) {
+        drawArc(
+            color = accentA.copy(alpha = 0.26f),
+            startAngle = -90f,
+            sweepAngle = sweep,
+            useCenter = false,
+            topLeft = topLeft,
+            size = sz,
+            style = Stroke(width = thinArcW * 3.2f, cap = StrokeCap.Round)
+        )
+        // Ultra-crisp 3.dp progress arc
+        drawArc(
+            brush = Brush.sweepGradient(
+                colors = listOf(accentA, Color.White.copy(alpha = 0.92f), accentB, accentA),
+                center = Offset(cx, cy)
+            ),
+            startAngle = -90f,
+            sweepAngle = sweep,
+            useCenter = false,
+            topLeft = topLeft,
+            size = sz,
+            style = Stroke(width = thinArcW, cap = StrokeCap.Round)
+        )
+    }
 
     if (showKnob) {
-        drawDialKnob(cx, cy, radius, arcFraction, accentA, mini = mini)
+        val angleRad = (-90.0 + arcFraction.coerceIn(0f, 1f) * 360.0) * (PI / 180.0)
+        val kx = cx + cos(angleRad).toFloat() * radius
+        val ky = cy + sin(angleRad).toFloat() * radius
+        drawCircle(
+            color = accentA.copy(alpha = 0.34f),
+            radius = if (mini) 4.dp.toPx() else 8.dp.toPx(),
+            center = Offset(kx, ky)
+        )
+        drawCircle(
+            color = Color.White,
+            radius = if (mini) 1.8.dp.toPx() else 3.6.dp.toPx(),
+            center = Offset(kx, ky)
+        )
     }
 }
 
@@ -2175,113 +2260,106 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawAnalogWatch(
     accentB: Color,
     mini: Boolean = false
 ) {
-    val bezelOuter = radius
-    val dialFaceR = radius * 0.91f
+    val dialFaceR = radius * 0.94f
+
+    // Minimalist frosted glass dial surface with soft radial depth
     val dialBg = if (isDark) {
         Brush.radialGradient(
-            colors = listOf(Color(0xFF1A2233), Color(0xFF0D1320), Color(0xFF070A12)),
-            center = Offset(cx, cy - dialFaceR * 0.25f),
-            radius = dialFaceR * 1.35f
+            colors = listOf(Color(0xFF1A2436), Color(0xFF101724), Color(0xFF0A0F18)),
+            center = Offset(cx, cy - dialFaceR * 0.28f),
+            radius = dialFaceR * 1.45f
         )
     } else {
         Brush.radialGradient(
-            colors = listOf(Color(0xFFFFFFFF), Color(0xFFF6F8FC), Color(0xFFE7EDF6)),
-            center = Offset(cx, cy - dialFaceR * 0.25f),
-            radius = dialFaceR * 1.35f
+            colors = listOf(Color(0xFFFFFFFF), Color(0xFFF6F8FB), Color(0xFFECF0F6)),
+            center = Offset(cx, cy - dialFaceR * 0.28f),
+            radius = dialFaceR * 1.45f
         )
     }
-    val bezelBrush = if (isDark) {
-        Brush.linearGradient(
-            colors = listOf(Color(0xFF475569), Color(0xFF1E293B), Color(0xFF64748B)),
-            start = Offset(cx - bezelOuter, cy - bezelOuter),
-            end = Offset(cx + bezelOuter, cy + bezelOuter)
-        )
-    } else {
-        Brush.linearGradient(
-            colors = listOf(Color(0xFFE2E8F0), Color(0xFF94A3B8), Color(0xFFCBD5E1)),
-            start = Offset(cx - bezelOuter, cy - bezelOuter),
-            end = Offset(cx + bezelOuter, cy + bezelOuter)
-        )
-    }
-
-    // Outer metallic watch bezel
-    drawCircle(
-        brush = bezelBrush,
-        radius = bezelOuter,
-        center = Offset(cx, cy)
-    )
-    // Dial face
     drawCircle(
         brush = dialBg,
         radius = dialFaceR,
         center = Offset(cx, cy)
     )
 
-    // Subtle live timer progress ring around inner bezel edge
-    val ringR = dialFaceR * 0.965f
-    val ringStroke = if (mini) 1.6.dp.toPx() else 3.2.dp.toPx()
+    // Ultra-hairline frosted glass outer bezel ring (no chunky chrome)
+    val outerRingColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color(0xFF0F172A).copy(alpha = 0.11f)
+    drawCircle(
+        color = outerRingColor,
+        radius = dialFaceR,
+        center = Offset(cx, cy),
+        style = Stroke(width = if (mini) 0.9.dp.toPx() else 1.1.dp.toPx())
+    )
+
+    // Subtle 2dp progress track & 3dp refined arc hugging the outer glass perimeter
+    val ringR = radius * 0.99f
+    val trackW = if (mini) 1.2.dp.toPx() else 2.dp.toPx()
+    val arcW = if (mini) 1.8.dp.toPx() else 3.dp.toPx()
     drawArc(
-        color = if (isDark) Color.White.copy(alpha = 0.08f) else Color(0xFF0F172A).copy(alpha = 0.08f),
+        color = if (isDark) Color.White.copy(alpha = 0.10f) else Color(0xFF0F172A).copy(alpha = 0.08f),
         startAngle = -90f,
         sweepAngle = 360f,
         useCenter = false,
         topLeft = Offset(cx - ringR, cy - ringR),
         size = Size(ringR * 2f, ringR * 2f),
-        style = Stroke(width = ringStroke)
+        style = Stroke(width = trackW, cap = StrokeCap.Round)
     )
-    drawArc(
-        brush = Brush.sweepGradient(listOf(accentA, accentB, accentA), Offset(cx, cy)),
-        startAngle = -90f,
-        sweepAngle = arcFraction.coerceIn(0f, 1f) * 360f,
-        useCenter = false,
-        topLeft = Offset(cx - ringR, cy - ringR),
-        size = Size(ringR * 2f, ringR * 2f),
-        style = Stroke(width = ringStroke, cap = StrokeCap.Round)
-    )
+    val sweep = arcFraction.coerceIn(0f, 1f) * 360f
+    if (sweep > 0.5f) {
+        drawArc(
+            color = accentA.copy(alpha = 0.22f),
+            startAngle = -90f,
+            sweepAngle = sweep,
+            useCenter = false,
+            topLeft = Offset(cx - ringR, cy - ringR),
+            size = Size(ringR * 2f, ringR * 2f),
+            style = Stroke(width = arcW * 2.5f, cap = StrokeCap.Round)
+        )
+        drawArc(
+            brush = Brush.sweepGradient(listOf(accentA, accentB, accentA), Offset(cx, cy)),
+            startAngle = -90f,
+            sweepAngle = sweep,
+            useCenter = false,
+            topLeft = Offset(cx - ringR, cy - ringR),
+            size = Size(ringR * 2f, ringR * 2f),
+            style = Stroke(width = arcW, cap = StrokeCap.Round)
+        )
+    }
 
-    // 60 minute tick marks + 12 crisp hour markers
-    val tickOuter = dialFaceR * 0.90f
-    val tickColorMinor = if (isDark) Color.White.copy(alpha = 0.24f) else Color(0xFF334155).copy(alpha = 0.24f)
-    val tickColorMajor = if (isDark) Color(0xFFF1F5F9).copy(alpha = 0.92f) else Color(0xFF0F172A).copy(alpha = 0.88f)
+    // Crisp 60-tick bezel with refined, slightly thicker 12 / 3 / 6 / 9 indices
+    val tickOuter = dialFaceR * 0.91f
+    val tickMinorColor = if (isDark) Color.White.copy(alpha = 0.20f) else Color(0xFF334155).copy(alpha = 0.20f)
+    val tickHourColor = if (isDark) Color(0xFFE2E8F0).copy(alpha = 0.65f) else Color(0xFF1E293B).copy(alpha = 0.62f)
+    val tickCardinalColor = if (isDark) Color(0xFFF8FAFC).copy(alpha = 0.95f) else Color(0xFF0F172A).copy(alpha = 0.92f)
     val step = if (mini) 5 else 1
     for (i in 0 until 60 step step) {
         val isHour = i % 5 == 0
         val isCardinal = i % 15 == 0
         val rad = (i * 6.0 - 90.0) * (PI / 180.0)
         val len = when {
-            isCardinal -> if (mini) 4.dp.toPx() else 12.dp.toPx()
-            isHour -> if (mini) 2.8.dp.toPx() else 8.5.dp.toPx()
-            else -> 4.dp.toPx()
+            isCardinal -> if (mini) 4.dp.toPx() else 11.dp.toPx()
+            isHour -> if (mini) 2.5.dp.toPx() else 6.5.dp.toPx()
+            else -> 3.2.dp.toPx()
         }
         val inner = tickOuter - len
         drawLine(
             color = when {
-                isCardinal -> accentA
-                isHour -> tickColorMajor
-                else -> tickColorMinor
+                isCardinal -> tickCardinalColor
+                isHour -> tickHourColor
+                else -> tickMinorColor
             },
             start = Offset(cx + cos(rad).toFloat() * inner, cy + sin(rad).toFloat() * inner),
             end = Offset(cx + cos(rad).toFloat() * tickOuter, cy + sin(rad).toFloat() * tickOuter),
             strokeWidth = when {
-                isCardinal -> if (mini) 1.5.dp.toPx() else 3.2.dp.toPx()
-                isHour -> if (mini) 1.0.dp.toPx() else 2.1.dp.toPx()
-                else -> 1.0.dp.toPx()
+                isCardinal -> if (mini) 1.3.dp.toPx() else 2.2.dp.toPx()
+                isHour -> if (mini) 0.9.dp.toPx() else 1.25.dp.toPx()
+                else -> 0.75.dp.toPx()
             },
             cap = StrokeCap.Round
         )
     }
 
-    // Subtle concentric chapter ring
-    if (!mini) {
-        drawCircle(
-            color = if (isDark) Color.White.copy(alpha = 0.06f) else Color(0xFF0F172A).copy(alpha = 0.06f),
-            radius = dialFaceR * 0.68f,
-            center = Offset(cx, cy),
-            style = Stroke(width = 1.dp.toPx())
-        )
-    }
-
-    // Hand angles synced smoothly to timer seconds (full 12h/60m/60s dial motion)
+    // Hand angles synced smoothly to timer seconds
     val secValue = totalSeconds % 60f
     val minValue = (totalSeconds / 60f) % 60f
     val hourValue = (totalSeconds / 3600f) % 12f
@@ -2291,66 +2369,70 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawAnalogWatch(
 
     val mainHandColor = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A)
 
-    // Hour hand (broad tapered style)
-    val hourLen = dialFaceR * 0.48f
-    val hourTail = dialFaceR * 0.10f
-    drawLine(
-        color = mainHandColor.copy(alpha = 0.95f),
-        start = Offset(cx - cos(hourRad).toFloat() * hourTail, cy - sin(hourRad).toFloat() * hourTail),
-        end = Offset(cx + cos(hourRad).toFloat() * hourLen, cy + sin(hourRad).toFloat() * hourLen),
-        strokeWidth = if (mini) 2.2.dp.toPx() else 5.2.dp.toPx(),
-        cap = StrokeCap.Round
+    fun taperedHand(rad: Double, tipLen: Float, tailLen: Float, baseHalfW: Float, tipHalfW: Float, color: Color) {
+        val cosA = cos(rad).toFloat()
+        val sinA = sin(rad).toFloat()
+        val perpX = -sinA
+        val perpY = cosA
+        val tipX = cx + cosA * tipLen
+        val tipY = cy + sinA * tipLen
+        val tailX = cx - cosA * tailLen
+        val tailY = cy - sinA * tailLen
+        val p = Path().apply {
+            moveTo(tailX + perpX * (baseHalfW * 0.65f), tailY + perpY * (baseHalfW * 0.65f))
+            lineTo(tipX + perpX * tipHalfW, tipY + perpY * tipHalfW)
+            lineTo(tipX - perpX * tipHalfW, tipY - perpY * tipHalfW)
+            lineTo(tailX - perpX * (baseHalfW * 0.65f), tailY - perpY * (baseHalfW * 0.65f))
+            close()
+        }
+        drawPath(path = p, color = color)
+    }
+
+    // Ultra-slim tapered Hour hand
+    taperedHand(
+        rad = hourRad,
+        tipLen = dialFaceR * 0.50f,
+        tailLen = dialFaceR * 0.10f,
+        baseHalfW = if (mini) 1.0.dp.toPx() else 2.2.dp.toPx(),
+        tipHalfW = if (mini) 0.35.dp.toPx() else 0.7.dp.toPx(),
+        color = mainHandColor.copy(alpha = 0.92f)
     )
 
-    // Minute hand (long crisp needle)
-    val minLen = dialFaceR * 0.72f
-    val minTail = dialFaceR * 0.12f
-    drawLine(
-        color = mainHandColor,
-        start = Offset(cx - cos(minRad).toFloat() * minTail, cy - sin(minRad).toFloat() * minTail),
-        end = Offset(cx + cos(minRad).toFloat() * minLen, cy + sin(minRad).toFloat() * minLen),
-        strokeWidth = if (mini) 1.5.dp.toPx() else 3.4.dp.toPx(),
-        cap = StrokeCap.Round
+    // Ultra-slim tapered Minute hand
+    taperedHand(
+        rad = minRad,
+        tipLen = dialFaceR * 0.74f,
+        tailLen = dialFaceR * 0.12f,
+        baseHalfW = if (mini) 0.75.dp.toPx() else 1.55.dp.toPx(),
+        tipHalfW = if (mini) 0.25.dp.toPx() else 0.45.dp.toPx(),
+        color = mainHandColor
     )
 
-    // Sweeping second hand with glowing tip
-    val secLen = dialFaceR * 0.82f
-    val secTail = dialFaceR * 0.18f
-    val tipX = cx + cos(secRad).toFloat() * secLen
-    val tipY = cy + sin(secRad).toFloat() * secLen
+    // Hairline smooth sweeping Second hand with minimal counterweight
+    val secLen = dialFaceR * 0.84f
+    val secTail = dialFaceR * 0.19f
     drawLine(
         color = accentA,
         start = Offset(cx - cos(secRad).toFloat() * secTail, cy - sin(secRad).toFloat() * secTail),
-        end = Offset(tipX, tipY),
-        strokeWidth = if (mini) 1.0.dp.toPx() else 1.9.dp.toPx(),
+        end = Offset(cx + cos(secRad).toFloat() * secLen, cy + sin(secRad).toFloat() * secLen),
+        strokeWidth = if (mini) 0.7.dp.toPx() else 1.15.dp.toPx(),
         cap = StrokeCap.Round
     )
-    // Glowing tip dot
-    drawCircle(
-        color = accentA.copy(alpha = 0.35f),
-        radius = if (mini) 2.6.dp.toPx() else 5.6.dp.toPx(),
-        center = Offset(tipX, tipY)
-    )
-    drawCircle(
-        color = Color.White,
-        radius = if (mini) 1.0.dp.toPx() else 2.2.dp.toPx(),
-        center = Offset(tipX, tipY)
-    )
 
-    // Layered metallic center pivot
+    // Subtle refined center pivot cap
     drawCircle(
         color = mainHandColor,
-        radius = if (mini) 2.6.dp.toPx() else 6.2.dp.toPx(),
+        radius = if (mini) 1.9.dp.toPx() else 4.2.dp.toPx(),
         center = Offset(cx, cy)
     )
     drawCircle(
         color = accentA,
-        radius = if (mini) 1.4.dp.toPx() else 3.2.dp.toPx(),
+        radius = if (mini) 1.0.dp.toPx() else 2.2.dp.toPx(),
         center = Offset(cx, cy)
     )
     drawCircle(
-        color = Color.White.copy(alpha = 0.85f),
-        radius = if (mini) 0.6.dp.toPx() else 1.3.dp.toPx(),
+        color = if (isDark) Color(0xFF0A0F18) else Color.White,
+        radius = if (mini) 0.45.dp.toPx() else 0.9.dp.toPx(),
         center = Offset(cx, cy)
     )
 }

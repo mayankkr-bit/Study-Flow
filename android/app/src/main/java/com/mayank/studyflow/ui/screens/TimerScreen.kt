@@ -98,6 +98,7 @@ import com.mayank.studyflow.data.StudySubject
 import com.mayank.studyflow.data.TimerMode
 import com.mayank.studyflow.ui.components.ClockStyleMiniPreview
 import com.mayank.studyflow.ui.components.InteractiveTimerDial
+import com.mayank.studyflow.ui.components.PomodoroDotsRow
 import com.mayank.studyflow.ui.components.SoundAndChimeSheet
 import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.GradientPillButton
@@ -149,7 +150,11 @@ fun TimerScreen(
     onSelectChimeTone: (ChimeTone) -> Unit,
     onPreviewChime: (ChimeTone) -> Unit,
     onToggleAutoPomodoro: (Boolean) -> Unit,
+    onToggleContinuousMode: (Boolean) -> Unit = {},
     onToggleAutoFullscreen: (Boolean) -> Unit,
+    onExtendSession: (Int) -> Int = { 0 },
+    onSkipBreak: () -> Unit = {},
+    onToggleTaskCompleted: (String) -> Int = { 0 },
     onSelectEnergyLevel: (EnergyLevel) -> Unit = {},
     onToggleStrictMode: (Boolean) -> Unit = {},
     onToggleExamWeekMode: (Boolean) -> Unit = {},
@@ -180,7 +185,12 @@ fun TimerScreen(
     var strictInfoOpen by remember { mutableStateOf(false) }
     var examSheetOpen by remember { mutableStateOf(false) }
     var anchorSheetOpen by remember { mutableStateOf(false) }
+    var timerModeSheetOpen by remember { mutableStateOf(false) }
+    var lastExtendTapMs by remember { mutableLongStateOf(0L) }
     var breakNudgeDismissed by remember(timer.focusDurationMinutes, timer.mode) { mutableStateOf(false) }
+    val selectedTaskObj = remember(state.tasks, timer.selectedTaskId) {
+        timer.selectedTaskId?.let { id -> state.tasks.firstOrNull { it.id == id } }
+    }
 
     val upcomingExams = remember(state.planner.targets) {
         val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
@@ -728,6 +738,135 @@ fun TimerScreen(
                 }
             }
 
+            // 4b. Sleek Task & Tomato Indicator Pill directly above the clock
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = colors.cardSurface,
+                border = BorderStroke(
+                    1.dp,
+                    selectedTaskObj?.let { Color(it.priority.colorHex).copy(alpha = 0.42f) } ?: colors.cardBorder
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 360.dp)
+                    .clip(RoundedCornerShape(50))
+                    .clickable {
+                        haptics.tick()
+                        taskPickerOpen = true
+                    }
+            ) {
+                if (selectedTaskObj != null) {
+                    val prioColor = Color(selectedTaskObj.priority.colorHex)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 10.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        // Circular completion checkbox on left
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(if (selectedTaskObj.completed) colors.success else Color.Transparent)
+                                .border(
+                                    width = 1.6.dp,
+                                    color = if (selectedTaskObj.completed) colors.success else prioColor,
+                                    shape = CircleShape
+                                )
+                                .clickable {
+                                    val xp = onToggleTaskCompleted(selectedTaskObj.id)
+                                    haptics.confirm()
+                                    if (xp > 0) onShowToast("+${xp} XP")
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (selectedTaskObj.completed) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = "Complete task",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            }
+                        }
+
+                        // Subtle priority color dot
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(prioColor)
+                        )
+
+                        // Task title
+                        Text(
+                            text = selectedTaskObj.title,
+                            color = if (selectedTaskObj.completed) colors.textSecondary else colors.textPrimary,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+
+                        // Custom Canvas Pomodoro tomato/dot icons
+                        PomodoroDotsRow(
+                            completed = selectedTaskObj.completedPomodoros,
+                            estimated = selectedTaskObj.estimatedPomodoros,
+                            filledColor = Color(0xFFFB7185),
+                            emptyStrokeColor = colors.textMuted.copy(alpha = 0.55f),
+                            dotSize = 10.dp,
+                            maxVisibleIcons = 5
+                        )
+
+                        // Small x button to clear/switch the task
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(colors.pillBg)
+                                .clickable {
+                                    haptics.tick()
+                                    onSelectTask(null)
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Clear focus task",
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.TaskAlt,
+                            contentDescription = null,
+                            tint = colors.accentStart,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = timer.selectedTaskTitle ?: strings.timerPickTask,
+                            color = if (timer.selectedTaskTitle != null) colors.textPrimary else colors.textSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
             // 5. Interactive 60-120fps Drag-Ring Timer Dial
             InteractiveTimerDial(
                 timer = timer,
@@ -740,6 +879,71 @@ fun TimerScreen(
                 celebrationBurstTrigger = state.celebrationBurstTrigger,
                 ghostPaceFraction = state.insights.ghostPace.paceFractionOfGoal
             )
+
+            // 5b. Clean 4-icon Quick Action Bar directly below the clock:
+            // Strict Mode | Timer Mode | Fullscreen | White Noise
+            val quickSoundActive = !timer.soundMuted && timer.ambientSound != AmbientSound.OFF
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = colors.cardSurface,
+                border = BorderStroke(1.dp, colors.cardBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 330.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ClockQuickActionIcon(
+                        icon = Icons.Rounded.Lock,
+                        label = "Strict",
+                        active = timer.strictModeEnabled,
+                        enabled = !timer.isRunning,
+                        onClick = {
+                            haptics.tick()
+                            onToggleStrictMode(!timer.strictModeEnabled)
+                        }
+                    )
+                    ClockQuickActionIcon(
+                        icon = Icons.Rounded.Schedule,
+                        label = when (timer.mode) {
+                            TimerMode.FOCUS -> "Pomo"
+                            TimerMode.COUNT_UP -> "Timer"
+                            TimerMode.BREAK -> "Break"
+                        },
+                        active = timer.continuousModeEnabled || timer.mode != TimerMode.FOCUS,
+                        enabled = true,
+                        onClick = {
+                            haptics.tick()
+                            timerModeSheetOpen = true
+                        }
+                    )
+                    ClockQuickActionIcon(
+                        icon = Icons.Rounded.OpenInFull,
+                        label = "Full",
+                        active = false,
+                        enabled = true,
+                        onClick = {
+                            haptics.tick()
+                            onEnterFullscreen()
+                        }
+                    )
+                    ClockQuickActionIcon(
+                        icon = if (quickSoundActive) Icons.Rounded.GraphicEq else Icons.Rounded.MusicNote,
+                        label = "Noise",
+                        active = quickSoundActive,
+                        enabled = true,
+                        onClick = {
+                            haptics.tick()
+                            audioSheetOpen = true
+                        }
+                    )
+                }
+            }
             if (state.insights.ghostPace.caption.isNotBlank()) {
                 val gp = state.insights.ghostPace
                 Surface(
@@ -1272,6 +1476,81 @@ fun TimerScreen(
                 }
             }
 
+            // 7b. Mid-session Extend Time (+5m / +10m) while Focus is running or paused,
+            //     OR clear Skip Break button whenever Break is active or ready.
+            if (timer.mode == TimerMode.FOCUS && (timer.isRunning || timer.isPaused)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf(5, 10).forEach { extra ->
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = colors.pillActiveBg,
+                            border = BorderStroke(1.dp, colors.accentStart.copy(alpha = 0.42f)),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable {
+                                    val now = System.currentTimeMillis()
+                                    if (now - lastExtendTapMs < 350L) return@clickable
+                                    lastExtendTapMs = now
+                                    haptics.confirm()
+                                    val added = onExtendSession(extra)
+                                    if (added > 0) {
+                                        onShowToast("+${added}m added")
+                                    } else {
+                                        onShowToast("Max session length reached")
+                                    }
+                                }
+                        ) {
+                            Text(
+                                text = "+${extra}m",
+                                color = colors.accentStart,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
+                }
+            } else if (timer.mode == TimerMode.BREAK) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = colors.pillBg,
+                    border = BorderStroke(1.dp, colors.cardBorder),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .clickable {
+                            haptics.confirm()
+                            onSkipBreak()
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = "Skip Break",
+                            tint = colors.accentStart,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Skip Break",
+                            color = colors.textPrimary,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
+
             // 8. Quick Duration Presets (Focus mode)
             if (timer.mode == TimerMode.FOCUS) {
                 Row(
@@ -1419,6 +1698,41 @@ fun TimerScreen(
                                 )
                             }
                         }
+                    }
+
+                    // Continuous Mode toggle (auto-start next focus block without manual tap)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                text = "Continuous Mode",
+                                color = colors.textPrimary,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Auto-start next focus block & skip breaks",
+                                color = colors.textSecondary,
+                                fontSize = 11.sp
+                            )
+                        }
+                        Switch(
+                            checked = timer.continuousModeEnabled,
+                            onCheckedChange = {
+                                haptics.tick()
+                                onToggleContinuousMode(it)
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = colors.accentStart,
+                                uncheckedThumbColor = colors.textSecondary,
+                                uncheckedTrackColor = colors.pillBg,
+                                uncheckedBorderColor = colors.cardBorder
+                            )
+                        )
                     }
 
                 }
@@ -1580,6 +1894,148 @@ fun TimerScreen(
                 anchorSheetOpen = false
             },
             onDismiss = { anchorSheetOpen = false }
+        )
+
+        if (timerModeSheetOpen) {
+            AlertDialog(
+                onDismissRequest = { timerModeSheetOpen = false },
+                containerColor = colors.cardSurfaceElevated,
+                title = {
+                    Text(
+                        text = "Timer Mode",
+                        color = colors.textPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        TimerMode.entries.forEach { mode ->
+                            val selected = timer.mode == mode
+                            val label = when (mode) {
+                                TimerMode.FOCUS -> "Pomodoro (${timer.focusDurationMinutes}m)"
+                                TimerMode.COUNT_UP -> "Stopwatch (Count-up)"
+                                TimerMode.BREAK -> "Break (${timer.breakDurationMinutes}m)"
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (selected) colors.pillActiveBg else colors.pillBg,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (selected) colors.accentStart else colors.cardBorder
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        haptics.tick()
+                                        onSelectMode(mode)
+                                        timerModeSheetOpen = false
+                                    }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = if (selected) colors.accentStart else colors.textPrimary,
+                                        fontSize = 13.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
+                                    )
+                                    if (selected) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            tint = colors.accentStart,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text(
+                                    text = "Continuous Mode",
+                                    color = colors.textPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Auto-start next focus block",
+                                    color = colors.textSecondary,
+                                    fontSize = 11.sp
+                                )
+                            }
+                            Switch(
+                                checked = timer.continuousModeEnabled,
+                                onCheckedChange = {
+                                    haptics.tick()
+                                    onToggleContinuousMode(it)
+                                },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = colors.accentStart,
+                                    uncheckedThumbColor = colors.textSecondary,
+                                    uncheckedTrackColor = colors.pillBg,
+                                    uncheckedBorderColor = colors.cardBorder
+                                )
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { timerModeSheetOpen = false }) {
+                        Text(
+                            text = strings.commonDone,
+                            color = colors.accentStart,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun ClockQuickActionIcon(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    active: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = StudyFlowTheme.colors
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.55f }
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = if (active) colors.accentStart else colors.textSecondary,
+            modifier = Modifier.size(19.dp)
+        )
+        Text(
+            text = label,
+            color = if (active) colors.accentStart else colors.textSecondary,
+            fontSize = 10.sp,
+            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }

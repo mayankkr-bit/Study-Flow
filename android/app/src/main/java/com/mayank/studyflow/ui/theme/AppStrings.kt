@@ -807,6 +807,7 @@ class AppStrings(
     }
 
     fun priorityLabel(priority: TaskPriority): String = when (priority) {
+        TaskPriority.NONE -> commonNone
         TaskPriority.LOW -> tasksPriorityLow
         TaskPriority.MEDIUM -> tasksPriorityMedium
         TaskPriority.HIGH -> tasksPriorityHigh

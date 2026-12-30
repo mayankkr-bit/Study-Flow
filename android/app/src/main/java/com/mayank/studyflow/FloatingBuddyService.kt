@@ -907,7 +907,8 @@ class FloatingBuddyService : Service() {
             // Priority dot
             val dotColor = when (task.priority.lowercase(Locale.US)) {
                 "high" -> Color.parseColor("#EF4444")
-                "low" -> Color.parseColor("#10B981")
+                "low" -> Color.parseColor("#38BDF8")
+                "none" -> Color.parseColor("#94A3B8")
                 else -> Color.parseColor("#F59E0B")
             }
             val dotBg = GradientDrawable().apply {

@@ -84,8 +84,10 @@ import androidx.compose.ui.window.DialogProperties
 import com.mayank.studyflow.data.FocusTaskOption
 import com.mayank.studyflow.data.StudyFlowUiState
 import com.mayank.studyflow.data.StudySubject
+import com.mayank.studyflow.data.SubTaskItem
 import com.mayank.studyflow.data.TaskFilter
 import com.mayank.studyflow.data.TaskPriority
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -95,6 +97,7 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import com.mayank.studyflow.ui.components.EmptyStateKind
 import com.mayank.studyflow.ui.components.MinimalEmptyStateArt
+import com.mayank.studyflow.ui.components.PomodoroDotsRow
 import com.mayank.studyflow.ui.theme.GlassCard
 import com.mayank.studyflow.ui.theme.GradientPillButton
 import com.mayank.studyflow.ui.theme.LocalAppStrings
@@ -117,6 +120,7 @@ fun TasksScreen(
     onUpdateGoalTitle: (String) -> Unit,
     onLogQuickMinutes: (Int) -> Unit,
     onSaveTask: (existingId: String?, title: String, subjectId: String?, priority: TaskPriority, durationMinutes: Int, dueDateKey: String?) -> Unit,
+    onSaveTaskFull: ((existingId: String?, title: String, subjectId: String?, priority: TaskPriority, durationMinutes: Int, dueDateKey: String?, estimatedPomodoros: Int, isHalfTime: Boolean, subTasks: List<SubTaskItem>, notes: String) -> Unit)? = null,
     onToggleTaskCompleted: (String) -> Int,
     onDeleteTask: (String) -> Unit,
     onRestoreTask: (FocusTaskOption) -> Unit = {},
@@ -795,8 +799,24 @@ fun TasksScreen(
             subjects = state.subjects,
             onAddSubject = onAddSubject,
             onDismiss = { taskModalOpen = false },
-            onSave = { title, subjectId, priority, durationMinutes, dueDateKey ->
-                onSaveTask(editingTask?.id, title, subjectId, priority, durationMinutes, dueDateKey)
+            onSave = { title, subjectId, priority, durationMinutes, dueDateKey, estimatedPomodoros, isHalfTime, subTasks, notes ->
+                val fullSaver = onSaveTaskFull
+                if (fullSaver != null) {
+                    fullSaver(
+                        editingTask?.id,
+                        title,
+                        subjectId,
+                        priority,
+                        durationMinutes,
+                        dueDateKey,
+                        estimatedPomodoros,
+                        isHalfTime,
+                        subTasks,
+                        notes
+                    )
+                } else {
+                    onSaveTask(editingTask?.id, title, subjectId, priority, durationMinutes, dueDateKey)
+                }
                 taskModalOpen = false
                 onShowToast(strings.commonSave)
             }
@@ -1146,7 +1166,7 @@ private fun TaskCardItem(
                         }
                     }
 
-                    // Duration pill
+                    // Duration pill (+ 0.5x badge if Half-Time)
                     Surface(
                         shape = RoundedCornerShape(50),
                         color = colors.pillBg
@@ -1163,11 +1183,72 @@ private fun TaskCardItem(
                                 modifier = Modifier.size(10.dp)
                             )
                             Text(
-                                text = "${task.durationMinutes}${strings.commonMinShort}",
+                                text = if (task.isHalfTime) "${task.durationMinutes}${strings.commonMinShort} · 0.5x" else "${task.durationMinutes}${strings.commonMinShort}",
                                 color = colors.textSecondary,
                                 fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false
                             )
+                        }
+                    }
+
+                    // Pomodoro dots pill
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = Color(0xFFFB7185).copy(alpha = 0.10f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            PomodoroDotsRow(
+                                completed = task.completedPomodoros,
+                                estimated = task.estimatedPomodoros,
+                                filledColor = Color(0xFFFB7185),
+                                emptyStrokeColor = colors.textMuted.copy(alpha = 0.55f),
+                                dotSize = 8.5.dp,
+                                maxVisibleIcons = 4
+                            )
+                            Text(
+                                text = "${task.completedPomodoros}/${task.estimatedPomodoros}",
+                                color = Color(0xFFFB7185),
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+
+                    // Sub-tasks progress badge
+                    if (task.subTasks.isNotEmpty()) {
+                        val doneSubs = task.subTasks.count { it.completed }
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = colors.pillBg
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.TaskAlt,
+                                    contentDescription = null,
+                                    tint = if (doneSubs == task.subTasks.size) colors.success else colors.textSecondary,
+                                    modifier = Modifier.size(10.dp)
+                                )
+                                Text(
+                                    text = "$doneSubs/${task.subTasks.size}",
+                                    color = if (doneSubs == task.subTasks.size) colors.success else colors.textSecondary,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         }
                     }
 
@@ -1368,7 +1449,17 @@ private fun TaskEditorDialog(
     subjects: List<StudySubject>,
     onAddSubject: (String, Long) -> Unit,
     onDismiss: () -> Unit,
-    onSave: (title: String, subjectId: String?, priority: TaskPriority, durationMinutes: Int, dueDateKey: String?) -> Unit
+    onSave: (
+        title: String,
+        subjectId: String?,
+        priority: TaskPriority,
+        durationMinutes: Int,
+        dueDateKey: String?,
+        estimatedPomodoros: Int,
+        isHalfTime: Boolean,
+        subTasks: List<SubTaskItem>,
+        notes: String
+    ) -> Unit
 ) {
     val colors = StudyFlowTheme.colors
     val strings = LocalAppStrings.current
@@ -1380,6 +1471,11 @@ private fun TaskEditorDialog(
     var durationMinutes by remember(existingTask) { mutableIntStateOf(existingTask?.durationMinutes ?: 25) }
     var customDurationText by remember(existingTask) { mutableStateOf((existingTask?.durationMinutes ?: 25).toString()) }
     var dueDateKey by remember(existingTask) { mutableStateOf(existingTask?.dueDateKey) }
+    var estimatedPomodoros by remember(existingTask) { mutableIntStateOf((existingTask?.estimatedPomodoros ?: 1).coerceIn(1, 12)) }
+    var isHalfTime by remember(existingTask) { mutableStateOf(existingTask?.isHalfTime ?: false) }
+    var subTasks by remember(existingTask) { mutableStateOf(existingTask?.subTasks ?: emptyList()) }
+    var newSubTaskText by remember(existingTask) { mutableStateOf("") }
+    var notes by remember(existingTask) { mutableStateOf(existingTask?.notes.orEmpty()) }
 
     var showInlineSubject by remember { mutableStateOf(false) }
     var newSubName by remember { mutableStateOf("") }
@@ -1719,6 +1815,261 @@ private fun TaskEditorDialog(
                     }
                 }
 
+                // Estimated Pomodoro Count (1..12 via -/+ or quick chips 1, 2, 4, 6) + 0.5x Half-Time toggle
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Estimated Pomodoros",
+                            color = colors.textSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        PomodoroDotsRow(
+                            completed = existingTask?.completedPomodoros ?: 0,
+                            estimated = estimatedPomodoros,
+                            filledColor = Color(0xFFFB7185),
+                            emptyStrokeColor = colors.textMuted.copy(alpha = 0.55f),
+                            dotSize = 10.dp,
+                            maxVisibleIcons = 6
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // - button
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(colors.pillBg)
+                                .border(1.dp, colors.cardBorder, CircleShape)
+                                .clickable { if (estimatedPomodoros > 1) estimatedPomodoros -= 1 },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Remove,
+                                contentDescription = "Decrease pomodoros",
+                                tint = colors.textPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        Text(
+                            text = estimatedPomodoros.toString(),
+                            color = colors.textPrimary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.width(26.dp)
+                        )
+                        // + button
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(colors.pillBg)
+                                .border(1.dp, colors.cardBorder, CircleShape)
+                                .clickable { if (estimatedPomodoros < 12) estimatedPomodoros += 1 },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = "Increase pomodoros",
+                                tint = colors.textPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(4.dp))
+                        listOf(1, 2, 4, 6).forEach { count ->
+                            val selected = estimatedPomodoros == count
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable { estimatedPomodoros = count },
+                                shape = RoundedCornerShape(50),
+                                color = if (selected) Color(0xFFFB7185).copy(alpha = 0.18f) else colors.pillBg,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (selected) Color(0xFFFB7185) else colors.cardBorder
+                                )
+                            ) {
+                                Text(
+                                    text = "$count",
+                                    color = if (selected) Color(0xFFFB7185) else colors.textSecondary,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(vertical = 7.dp)
+                                )
+                            }
+                        }
+                    }
+                    // 0.5x Half-Time quick option chip
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = if (isHalfTime) colors.accentStart.copy(alpha = 0.16f) else colors.pillBg,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isHalfTime) colors.accentStart else colors.cardBorder
+                        ),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable {
+                                val nextHalf = !isHalfTime
+                                isHalfTime = nextHalf
+                                if (nextHalf && durationMinutes >= 20) {
+                                    durationMinutes = (durationMinutes / 2).coerceIn(5, 90)
+                                    customDurationText = durationMinutes.toString()
+                                } else if (!nextHalf && durationMinutes <= 15) {
+                                    durationMinutes = (durationMinutes * 2).coerceIn(10, 180)
+                                    customDurationText = durationMinutes.toString()
+                                }
+                            }
+                    ) {
+                        Text(
+                            text = if (isHalfTime) "0.5x Half-Time ON (${durationMinutes}m)" else "0.5x Half-Time Pomodoro",
+                            color = if (isHalfTime) colors.accentStart else colors.textSecondary,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+
+                // Sub-tasks & Checklist CRUD
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Sub-tasks (${subTasks.count { it.completed }}/${subTasks.size})",
+                        color = colors.textSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    subTasks.forEach { sub ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.pillBg)
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clip(CircleShape)
+                                    .background(if (sub.completed) colors.success else Color.Transparent)
+                                    .border(
+                                        1.5.dp,
+                                        if (sub.completed) colors.success else colors.textSecondary.copy(alpha = 0.55f),
+                                        CircleShape
+                                    )
+                                    .clickable {
+                                        subTasks = subTasks.map { item ->
+                                            if (item.id == sub.id) item.copy(completed = !item.completed) else item
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (sub.completed) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = sub.title,
+                                color = if (sub.completed) colors.textSecondary else colors.textPrimary,
+                                fontSize = 12.5.sp,
+                                textDecoration = if (sub.completed) TextDecoration.LineThrough else TextDecoration.None,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Delete sub-task",
+                                tint = colors.textSecondary,
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clickable {
+                                        subTasks = subTasks.filterNot { it.id == sub.id }
+                                    }
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = newSubTaskText,
+                            onValueChange = { if (it.length <= 120) newSubTaskText = it },
+                            placeholder = { Text("Add checklist item...", fontSize = 12.sp) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = studyFlowTextFieldColors()
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.accentStart)
+                                .clickable {
+                                    val clean = newSubTaskText.trim()
+                                    if (clean.isNotEmpty()) {
+                                        val newItem = SubTaskItem(
+                                            id = "sub_${System.currentTimeMillis()}_${subTasks.size}",
+                                            title = clean,
+                                            completed = false
+                                        )
+                                        subTasks = subTasks + newItem
+                                        newSubTaskText = ""
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = "Add sub-task",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Multi-line Notes field
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Notes",
+                        color = colors.textSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    OutlinedTextField(
+                        value = notes,
+                        onValueChange = { if (it.length <= 2000) notes = it },
+                        placeholder = { Text("Key formulas, chapters, or links...", fontSize = 12.sp) },
+                        minLines = 3,
+                        maxLines = 6,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = studyFlowTextFieldColors()
+                    )
+                }
+
                 // Actions
                 Spacer(modifier = Modifier.height(4.dp))
                 GradientPillButton(
@@ -1729,7 +2080,11 @@ private fun TaskEditorDialog(
                             selectedSubjectId,
                             priority,
                             durationMinutes.coerceIn(5, 180),
-                            dueDateKey
+                            dueDateKey,
+                            estimatedPomodoros.coerceIn(1, 12),
+                            isHalfTime,
+                            subTasks,
+                            notes.take(2000)
                         )
                     },
                     modifier = Modifier.fillMaxWidth()

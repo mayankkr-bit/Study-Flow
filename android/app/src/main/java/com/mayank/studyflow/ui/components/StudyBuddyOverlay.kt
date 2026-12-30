@@ -1186,6 +1186,7 @@ fun StudyBuddyCoachSheet(
                         TaskPriority.HIGH -> 3
                         TaskPriority.MEDIUM -> 2
                         TaskPriority.LOW -> 1
+                        TaskPriority.NONE -> 0
                     }
                 }
                 .firstOrNull()
