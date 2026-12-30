@@ -91,7 +91,25 @@ data class RemoteProfilePayload(
     val dailyTargetHours: Float? = null,
     val dailyTargetUpdatedAtMs: Long = 0L,
     val profileCompleted: Boolean,
-    val updatedAtMs: Long
+    val updatedAtMs: Long,
+    val proUnlocked: Boolean = false,
+    val unlockedLooks: Set<String> = emptySet(),
+    val unlockedPalettes: Set<String> = emptySet(),
+    val unlockedAccents: Set<String> = emptySet(),
+    val unlockedWallpapers: Set<String> = emptySet(),
+    val unlockedClockStyles: Set<String> = emptySet(),
+    val unlockedSounds: Set<String> = emptySet(),
+    val unlockedChimes: Set<String> = emptySet(),
+    val unlockedSkins: Set<String> = emptySet(),
+    val unlockedBuddyDesigns: Set<String> = emptySet(),
+    val unlockedPromoBadges: Set<String> = emptySet(),
+    val xp: Int = 0,
+    val coins: Int = 0,
+    val streak: Int = 0,
+    val bestStreak: Int = 0,
+    val streakShields: Int? = null,
+    val recoveryBalanceMinutes: Int = 0,
+    val comebackBadgeEarnedCount: Int = 0
 )
 
 @Immutable
@@ -788,11 +806,8 @@ class FirebaseSyncManager(context: Context) {
             ?: return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
 
         val nowMs = System.currentTimeMillis()
-        val docRef = db
-            .collection("users")
-            .document(targetUid)
-            .collection("studyflow")
-            .document("state")
+        val userDocRef = db.collection("users").document(targetUid)
+        val docRef = userDocRef.collection("studyflow").document("state")
 
         val payload = hashMapOf<String, Any>(
             "stateJson" to rawStateJson,
@@ -801,12 +816,18 @@ class FirebaseSyncManager(context: Context) {
             "platform" to "android",
             "email" to (user.email ?: "")
         )
+        val summaryPayload = extractPermanentSummaryFromJson(rawStateJson, proUnlocked, nowMs)
 
         // When offline, enqueue into Firestore's persistent cache without blocking on server ack.
         if (!isOnline()) {
             markLocalMutationPending(targetUid, nowMs)
             try {
-                docRef.set(payload, SetOptions.merge())
+                val batch = db.batch()
+                batch.set(docRef, payload, SetOptions.merge())
+                if (summaryPayload.isNotEmpty()) {
+                    batch.set(userDocRef, summaryPayload, SetOptions.merge())
+                }
+                batch.commit()
             } catch (_: Throwable) {
             }
             if (currentUid() == targetUid) {
@@ -832,7 +853,12 @@ class FirebaseSyncManager(context: Context) {
 
         return try {
             withContext(Dispatchers.IO) {
-                docRef.set(payload, SetOptions.merge()).awaitTask()
+                val batch = db.batch()
+                batch.set(docRef, payload, SetOptions.merge())
+                if (summaryPayload.isNotEmpty()) {
+                    batch.set(userDocRef, summaryPayload, SetOptions.merge())
+                }
+                batch.commit().awaitTask()
             }
             if (currentUid() != targetUid) {
                 return Result.failure(CancellationException("Account changed during cloud upload."))
@@ -967,7 +993,8 @@ class FirebaseSyncManager(context: Context) {
     }
 
     /**
-     * Fetches the user's cloud profile strictly from `users/{uid}/studyflow/profile`.
+     * Fetches the user's cloud profile and permanent entitlements by merging both
+     * `users/{uid}` and `users/{uid}/studyflow/profile`.
      */
     suspend fun pullProfile(expectedUid: String? = null): Result<RemoteProfilePayload?> {
         if (!isFirebaseConfigured()) {
@@ -983,40 +1010,252 @@ class FirebaseSyncManager(context: Context) {
             ?: return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
 
         return try {
-            val primaryRef = db
-                .collection("users")
-                .document(targetUid)
-                .collection("studyflow")
-                .document("profile")
+            val userRef = db.collection("users").document(targetUid)
+            val primaryRef = userRef.collection("studyflow").document("profile")
             val source = if (isOnline()) Source.SERVER else Source.CACHE
-            val primarySnap = withContext(Dispatchers.IO) { primaryRef.get(source).awaitTask() }
+            val (userSnap, primarySnap) = withContext(Dispatchers.IO) {
+                val uSnap = runCatching { userRef.get(source).awaitTask() }.getOrNull()
+                val pSnap = runCatching { primaryRef.get(source).awaitTask() }.getOrNull()
+                uSnap to pSnap
+            }
             if (currentUid() != targetUid) {
                 return Result.failure(CancellationException("Account changed during profile pull."))
             }
-            if (primarySnap.exists()) {
-                val rawGoalHours = primarySnap.getLong("dailyGoalHours")?.toInt()?.takeIf { it in 1..20 }
-                val rawGoalMinutes = primarySnap.getLong("dailyGoalMinutes")?.toInt()?.takeIf { it in 60..1200 }
-                val rawTargetHours = primarySnap.getDouble("dailyTargetHours")?.toFloat()?.takeIf { it in 1f..20f }
-                    ?: rawGoalMinutes?.let { (it / 60f).coerceIn(1f, 20f) }
-                    ?: rawGoalHours?.toFloat()
-                val docUpdatedAtMs = primarySnap.getLong("updatedAtMs") ?: 0L
-                val targetUpdatedAtMs = primarySnap.getLong("dailyTargetUpdatedAtMs")
-                    ?: if (rawTargetHours != null) docUpdatedAtMs else 0L
-                val payload = RemoteProfilePayload(
-                    displayName = primarySnap.getString("displayName").orEmpty(),
-                    username = primarySnap.getString("username").orEmpty(),
-                    gender = primarySnap.getString("gender").orEmpty(),
-                    studyTrack = primarySnap.getString("studyTrack").orEmpty(),
-                    dailyGoalHours = rawGoalHours,
-                    dailyGoalMinutes = rawGoalMinutes,
-                    dailyTargetHours = rawTargetHours,
-                    dailyTargetUpdatedAtMs = targetUpdatedAtMs,
-                    profileCompleted = primarySnap.getBoolean("profileCompleted") ?: true,
-                    updatedAtMs = docUpdatedAtMs
-                )
-                return Result.success(payload)
+            val hasUser = userSnap != null && userSnap.exists()
+            val hasPrimary = primarySnap != null && primarySnap.exists()
+            if (!hasUser && !hasPrimary) {
+                return Result.success(null)
             }
-            Result.success(null)
+
+            fun readStrings(snap: com.google.firebase.firestore.DocumentSnapshot?, key: String): Set<String> {
+                if (snap == null || !snap.exists()) return emptySet()
+                val list = snap.get(key) as? List<*> ?: return emptySet()
+                return list.filterIsInstance<String>().map { it.trim() }.filter { it.isNotBlank() }.toSet()
+            }
+
+            val pGoalHours = primarySnap?.getLong("dailyGoalHours")?.toInt()?.takeIf { it in 1..20 }
+            val uGoalHours = userSnap?.getLong("dailyGoalHours")?.toInt()?.takeIf { it in 1..20 }
+            val pGoalMins = primarySnap?.getLong("dailyGoalMinutes")?.toInt()?.takeIf { it in 60..1200 }
+            val uGoalMins = userSnap?.getLong("dailyGoalMinutes")?.toInt()?.takeIf { it in 60..1200 }
+            val pTarget = primarySnap?.getDouble("dailyTargetHours")?.toFloat()?.takeIf { it in 1f..20f }
+                ?: pGoalMins?.let { (it / 60f).coerceIn(1f, 20f) }
+                ?: pGoalHours?.toFloat()
+            val uTarget = userSnap?.getDouble("dailyTargetHours")?.toFloat()?.takeIf { it in 1f..20f }
+                ?: uGoalMins?.let { (it / 60f).coerceIn(1f, 20f) }
+                ?: uGoalHours?.toFloat()
+            val pDocUpdated = primarySnap?.getLong("updatedAtMs") ?: 0L
+            val uDocUpdated = userSnap?.getLong("updatedAtMs") ?: 0L
+            val pTargetUpdated = primarySnap?.getLong("dailyTargetUpdatedAtMs")
+                ?: if (pTarget != null) pDocUpdated else 0L
+            val uTargetUpdated = userSnap?.getLong("dailyTargetUpdatedAtMs")
+                ?: if (uTarget != null) uDocUpdated else 0L
+            val useUserTarget = uTarget != null && (pTarget == null || uTargetUpdated > pTargetUpdated)
+
+            val resolvedTarget = if (useUserTarget) uTarget else pTarget
+            val resolvedTargetUpdated = if (useUserTarget) uTargetUpdated else pTargetUpdated
+            val resolvedGoalHours = if (useUserTarget) uGoalHours else pGoalHours
+            val resolvedGoalMins = if (useUserTarget) uGoalMins else pGoalMins
+
+            val purchasedThemes = readStrings(userSnap, "purchasedThemes") + readStrings(primarySnap, "purchasedThemes")
+            val purchasedClocks = readStrings(userSnap, "purchasedClocks") + readStrings(primarySnap, "purchasedClocks")
+            val purchasedBuddies = readStrings(userSnap, "purchasedStudyBuddies") + readStrings(primarySnap, "purchasedStudyBuddies")
+            val purchasedSounds = readStrings(userSnap, "purchasedSounds") + readStrings(primarySnap, "purchasedSounds")
+
+            val shieldsUser = (userSnap?.getLong("streakShields") ?: userSnap?.getLong("streakFreezes"))?.toInt()?.coerceIn(0, 2)
+            val shieldsPrimary = (primarySnap?.getLong("streakShields") ?: primarySnap?.getLong("streakFreezes"))?.toInt()?.coerceIn(0, 2)
+            val resolvedShields = listOfNotNull(shieldsUser, shieldsPrimary).maxOrNull()
+
+            val payload = RemoteProfilePayload(
+                displayName = primarySnap?.getString("displayName")?.takeIf { it.isNotBlank() }
+                    ?: userSnap?.getString("displayName").orEmpty(),
+                username = primarySnap?.getString("username")?.takeIf { it.isNotBlank() }
+                    ?: userSnap?.getString("username").orEmpty(),
+                gender = primarySnap?.getString("gender")?.takeIf { it.isNotBlank() }
+                    ?: userSnap?.getString("gender").orEmpty(),
+                studyTrack = primarySnap?.getString("studyTrack")?.takeIf { it.isNotBlank() }
+                    ?: userSnap?.getString("studyTrack").orEmpty(),
+                dailyGoalHours = resolvedGoalHours,
+                dailyGoalMinutes = resolvedGoalMins,
+                dailyTargetHours = resolvedTarget,
+                dailyTargetUpdatedAtMs = resolvedTargetUpdated,
+                profileCompleted = (primarySnap?.getBoolean("profileCompleted") == true) ||
+                    (userSnap?.getBoolean("profileCompleted") == true),
+                updatedAtMs = maxOf(pDocUpdated, uDocUpdated),
+                proUnlocked = (userSnap?.getBoolean("proUnlocked") == true) ||
+                    (userSnap?.getBoolean("allLooksUnlocked") == true) ||
+                    (primarySnap?.getBoolean("proUnlocked") == true) ||
+                    (primarySnap?.getBoolean("allLooksUnlocked") == true),
+                unlockedLooks = readStrings(userSnap, "unlockedLooks") + readStrings(primarySnap, "unlockedLooks") + purchasedThemes,
+                unlockedPalettes = readStrings(userSnap, "unlockedPalettes") + readStrings(primarySnap, "unlockedPalettes"),
+                unlockedAccents = readStrings(userSnap, "unlockedAccents") + readStrings(primarySnap, "unlockedAccents"),
+                unlockedWallpapers = readStrings(userSnap, "unlockedWallpapers") + readStrings(primarySnap, "unlockedWallpapers"),
+                unlockedClockStyles = readStrings(userSnap, "unlockedClockStyles") + readStrings(primarySnap, "unlockedClockStyles") + purchasedClocks,
+                unlockedSounds = readStrings(userSnap, "unlockedSounds") + readStrings(primarySnap, "unlockedSounds") + purchasedSounds,
+                unlockedChimes = readStrings(userSnap, "unlockedChimes") + readStrings(primarySnap, "unlockedChimes"),
+                unlockedSkins = readStrings(userSnap, "unlockedSkins") + readStrings(primarySnap, "unlockedSkins") + purchasedBuddies,
+                unlockedBuddyDesigns = readStrings(userSnap, "unlockedBuddyDesigns") + readStrings(primarySnap, "unlockedBuddyDesigns"),
+                unlockedPromoBadges = readStrings(userSnap, "unlockedPromoBadges") + readStrings(primarySnap, "unlockedPromoBadges"),
+                xp = maxOf(
+                    (userSnap?.getLong("xp") ?: 0L).toInt().coerceAtLeast(0),
+                    (primarySnap?.getLong("xp") ?: 0L).toInt().coerceAtLeast(0)
+                ),
+                coins = maxOf(
+                    (userSnap?.getLong("coins") ?: 0L).toInt().coerceAtLeast(0),
+                    (primarySnap?.getLong("coins") ?: 0L).toInt().coerceAtLeast(0)
+                ),
+                streak = maxOf(
+                    (userSnap?.getLong("streak") ?: 0L).toInt().coerceAtLeast(0),
+                    (primarySnap?.getLong("streak") ?: 0L).toInt().coerceAtLeast(0)
+                ),
+                bestStreak = maxOf(
+                    (userSnap?.getLong("bestStreak") ?: 0L).toInt().coerceAtLeast(0),
+                    (primarySnap?.getLong("bestStreak") ?: 0L).toInt().coerceAtLeast(0)
+                ),
+                streakShields = resolvedShields,
+                recoveryBalanceMinutes = maxOf(
+                    (userSnap?.getLong("recoveryBalanceMinutes") ?: userSnap?.getLong("recoveryBalance") ?: 0L).toInt().coerceIn(0, 600),
+                    (primarySnap?.getLong("recoveryBalanceMinutes") ?: primarySnap?.getLong("recoveryBalance") ?: 0L).toInt().coerceIn(0, 600)
+                ),
+                comebackBadgeEarnedCount = maxOf(
+                    (userSnap?.getLong("comebackBadgeEarnedCount") ?: 0L).toInt().coerceAtLeast(0),
+                    (primarySnap?.getLong("comebackBadgeEarnedCount") ?: 0L).toInt().coerceAtLeast(0)
+                )
+            )
+            Result.success(payload)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Result.failure(e)
+        }
+    }
+
+    private fun extractPermanentSummaryFromJson(
+        rawStateJson: String,
+        proUnlocked: Boolean,
+        nowMs: Long
+    ): Map<String, Any> = try {
+        val root = org.json.JSONObject(rawStateJson)
+        val pObj = root.optJSONObject("personalization") ?: org.json.JSONObject()
+
+        fun arrToList(obj: org.json.JSONObject, key: String): List<String> {
+            val arr = obj.optJSONArray(key) ?: return emptyList()
+            val out = mutableListOf<String>()
+            for (i in 0 until arr.length()) {
+                val s = arr.optString(i, "").trim()
+                if (s.isNotEmpty()) out.add(s)
+            }
+            return out.distinct()
+        }
+
+        val unlockedLooks = arrToList(pObj, "unlockedLooks")
+        val unlockedPalettes = arrToList(pObj, "unlockedPalettes")
+        val unlockedAccents = arrToList(pObj, "unlockedAccents")
+        val unlockedWallpapers = arrToList(pObj, "unlockedWallpapers")
+        val unlockedClockStyles = arrToList(pObj, "unlockedClockStyles")
+        val unlockedSounds = arrToList(pObj, "unlockedSounds")
+        val unlockedChimes = arrToList(pObj, "unlockedChimes")
+        val unlockedSkins = arrToList(pObj, "unlockedSkins")
+        val unlockedBuddyDesigns = arrToList(pObj, "unlockedBuddyDesigns")
+        val unlockedPromoBadges = arrToList(pObj, "unlockedPromoBadges")
+        val xp = root.optInt("xp", root.optInt("lifetimeXp", 0)).coerceAtLeast(0)
+        val coins = root.optInt("xpBalance", root.optInt("spendableXp", xp)).coerceAtLeast(0)
+        val streak = root.optInt("streak", root.optInt("streakDays", 0)).coerceAtLeast(0)
+        val bestStreak = root.optInt("bestStreak", streak).coerceAtLeast(streak)
+        val shields = root.optInt("streakFreezes", 0).coerceIn(0, 2)
+        val recoveryMins = pObj.optInt("recoveryBalanceMinutes", 0).coerceIn(0, 600)
+        val comebackCount = pObj.optInt("comebackBadgeEarnedCount", 0).coerceAtLeast(0)
+
+        hashMapOf<String, Any>(
+            "proUnlocked" to (proUnlocked || pObj.optBoolean("proUnlocked", pObj.optBoolean("allLooksUnlocked", false))),
+            "allLooksUnlocked" to (proUnlocked || pObj.optBoolean("allLooksUnlocked", false)),
+            "purchasedThemes" to (unlockedLooks + unlockedPalettes).distinct(),
+            "purchasedClocks" to unlockedClockStyles,
+            "purchasedStudyBuddies" to (unlockedSkins + unlockedBuddyDesigns).distinct(),
+            "purchasedSounds" to (unlockedSounds + unlockedChimes).distinct(),
+            "unlockedLooks" to unlockedLooks,
+            "unlockedPalettes" to unlockedPalettes,
+            "unlockedAccents" to unlockedAccents,
+            "unlockedWallpapers" to unlockedWallpapers,
+            "unlockedClockStyles" to unlockedClockStyles,
+            "unlockedSounds" to unlockedSounds,
+            "unlockedChimes" to unlockedChimes,
+            "unlockedSkins" to unlockedSkins,
+            "unlockedBuddyDesigns" to unlockedBuddyDesigns,
+            "unlockedPromoBadges" to unlockedPromoBadges,
+            "xp" to xp,
+            "coins" to coins,
+            "streak" to streak,
+            "bestStreak" to bestStreak,
+            "streakShields" to shields,
+            "streakFreezes" to shields,
+            "recoveryBalance" to recoveryMins,
+            "recoveryBalanceMinutes" to recoveryMins,
+            "comebackBadgeEarnedCount" to comebackCount,
+            "updatedAtMs" to nowMs
+        )
+    } catch (_: Throwable) {
+        emptyMap()
+    }
+
+    /**
+     * Immediately merges all permanent purchases, unlocks, and milestones into `users/{uid}`
+     * and `users/{uid}/studyflow/profile` using `SetOptions.merge()` (never overwrites).
+     */
+    suspend fun pushEntitlementsSnapshot(
+        state: StudyFlowUiState,
+        updatedAtMs: Long = System.currentTimeMillis(),
+        expectedUid: String? = null
+    ): Result<Unit> {
+        if (!isFirebaseConfigured()) {
+            return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
+        }
+        val user = currentFirebaseUser()
+            ?: return Result.failure(IllegalStateException("Not signed in"))
+        val targetUid = user.uid
+        if (expectedUid != null && targetUid != expectedUid) {
+            return Result.failure(CancellationException("Account changed before entitlements push."))
+        }
+        val db = firestoreDb()
+            ?: return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
+        val p = state.personalization
+        val payload = hashMapOf<String, Any>(
+            "proUnlocked" to p.proUnlocked,
+            "allLooksUnlocked" to p.allLooksUnlocked,
+            "purchasedThemes" to (p.unlockedLooks + p.unlockedPalettes).toList().sorted(),
+            "purchasedClocks" to p.unlockedClockStyles.toList().sorted(),
+            "purchasedStudyBuddies" to (p.unlockedSkins + p.unlockedBuddyDesigns).toList().sorted(),
+            "purchasedSounds" to (p.unlockedSounds + p.unlockedChimes).toList().sorted(),
+            "unlockedLooks" to p.unlockedLooks.toList().sorted(),
+            "unlockedPalettes" to p.unlockedPalettes.toList().sorted(),
+            "unlockedAccents" to p.unlockedAccents.toList().sorted(),
+            "unlockedWallpapers" to p.unlockedWallpapers.toList().sorted(),
+            "unlockedClockStyles" to p.unlockedClockStyles.toList().sorted(),
+            "unlockedSounds" to p.unlockedSounds.toList().sorted(),
+            "unlockedChimes" to p.unlockedChimes.toList().sorted(),
+            "unlockedSkins" to p.unlockedSkins.toList().sorted(),
+            "unlockedBuddyDesigns" to p.unlockedBuddyDesigns.toList().sorted(),
+            "unlockedPromoBadges" to p.unlockedPromoBadges.toList().sorted(),
+            "xp" to state.lifetimeXp.coerceAtLeast(0),
+            "coins" to state.spendableXp.coerceAtLeast(0),
+            "streak" to state.streakDays.coerceAtLeast(0),
+            "bestStreak" to state.insights.bestStreak.coerceAtLeast(state.streakDays),
+            "streakShields" to state.insights.streakFreezes.coerceIn(0, 2),
+            "streakFreezes" to state.insights.streakFreezes.coerceIn(0, 2),
+            "recoveryBalance" to p.recoveryBalanceMinutes.coerceIn(0, 600),
+            "recoveryBalanceMinutes" to p.recoveryBalanceMinutes.coerceIn(0, 600),
+            "comebackBadgeEarnedCount" to p.comebackBadgeEarnedCount.coerceAtLeast(0),
+            "updatedAtMs" to updatedAtMs
+        )
+        return try {
+            withContext(Dispatchers.IO) {
+                val userDocRef = db.collection("users").document(targetUid)
+                val profileRef = userDocRef.collection("studyflow").document("profile")
+                val batch = db.batch()
+                batch.set(userDocRef, payload, SetOptions.merge())
+                batch.set(profileRef, payload, SetOptions.merge())
+                batch.commit().awaitTask()
+            }
+            Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -1772,6 +2011,7 @@ class FirebaseSyncManager(context: Context) {
                             "subjectTag" to cleanTag,
                             "description" to "Silent ${if (config.isPublic) "public" else "private"} room · $cleanTag",
                             "hostUid" to user.uid,
+                            "adminUid" to user.uid,
                             "isPublic" to config.isPublic,
                             "isPinnedGlobal" to false,
                             "maxCapacity" to maxCapacity,
@@ -1882,6 +2122,7 @@ class FirebaseSyncManager(context: Context) {
                     "subjectTag" to spec.tag,
                     "description" to spec.subtitle,
                     "hostUid" to hostId,
+                    "adminUid" to hostId,
                     "isPublic" to true,
                     "isPinnedGlobal" to spec.isPinnedGlobal,
                     "maxCapacity" to spec.defaultCapacity,

@@ -394,6 +394,30 @@ class MainActivity : ComponentActivity() {
             } catch (_: Throwable) {
             }
         }
+        stateStore.onEntitlementsChanged = {
+            try {
+                stateStore.flushSave()
+                val activeUid = syncManager.currentUid()
+                val epoch = authEpoch.get()
+                if (activeUid != null && !authTransitionInProgress.get() && syncManager.isOnline()) {
+                    lifecycleScope.launch {
+                        try {
+                            if (authEpoch.get() != epoch || syncManager.currentUid() != activeUid) return@launch
+                            syncManager.pushEntitlementsSnapshot(
+                                state = stateStore.uiState.value,
+                                updatedAtMs = System.currentTimeMillis(),
+                                expectedUid = activeUid
+                            )
+                            flushCloudSyncNow()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Throwable) {
+                        }
+                    }
+                }
+            } catch (_: Throwable) {
+            }
+        }
 
         try {
             enableEdgeToEdge(
@@ -1007,9 +1031,9 @@ class MainActivity : ComponentActivity() {
                 return@withLock
             }
 
-            // Only initialize the new account doc when the server confirmed no doc exists yet.
-            // Never overwrite non-empty cloud data on a transient network error or cache miss.
-            if (stateResult.isSuccess && pulledState == null && syncManager.isOnline()) {
+            // Only initialize the new account doc when the server confirmed NEITHER state NOR profile doc exists yet.
+            // Never overwrite existing cloud purchases, streaks, or study history on a transient error or partial restore.
+            if (stateResult.isSuccess && pulledState == null && profileResult.isSuccess && pulledProfile == null && syncManager.isOnline()) {
                 syncManager.pushState(
                     rawStateJson = stateStore.exportRawStateJson(),
                     proUnlocked = stateStore.uiState.value.personalization.proUnlocked,
@@ -1077,12 +1101,21 @@ class MainActivity : ComponentActivity() {
                             syncStreakShieldReminder()
                         }
                     } else if (pulledRes.isSuccess && pulled == null && syncManager.isOnline() && !hadPending) {
-                        syncManager.pushState(
-                            rawStateJson = stateStore.exportRawStateJson(),
-                            proUnlocked = stateStore.uiState.value.personalization.proUnlocked,
-                            silent = true,
-                            expectedUid = activeUid
-                        )
+                        val existingProfileRes = withTimeoutOrNull(STARTUP_NETWORK_TIMEOUT_MS) {
+                            syncManager.pullProfile(expectedUid = activeUid)
+                        } ?: Result.failure(IllegalStateException("Cloud profile check timed out"))
+                        if (authEpoch.get() != epoch || syncManager.currentUid() != activeUid) return@withLock
+                        val existingProfile = existingProfileRes.getOrNull()
+                        if (existingProfile != null) {
+                            stateStore.applyRemoteProfileIfPresent(existingProfile)
+                        } else if (existingProfileRes.isSuccess && syncManager.isOnline()) {
+                            syncManager.pushState(
+                                rawStateJson = stateStore.exportRawStateJson(),
+                                proUnlocked = stateStore.uiState.value.personalization.proUnlocked,
+                                silent = true,
+                                expectedUid = activeUid
+                            )
+                        }
                     }
 
                     if (reason == "onStart" || reason == "reconnect") {

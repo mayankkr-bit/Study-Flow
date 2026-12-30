@@ -47,6 +47,9 @@ class StudyFlowStateStore(context: Context) {
     var onStreakShieldsChanged: ((Int, Long) -> Unit)? = null
     var onRecoveryBalanceChanged: ((Int, Int, Long) -> Unit)? = null
 
+    /** Optional listener fired immediately after permanent purchases/unlocks so Firestore users/{uid} merges them right away. */
+    var onEntitlementsChanged: (() -> Unit)? = null
+
     fun hasSavedDailyTarget(): Boolean = try {
         prefs.getBoolean(KEY_HAS_SAVED_DAILY_TARGET, false) || prefs.contains(KEY_DAILY_TARGET_HOURS)
     } catch (_: Throwable) {
@@ -1916,6 +1919,7 @@ class StudyFlowStateStore(context: Context) {
 
     fun unlockPromoBadge(badgeId: String) {
         if (badgeId.isBlank()) return
+        val alreadyUnlocked = _uiState.value.personalization.unlockedPromoBadges.contains(badgeId)
         updateStateAndPersist(
             transform = { st ->
                 st.copy(
@@ -1926,6 +1930,9 @@ class StudyFlowStateStore(context: Context) {
             },
             persist = { json, st -> writePersonalization(json, st.personalization) }
         )
+        if (!alreadyUnlocked) {
+            onEntitlementsChanged?.invoke()
+        }
     }
 
     fun setWelcomeBackPrompt(show: Boolean) {
@@ -4164,6 +4171,9 @@ class StudyFlowStateStore(context: Context) {
             },
             persist = { json, st -> writePersonalization(json, st.personalization) }
         )
+        if (!alreadyUnlocked) {
+            onEntitlementsChanged?.invoke()
+        }
         return "equipped"
     }
 
@@ -4356,6 +4366,7 @@ class StudyFlowStateStore(context: Context) {
             },
             persist = { json, st -> writePersonalization(json, st.personalization) }
         )
+        onEntitlementsChanged?.invoke()
     }
 
     /**
@@ -4451,6 +4462,9 @@ class StudyFlowStateStore(context: Context) {
             category == "sound" -> AmbientSound.entries.firstOrNull { it.key == itemId }?.let { setAmbientSound(it) }
             category == "chime" -> ChimeTone.entries.firstOrNull { it.key == itemId }?.let { setChimeTone(it) }
             category == "buddy_design" -> Unit
+        }
+        if (!already) {
+            onEntitlementsChanged?.invoke()
         }
         return if (already) "already_unlocked" else "unlocked"
     }
@@ -4942,13 +4956,27 @@ class StudyFlowStateStore(context: Context) {
             }
             if (mergedRoot != null && mergedRoot.length() > 0) {
                 val pObj = mergedRoot.optJSONObject("personalization") ?: JSONObject()
+                val localP = _uiState.value.personalization
                 val effectivePro = if (strictReplace) {
                     remoteProUnlocked || pObj.optBoolean("proUnlocked", pObj.optBoolean("allLooksUnlocked", false))
                 } else {
                     localPro || remoteProUnlocked || pObj.optBoolean("proUnlocked", pObj.optBoolean("allLooksUnlocked", false))
                 }
-                pObj.put("allLooksUnlocked", effectivePro)
+                pObj.put("allLooksUnlocked", effectivePro || (!strictReplace && localP.allLooksUnlocked))
                 pObj.put("proUnlocked", effectivePro)
+                if (!strictReplace) {
+                    // Permanent purchases/unlocks are strictly monotonic: a stale cloud JSON must never revoke owned items.
+                    pObj.put("unlockedLooks", setToJsonArray(readStringSet(pObj, "unlockedLooks") + localP.unlockedLooks))
+                    pObj.put("unlockedPalettes", setToJsonArray(readStringSet(pObj, "unlockedPalettes") + localP.unlockedPalettes))
+                    pObj.put("unlockedAccents", setToJsonArray(readStringSet(pObj, "unlockedAccents") + localP.unlockedAccents))
+                    pObj.put("unlockedWallpapers", setToJsonArray(readStringSet(pObj, "unlockedWallpapers") + localP.unlockedWallpapers))
+                    pObj.put("unlockedClockStyles", setToJsonArray(readStringSet(pObj, "unlockedClockStyles") + localP.unlockedClockStyles))
+                    pObj.put("unlockedSounds", setToJsonArray(readStringSet(pObj, "unlockedSounds") + localP.unlockedSounds))
+                    pObj.put("unlockedChimes", setToJsonArray(readStringSet(pObj, "unlockedChimes") + localP.unlockedChimes))
+                    pObj.put("unlockedSkins", setToJsonArray(readStringSet(pObj, "unlockedSkins") + localP.unlockedSkins))
+                    pObj.put("unlockedBuddyDesigns", setToJsonArray(readStringSet(pObj, "unlockedBuddyDesigns") + localP.unlockedBuddyDesigns))
+                    pObj.put("unlockedPromoBadges", setToJsonArray(readStringSet(pObj, "unlockedPromoBadges") + localP.unlockedPromoBadges))
+                }
                 pObj.put("guestId", "")
                 if (hasCompletedLanguageSelectionFlag()) {
                     pObj.put("hasSelectedLanguage", true)
@@ -5004,13 +5032,14 @@ class StudyFlowStateStore(context: Context) {
 
     /**
      * Restores cloud profile fields (`@username`, displayName, gender, studyTrack, dailyTarget)
-     * fetched from `users/{uid}/studyflow/profile` right after authentication succeeds.
-     * NEVER overwrites a newer local daily target with a stale cloud default!
+     * plus all permanent purchases/unlocks and milestones fetched from `users/{uid}` and
+     * `users/{uid}/studyflow/profile` right after authentication succeeds.
+     * NEVER overwrites a newer local daily target or revokes any owned item!
      */
     fun applyRemoteProfileIfPresent(profile: RemoteProfilePayload?) {
         profile ?: return
-        if (profile.username.isBlank() && profile.displayName.isBlank()) return
-        val cur = _uiState.value.personalization
+        val beforeState = _uiState.value
+        val cur = beforeState.personalization
         val nextDisplay = profile.displayName.ifBlank { cur.displayName }
         val nextUser = profile.username.ifBlank { cur.username }
         val nextGender = profile.gender.ifBlank { cur.gender }
@@ -5031,6 +5060,44 @@ class StudyFlowStateStore(context: Context) {
         val nextGoalMins = (safeRemoteHours * 60f).toInt().coerceIn(60, XpCalculator.MAX_DAILY_GOAL_MINUTES)
         val appliedTimestamp = if (profile.dailyTargetUpdatedAtMs > 0L) profile.dailyTargetUpdatedAtMs else System.currentTimeMillis()
 
+        val mergedPro = cur.proUnlocked || profile.proUnlocked
+        val mergedAllLooks = cur.allLooksUnlocked || profile.proUnlocked
+        val mergedLooks = cur.unlockedLooks + profile.unlockedLooks
+        val mergedPalettes = cur.unlockedPalettes + profile.unlockedPalettes
+        val mergedAccents = cur.unlockedAccents + profile.unlockedAccents
+        val mergedWallpapers = cur.unlockedWallpapers + profile.unlockedWallpapers
+        val mergedClocks = cur.unlockedClockStyles + profile.unlockedClockStyles
+        val mergedSounds = cur.unlockedSounds + profile.unlockedSounds
+        val mergedChimes = cur.unlockedChimes + profile.unlockedChimes
+        val mergedSkins = cur.unlockedSkins + profile.unlockedSkins
+        val mergedBuddyDesigns = cur.unlockedBuddyDesigns + profile.unlockedBuddyDesigns
+        val mergedPromoBadges = cur.unlockedPromoBadges + profile.unlockedPromoBadges
+
+        val nextLifetimeXp = maxOf(beforeState.lifetimeXp, profile.xp.coerceAtLeast(0))
+        val shouldRestoreCoins = (beforeState.lifetimeXp == 0 && beforeState.spendableXp == 0 && profile.coins > 0) ||
+            (profile.xp > beforeState.lifetimeXp)
+        val nextSpendableXp = if (shouldRestoreCoins) {
+            maxOf(beforeState.spendableXp, profile.coins.coerceAtLeast(0))
+        } else {
+            beforeState.spendableXp
+        }
+        val nextStreak = maxOf(beforeState.streakDays, profile.streak.coerceAtLeast(0))
+        val nextBestStreak = maxOf(beforeState.insights.bestStreak, profile.bestStreak.coerceAtLeast(0), nextStreak)
+        val nextShields = profile.streakShields?.let {
+            maxOf(beforeState.insights.streakFreezes, it).coerceIn(0, MAX_STREAK_SHIELDS)
+        } ?: beforeState.insights.streakFreezes
+        val nextRecoveryMins = maxOf(cur.recoveryBalanceMinutes, profile.recoveryBalanceMinutes.coerceAtLeast(0)).coerceIn(0, 600)
+        val nextComebackCount = maxOf(cur.comebackBadgeEarnedCount, profile.comebackBadgeEarnedCount.coerceAtLeast(0))
+
+        val milestonesOrGoalChanged = shouldApplyRemoteGoal ||
+            nextLifetimeXp != beforeState.lifetimeXp ||
+            nextSpendableXp != beforeState.spendableXp ||
+            nextStreak != beforeState.streakDays ||
+            nextBestStreak != beforeState.insights.bestStreak ||
+            nextShields != beforeState.insights.streakFreezes ||
+            nextRecoveryMins != cur.recoveryBalanceMinutes ||
+            nextComebackCount != cur.comebackBadgeEarnedCount
+
         suppressAutoSync = true
         try {
             if (shouldApplyRemoteGoal) {
@@ -5039,9 +5106,17 @@ class StudyFlowStateStore(context: Context) {
             updateStateAndPersist(
                 transform = { st ->
                     val effectiveGoalMins = if (shouldApplyRemoteGoal) nextGoalMins else st.dailyGoalMinutes
+                    val stP = st.personalization
                     st.copy(
+                        lifetimeXp = maxOf(st.lifetimeXp, nextLifetimeXp),
+                        spendableXp = if (shouldRestoreCoins) maxOf(st.spendableXp, nextSpendableXp) else st.spendableXp,
+                        streakDays = maxOf(st.streakDays, nextStreak),
                         dailyGoalMinutes = effectiveGoalMins,
                         dailyXpCap = XpCalculator.dailyXpCapForGoal(effectiveGoalMins),
+                        insights = st.insights.copy(
+                            bestStreak = maxOf(st.insights.bestStreak, nextBestStreak),
+                            streakFreezes = maxOf(st.insights.streakFreezes, nextShields).coerceIn(0, MAX_STREAK_SHIELDS)
+                        ),
                         planner = if (shouldApplyRemoteGoal) {
                             st.planner.copy(
                                 dailyHoursLimit = safeRemoteHours,
@@ -5054,12 +5129,26 @@ class StudyFlowStateStore(context: Context) {
                         } else {
                             st.planner
                         },
-                        personalization = st.personalization.copy(
+                        personalization = stP.copy(
                             displayName = nextDisplay,
                             username = nextUser,
                             gender = nextGender,
                             studyTrack = nextTrack,
-                            profileCompleted = profile.profileCompleted || nextUser.isNotBlank()
+                            profileCompleted = stP.profileCompleted || profile.profileCompleted || nextUser.isNotBlank(),
+                            proUnlocked = stP.proUnlocked || mergedPro,
+                            allLooksUnlocked = stP.allLooksUnlocked || mergedAllLooks,
+                            unlockedLooks = stP.unlockedLooks + mergedLooks,
+                            unlockedPalettes = stP.unlockedPalettes + mergedPalettes,
+                            unlockedAccents = stP.unlockedAccents + mergedAccents,
+                            unlockedWallpapers = stP.unlockedWallpapers + mergedWallpapers,
+                            unlockedClockStyles = stP.unlockedClockStyles + mergedClocks,
+                            unlockedSounds = stP.unlockedSounds + mergedSounds,
+                            unlockedChimes = stP.unlockedChimes + mergedChimes,
+                            unlockedSkins = stP.unlockedSkins + mergedSkins,
+                            unlockedBuddyDesigns = stP.unlockedBuddyDesigns + mergedBuddyDesigns,
+                            unlockedPromoBadges = stP.unlockedPromoBadges + mergedPromoBadges,
+                            recoveryBalanceMinutes = maxOf(stP.recoveryBalanceMinutes, nextRecoveryMins).coerceIn(0, 600),
+                            comebackBadgeEarnedCount = maxOf(stP.comebackBadgeEarnedCount, nextComebackCount)
                         )
                     )
                 },
@@ -5069,10 +5158,17 @@ class StudyFlowStateStore(context: Context) {
                         json.put("plannerDailyHours", safeRemoteHours.toDouble())
                         json.put("dailyTargetUpdatedAtMs", appliedTimestamp)
                     }
+                    json.put("xp", maxOf(json.optInt("xp", 0), st.lifetimeXp))
+                    json.put("xpBalance", if (shouldRestoreCoins) maxOf(json.optInt("xpBalance", 0), st.spendableXp) else st.spendableXp)
+                    json.put("streak", maxOf(json.optInt("streak", 0), st.streakDays))
+                    json.put("bestStreak", maxOf(json.optInt("bestStreak", 0), st.insights.bestStreak))
+                    json.put("streakFreezes", maxOf(json.optInt("streakFreezes", 0), st.insights.streakFreezes).coerceIn(0, MAX_STREAK_SHIELDS))
                     writePersonalization(json, st.personalization)
                 }
             )
-            refreshInsights()
+            if (milestonesOrGoalChanged) {
+                refreshInsights()
+            }
             flushSave()
         } finally {
             suppressAutoSync = false
