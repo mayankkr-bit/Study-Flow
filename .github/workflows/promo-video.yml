@@ -1,413 +1,50 @@
-name: Auto-Generate & Upload YouTube Shorts
+name: Daily promo video
 
 on:
   schedule:
-    # Every Tuesday & Friday at 6:00 PM IST (12:30 UTC)
-    - cron: '30 12 * * 2,5'
+    - cron: '30 12 * * *'   # 6:00 PM IST every day
   workflow_dispatch:
     inputs:
-      app_name:
-        description: 'App to promote'
-        required: true
-        default: 'StudyFlow'
-        type: choice
-        options:
-          - StudyFlow
-          - FocusLab
-      privacy_status:
-        description: 'YouTube upload privacy'
-        required: true
-        default: 'private'
-        type: choice
-        options:
-          - private
-          - unlisted
-          - public
+      dry_run:
+        description: 'Only make the video, do not post'
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
 jobs:
-  build-and-upload:
+  post:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-
+    timeout-minutes: 30
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
         with:
-          python-version: '3.11'
-
-      - name: Install FFmpeg & Fonts
+          lfs: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg fonts-dejavu-core fonts-liberation
-
-      - name: Install Python dependencies
-        run: |
-          pip install --quiet --upgrade pip
-          pip install --quiet google-genai edge-tts requests pillow \
-            google-api-python-client google-auth-oauthlib google-auth-httplib2
-
-      - name: Generate Script, Realistic Voice, Mixed Video & Upload
+          sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+          pip install -q requests edge-tts google-api-python-client google-auth
+      - name: Make and post
+        run: python promo/make_and_post.py
         env:
+          DRY_RUN: ${{ inputs.dry_run }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
-          # Optional upgrades (workflow still runs cleanly without them!)
-          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
-          ELEVENLABS_VOICE_ID: ${{ secrets.ELEVENLABS_VOICE_ID }}
-          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
-          APP_NAME: ${{ github.event.inputs.app_name || 'StudyFlow' }}
-          PRIVACY_STATUS: ${{ github.event.inputs.privacy_status || 'private' }}
-          PLAY_STORE_URL: 'https://play.google.com/store/apps/details?id=com.mayank.studyflow'
-        run: |
-          cat << 'EOF' > make_and_upload.py
-          import os, re, json, glob, math, random, subprocess, textwrap, shutil
-          import requests
-          from pathlib import Path
-          from PIL import Image, ImageDraw, ImageFont
-          from google import genai
-          from google.oauth2.credentials import Credentials
-          from googleapiclient.discovery import build
-          from googleapiclient.http import MediaFileUpload
-
-          W, H = 1080, 1920
-          FPS = 30
-          OUT_DIR = Path("build_short")
-          OUT_DIR.mkdir(exist_ok=True)
-          SCENES_DIR = OUT_DIR / "scenes"
-          SCENES_DIR.mkdir(exist_ok=True)
-
-          APP_NAME = os.environ.get("APP_NAME", "StudyFlow")
-          PRIVACY = os.environ.get("PRIVACY_STATUS", "private")
-          PLAY_URL = os.environ.get("PLAY_STORE_URL", "")
-          GEMINI_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
-          ELEVEN_KEY = os.environ.get("ELEVENLABS_API_KEY", "").strip()
-          # Default ElevenLabs voice: "Adam" (punchy, realistic narrator) if not overridden
-          ELEVEN_VOICE = os.environ.get("ELEVENLABS_VOICE_ID", "").strip() or "pNInz6obpgDQGcFmaJgB"
-          PEXELS_KEY = os.environ.get("PEXELS_API_KEY", "").strip()
-
-          FONT_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
-          if not Path(FONT_BOLD).exists():
-              FONT_BOLD = "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
-
-          def run_cmd(cmd):
-              print(">", " ".join(str(c) for c in cmd))
-              res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-              if res.returncode != 0:
-                  print("STDERR:", res.stderr[-1500:])
-                  raise RuntimeError(f"Command failed: {cmd[0]}")
-              return res
-
-          def probe_duration(path):
-              r = subprocess.run(
-                  ["ffprobe", "-v", "error", "-show_entries", "format=duration",
-                   "-of", "default=noprint_wrappers=1:nokey=1", str(path)],
-                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
-              )
-              try:
-                  return float(r.stdout.strip())
-              except Exception:
-                  return 25.0
-
-          # 1. Generate Fresh Script & Scene Plan with Gemini
-          def generate_plan():
-              prompt = f"""
-              Create a viral, high-retention 30-second vertical YouTube Short script promoting the Android study app "{APP_NAME}" (Pomodoro timer, app blocker, Reels/Shorts blocker, exam planner, insights).
-              Target audience: students (JEE/NEET/college/school) struggling with phone addiction and procrastination.
-              Return ONLY valid JSON with this exact schema:
-              {{
-                "title": "Punchy title under 60 chars with 1 emoji #Shorts",
-                "hook_banner": "SHORT HOOK (max 5 words, ALL CAPS)",
-                "description": "Engaging SEO description (2-3 lines + hashtags including #StudyFlow #Shorts #StudyTips)",
-                "comment": "Friendly pinned comment encouraging them to try it and asking a question",
-                "scenes": [
-                  {{
-                    "narration": "One punchy spoken sentence (8-16 words).",
-                    "caption": "BOLD SHORT CAPTION (3-6 words)",
-                    "stock_query": "short pexels video search like 'stressed student phone night' or 'focused student desk'",
-                    "prefer_app": false
-                  }}
-                ]
-              }}
-              Include exactly 5 scenes. Scenes 1-2 should show the student problem (prefer_app: false). Scenes 3-5 should showcase the app solution (prefer_app: true).
-              """
-              client = genai.Client(api_key=GEMINI_KEY)
-              resp = client.models.generate_content(model="gemini-2.5-flash", contents=prompt)
-              raw = resp.text.strip()
-              raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.I)
-              data = json.loads(raw)
-              return data
-
-          # 2. Realistic Voiceover (ElevenLabs first, edge-tts fallback)
-          def synthesize_voice(text, out_mp3):
-              if ELEVEN_KEY:
-                  try:
-                      url = f"https://api.elevenlabs.io/v1/text-to-speech/{ELEVEN_VOICE}"
-                      headers = {
-                          "xi-api-key": ELEVEN_KEY,
-                          "Content-Type": "application/json",
-                          "Accept": "audio/mpeg",
-                      }
-                      payload = {
-                          "text": text,
-                          "model_id": "eleven_multilingual_v2",
-                          "voice_settings": {"stability": 0.45, "similarity_boost": 0.8, "style": 0.35}
-                      }
-                      r = requests.post(url, json=payload, headers=headers, timeout=45)
-                      if r.status_code == 200 and len(r.content) > 2000:
-                          out_mp3.write_bytes(r.content)
-                          print("Voice generated via ElevenLabs.")
-                          return
-                      print("ElevenLabs fallback triggered:", r.status_code, r.text[:200])
-                  except Exception as e:
-                      print("ElevenLabs error:", e)
-
-              # Crisp neural fallback
-              run_cmd([
-                  "edge-tts",
-                  "--voice", "en-IN-PrabhatNeural",
-                  "--rate=+6%",
-                  "--text", text,
-                  "--write-media", str(out_mp3)
-              ])
-              print("Voice generated via edge-tts fallback.")
-
-          # 3. Fetch vertical stock video from Pexels (if key provided)
-          def fetch_pexels_video(query, out_mp4):
-              if not PEXELS_KEY:
-                  return False
-              try:
-                  r = requests.get(
-                      "https://api.pexels.com/videos/search",
-                      headers={"Authorization": PEXELS_KEY},
-                      params={"query": query, "orientation": "portrait", "per_page": 6, "size": "medium"},
-                      timeout=20
-                  )
-                  if r.status_code != 200:
-                      return False
-                  videos = r.json().get("videos", [])
-                  random.shuffle(videos)
-                  for v in videos:
-                      files = [f for f in v.get("video_files", []) if f.get("file_type") == "video/mp4" and f.get("height", 0) >= 720]
-                      files.sort(key=lambda x: abs(x.get("width", 1080) - 1080))
-                      if files:
-                          link = files[0]["link"]
-                          vr = requests.get(link, timeout=60, stream=True)
-                          if vr.status_code == 200:
-                              with open(out_mp4, "wb") as f:
-                                  for chunk in vr.iter_content(chunk_size=1024 * 256):
-                                      f.write(chunk)
-                              if out_mp4.stat().st_size > 50_000:
-                                  return True
-              except Exception as e:
-                  print("Pexels fetch error:", e)
-              return False
-
-          # 4. Rich Gradient Fallback Frame (Guaranteed Non-Black!)
-          def create_styled_card(out_png, headline, subline, accent=(225, 29, 72)):
-              img = Image.new("RGB", (W, H), (14, 17, 26))
-              draw = ImageDraw.Draw(img)
-              for y in range(H):
-                  t = y / H
-                  r = int(14 + (32 - 14) * t + 28 * math.sin(t * math.pi))
-                  g = int(17 + (22 - 17) * t)
-                  b = int(28 + (54 - 28) * t)
-                  draw.line([(0, y), (W, y)], fill=(min(255, r), min(255, g), min(255, b)))
-
-              # Soft glowing center orb
-              orb = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-              od = ImageDraw.Draw(orb)
-              for rad in range(380, 40, -25):
-                  alpha = int(14 * (1 - rad / 380))
-                  od.ellipse([W//2 - rad, H//2 - rad - 40, W//2 + rad, H//2 + rad - 40],
-                             fill=(accent[0], accent[1], accent[2], alpha))
-              img = Image.alpha_composite(img.convert("RGBA"), orb).convert("RGB")
-              draw = ImageDraw.Draw(img)
-
-              # Clean rounded card in center
-              draw.rounded_rectangle([90, 520, W-90, 1280], radius=44,
-                                     fill=(24, 28, 42), outline=accent, width=4)
-              f_big = ImageFont.truetype(FONT_BOLD, 74)
-              f_sub = ImageFont.truetype(FONT_BOLD, 42)
-              wrapped = textwrap.wrap(headline, width=14)
-              y_pos = 760 - len(wrapped) * 44
-              for line in wrapped:
-                  bbox = draw.textbbox((0, 0), line, font=f_big)
-                  tw = bbox[2] - bbox[0]
-                  draw.text(((W - tw)//2, y_pos), line, font=f_big, fill=(255, 255, 255))
-                  y_pos += 92
-              sw = textwrap.wrap(subline, width=26)
-              sy = y_pos + 36
-              for sline in sw:
-                  bbox = draw.textbbox((0, 0), sline, font=f_sub)
-                  tw = bbox[2] - bbox[0]
-                  draw.text(((W - tw)//2, sy), sline, font=f_sub, fill=(255, 198, 70))
-                  sy += 56
-              img.save(out_png)
-
-          def escape_drawtext(s):
-              return s.replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'").replace("%", "\\%")
-
-          # 5. Gather user assets
-          app_videos = sorted(glob.glob("promo_assets/*.mp4") + glob.glob("promo_assets/*.mov"))
-          app_images = sorted(glob.glob("promo_assets/*.png") + glob.glob("promo_assets/*.jpg") + glob.glob("promo_assets/*.jpeg"))
-          music_files = sorted(glob.glob("promo_assets/music/*.mp3") + glob.glob("promo_assets/music/*.m4a"))
-          random.shuffle(app_videos)
-          random.shuffle(app_images)
-
-          plan = generate_plan()
-          print("PLAN:", json.dumps(plan, indent=2))
-
-          scene_files = []
-          for idx, sc in enumerate(plan["scenes"]):
-              voice_mp3 = SCENES_DIR / f"voice_{idx}.mp3"
-              synthesize_voice(sc["narration"], voice_mp3)
-              dur = max(3.5, probe_duration(voice_mp3) + 0.35)
-
-              raw_vid = None
-              raw_img = None
-
-              if sc.get("prefer_app") and (app_videos or app_images):
-                  if app_videos:
-                      raw_vid = Path(app_videos[idx % len(app_videos)])
-                  else:
-                      raw_img = Path(app_images[idx % len(app_images)])
-              else:
-                  dl = SCENES_DIR / f"pexels_{idx}.mp4"
-                  if fetch_pexels_video(sc.get("stock_query", "student studying"), dl):
-                      raw_vid = dl
-                  elif app_videos:
-                      raw_vid = Path(app_videos[idx % len(app_videos)])
-                  elif app_images:
-                      raw_img = Path(app_images[idx % len(app_images)])
-
-              if raw_vid is None and raw_img is None:
-                  raw_img = SCENES_DIR / f"card_{idx}.png"
-                  create_styled_card(raw_img, sc.get("caption", APP_NAME), plan.get("hook_banner", ""))
-
-              hook_txt = escape_drawtext(plan.get("hook_banner", "STOP SCROLLING"))
-              cap_txt = escape_drawtext(sc.get("caption", ""))
-              cta_txt = escape_drawtext(f"Download {APP_NAME} on Play Store")
-              out_scene = SCENES_DIR / f"scene_{idx}.mp4"
-
-              # Build filter ensuring FULL 1080x1920 non-black canvas + smooth zoom + crisp captions
-              if raw_vid is not None:
-                  vf = (
-                      f"[0:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},boxblur=25:5[bg];"
-                      f"[0:v]scale={W-110}:{H-420}:force_original_aspect_ratio=decrease[fg];"
-                      f"[bg][fg]overlay=(W-w)/2:(H-h)/2:format=auto,"
-                      f"drawbox=x=0:y=0:w={W}:h=210:color=black@0.45:t=fill,"
-                      f"drawbox=x=60:y=1530:w={W-120}:h=130:color=black@0.65:t=fill,"
-                      f"drawtext=fontfile={FONT_BOLD}:text='{hook_txt}':fontcolor=white:fontsize=52:x=(w-text_w)/2:y=95:borderw=4:bordercolor=black,"
-                      f"drawtext=fontfile={FONT_BOLD}:text='{cap_txt}':fontcolor=#FFD166:fontsize=56:x=(w-text_w)/2:y=1568:borderw=4:bordercolor=black,"
-                      f"drawtext=fontfile={FONT_BOLD}:text='{cta_txt}':fontcolor=white:fontsize=36:x=(w-text_w)/2:y=1760:borderw=3:bordercolor=black,"
-                      f"fade=t=in:st=0:d=0.35,fade=t=out:st={max(0.5, dur-0.35):.2f}:d=0.35,"
-                      f"fps={FPS},format=yuv420p[vout]"
-                  )
-                  cmd = [
-                      "ffmpeg", "-y",
-                      "-stream_loop", "-1", "-i", str(raw_vid),
-                      "-i", str(voice_mp3),
-                      "-t", f"{dur:.2f}",
-                      "-filter_complex", vf,
-                      "-map", "[vout]", "-map", "1:a",
-                      "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
-                      "-c:a", "aac", "-b:a", "192k", "-ar", "44100",
-                      "-shortest", str(out_scene)
-                  ]
-              else:
-                  # Image with smooth Ken Burns zoompan
-                  frames = int(dur * FPS)
-                  vf = (
-                      f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
-                      f"zoompan=z='min(zoom+0.0012,1.12)':d={frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={W}x{H}:fps={FPS},"
-                      f"drawbox=x=0:y=0:w={W}:h=210:color=black@0.45:t=fill,"
-                      f"drawbox=x=60:y=1530:w={W-120}:h=130:color=black@0.65:t=fill,"
-                      f"drawtext=fontfile={FONT_BOLD}:text='{hook_txt}':fontcolor=white:fontsize=52:x=(w-text_w)/2:y=95:borderw=4:bordercolor=black,"
-                      f"drawtext=fontfile={FONT_BOLD}:text='{cap_txt}':fontcolor=#FFD166:fontsize=56:x=(w-text_w)/2:y=1568:borderw=4:bordercolor=black,"
-                      f"drawtext=fontfile={FONT_BOLD}:text='{cta_txt}':fontcolor=white:fontsize=36:x=(w-text_w)/2:y=1760:borderw=3:bordercolor=black,"
-                      f"fade=t=in:st=0:d=0.35,fade=t=out:st={max(0.5, dur-0.35):.2f}:d=0.35,"
-                      f"format=yuv420p"
-                  )
-                  cmd = [
-                      "ffmpeg", "-y",
-                      "-loop", "1", "-i", str(raw_img),
-                      "-i", str(voice_mp3),
-                      "-t", f"{dur:.2f}",
-                      "-vf", vf,
-                      "-map", "0:v", "-map", "1:a",
-                      "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
-                      "-c:a", "aac", "-b:a", "192k", "-ar", "44100",
-                      "-shortest", str(out_scene)
-                  ]
-
-              run_cmd(cmd)
-              scene_files.append(out_scene)
-
-          # 6. Concat all scenes
-          concat_list = OUT_DIR / "concat.txt"
-          concat_list.write_text("\n".join(f"file '{p.resolve()}'" for p in scene_files))
-          merged = OUT_DIR / "merged.mp4"
-          run_cmd(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(concat_list), "-c", "copy", str(merged)])
-
-          # 7. Mix Trending Background Music (if available in promo_assets/music/)
-          final_mp4 = OUT_DIR / "short_promo.mp4"
-          if music_files:
-              bgm = random.choice(music_files)
-              total_dur = probe_duration(merged)
-              fade_st = max(0.5, total_dur - 1.5)
-              run_cmd([
-                  "ffmpeg", "-y",
-                  "-i", str(merged),
-                  "-stream_loop", "-1", "-i", str(bgm),
-                  "-t", f"{total_dur:.2f}",
-                  "-filter_complex",
-                  f"[1:a]volume=0.12,afade=t=out:st={fade_st:.2f}:d=1.5[bgm];[0:a][bgm]amix=inputs=2:duration=first:dropout_transition=2[aout]",
-                  "-map", "0:v", "-map", "[aout]",
-                  "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
-                  str(final_mp4)
-              ])
-          else:
-              shutil.copy2(merged, final_mp4)
-
-          print("Final Short ready:", final_mp4, f"({final_mp4.stat().st_size / 1_000_000:.2f} MB)")
-
-          # 8. Upload to YouTube + Auto Comment
-          creds = Credentials(
-              token=None,
-              refresh_token=os.environ["YT_REFRESH_TOKEN"],
-              token_uri="https://oauth2.googleapis.com/token",
-              client_id=os.environ["YT_CLIENT_ID"],
-              client_secret=os.environ["YT_CLIENT_SECRET"],
-          )
-          yt = build("youtube", "v3", credentials=creds)
-
-          desc = f"{plan['description']}\n\n📲 Download {APP_NAME} on Google Play:\n{PLAY_URL}\n\n#Shorts #{APP_NAME} #StudyMotivation #JEE #NEET"
-          media = MediaFileUpload(str(final_mp4), chunksize=-1, resumable=True, mimetype="video/mp4")
-          req = yt.videos().insert(
-              part="snippet,status",
-              body={
-                  "snippet": {
-                      "title": plan["title"][:95],
-                      "description": desc,
-                      "tags": [APP_NAME, "StudyTimer", "AppBlocker", "ReelsBlocker", "StudyTips", "Shorts"],
-                      "categoryId": "27"
-                  },
-                  "status": {
-                      "privacyStatus": PRIVACY,
-                      "selfDeclaredMadeForKids": False
-                  }
-              },
-              media_body=media
-          )
-          resp = req.execute()
-          vid_id = resp["id"]
-          print(f"Uploaded successfully! https://youtube.com/shorts/{vid_id}")
-
-          # Auto top comment (works once 
+          META_PAGE_TOKEN: ${{ secrets.META_PAGE_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+      - name: Keep a copy to watch
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: promo-video
+          path: build_short/short_promo.mp4
+          if-no-files-found: ignore
+          
