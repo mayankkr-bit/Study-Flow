@@ -32,33 +32,70 @@ service cloud.firestore {
         && (data.memberUids.size() == 0 || request.auth.uid in data.memberUids);
     }
 
+    function isRoomHost(prev) {
+      return isSignedIn() && (
+        ('hostUid' in prev && prev.hostUid == request.auth.uid)
+        || ('adminUid' in prev && prev.adminUid == request.auth.uid)
+      );
+    }
+
+    function onlyOwnMemberUidChanged(prev, next) {
+      let prevUids = ('memberUids' in prev && prev.memberUids is list) ? prev.memberUids : [];
+      return ('memberUids' in next)
+        && next.memberUids is list
+        && next.memberUids.toSet().difference(prevUids.toSet()).hasOnly([request.auth.uid])
+        && prevUids.toSet().difference(next.memberUids.toSet()).hasOnly([request.auth.uid]);
+    }
+
+    function onlyOwnMemberEntryChanged(prev, next) {
+      let prevMembers = ('members' in prev && prev.members is map) ? prev.members : {};
+      return ('members' in next)
+        && next.members is map
+        && next.members.diff(prevMembers).affectedKeys().hasOnly([request.auth.uid]);
+    }
+
     function validRoomCapacityUpdate() {
       let next = request.resource.data;
       let prev = resource.data;
       let cap = ('maxCapacity' in prev && prev.maxCapacity is int) ? prev.maxCapacity : 250;
-      let prevUids = ('memberUids' in prev && prev.memberUids is list) ? prev.memberUids : [];
-      let nextUids = ('memberUids' in next && next.memberUids is list) ? next.memberUids : prevUids;
-      let isHost = isSignedIn() && (prev.hostUid == request.auth.uid || prev.adminUid == request.auth.uid);
-      let isSelfJoinOrLeave = nextUids.toSet().difference(prevUids.toSet()).hasOnly([request.auth.uid])
-        && prevUids.toSet().difference(nextUids.toSet()).hasOnly([request.auth.uid]);
+      let nextUids = ('memberUids' in next && next.memberUids is list) ? next.memberUids : [];
+      let changedKeys = next.diff(prev).affectedKeys();
       return isSignedIn()
         && nextUids.size() <= cap
         && (
-          isHost
+          isRoomHost(prev)
           || (
-            next.maxCapacity == prev.maxCapacity
-            && next.hostUid == prev.hostUid
-            && (isSelfJoinOrLeave || nextUids == prevUids)
+            changedKeys.hasOnly(['memberUids', 'members', 'lastReaction', 'nudges'])
+            && (!changedKeys.hasAny(['memberUids']) || onlyOwnMemberUidChanged(prev, next))
+            && (!changedKeys.hasAny(['members']) || onlyOwnMemberEntryChanged(prev, next))
           )
         );
+    }
+
+    function validNudgeWrite() {
+      let data = request.resource.data;
+      return isSignedIn()
+        && data.keys().hasOnly(['id', 'fromUsername', 'fromDisplayName', 'message', 'createdAtMs'])
+        && data.keys().hasAll(['id', 'fromUsername', 'fromDisplayName', 'message', 'createdAtMs'])
+        && data.id is string
+        && data.fromUsername is string
+        && data.fromDisplayName is string
+        && data.message is string
+        && data.message.size() <= 200
+        && data.createdAtMs is int;
     }
 
     // Private per-user profile & synced state
     match /users/{uid} {
       allow read, write: if isOwner(uid);
 
+      match /studyflow/nudge {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if validNudgeWrite();
+      }
+
       match /studyflow/{docId} {
-        allow read, write: if isOwner(uid);
+        allow read, write: if isOwner(uid) && docId != 'nudge';
       }
     }
 

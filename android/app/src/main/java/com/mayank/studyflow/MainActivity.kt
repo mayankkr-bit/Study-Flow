@@ -937,11 +937,19 @@ class MainActivity : ComponentActivity() {
                 onJoinRoom = { code, cb -> handleJoinRoom(code, cb) },
                 onRefreshRoom = { handleRefreshRoom() },
                 onLeaveRoom = {
+                    val roomIdToLeave = stateStore.uiState.value.studyRoom?.let {
+                        it.roomId.ifBlank { it.code }
+                    }.orEmpty().ifBlank { stateStore.getSavedStudyRoomCode() }
                     stateStore.updateStudyRoom(null)
                     synchronized(listenerLock) {
                         roomListener?.remove()
                         roomListener = null
                         observedRoomCode = null
+                    }
+                    if (roomIdToLeave.isNotBlank()) {
+                        lifecycleScope.launch {
+                            syncManager.leaveStudyRoom(roomIdToLeave)
+                        }
                     }
                 },
                 onNudgeMember = { targetUid, cb -> handleNudgeMember(targetUid, cb) },

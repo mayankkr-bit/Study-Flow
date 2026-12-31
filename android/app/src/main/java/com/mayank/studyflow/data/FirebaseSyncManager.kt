@@ -2955,6 +2955,45 @@ class FirebaseSyncManager(context: Context) {
     }
 
     /**
+     * Removes the signed-in user's uid from the room's `memberUids` list and `members` map.
+     */
+    suspend fun leaveStudyRoom(roomId: String): Result<Unit> {
+        val user = currentFirebaseUser()
+            ?: return Result.failure(IllegalStateException("Not signed in"))
+        val db = firestoreDb()
+            ?: return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
+        val cleanId = roomId.trim().uppercase(Locale.ROOT)
+        if (cleanId.isBlank()) return Result.success(Unit)
+        return try {
+            withContext(Dispatchers.IO) {
+                db.runTransaction { tx ->
+                    val ref = db.collection(ROOMS_COLLECTION).document(cleanId)
+                    val snap = tx.get(ref)
+                    if (!snap.exists()) return@runTransaction
+                    @Suppress("UNCHECKED_CAST")
+                    val currentUids = (snap.get("memberUids") as? List<String>)
+                        .orEmpty()
+                        .toMutableList()
+                    currentUids.removeAll { it == user.uid }
+                    val updates = mutableMapOf<String, Any>(
+                        "memberUids" to currentUids
+                    )
+                    if (snap.get("members") is Map<*, *>) {
+                        updates["members.${user.uid}"] = com.google.firebase.firestore.FieldValue.delete()
+                    }
+                    tx.update(ref, updates)
+                }.awaitTask()
+            }
+            lastRoomPresenceMs = 0L
+            lastRoomStudying = null
+            Result.success(Unit)
+        } catch (e: Throwable) {
+            val msg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Could not leave room."
+            Result.failure(IllegalStateException(msg))
+        }
+    }
+
+    /**
      * Emits a lightweight silent 1-tap SVG reaction event (`Spark`, `Clap`, `Wave`) inside `rooms/{roomId}`
      * with a short cooldown to prevent spam (zero text chat).
      */

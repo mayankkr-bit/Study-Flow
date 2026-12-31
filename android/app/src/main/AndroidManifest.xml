@@ -129,7 +129,7 @@
         <!-- AlarmManager receiver for scheduled daily reminders, focus/break end alarms, and reboot recovery -->
         <receiver
             android:name=".ReminderReceiver"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
