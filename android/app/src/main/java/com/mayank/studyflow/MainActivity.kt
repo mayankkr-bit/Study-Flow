@@ -98,8 +98,6 @@ class MainActivity : ComponentActivity() {
     private var adNotice by mutableStateOf<String?>(null)
     @Volatile
     private var pendingAuthPreviousUid: String? = null
-    @Volatile
-    private var pendingAuthPreviousUid: String? = null
     private var publicRoomCounts by mutableStateOf<Map<String, Pair<Int, Int>>>(emptyMap())
     private var publicRoomDirectory by mutableStateOf<List<PublicRoomDirectoryItem>>(emptyList())
     private var requestedNotifAfterOnboarding = false
