@@ -180,7 +180,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-private const val INVITE_URL = "https://mayankkr-bit.github.io/Study-Flow/"
+private const val INVITE_URL = "https://play.google.com/store/apps/details?id=com.mayank.studyflow"
 private const val PRIVACY_POLICY_URL = "https://mayankkr-bit.github.io/Study-Flow/privacy.html"
 
 @Immutable
@@ -288,7 +288,9 @@ fun MoreScreen(
     onEmailSignUp: (String, String, String) -> Unit = { _, _, _ -> },
     onEmailForgotPassword: (String) -> Unit = {},
     onSignOut: () -> Unit,
-    onDeleteAccount: () -> Unit = {},
+    onDeleteAccount: (reauthPassword: String?) -> Unit = {},
+    hasUnsyncedChanges: Boolean = false,
+    requiresPasswordReauth: Boolean = false,
     onToggleExamWeekMode: (Boolean) -> Unit = {},
     onOpenUsernameEditor: () -> Unit = {},
     onUpdateProfileDetails: (String, String, String) -> Unit = { _, _, _ -> },
@@ -362,6 +364,8 @@ fun MoreScreen(
         }
     }
     var deleteAccountDialogOpen by remember { mutableStateOf(false) }
+    var deleteAccountPassword by remember { mutableStateOf("") }
+    var signOutUnsyncedDialogOpen by remember { mutableStateOf(false) }
     var deleteAccountConfirmStep by remember { mutableStateOf(1) }
     var editProfileDialogOpen by remember { mutableStateOf(false) }
     var editNameInput by remember { mutableStateOf("") }
@@ -2864,7 +2868,14 @@ fun MoreScreen(
                                     .clip(RoundedCornerShape(50))
                                     .clickable(enabled = !cloud.isBusy) {
                                         tapHaptic()
-                                        onSignOut()
+                                        val unsynced = hasUnsyncedChanges ||
+                                            cloud.syncStatus == CloudSyncStatus.OFFLINE_QUEUED ||
+                                            cloud.syncStatus == CloudSyncStatus.ERROR
+                                        if (unsynced) {
+                                            signOutUnsyncedDialogOpen = true
+                                        } else {
+                                            onSignOut()
+                                        }
                                     },
                                 shape = RoundedCornerShape(50),
                                 color = colors.cardSurfaceElevated,
@@ -3907,12 +3918,62 @@ fun MoreScreen(
         }
     }
 
+    if (signOutUnsyncedDialogOpen) {
+        AlertDialog(
+            onDismissRequest = { signOutUnsyncedDialogOpen = false },
+            containerColor = colors.cardSurfaceElevated,
+            title = {
+                Text(
+                    text = "Unsynced changes on this device",
+                    color = colors.textPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp
+                )
+            },
+            text = {
+                Text(
+                    text = "Some local tasks, sessions, or settings have not finished syncing to the cloud yet. Signing out now may lose those unsynced changes. Are you sure you want to sign out?",
+                    color = colors.textSecondary,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        haptics.confirm()
+                        signOutUnsyncedDialogOpen = false
+                        onSignOut()
+                    }
+                ) {
+                    Text(
+                        text = "Sign out anyway",
+                        color = colors.danger,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { signOutUnsyncedDialogOpen = false }
+                ) {
+                    Text(
+                        text = strings.commonCancel,
+                        color = colors.textSecondary
+                    )
+                }
+            }
+        )
+    }
+
     if (deleteAccountDialogOpen) {
         val isFinalStep = deleteAccountConfirmStep >= 2
+        val canConfirmDelete = !isFinalStep || !requiresPasswordReauth || deleteAccountPassword.isNotEmpty()
         AlertDialog(
             onDismissRequest = {
                 deleteAccountDialogOpen = false
                 deleteAccountConfirmStep = 1
+                deleteAccountPassword = ""
             },
             containerColor = colors.cardSurfaceElevated,
             title = {
@@ -3924,34 +3985,62 @@ fun MoreScreen(
                 )
             },
             text = {
-                Text(
-                    text = if (isFinalStep) {
-                        "Your StudyFlow profile, cloud backups, leaderboard entry, and @username will be permanently deleted right now. This action cannot be undone."
-                    } else {
-                        "${strings.moreDeleteAccountBody}\n\nStep 1 of 2: Review before confirming permanent removal."
-                    },
-                    color = colors.textSecondary,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = if (isFinalStep) {
+                            if (requiresPasswordReauth) {
+                                "Enter your account password to verify your identity. Your StudyFlow profile, cloud backups, leaderboard entry, and @username will be permanently deleted only after verification succeeds."
+                            } else {
+                                "You will be asked to re-authenticate with Google before any cloud data is deleted. Your StudyFlow profile, cloud backups, leaderboard entry, and @username will be permanently removed."
+                            }
+                        } else {
+                            "${strings.moreDeleteAccountBody}\n\nStep 1 of 2: Review before confirming permanent removal."
+                        },
+                        color = colors.textSecondary,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp
+                    )
+                    if (isFinalStep && requiresPasswordReauth) {
+                        OutlinedTextField(
+                            value = deleteAccountPassword,
+                            onValueChange = { deleteAccountPassword = it },
+                            label = { Text("Current password") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = colors.textPrimary,
+                                unfocusedTextColor = colors.textPrimary,
+                                focusedBorderColor = colors.danger,
+                                unfocusedBorderColor = colors.cardBorder,
+                                focusedLabelColor = colors.danger,
+                                unfocusedLabelColor = colors.textSecondary
+                            )
+                        )
+                    }
+                }
             },
             confirmButton = {
                 TextButton(
+                    enabled = canConfirmDelete,
                     onClick = {
                         if (!isFinalStep) {
                             haptics.tick()
                             deleteAccountConfirmStep = 2
                         } else {
                             haptics.confirm()
+                            val pw = deleteAccountPassword.takeIf { requiresPasswordReauth && it.isNotEmpty() }
                             deleteAccountDialogOpen = false
                             deleteAccountConfirmStep = 1
-                            onDeleteAccount()
+                            deleteAccountPassword = ""
+                            onDeleteAccount(pw)
                         }
                     }
                 ) {
                     Text(
                         text = if (isFinalStep) strings.moreDeleteAccountConfirm else "Continue",
-                        color = colors.danger,
+                        color = if (canConfirmDelete) colors.danger else colors.textSecondary,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -3961,6 +4050,7 @@ fun MoreScreen(
                     onClick = {
                         deleteAccountDialogOpen = false
                         deleteAccountConfirmStep = 1
+                        deleteAccountPassword = ""
                     }
                 ) {
                     Text(

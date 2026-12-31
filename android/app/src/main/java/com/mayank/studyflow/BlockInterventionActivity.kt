@@ -29,15 +29,24 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.HourglassBottom
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -72,6 +81,13 @@ import org.json.JSONObject
  */
 class BlockInterventionActivity : ComponentActivity() {
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        recreate()
+    }
+
+    @OptIn(ExperimentalLayoutApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -81,6 +97,12 @@ class BlockInterventionActivity : ComponentActivity() {
         val initialRemainingMinutes = intent?.getIntExtra(EXTRA_REMAINING_MINUTES, 0) ?: 0
         val initialRemainingSeconds = intent?.getIntExtra(EXTRA_SECONDS_REMAINING, initialRemainingMinutes * 60) ?: 0
         val dailyLimitMinutes = intent?.getIntExtra(EXTRA_DAILY_LIMIT_MINUTES, 0) ?: 0
+        val usedMinutesToday = intent?.getIntExtra(EXTRA_USED_MINUTES_TODAY, 0) ?: 0
+        val quotaRemainingMinutes = intent?.getIntExtra(
+            EXTRA_QUOTA_REMAINING_MINUTES,
+            (dailyLimitMinutes - usedMinutesToday).coerceAtLeast(0)
+        ) ?: 0
+        val quotaJustExpired = intent?.getBooleanExtra(EXTRA_QUOTA_JUST_EXPIRED, false) ?: false
         val isStrictMode = intent?.getBooleanExtra(EXTRA_IS_STRICT_MODE, false) ?: false
         val calmFrictionEnabled = intent?.getBooleanExtra(
             EXTRA_CALM_FRICTION,
@@ -94,6 +116,7 @@ class BlockInterventionActivity : ComponentActivity() {
             EXTRA_EARNED_MINUTES,
             BlockerStore.getEarnedMinutesBank(this)
         ) ?: BlockerStore.getEarnedMinutesBank(this)
+        val isQuotaPrompt = reason == REASON_QUOTA_PROMPT && quotaRemainingMinutes > 0
         val isDailyLimit = reason == REASON_DAILY_LIMIT
         val (blockedCountToday, minutesSavedToday) = BlockerStore.getTodayBlockStats(this)
 
@@ -136,6 +159,13 @@ class BlockInterventionActivity : ComponentActivity() {
                 var earnedBank by remember { mutableIntStateOf(initialEarnedMinutes.coerceAtLeast(0)) }
                 var bankWarning by remember { mutableStateOf<String?>(null) }
                 var breathCycleComplete by remember { mutableStateOf(false) }
+                val defaultSessionMinutes = remember(quotaRemainingMinutes) {
+                    minOf(15, quotaRemainingMinutes.coerceAtLeast(1))
+                }
+                var customMinutesInput by remember(quotaRemainingMinutes) {
+                    mutableStateOf(defaultSessionMinutes.toString())
+                }
+                var quotaError by remember { mutableStateOf<String?>(null) }
 
                 val motivationLine = remember(blockedCountToday) {
                     motivationLines[blockedCountToday % motivationLines.size]
@@ -179,6 +209,8 @@ class BlockInterventionActivity : ComponentActivity() {
                             )
                         )
                         .padding(WindowInsets.safeDrawing.asPaddingValues())
+                        .imePadding()
+                        .verticalScroll(rememberScrollState())
                         .padding(horizontal = 22.dp, vertical = 24.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -212,22 +244,251 @@ class BlockInterventionActivity : ComponentActivity() {
                                 mood = BuddyMood.FOCUSED
                             )
 
-                            // Clear title naming what was blocked
-                            Text(
-                                text = String.format(strings.blockAppBlockedTitleFmt, appLabel),
-                                color = Color(0xFFF8FAFC),
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                textAlign = TextAlign.Center,
-                                lineHeight = 27.sp
-                            )
+                            if (isQuotaPrompt) {
+                                val parsedInput = customMinutesInput.trim().toIntOrNull()
+                                val selectedMinutes = parsedInput?.takeIf { it in 1..quotaRemainingMinutes }
+                                val presets = remember(quotaRemainingMinutes) {
+                                    buildList {
+                                        listOf(5, 10, 15, 25, 30, 45, 60).forEach { m ->
+                                            if (m < quotaRemainingMinutes) add(m)
+                                        }
+                                        add(quotaRemainingMinutes)
+                                    }.distinct().take(6)
+                                }
 
-                            // Daily distraction saves counter badge
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = colors.accentStart.copy(alpha = 0.16f),
-                                border = BorderStroke(1.dp, colors.accentStart.copy(alpha = 0.42f))
-                            ) {
+                                Text(
+                                    text = if (quotaJustExpired) {
+                                        "Session ended · $appLabel"
+                                    } else {
+                                        "How long on $appLabel?"
+                                    },
+                                    color = Color(0xFFF8FAFC),
+                                    fontSize = 22.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    textAlign = TextAlign.Center,
+                                    lineHeight = 27.sp
+                                )
+
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = Color(0xFF0EA5E9).copy(alpha = 0.16f),
+                                    border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.45f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Timer,
+                                            contentDescription = null,
+                                            tint = Color(0xFF7DD3FC),
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = "${quotaRemainingMinutes}m left today  ·  ${usedMinutesToday}m / ${dailyLimitMinutes}m used",
+                                            color = Color(0xFFE0F2FE),
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+
+                                Text(
+                                    text = "Pick how many minutes you want to use right now. We won't interrupt you until that time ends.",
+                                    color = Color(0xFFCBD5E1),
+                                    fontSize = 13.sp,
+                                    lineHeight = 18.sp,
+                                    textAlign = TextAlign.Center,
+                                    fontWeight = FontWeight.Medium
+                                )
+
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    presets.forEach { preset ->
+                                        val isSelected = selectedMinutes == preset
+                                        val label = if (preset == quotaRemainingMinutes && preset !in listOf(5, 10, 15, 25, 30, 45, 60)) {
+                                            "All (${preset}m)"
+                                        } else {
+                                            "${preset}m"
+                                        }
+                                        Surface(
+                                            shape = RoundedCornerShape(50),
+                                            color = if (isSelected) colors.accentStart else Color.White.copy(alpha = 0.08f),
+                                            border = BorderStroke(
+                                                1.dp,
+                                                if (isSelected) colors.accentMid else Color.White.copy(alpha = 0.16f)
+                                            ),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(50))
+                                                .clickable {
+                                                    customMinutesInput = preset.toString()
+                                                    quotaError = null
+                                                }
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                color = if (isSelected) Color.White else Color(0xFFE2E8F0),
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                OutlinedTextField(
+                                    value = customMinutesInput,
+                                    onValueChange = { raw ->
+                                        val digitsOnly = raw.filter { it.isDigit() }.take(3)
+                                        customMinutesInput = digitsOnly
+                                        val n = digitsOnly.toIntOrNull()
+                                        quotaError = when {
+                                            digitsOnly.isEmpty() -> null
+                                            n == null || n < 1 -> "Enter at least 1 minute."
+                                            n > quotaRemainingMinutes -> "Only ${quotaRemainingMinutes}m left today."
+                                            else -> null
+                                        }
+                                    },
+                                    label = {
+                                        Text(
+                                            text = "Minutes to use (max ${quotaRemainingMinutes}m)",
+                                            color = Color(0xFF94A3B8),
+                                            fontSize = 12.sp
+                                        )
+                                    },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = colors.accentMid,
+                                        unfocusedBorderColor = Color.White.copy(alpha = 0.18f),
+                                        focusedTextColor = Color.White,
+                                        unfocusedTextColor = Color.White,
+                                        cursorColor = colors.accentMid
+                                    ),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+
+                                if (!quotaError.isNullOrBlank()) {
+                                    Text(
+                                        text = quotaError.orEmpty(),
+                                        color = Color(0xFFFDA4AF),
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        textAlign = TextAlign.Center
+                                    )
+                                } else if (selectedMinutes != null) {
+                                    val leftAfter = (quotaRemainingMinutes - selectedMinutes).coerceAtLeast(0)
+                                    Text(
+                                        text = if (leftAfter == 0) {
+                                            "Uses your full remaining quota. Daily limit alert will show after ${selectedMinutes}m."
+                                        } else {
+                                            "No interruptions for ${selectedMinutes}m · ${leftAfter}m will remain today."
+                                        },
+                                        color = Color(0xFF94A3B8),
+                                        fontSize = 11.5.sp,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(2.dp))
+
+                                GradientPillButton(
+                                    onClick = {
+                                        val mins = customMinutesInput.trim().toIntOrNull()
+                                        if (mins == null || mins < 1) {
+                                            quotaError = "Enter at least 1 minute."
+                                            return@GradientPillButton
+                                        }
+                                        if (mins > quotaRemainingMinutes) {
+                                            quotaError = "Only ${quotaRemainingMinutes}m left today."
+                                            return@GradientPillButton
+                                        }
+                                        if (blockedPackage.isNotBlank()) {
+                                            BlockerStore.grantQuotaSession(
+                                                context = this@BlockInterventionActivity,
+                                                packageName = blockedPackage,
+                                                minutes = mins,
+                                                remainingAtStartMins = quotaRemainingMinutes,
+                                                baselineUsedMins = usedMinutesToday
+                                            )
+                                            val launchIntent = packageManager.getLaunchIntentForPackage(blockedPackage)?.apply {
+                                                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+                                            }
+                                            if (launchIntent != null) {
+                                                runCatching { startActivity(launchIntent) }
+                                            }
+                                        }
+                                        finish()
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = if (selectedMinutes != null) {
+                                            "Start ${selectedMinutes}m Session"
+                                        } else {
+                                            "Start Session"
+                                        },
+                                        color = Color.White,
+                                        fontSize = 14.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = Color.White.copy(alpha = 0.07f),
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable {
+                                            if (calmFrictionEnabled) {
+                                                BlockerStore.recordCalmFrictionSaved(this@BlockInterventionActivity, 10)
+                                            }
+                                            val openIntent = Intent(this@BlockInterventionActivity, MainActivity::class.java).apply {
+                                                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                                                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                                                    Intent.FLAG_ACTIVITY_CLEAR_TOP
+                                            }
+                                            runCatching { startActivity(openIntent) }
+                                            finish()
+                                        }
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(vertical = 11.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = if (calmFrictionEnabled) "Close App (+10 XP)" else strings.blockReturnBtn,
+                                            color = Color(0xFFE2E8F0),
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                            } else {
+                                // Clear title naming what was blocked
+                                Text(
+                                    text = String.format(strings.blockAppBlockedTitleFmt, appLabel),
+                                    color = Color(0xFFF8FAFC),
+                                    fontSize = 22.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    textAlign = TextAlign.Center,
+                                    lineHeight = 27.sp
+                                )
+
+                                // Daily distraction saves counter badge
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = colors.accentStart.copy(alpha = 0.16f),
+                                    border = BorderStroke(1.dp, colors.accentStart.copy(alpha = 0.42f))
+                                ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -287,10 +548,10 @@ class BlockInterventionActivity : ComponentActivity() {
                                 }
                             } else if (isDailyLimit && dailyLimitMinutes > 0) {
                                 Text(
-                                    text = "$dailyLimitMinutes${strings.commonMinShort} ${strings.blockerUsedTodaySuffix}",
-                                    color = Color(0xFFCBD5E1),
+                                    text = "${maxOf(usedMinutesToday, dailyLimitMinutes)}${strings.commonMinShort} / $dailyLimitMinutes${strings.commonMinShort} ${strings.blockerUsedTodaySuffix}",
+                                    color = Color(0xFFFCA5A5),
                                     fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Bold,
                                     textAlign = TextAlign.Center
                                 )
                             }
@@ -532,6 +793,7 @@ class BlockInterventionActivity : ComponentActivity() {
                                     }
                                 }
                             }
+                            }
                         }
                     }
                 }
@@ -550,8 +812,12 @@ class BlockInterventionActivity : ComponentActivity() {
         const val EXTRA_CALM_FRICTION = "extra_block_calm_friction"
         const val EXTRA_EARN_ECONOMY_ENABLED = "extra_block_earn_economy"
         const val EXTRA_EARNED_MINUTES = "extra_block_earned_minutes"
+        const val EXTRA_USED_MINUTES_TODAY = "extra_block_used_minutes_today"
+        const val EXTRA_QUOTA_REMAINING_MINUTES = "extra_block_quota_remaining_minutes"
+        const val EXTRA_QUOTA_JUST_EXPIRED = "extra_block_quota_just_expired"
 
         const val REASON_FOCUS_SESSION = "focus_session"
         const val REASON_DAILY_LIMIT = "daily_limit"
+        const val REASON_QUOTA_PROMPT = "quota_prompt"
     }
 }

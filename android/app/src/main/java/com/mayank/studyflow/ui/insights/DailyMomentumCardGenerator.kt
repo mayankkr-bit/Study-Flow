@@ -419,7 +419,7 @@ object DailyMomentumCardGenerator {
             putExtra(Intent.EXTRA_SUBJECT, "StudyFlow · Daily Focus Poster")
             putExtra(
                 Intent.EXTRA_TEXT,
-                "Today on StudyFlow: ${StudyFlowUiState.formatMinutesCompact(todayMinutes)} focused · ${streakDays}d streak · Lv $level $rankName."
+                "Today on StudyFlow: ${StudyFlowUiState.formatMinutesCompact(todayMinutes)} focused · ${streakDays}d streak · Lv $level $rankName.\nhttps://play.google.com/store/apps/details?id=com.mayank.studyflow"
             )
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }

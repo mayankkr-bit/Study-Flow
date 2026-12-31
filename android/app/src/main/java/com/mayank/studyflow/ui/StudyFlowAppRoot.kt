@@ -216,7 +216,7 @@ fun StudyFlowAppRoot(
     onStartStudyBlock: (StudyBlock) -> Unit,
     onConvertBlockToTask: (StudyBlock) -> Unit,
     onApplySmartSchedule: (Float, List<StudyBlock>) -> Unit = { _, _ -> },
-    onSaveExam: (String?, String, Long, String, String, Boolean) -> Unit,
+    onSaveExam: (String?, String, Long, String, String, Boolean, Float) -> Unit,
     onUpdateDailyReminder: (Boolean, Int, Int) -> Unit,
     onApplyLook: (CompleteLookPreset) -> Unit,
     onSelectPalette: (String) -> Unit,
@@ -236,7 +236,9 @@ fun StudyFlowAppRoot(
     onEmailSignUp: (String, String, String) -> Unit = { _, _, _ -> },
     onEmailForgotPassword: (String) -> Unit = {},
     onSignOut: () -> Unit,
-    onDeleteAccount: () -> Unit = {},
+    onDeleteAccount: (String?) -> Unit = {},
+    hasUnsyncedChanges: Boolean = false,
+    requiresPasswordReauth: Boolean = false,
     onCompleteOnboardingSetup: (Int, List<String>) -> Unit = { _, _ -> },
     onMarkOnboardingSeen: () -> Unit,
     onMarkTourCompleted: () -> Unit = {},
@@ -1317,6 +1319,8 @@ fun StudyFlowAppRoot(
                                     onEmailForgotPassword = onEmailForgotPassword,
                                     onSignOut = onSignOut,
                                     onDeleteAccount = onDeleteAccount,
+                                    hasUnsyncedChanges = hasUnsyncedChanges,
+                                    requiresPasswordReauth = requiresPasswordReauth,
                                     onToggleExamWeekMode = onToggleExamWeekMode,
                                     onOpenUsernameEditor = {
                                         competeInitialTab = 2

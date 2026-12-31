@@ -1,0 +1,107 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function validLeaderboardEntry(uid) {
+      let data = request.resource.data;
+      return data.uid == uid
+        && (!('todayMinutes' in data) || (data.todayMinutes is int && data.todayMinutes >= 0 && data.todayMinutes <= 1440))
+        && (!('weekMinutes' in data) || (data.weekMinutes is int && data.weekMinutes >= 0 && data.weekMinutes <= 10080))
+        && (!('streakDays' in data) || (data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 3650))
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 80))
+        && (!('username' in data) || (data.username is string && data.username.size() <= 24))
+        && (!('examTag' in data) || (data.examTag is string && data.examTag.size() <= 24));
+    }
+
+    function validRoomCreate() {
+      let data = request.resource.data;
+      return isSignedIn()
+        && data.maxCapacity is int
+        && data.maxCapacity >= 2
+        && data.maxCapacity <= 1000
+        && data.memberUids is list
+        && data.memberUids.size() <= data.maxCapacity
+        && (data.memberUids.size() == 0 || request.auth.uid in data.memberUids);
+    }
+
+    function validRoomCapacityUpdate() {
+      let next = request.resource.data;
+      let prev = resource.data;
+      let cap = ('maxCapacity' in prev && prev.maxCapacity is int) ? prev.maxCapacity : 250;
+      let prevUids = ('memberUids' in prev && prev.memberUids is list) ? prev.memberUids : [];
+      let nextUids = ('memberUids' in next && next.memberUids is list) ? next.memberUids : prevUids;
+      let isHost = isSignedIn() && (prev.hostUid == request.auth.uid || prev.adminUid == request.auth.uid);
+      let isSelfJoinOrLeave = nextUids.toSet().difference(prevUids.toSet()).hasOnly([request.auth.uid])
+        && prevUids.toSet().difference(nextUids.toSet()).hasOnly([request.auth.uid]);
+      return isSignedIn()
+        && nextUids.size() <= cap
+        && (
+          isHost
+          || (
+            next.maxCapacity == prev.maxCapacity
+            && next.hostUid == prev.hostUid
+            && (isSelfJoinOrLeave || nextUids == prevUids)
+          )
+        );
+    }
+
+    // Private per-user profile & synced state
+    match /users/{uid} {
+      allow read, write: if isOwner(uid);
+
+      match /studyflow/{docId} {
+        allow read, write: if isOwner(uid);
+      }
+    }
+
+    // Public @username reservations (only owning uid can claim, update, or delete)
+    match /usernames/{username} {
+      allow read: if true;
+      allow create: if isSignedIn()
+        && request.resource.data.uid == request.auth.uid;
+      allow update: if isSignedIn()
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.uid == request.auth.uid;
+      allow delete: if isSignedIn()
+        && resource.data.uid == request.auth.uid;
+    }
+
+    // Public leaderboard entries: users can only edit/delete their own entry with strict bounds
+    match /leaderboard/{uid} {
+      allow read: if true;
+      allow create, update: if isOwner(uid) && validLeaderboardEntry(uid);
+      allow delete: if isOwner(uid);
+    }
+
+    // Focus rooms (primary collection)
+    match /rooms/{roomId} {
+      allow read: if isSignedIn();
+      allow create: if validRoomCreate();
+      allow update: if validRoomCapacityUpdate();
+      allow delete: if isSignedIn()
+        && (resource.data.hostUid == request.auth.uid || resource.data.adminUid == request.auth.uid);
+    }
+
+    // Legacy room alias (same strict capacity protections)
+    match /studyRooms/{roomId} {
+      allow read: if isSignedIn();
+      allow create: if validRoomCreate();
+      allow update: if validRoomCapacityUpdate();
+      allow delete: if isSignedIn()
+        && (resource.data.hostUid == request.auth.uid || resource.data.adminUid == request.auth.uid);
+    }
+
+    // Deny everything else by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

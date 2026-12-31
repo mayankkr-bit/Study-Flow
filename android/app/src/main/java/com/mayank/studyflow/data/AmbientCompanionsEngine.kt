@@ -26,16 +26,16 @@ object AmbientCompanionsEngine {
     private val GLOBAL_POOL: List<CompanionBlueprint> = listOf(
         CompanionBlueprint("aarav_sharma", "Aarav Sharma", "aarav_s", 50, 10, 300, 18, 0),
         CompanionBlueprint("ananya_verma", "Ananya Verma", "ananya_v", 45, 9, 280, 24, 1),
-        CompanionBlueprint("rohan_kulkarni", "Rohan Kulkarni", "rohan_k", 60, 12, 360, 31, 2),
+        CompanionBlueprint("rohan_kulkarni", "Rohan Kulkarni", "rohan_k", 60, 12, 600, 31, 2), // 10h goal
         CompanionBlueprint("diya_patel", "Diya Patel", "diya_p", 40, 8, 270, 14, 3),
-        CompanionBlueprint("kabir_mehta", "Kabir Mehta", "kabir_m", 50, 10, 320, 42, 4),
+        CompanionBlueprint("kabir_mehta", "Kabir Mehta", "kabir_m", 50, 10, 540, 42, 4),     // 9h goal
         CompanionBlueprint("haruto_sato", "Haruto Sato", "haruto_s", 30, 5, 250, 19, 5),
         CompanionBlueprint("minji_kim", "Min-ji Kim", "minji_k", 45, 9, 290, 11, 6),
         CompanionBlueprint("yuki_tanaka", "Yuki Tanaka", "yuki_t", 45, 9, 300, 27, 7),
         CompanionBlueprint("wei_chen", "Wei Chen", "wei_c", 35, 7, 240, 16, 0),
         CompanionBlueprint("lucas_meyer", "Lucas Meyer", "lucas_m", 50, 10, 300, 22, 1),
         CompanionBlueprint("sofia_rossi", "Sofia Rossi", "sofia_r", 25, 5, 210, 9, 2),
-        CompanionBlueprint("ethan_brooks", "Ethan Brooks", "ethan_b", 55, 10, 330, 29, 3),
+        CompanionBlueprint("ethan_brooks", "Ethan Brooks", "ethan_b", 55, 10, 660, 29, 3),   // 11h goal
         CompanionBlueprint("maya_lin", "Maya Lin", "maya_l", 45, 10, 290, 36, 4),
         CompanionBlueprint("liam_carter", "Liam Carter", "liam_c", 40, 10, 260, 15, 5),
         CompanionBlueprint("mateo_silva", "Mateo Silva", "mateo_s", 30, 6, 240, 21, 6),
@@ -46,19 +46,60 @@ object AmbientCompanionsEngine {
     private val INDIA_EXAM_POOL: List<CompanionBlueprint> = listOf(
         CompanionBlueprint("aditya_verma", "Aditya Verma", "aditya_v", 50, 10, 340, 26, 0),
         CompanionBlueprint("priya_nair", "Priya Nair", "priya_n", 45, 9, 310, 19, 1),
-        CompanionBlueprint("siddharth_gupta", "Siddharth Gupta", "siddharth_g", 60, 12, 360, 33, 2),
-        CompanionBlueprint("kavya_iyer", "Kavya Iyer", "kavya_i", 50, 10, 320, 28, 3),
+        CompanionBlueprint("siddharth_gupta", "Siddharth Gupta", "siddharth_g", 60, 12, 600, 33, 2), // 10h goal
+        CompanionBlueprint("kavya_iyer", "Kavya Iyer", "kavya_i", 50, 10, 540, 28, 3),               // 9h goal
         CompanionBlueprint("ishaan_mishra", "Ishaan Mishra", "ishaan_m", 45, 9, 300, 17, 4),
         CompanionBlueprint("sneha_reddy", "Sneha Reddy", "sneha_r", 55, 10, 330, 22, 5),
         CompanionBlueprint("vikram_singh", "Vikram Singh", "vikram_s", 40, 8, 290, 15, 6),
         CompanionBlueprint("tanvi_joshi", "Tanvi Joshi", "tanvi_j", 50, 10, 315, 31, 7),
         CompanionBlueprint("rahul_yadav", "Rahul Yadav", "rahul_y", 35, 7, 270, 12, 0),
         CompanionBlueprint("meera_joshi", "Meera Joshi", "meera_j", 45, 9, 305, 24, 1),
-        CompanionBlueprint("arjun_nair", "Arjun Nair", "arjun_n", 60, 12, 350, 29, 2),
+        CompanionBlueprint("arjun_nair", "Arjun Nair", "arjun_n", 60, 12, 660, 29, 2),               // 11h goal
         CompanionBlueprint("riya_chatterjee", "Riya Chatterjee", "riya_c", 45, 10, 295, 16, 3),
         CompanionBlueprint("noah_patel_nri", "Noah Patel", "noah_p", 40, 8, 280, 18, 4),
         CompanionBlueprint("maya_lin_intl", "Maya Lin", "maya_l", 50, 10, 310, 21, 5)
     )
+
+    private val TITLES_STARTER = listOf("Rising Scholar", "Fresh Starter", "Focus Seeker")
+    private val TITLES_STEADY = listOf("Steady Sprinter", "Deep Reader", "Momentum Builder")
+    private val TITLES_STRONG = listOf("Exam Warrior", "Consistency Pro", "Discipline Ace")
+    private val TITLES_ELITE = listOf("Marathon Legend", "Iron Focus", "Apex Grinder")
+
+    /** Returns a deterministic rank title matched to a companion's daily goal/hours. */
+    fun rankTitleForMinutes(minutes: Int, seed: String): String {
+        val pool = when {
+            minutes >= 480 -> TITLES_ELITE   // 8h+
+            minutes >= 300 -> TITLES_STRONG  // 5h..8h
+            minutes >= 120 -> TITLES_STEADY  // 2h..5h
+            else -> TITLES_STARTER           // <2h
+        }
+        return pool[positiveMod(stableHash("title:$seed"), pool.size)]
+    }
+
+    data class MemberCounts(
+        val realTotal: Int,
+        val realFocusing: Int,
+        val companionTotal: Int,
+        val companionFocusing: Int
+    )
+
+    /** Counts real users and Ambient Companions separately. */
+    fun splitCounts(members: List<StudyRoomMember>): MemberCounts {
+        var realTotal = 0
+        var realFocusing = 0
+        var compTotal = 0
+        var compFocusing = 0
+        for (m in members) {
+            if (m.isCompanion) {
+                compTotal++
+                if (m.isStudying) compFocusing++
+            } else {
+                realTotal++
+                if (m.isStudying) realFocusing++
+            }
+        }
+        return MemberCounts(realTotal, realFocusing, compTotal, compFocusing)
+    }
 
     private const val MS_PER_MINUTE = 60_000L
     private const val MS_PER_DAY = 86_400_000L
@@ -195,6 +236,7 @@ object AmbientCompanionsEngine {
             val weekMinutes = todayMinutes + bp.dailyGoalMinutes * 3 + weekJitter
             val streakDays = bp.baseStreakDays + positiveMod(stableHash("strk:$normalizedRoom:${bp.id}"), 9)
 
+            val rankTitle = rankTitleForMinutes(maxOf(todayMinutes, bp.dailyGoalMinutes), "$normalizedRoom:${bp.id}:$utcDayIndex")
             StudyRoomMember(
                 uid = "companion_${normalizedRoom.lowercase()}_${bp.id}",
                 username = bp.handle,
@@ -208,7 +250,8 @@ object AmbientCompanionsEngine {
                 isCompanion = true,
                 companionStatusLabel = statusLabel,
                 timerProgressFraction = progressFraction,
-                avatarHueIndex = bp.hueIndex
+                avatarHueIndex = bp.hueIndex,
+                rankTitle = rankTitle
             )
         }
     }

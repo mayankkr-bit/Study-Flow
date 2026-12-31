@@ -762,14 +762,15 @@ class MainActivity : ComponentActivity() {
                 onStartStudyBlock = { block -> stateStore.startFocusForStudyBlock(block) },
                 onConvertBlockToTask = { block -> stateStore.convertBlockToTask(block) },
                 onApplySmartSchedule = { hrs: Float, blocks -> stateStore.applySmartSchedule(hrs, blocks) },
-                onSaveExam = { existingId, name, colorHex, examDateKey, targetNotes, dailyReminderEnabled ->
+                onSaveExam = { existingId, name, colorHex, examDateKey, targetNotes, dailyReminderEnabled, totalHoursNeeded ->
                     stateStore.saveExam(
                         existingId = existingId,
                         name = name,
                         colorHex = colorHex,
                         examDateKey = examDateKey,
                         targetNotes = targetNotes,
-                        dailyReminderEnabled = dailyReminderEnabled
+                        dailyReminderEnabled = dailyReminderEnabled,
+                        totalHoursNeeded = totalHoursNeeded
                     )
                     if (dailyReminderEnabled &&
                         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -822,7 +823,9 @@ class MainActivity : ComponentActivity() {
                 onEmailSignUp = { name, email, password -> handleEmailSignUp(name, email, password) },
                 onEmailForgotPassword = { email -> handleEmailForgotPassword(email) },
                 onSignOut = { handleSignOut() },
-                onDeleteAccount = { handleDeleteAccount() },
+                onDeleteAccount = { reauthPassword -> handleDeleteAccount(reauthPassword) },
+                hasUnsyncedChanges = syncManager.hasPendingChangesFor(syncManager.currentUid()),
+                requiresPasswordReauth = syncManager.requiresPasswordReauthForDelete(),
                 onCompleteOnboardingSetup = { hours, tags ->
                     if (syncManager.currentUid() != null) {
                         stateStore.completeOnboardingSetup(hours, tags)
@@ -1646,13 +1649,20 @@ class MainActivity : ComponentActivity() {
                     if (shouldFlush && oldUid != null) {
                         val oldJson = stateStore.exportRawStateJson()
                         val oldPro = stateStore.uiState.value.personalization.proUnlocked
-                        withTimeoutOrNull(SIGN_OUT_FLUSH_TIMEOUT_MS) {
+                        val flushRes = withTimeoutOrNull(SIGN_OUT_FLUSH_TIMEOUT_MS) {
                             syncManager.pushState(
                                 rawStateJson = oldJson,
                                 proUnlocked = oldPro,
                                 silent = true,
                                 expectedUid = oldUid
                             )
+                        }
+                        if (flushRes == null || flushRes.isFailure) {
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Signed out before all local changes finished syncing.",
+                                Toast.LENGTH_LONG
+                            ).show()
                         }
                     }
 
@@ -1678,7 +1688,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun handleDeleteAccount() {
+    private fun handleDeleteAccount(reauthPassword: String? = null) {
         if (!authTransitionInProgress.compareAndSet(false, true)) return
         authEpoch.incrementAndGet()
         autoSyncJob?.cancel()
@@ -1688,7 +1698,23 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             try {
                 authSyncMutex.withLock {
-                    val result = syncManager.deleteCurrentUserAccount(username = currentUsername)
+                    var googleIdToken: String? = null
+                    if (syncManager.requiresGoogleReauthForDelete()) {
+                        val reauthRes = syncManager.requestGoogleIdTokenForReauth(this@MainActivity)
+                        if (reauthRes.isFailure) {
+                            val errMsg = reauthRes.exceptionOrNull()?.localizedMessage
+                                ?: "Google verification cancelled. Your account was not deleted."
+                            Toast.makeText(this@MainActivity, errMsg, Toast.LENGTH_LONG).show()
+                            return@withLock
+                        }
+                        googleIdToken = reauthRes.getOrNull()
+                    }
+
+                    val result = syncManager.deleteCurrentUserAccount(
+                        username = currentUsername,
+                        reauthPassword = reauthPassword,
+                        googleIdToken = googleIdToken
+                    )
                     if (result.isSuccess) {
                         FocusTimerService.stop(this@MainActivity)
                         FloatingBuddyService.stop(this@MainActivity)
@@ -1698,8 +1724,17 @@ class MainActivity : ComponentActivity() {
                             audioEngine.stopAmbient()
                         }
                         publicRoomCounts = emptyMap()
-                publicRoomDirectory = emptyList()
+                        publicRoomDirectory = emptyList()
                         stateStore.resetForDeletedAccount()
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Your StudyFlow account and cloud data have been permanently deleted.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    } else {
+                        val errMsg = result.exceptionOrNull()?.localizedMessage
+                            ?: "Account deletion failed. Your account was not removed."
+                        Toast.makeText(this@MainActivity, errMsg, Toast.LENGTH_LONG).show()
                     }
                 }
             } finally {
@@ -1750,12 +1785,28 @@ class MainActivity : ComponentActivity() {
         val epoch = authEpoch.get()
         lifecycleScope.launch {
             publishLiveSocialStatus()
-            val list = syncManager.fetchLeaderboard(50L).getOrNull().orEmpty()
+            val todayList = syncManager.fetchTodayLeaderboard(50L).getOrNull().orEmpty()
+            val weekList = syncManager.fetchWeekLeaderboard(50L).getOrNull().orEmpty()
             if (authEpoch.get() != epoch || authTransitionInProgress.get() || syncManager.currentUid() != activeUid) {
                 return@launch
             }
-            stateStore.updateLeaderboardEntries(list)
-            val rankIdx = list.indexOfFirst { it.uid == activeUid }
+            val merged = linkedMapOf<String, com.mayank.studyflow.data.LeaderboardEntry>()
+            weekList.forEach { merged[it.uid] = it }
+            todayList.forEach { entry ->
+                val existing = merged[entry.uid]
+                merged[entry.uid] = if (existing == null) {
+                    entry
+                } else {
+                    existing.copy(
+                        todayMinutes = maxOf(existing.todayMinutes, entry.todayMinutes),
+                        weekMinutes = maxOf(existing.weekMinutes, entry.weekMinutes),
+                        dayKey = entry.dayKey.ifBlank { existing.dayKey },
+                        weekKey = entry.weekKey.ifBlank { existing.weekKey }
+                    )
+                }
+            }
+            stateStore.updateLeaderboardEntries(merged.values.toList())
+            val rankIdx = weekList.indexOfFirst { it.uid == activeUid }
             if (rankIdx >= 0) {
                 stateStore.updateBestGlobalRank(rankIdx + 1)
             }

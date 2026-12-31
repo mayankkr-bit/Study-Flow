@@ -20,6 +20,13 @@ object NotificationHelper {
     private const val PREFS_NAME = "studyflow_reminders_prefs"
     private const val KEY_REMINDERS_JSON = "reminders_json"
     private const val KEY_SCHEDULED_IDS = "scheduled_request_codes"
+    private const val KEY_TIMER_END_ALARM_MS = "timer_end_alarm_ms"
+    private const val KEY_TIMER_END_ALARM_IS_BREAK = "timer_end_alarm_is_break"
+    private const val KEY_TIMER_END_ALARM_TITLE = "timer_end_alarm_title"
+    private const val KEY_TIMER_END_ALARM_BODY = "timer_end_alarm_body"
+    private const val KEY_STREAK_SHIELD_TITLE = "streak_shield_title"
+    private const val KEY_STREAK_SHIELD_BODY = "streak_shield_body"
+    private const val KEY_STREAK_SHIELD_STREAK = "streak_shield_streak"
     const val EXTRA_ACTION_ROUTE = "sf_action_route"
 
     fun hasNotificationPermission(context: Context): Boolean {
@@ -132,7 +139,53 @@ object NotificationHelper {
         prefs.edit()
             .putString(KEY_REMINDERS_JSON, parsed.toString())
             .putStringSet(KEY_SCHEDULED_IDS, newCodes)
-            .apply()
+            .commit()
+    }
+
+    /**
+     * Re-schedules every enabled reminder, the saved streak-shield nudge (if still active today),
+     * and any running focus/break end alarm after device reboot, app update, or clock/timezone change.
+     */
+    fun rescheduleAllFromPrefs(context: Context) {
+        try {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val json = prefs.getString(KEY_REMINDERS_JSON, "[]").orEmpty().ifBlank { "[]" }
+            syncReminders(context, json)
+
+            val shieldStreak = prefs.getInt(KEY_STREAK_SHIELD_STREAK, 0)
+            if (shieldStreak >= 2) {
+                val statePrefs = context.getSharedPreferences("studyflow_prefs", Context.MODE_PRIVATE)
+                val todayMinutes = try {
+                    val raw = statePrefs.getString("studyflow_step6_v1", null)
+                    val root = if (!raw.isNullOrBlank()) JSONObject(raw) else JSONObject()
+                    val cal = Calendar.getInstance()
+                    val todayKey = "%04d-%02d-%02d".format(
+                        cal.get(Calendar.YEAR),
+                        cal.get(Calendar.MONTH) + 1,
+                        cal.get(Calendar.DAY_OF_MONTH)
+                    )
+                    root.optJSONObject("dailyMinutes")?.optInt(todayKey, 0) ?: 0
+                } catch (_: Throwable) {
+                    0
+                }
+                scheduleStreakShieldReminder(
+                    context = context,
+                    streakDays = shieldStreak,
+                    todayMinutes = todayMinutes,
+                    title = prefs.getString(KEY_STREAK_SHIELD_TITLE, "Keep your streak alive").orEmpty(),
+                    body = prefs.getString(KEY_STREAK_SHIELD_BODY, "Even a quick 10m sprint counts today!").orEmpty()
+                )
+            }
+
+            val endMs = prefs.getLong(KEY_TIMER_END_ALARM_MS, 0L)
+            if (endMs > System.currentTimeMillis() + 500L) {
+                val isBreak = prefs.getBoolean(KEY_TIMER_END_ALARM_IS_BREAK, false)
+                val title = prefs.getString(KEY_TIMER_END_ALARM_TITLE, "").orEmpty()
+                val body = prefs.getString(KEY_TIMER_END_ALARM_BODY, "").orEmpty()
+                scheduleTimerEndAlarm(context, endMs, isBreak, title, body)
+            }
+        } catch (_: Throwable) {
+        }
     }
 
     fun rescheduleSingleReminder(context: Context, id: String, title: String, time: String) {
@@ -298,12 +351,23 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         try {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.edit()
+                .putInt(KEY_STREAK_SHIELD_STREAK, streakDays)
+                .putString(KEY_STREAK_SHIELD_TITLE, title)
+                .putString(KEY_STREAK_SHIELD_BODY, body)
+                .commit()
             alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, target.timeInMillis, pi)
         } catch (_: SecurityException) {
         }
     }
 
     fun cancelStreakShieldReminder(context: Context) {
+        try {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.edit().remove(KEY_STREAK_SHIELD_STREAK).commit()
+        } catch (_: Throwable) {
+        }
         try {
             val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
             val intent = Intent(context, ReminderReceiver::class.java).apply {
@@ -328,8 +392,115 @@ object NotificationHelper {
         }
     }
 
+    fun scheduleTimerEndAlarm(
+        context: Context,
+        endEpochMs: Long,
+        isBreak: Boolean,
+        title: String = if (isBreak) "Break is over" else "Focus session complete!",
+        body: String = if (isBreak) "Ready for your next focus sprint?" else "Great work! Open StudyFlow to save your session."
+    ) {
+        val now = System.currentTimeMillis()
+        if (endEpochMs <= now + 500L) {
+            cancelTimerEndAlarm(context)
+            return
+        }
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit()
+            .putLong(KEY_TIMER_END_ALARM_MS, endEpochMs)
+            .putBoolean(KEY_TIMER_END_ALARM_IS_BREAK, isBreak)
+            .putString(KEY_TIMER_END_ALARM_TITLE, title)
+            .putString(KEY_TIMER_END_ALARM_BODY, body)
+            .commit()
+
+        val intent = Intent(context, ReminderReceiver::class.java).apply {
+            action = ReminderReceiver.ACTION_TIMER_END
+            putExtra(ReminderReceiver.EXTRA_IS_BREAK, isBreak)
+            putExtra(ReminderReceiver.EXTRA_END_EPOCH_MS, endEpochMs)
+            putExtra(ReminderReceiver.EXTRA_TITLE, title)
+            putExtra(ReminderReceiver.EXTRA_BODY, body)
+        }
+        val pi = PendingIntent.getBroadcast(
+            context,
+            TIMER_END_REQUEST_CODE,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        try {
+            val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                alarmManager.canScheduleExactAlarms()
+            } else {
+                true
+            }
+            if (canExact) {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, endEpochMs, pi)
+            } else {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, endEpochMs, pi)
+            }
+        } catch (_: SecurityException) {
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, endEpochMs, pi)
+        }
+    }
+
+    fun cancelTimerEndAlarm(context: Context) {
+        clearTimerEndAlarmMetadata(context)
+        try {
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            val intent = Intent(context, ReminderReceiver::class.java).apply {
+                action = ReminderReceiver.ACTION_TIMER_END
+            }
+            val pi = PendingIntent.getBroadcast(
+                context,
+                TIMER_END_REQUEST_CODE,
+                intent,
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+            )
+            if (pi != null) {
+                alarmManager.cancel(pi)
+                pi.cancel()
+            }
+        } catch (_: Throwable) {
+        }
+        try {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            manager?.cancel("focus_timer_end".hashCode())
+        } catch (_: Throwable) {
+        }
+    }
+
+    fun clearTimerEndAlarmMetadata(context: Context) {
+        try {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.edit()
+                .remove(KEY_TIMER_END_ALARM_MS)
+                .remove(KEY_TIMER_END_ALARM_IS_BREAK)
+                .remove(KEY_TIMER_END_ALARM_TITLE)
+                .remove(KEY_TIMER_END_ALARM_BODY)
+                .commit()
+        } catch (_: Throwable) {
+        }
+    }
+
+    fun shouldFireTimerEndAlarm(context: Context, expectedEndEpochMs: Long): Boolean {
+        return try {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val scheduledEndMs = prefs.getLong(KEY_TIMER_END_ALARM_MS, 0L)
+            if (scheduledEndMs <= 0L) return false
+            if (expectedEndEpochMs > 0L && kotlin.math.abs(scheduledEndMs - expectedEndEpochMs) > 2_000L) {
+                return false
+            }
+            val statePrefs = context.getSharedPreferences("studyflow_prefs", Context.MODE_PRIVATE)
+            val running = statePrefs.getBoolean("timer_running", false)
+            val endEpoch = statePrefs.getLong("timer_end_epoch_ms", 0L)
+            running && endEpoch > 0L && System.currentTimeMillis() >= endEpoch - 5_000L
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     private const val AWAY_NUDGE_REQUEST_CODE = 99_401
     private const val STREAK_SHIELD_REQUEST_CODE = 99_402
+    private const val TIMER_END_REQUEST_CODE = 99_403
 
     private fun stableRequestCode(id: String): Int {
         return 10_000 + ((id.hashCode() and 0x7FFFFFFF) % 80_000)

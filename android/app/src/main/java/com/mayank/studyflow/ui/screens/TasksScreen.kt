@@ -95,6 +95,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.runtime.rememberUpdatedState
 import com.mayank.studyflow.ui.components.EmptyStateKind
 import com.mayank.studyflow.ui.components.MinimalEmptyStateArt
 import com.mayank.studyflow.ui.components.PomodoroDotsRow
@@ -279,9 +280,9 @@ fun TasksScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Star,
+                                    imageVector = if (pt.completed) Icons.Rounded.Check else Icons.Rounded.Star,
                                     contentDescription = null,
-                                    tint = colors.accentStart,
+                                    tint = if (pt.completed) colors.success else colors.accentStart,
                                     modifier = Modifier
                                         .size(16.dp)
                                         .clickable {
@@ -291,9 +292,10 @@ fun TasksScreen(
                                 )
                                 Text(
                                     text = pt.title,
-                                    color = colors.textPrimary,
+                                    color = if (pt.completed) colors.textSecondary else colors.textPrimary,
                                     fontSize = 12.5.sp,
                                     fontWeight = FontWeight.SemiBold,
+                                    textDecoration = if (pt.completed) TextDecoration.LineThrough else TextDecoration.None,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
@@ -637,25 +639,43 @@ fun TasksScreen(
                 key = { it.id }
             ) { task ->
                 val isPinned = pinnedIds.contains(task.id)
+                val currentTask by rememberUpdatedState(task)
+                val currentOnFocusTask by rememberUpdatedState(onFocusTask)
+                val currentOnToggleTaskCompleted by rememberUpdatedState(onToggleTaskCompleted)
+                val currentOnShowToast by rememberUpdatedState(onShowToast)
                 val dismissState = rememberSwipeToDismissBoxState(
                     confirmValueChange = { value ->
-                        when (value) {
-                            SwipeToDismissBoxValue.StartToEnd -> {
-                                haptics.confirm()
-                                onFocusTask(task)
-                                onShowToast(strings.tasksSwipeStartFocus)
-                                false
-                            }
-                            SwipeToDismissBoxValue.EndToStart -> {
-                                val xp = onToggleTaskCompleted(task.id)
-                                haptics.reward()
-                                onShowToast(if (xp > 0) "${strings.tasksCompleted}! +$xp XP" else strings.tasksSwipeDone)
-                                false
-                            }
-                            SwipeToDismissBoxValue.Settled -> false
-                        }
-                    }
+                        value == SwipeToDismissBoxValue.StartToEnd ||
+                            value == SwipeToDismissBoxValue.EndToStart
+                    },
+                    positionalThreshold = { totalDistance -> totalDistance * 0.25f }
                 )
+                LaunchedEffect(dismissState.currentValue) {
+                    when (dismissState.currentValue) {
+                        SwipeToDismissBoxValue.StartToEnd -> {
+                            haptics.confirm()
+                            currentOnFocusTask(currentTask)
+                            currentOnShowToast(strings.tasksSwipeStartFocus)
+                            dismissState.snapTo(SwipeToDismissBoxValue.Settled)
+                        }
+                        SwipeToDismissBoxValue.EndToStart -> {
+                            val wasCompleted = currentTask.completed
+                            val xp = currentOnToggleTaskCompleted(currentTask.id)
+                            if (!wasCompleted) {
+                                haptics.reward()
+                                currentOnShowToast(
+                                    if (xp > 0) "${strings.tasksCompleted}! +$xp XP" else strings.tasksSwipeDone
+                                )
+                            } else {
+                                haptics.tick()
+                                currentOnShowToast(strings.tasksUndo)
+                            }
+                            delay(120L)
+                            dismissState.snapTo(SwipeToDismissBoxValue.Settled)
+                        }
+                        SwipeToDismissBoxValue.Settled -> Unit
+                    }
+                }
                 SwipeToDismissBox(
                     state = dismissState,
                     enableDismissFromStartToEnd = true,
@@ -672,8 +692,22 @@ fun TasksScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = if (isStart) Arrangement.Start else Arrangement.End
                         ) {
+                            if (!isStart) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .padding(end = 4.dp)
+                                )
+                            }
                             Text(
-                                text = if (isStart) strings.tasksSwipeStartFocus else strings.tasksSwipeDone,
+                                text = when {
+                                    isStart -> strings.tasksSwipeStartFocus
+                                    task.completed -> strings.tasksUndo
+                                    else -> strings.tasksSwipeDone
+                                },
                                 color = Color.White,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.ExtraBold,

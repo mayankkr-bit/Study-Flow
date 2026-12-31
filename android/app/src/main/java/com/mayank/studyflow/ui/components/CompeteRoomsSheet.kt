@@ -442,7 +442,7 @@ fun CompeteRoomsSheet(
                                                     fontWeight = FontWeight.ExtraBold
                                                 )
                                                 Text(
-                                                    text = "${globalCompanions.second} / ${CuratedFocusRooms.GLOBAL_HALL.defaultCapacity} focusing right now",
+                                                    text = "${globalCompanions.second} companions focusing · ${CuratedFocusRooms.GLOBAL_HALL.defaultCapacity} seats",
                                                     color = colors.accentStart,
                                                     fontSize = 11.sp,
                                                     fontWeight = FontWeight.SemiBold
@@ -827,9 +827,14 @@ private fun LeaderboardSection(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                val focusingNow = mergedMembers.count { it.isStudying }
+                val splitCounts = AmbientCompanionsEngine.splitCounts(mergedMembers)
+                val countLabel = if (splitCounts.companionTotal > 0) {
+                    "${splitCounts.realFocusing} users · ${splitCounts.companionFocusing} companions focusing"
+                } else {
+                    "${splitCounts.realFocusing} / ${room.maxCapacity} focusing"
+                }
                 Text(
-                    text = "${room.subjectTag} · $focusingNow / ${room.maxCapacity} focusing",
+                    text = "${room.subjectTag} · $countLabel",
                     color = colors.accentStart,
                     fontSize = 10.5.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -975,6 +980,16 @@ private fun LeaderboardSection(
                     ) {
                         if (entry.isCompanion) {
                             CompanionSvgBadge()
+                            if (entry.rankTitle.isNotBlank()) {
+                                Text(
+                                    text = entry.rankTitle,
+                                    color = colors.accentStart,
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                         if (entry.streakDays > 0) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1061,7 +1076,7 @@ private fun StudyCircleSection(
             }
         }
 
-        // Compute deterministic combined active count per room card (identical on all devices).
+        // Compute deterministic real vs companion focusing counts per room card (counted separately).
         val directoryWithLiveCounts = remember(baseDirectory, utcNowMs / 30_000L) {
             baseDirectory.map { item ->
                 val (_, compFocusing) = AmbientCompanionsEngine.companionCountsForRoom(
@@ -1073,7 +1088,7 @@ private fun StudyCircleSection(
                     roomTag = item.subjectTag,
                     roomName = item.name
                 )
-                item to (item.realFocusingCount + compFocusing)
+                item to compFocusing
             }
         }
 
@@ -1364,7 +1379,7 @@ private fun StudyCircleSection(
                 )
             }
         } else {
-            filteredDirectory.forEach { (item, totalFocusing) ->
+            filteredDirectory.forEach { (item, compFocusing) ->
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = if (item.isPinnedGlobal) {
@@ -1496,11 +1511,16 @@ private fun StudyCircleSection(
                         ) {
                             LiveStudyingDot()
                             Text(
-                                text = "$totalFocusing / ${item.maxCapacity} focusing",
+                                text = if (compFocusing > 0) {
+                                    "${item.realFocusingCount} users · $compFocusing companions · ${item.maxCapacity} max"
+                                } else {
+                                    "${item.realFocusingCount} / ${item.maxCapacity} focusing"
+                                },
                                 color = Color(0xFF10B981),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                maxLines = 1
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = "· Code ${item.code}",
@@ -1523,7 +1543,7 @@ private fun StudyCircleSection(
         val mergedMembers = remember(room.members, room.roomId, room.companionsEnabled, utcNowMs / 5_000L) {
             AmbientCompanionsEngine.mergeMembersWithCompanions(room.members, room, utcNowMs)
         }
-        val focusingCount = mergedMembers.count { it.isStudying }
+        val roomCounts = AmbientCompanionsEngine.splitCounts(mergedMembers)
 
         // Room Header Card
         Surface(
@@ -1570,10 +1590,16 @@ private fun StudyCircleSection(
                         ) {
                             LiveStudyingDot()
                             Text(
-                                text = "$focusingCount / ${room.maxCapacity} focusing",
+                                text = if (roomCounts.companionTotal > 0) {
+                                    "${roomCounts.realTotal}/${room.maxCapacity} users · ${roomCounts.companionTotal} companions"
+                                } else {
+                                    "${roomCounts.realFocusing} / ${room.maxCapacity} focusing"
+                                },
                                 color = Color(0xFF10B981),
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
@@ -1639,7 +1665,7 @@ private fun StudyCircleSection(
                                         type = "text/plain"
                                         putExtra(
                                             Intent.EXTRA_TEXT,
-                                            "Study silently with me in \"${room.name}\" on StudyFlow! Join code: ${room.code}"
+                                            "Study silently with me in \"${room.name}\" on StudyFlow! Join code: ${room.code}\nhttps://play.google.com/store/apps/details?id=com.mayank.studyflow"
                                         )
                                     }
                                     runCatching {
@@ -1786,8 +1812,13 @@ private fun StudyCircleSection(
                                 statusText == "Goal Met" -> Color(0xFFF59E0B)
                                 else -> colors.textSecondary
                             }
+                            val rankSuffix = if (member.isCompanion && member.rankTitle.isNotBlank()) {
+                                " · ${member.rankTitle}"
+                            } else {
+                                ""
+                            }
                             Text(
-                                text = "$statusText · ${formatHrsMins(member.todayMinutes)} today · ${member.streakDays}d",
+                                text = "$statusText$rankSuffix · ${formatHrsMins(member.todayMinutes)} today · ${member.streakDays}d",
                                 color = statusTint,
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.SemiBold,

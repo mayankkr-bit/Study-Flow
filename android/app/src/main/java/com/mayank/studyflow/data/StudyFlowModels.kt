@@ -176,7 +176,11 @@ data class LeaderboardEntry(
     val weekMinutes: Int = 0,
     val streakDays: Int = 0,
     val isStudying: Boolean = false,
-    val updatedAtMs: Long = 0L
+    val updatedAtMs: Long = 0L,
+    val dayKey: String = "",
+    val weekKey: String = "",
+    val isCompanion: Boolean = false,
+    val rankTitle: String = ""
 )
 
 enum class RoomReactionType(val key: String, val label: String) {
@@ -256,7 +260,8 @@ data class StudyRoomMember(
     val isCompanion: Boolean = false,
     val companionStatusLabel: String = "",
     val timerProgressFraction: Float = 0f,
-    val avatarHueIndex: Int = 0
+    val avatarHueIndex: Int = 0,
+    val rankTitle: String = ""
 )
 
 @Immutable
@@ -484,7 +489,8 @@ data class FocusTaskOption(
     val completedPomodoros: Int = 0,
     val isHalfTime: Boolean = false,
     val subTasks: List<SubTaskItem> = emptyList(),
-    val notes: String = ""
+    val notes: String = "",
+    val completedDateKey: String? = null
 )
 
 @Immutable

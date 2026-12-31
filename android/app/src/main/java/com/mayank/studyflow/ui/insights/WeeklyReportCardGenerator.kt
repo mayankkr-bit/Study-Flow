@@ -337,7 +337,7 @@ object WeeklyReportCardGenerator {
                 putExtra(Intent.EXTRA_SUBJECT, "StudyFlow ${report.title} Report")
                 putExtra(
                     Intent.EXTRA_TEXT,
-                    "My ${report.title} focus total on StudyFlow: ${StudyFlowUiState.formatMinutesCompact(report.totalMinutes)} (${report.sessionsCount} sessions, ${report.streakDays}d streak)."
+                    "My ${report.title} focus total on StudyFlow: ${StudyFlowUiState.formatMinutesCompact(report.totalMinutes)} (${report.sessionsCount} sessions, ${report.streakDays}d streak).\nhttps://play.google.com/store/apps/details?id=com.mayank.studyflow"
                 )
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }

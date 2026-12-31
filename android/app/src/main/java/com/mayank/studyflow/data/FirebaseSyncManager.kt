@@ -22,6 +22,7 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
@@ -32,6 +33,7 @@ import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.UserProfileChangeRequest
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreSettings
 import com.google.firebase.firestore.ListenerRegistration
@@ -1669,65 +1671,185 @@ class FirebaseSyncManager(context: Context) {
         )
     }
 
+    fun requiresPasswordReauthForDelete(): Boolean {
+        val user = currentFirebaseUser() ?: return false
+        return user.providerData.any { it.providerId == EmailAuthProvider.PROVIDER_ID }
+    }
+
+    fun requiresGoogleReauthForDelete(): Boolean {
+        val user = currentFirebaseUser() ?: return false
+        return !requiresPasswordReauthForDelete() &&
+            user.providerData.any { it.providerId == GoogleAuthProvider.PROVIDER_ID }
+    }
+
+    /**
+     * Prompts Credential Manager for a fresh Google ID token to re-authenticate before
+     * deleting cloud account data.
+     */
+    suspend fun requestGoogleIdTokenForReauth(activityContext: Context): Result<String> {
+        if (!isFirebaseConfigured()) {
+            return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
+        }
+        val webClientId = getWebClientId()
+        if (webClientId.isBlank()) {
+            return Result.failure(IllegalStateException("Google sign-in configuration is missing."))
+        }
+        return try {
+            val credentialManager = CredentialManager.create(activityContext)
+            val signInWithGoogleOption = GetSignInWithGoogleOption.Builder(webClientId).build()
+            val response = try {
+                credentialManager.getCredential(
+                    request = GetCredentialRequest.Builder()
+                        .addCredentialOption(signInWithGoogleOption)
+                        .build(),
+                    context = activityContext
+                )
+            } catch (cancel: GetCredentialCancellationException) {
+                throw cancel
+            } catch (_: GetCredentialException) {
+                val googleIdOption = GetGoogleIdOption.Builder()
+                    .setServerClientId(webClientId)
+                    .setFilterByAuthorizedAccounts(true)
+                    .setAutoSelectEnabled(false)
+                    .build()
+                credentialManager.getCredential(
+                    request = GetCredentialRequest.Builder()
+                        .addCredentialOption(googleIdOption)
+                        .build(),
+                    context = activityContext
+                )
+            }
+            val credential = response.credential
+            if (credential !is CustomCredential ||
+                credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+            ) {
+                return Result.failure(IllegalStateException("Could not verify your Google account."))
+            }
+            val token = GoogleIdTokenCredential.createFrom(credential.data).idToken
+            if (token.isBlank()) {
+                return Result.failure(IllegalStateException("Google verification token was empty."))
+            }
+            Result.success(token)
+        } catch (cancel: GetCredentialCancellationException) {
+            Result.failure(CancellationException("Account verification cancelled."))
+        } catch (e: Throwable) {
+            Result.failure(IllegalStateException(e.localizedMessage ?: "Google re-authentication failed."))
+        }
+    }
+
     /**
      * Permanently deletes the user's Firestore data (`users/{uid}`, `users/{uid}/studyflow/state`, `profile`,
      * `leaderboard/{uid}`, and `usernames/{username}` if owned by `uid`) and Firebase Auth account
      * (Play Store Account Deletion policy).
+     *
+     * Safety guarantees:
+     * 1. Re-authenticates BEFORE touching any Firestore data.
+     * 2. Reports every deletion failure honestly; never returns false success.
      */
-    suspend fun deleteAccount(username: String = ""): Result<Unit> =
-        deleteCurrentUserAccount(username = username)
+    suspend fun deleteAccount(
+        username: String = "",
+        reauthPassword: String? = null,
+        googleIdToken: String? = null
+    ): Result<Unit> =
+        deleteCurrentUserAccount(
+            username = username,
+            reauthPassword = reauthPassword,
+            googleIdToken = googleIdToken
+        )
 
-    suspend fun deleteCurrentUserAccount(username: String = ""): Result<Unit> {
+    suspend fun deleteCurrentUserAccount(
+        username: String = "",
+        reauthPassword: String? = null,
+        googleIdToken: String? = null
+    ): Result<Unit> {
         val user = currentFirebaseUser()
             ?: return Result.failure(IllegalStateException("Not signed in"))
         _accountState.update { it.copy(isBusy = true, statusMessage = null) }
 
         return try {
-            val db = firestoreDb()
-            if (db != null) {
-                withContext(Dispatchers.IO) {
-                    val uid = user.uid
-                    val userDocRef = db.collection("users").document(uid)
-
-                    // 1. Resolve username from profile doc before deleting it
-                    val resolvedUsername = normalizeUsername(username).ifBlank {
-                        runCatching {
-                            val prof = userDocRef.collection("studyflow").document("profile").get().awaitTask()
-                            normalizeUsername(prof.getString("username").orEmpty())
-                        }.getOrDefault("")
+            // 1. Re-authenticate BEFORE deleting any Firestore documents.
+            val hasPassword = user.providerData.any { it.providerId == EmailAuthProvider.PROVIDER_ID }
+            val hasGoogle = user.providerData.any { it.providerId == GoogleAuthProvider.PROVIDER_ID }
+            when {
+                hasPassword -> {
+                    val email = user.email?.takeIf { it.isNotBlank() }
+                        ?: throw IllegalStateException("Account email is missing; please sign in again.")
+                    val pw = reauthPassword?.takeIf { it.isNotEmpty() }
+                        ?: throw IllegalStateException("Enter your password to confirm account deletion.")
+                    withContext(Dispatchers.IO) {
+                        user.reauthenticate(EmailAuthProvider.getCredential(email, pw)).awaitTask()
                     }
-
-                    // 2. Delete studyflow subcollection documents (state, profile)
-                    runCatching {
-                        userDocRef.collection("studyflow").document("state").delete().awaitTask()
+                }
+                hasGoogle -> {
+                    val token = googleIdToken?.takeIf { it.isNotBlank() }
+                        ?: throw IllegalStateException("Please re-authenticate with Google before deleting your account.")
+                    withContext(Dispatchers.IO) {
+                        user.reauthenticate(GoogleAuthProvider.getCredential(token, null)).awaitTask()
                     }
-                    runCatching {
-                        userDocRef.collection("studyflow").document("profile").delete().awaitTask()
-                    }
-
-                    // 2. Delete leaderboard entry
-                    runCatching {
-                        db.collection("leaderboard").document(uid).delete().awaitTask()
-                    }
-
-                    // 3. Delete owned username reservation
-                    if (resolvedUsername.isNotEmpty()) {
-                        runCatching {
-                            val nameRef = db.collection("usernames").document(resolvedUsername)
-                            val nameSnap = nameRef.get().awaitTask()
-                            if (nameSnap.exists() && nameSnap.getString("uid") == uid) {
-                                nameRef.delete().awaitTask()
-                            }
-                        }
-                    }
-
-                    // 4. Delete top-level user document
-                    runCatching {
-                        userDocRef.delete().awaitTask()
-                    }
+                }
+                else -> {
+                    throw IllegalStateException("Please sign out, sign in again, and retry account deletion.")
                 }
             }
 
+            // 2. Delete all user-owned Firestore documents and collect any failures (never swallow errors).
+            val db = firestoreDb()
+                ?: throw IllegalStateException("Cloud database is unavailable. Your account was not deleted.")
+            val deleteErrors = mutableListOf<String>()
+            withContext(Dispatchers.IO) {
+                val uid = user.uid
+                val userDocRef = db.collection("users").document(uid)
+
+                val resolvedUsername = normalizeUsername(username).ifBlank {
+                    try {
+                        val prof = userDocRef.collection("studyflow").document("profile").get().awaitTask()
+                        normalizeUsername(prof.getString("username").orEmpty())
+                    } catch (e: Throwable) {
+                        deleteErrors.add("profile lookup (${e.localizedMessage ?: "failed"})")
+                        ""
+                    }
+                }
+
+                try {
+                    userDocRef.collection("studyflow").document("state").delete().awaitTask()
+                } catch (e: Throwable) {
+                    deleteErrors.add("cloud state (${e.localizedMessage ?: "failed"})")
+                }
+                try {
+                    userDocRef.collection("studyflow").document("profile").delete().awaitTask()
+                } catch (e: Throwable) {
+                    deleteErrors.add("cloud profile (${e.localizedMessage ?: "failed"})")
+                }
+                try {
+                    db.collection("leaderboard").document(uid).delete().awaitTask()
+                } catch (e: Throwable) {
+                    deleteErrors.add("leaderboard entry (${e.localizedMessage ?: "failed"})")
+                }
+                if (resolvedUsername.isNotEmpty()) {
+                    try {
+                        val nameRef = db.collection("usernames").document(resolvedUsername)
+                        val nameSnap = nameRef.get().awaitTask()
+                        if (nameSnap.exists() && nameSnap.getString("uid") == uid) {
+                            nameRef.delete().awaitTask()
+                        }
+                    } catch (e: Throwable) {
+                        deleteErrors.add("username (${e.localizedMessage ?: "failed"})")
+                    }
+                }
+                try {
+                    userDocRef.delete().awaitTask()
+                } catch (e: Throwable) {
+                    deleteErrors.add("user record (${e.localizedMessage ?: "failed"})")
+                }
+            }
+
+            if (deleteErrors.isNotEmpty()) {
+                val msg = "Could not delete all cloud data: ${deleteErrors.joinToString(", ")}. Your account was not removed."
+                _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
+                return Result.failure(IllegalStateException(msg))
+            }
+
+            // 3. Delete Firebase Auth account only after Firestore cleanup succeeds.
             withContext(Dispatchers.IO) {
                 user.delete().awaitTask()
             }
@@ -1749,14 +1871,18 @@ class FirebaseSyncManager(context: Context) {
             )
             Result.success(Unit)
         } catch (_: FirebaseAuthRecentLoginRequiredException) {
-            val msg = "Please sign out, sign in again, then tap Delete Account to confirm."
+            val msg = "Recent sign-in required. Please re-authenticate and try deleting again."
+            _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
+            Result.failure(IllegalStateException(msg))
+        } catch (e: FirebaseAuthInvalidCredentialsException) {
+            val msg = "Incorrect password. Account deletion was cancelled and your data is safe."
             _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
             Result.failure(IllegalStateException(msg))
         } catch (e: Throwable) {
             val msg = e.localizedMessage?.takeIf { it.isNotBlank() }
                 ?: "Unable to delete account right now. Please try again."
             _accountState.update { it.copy(isBusy = false, statusMessage = msg) }
-            Result.failure(e)
+            Result.failure(IllegalStateException(msg, e))
         }
     }
 
@@ -2020,9 +2146,11 @@ class FirebaseSyncManager(context: Context) {
                 "username" to normalizeUsername(username),
                 "displayName" to displayName,
                 "examTag" to examTag.trim().uppercase(Locale.ROOT).take(24),
-                "todayMinutes" to todayMinutes.coerceAtLeast(0),
-                "weekMinutes" to weekMinutes.coerceAtLeast(0),
-                "streakDays" to streakDays.coerceAtLeast(0),
+                "todayMinutes" to todayMinutes.coerceIn(0, 1440),
+                "weekMinutes" to weekMinutes.coerceIn(0, 10080),
+                "streakDays" to streakDays.coerceIn(0, 3650),
+                "dayKey" to LeaderboardClock.dayKeyUtc(nowMs),
+                "weekKey" to LeaderboardClock.weekKeyUtc(nowMs),
                 "isStudying" to isStudying,
                 "updatedAt" to nowMs
             )
@@ -2040,38 +2168,120 @@ class FirebaseSyncManager(context: Context) {
         }
     }
 
+    private fun parseLeaderboardDoc(doc: DocumentSnapshot, nowMs: Long): LeaderboardEntry {
+        val uid = doc.getString("uid") ?: doc.id
+        val dName = doc.getString("displayName")?.takeIf { it.isNotBlank() } ?: "Scholar"
+        val raw = LeaderboardEntry(
+            uid = uid,
+            username = doc.getString("username").orEmpty(),
+            displayName = dName,
+            examTag = doc.getString("examTag").orEmpty(),
+            todayMinutes = (doc.getLong("todayMinutes") ?: 0L).toInt().coerceAtLeast(0),
+            weekMinutes = (doc.getLong("weekMinutes") ?: 0L).toInt().coerceAtLeast(0),
+            streakDays = (doc.getLong("streakDays") ?: 0L).toInt().coerceAtLeast(0),
+            isStudying = doc.getBoolean("isStudying") ?: false,
+            updatedAtMs = doc.getLong("updatedAt") ?: 0L,
+            dayKey = doc.getString("dayKey").orEmpty(),
+            weekKey = doc.getString("weekKey").orEmpty()
+        )
+        return LeaderboardClock.expireStaleScores(raw, nowMs)
+    }
+
     /**
-     * Fetches the top leaderboard entries (ordered by weekMinutes descending; UI sorts Today/Week).
+     * Queries Today's leaderboard ranking separately using the canonical UTC day key.
      */
-    suspend fun fetchLeaderboard(limit: Long = 50L): Result<List<LeaderboardEntry>> {
+    suspend fun fetchTodayLeaderboard(limit: Long = 50L): Result<List<LeaderboardEntry>> {
         val db = firestoreDb() ?: return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
+        val nowMs = System.currentTimeMillis()
+        val todayUtc = LeaderboardClock.dayKeyUtc(nowMs)
         return try {
             val snap = withContext(Dispatchers.IO) {
-                db.collection("leaderboard")
-                    .orderBy("weekMinutes", Query.Direction.DESCENDING)
-                    .limit(limit)
-                    .get()
-                    .awaitTask()
+                try {
+                    db.collection("leaderboard")
+                        .whereEqualTo("dayKey", todayUtc)
+                        .orderBy("todayMinutes", Query.Direction.DESCENDING)
+                        .limit(limit)
+                        .get()
+                        .awaitTask()
+                } catch (_: Throwable) {
+                    // Safe fallback if composite index (dayKey, todayMinutes) is still building
+                    db.collection("leaderboard")
+                        .whereEqualTo("dayKey", todayUtc)
+                        .limit((limit * 2L).coerceAtMost(200L))
+                        .get()
+                        .awaitTask()
+                }
             }
-            val list = snap.documents.mapNotNull { doc ->
-                val uid = doc.getString("uid") ?: doc.id
-                val dName = doc.getString("displayName")?.takeIf { it.isNotBlank() } ?: "Scholar"
-                LeaderboardEntry(
-                    uid = uid,
-                    username = doc.getString("username").orEmpty(),
-                    displayName = dName,
-                    examTag = doc.getString("examTag").orEmpty(),
-                    todayMinutes = (doc.getLong("todayMinutes") ?: 0L).toInt().coerceAtLeast(0),
-                    weekMinutes = (doc.getLong("weekMinutes") ?: 0L).toInt().coerceAtLeast(0),
-                    streakDays = (doc.getLong("streakDays") ?: 0L).toInt().coerceAtLeast(0),
-                    isStudying = doc.getBoolean("isStudying") ?: false,
-                    updatedAtMs = doc.getLong("updatedAt") ?: 0L
-                )
-            }
+            val list = LeaderboardClock.sortTodayRanking(
+                entries = snap.documents.map { parseLeaderboardDoc(it, nowMs) },
+                nowMs = nowMs
+            ).take(limit.toInt())
             Result.success(list)
         } catch (e: Throwable) {
             Result.failure(e)
         }
+    }
+
+    /**
+     * Queries this Week's leaderboard ranking separately using the canonical UTC ISO week key.
+     */
+    suspend fun fetchWeekLeaderboard(limit: Long = 50L): Result<List<LeaderboardEntry>> {
+        val db = firestoreDb() ?: return Result.failure(IllegalStateException(UNAVAILABLE_MESSAGE))
+        val nowMs = System.currentTimeMillis()
+        val weekUtc = LeaderboardClock.weekKeyUtc(nowMs)
+        return try {
+            val snap = withContext(Dispatchers.IO) {
+                try {
+                    db.collection("leaderboard")
+                        .whereEqualTo("weekKey", weekUtc)
+                        .orderBy("weekMinutes", Query.Direction.DESCENDING)
+                        .limit(limit)
+                        .get()
+                        .awaitTask()
+                } catch (_: Throwable) {
+                    // Safe fallback if composite index (weekKey, weekMinutes) is still building
+                    db.collection("leaderboard")
+                        .whereEqualTo("weekKey", weekUtc)
+                        .limit((limit * 2L).coerceAtMost(200L))
+                        .get()
+                        .awaitTask()
+                }
+            }
+            val list = LeaderboardClock.sortWeekRanking(
+                entries = snap.documents.map { parseLeaderboardDoc(it, nowMs) },
+                nowMs = nowMs
+            ).take(limit.toInt())
+            Result.success(list)
+        } catch (e: Throwable) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Fetches Today and Week rankings separately and merges unique entries with stale scores expired.
+     */
+    suspend fun fetchLeaderboard(limit: Long = 50L): Result<List<LeaderboardEntry>> {
+        val todayRes = fetchTodayLeaderboard(limit)
+        val weekRes = fetchWeekLeaderboard(limit)
+        if (todayRes.isFailure && weekRes.isFailure) {
+            return Result.failure(weekRes.exceptionOrNull() ?: todayRes.exceptionOrNull() ?: IllegalStateException(UNAVAILABLE_MESSAGE))
+        }
+        val merged = linkedMapOf<String, LeaderboardEntry>()
+        weekRes.getOrNull().orEmpty().forEach { merged[it.uid] = it }
+        todayRes.getOrNull().orEmpty().forEach { entry ->
+            val existing = merged[entry.uid]
+            merged[entry.uid] = if (existing == null) {
+                entry
+            } else {
+                existing.copy(
+                    todayMinutes = maxOf(existing.todayMinutes, entry.todayMinutes),
+                    weekMinutes = maxOf(existing.weekMinutes, entry.weekMinutes),
+                    dayKey = entry.dayKey.ifBlank { existing.dayKey },
+                    weekKey = existing.weekKey.ifBlank { entry.weekKey }
+                )
+            }
+        }
+        return Result.success(merged.values.toList())
     }
 
     private fun generateRoomCode(): String {
@@ -2274,7 +2484,7 @@ class FirebaseSyncManager(context: Context) {
                                 .toMutableList()
                             if (!currentUids.contains(user.uid)) {
                                 if (currentUids.size >= maxCap) {
-                                    currentUids.removeAt(0)
+                                    throw IllegalStateException("This Focus Room is full ($maxCap members max).")
                                 }
                                 currentUids.add(user.uid)
                             }
@@ -2299,19 +2509,48 @@ class FirebaseSyncManager(context: Context) {
                         }
                     }.awaitTask()
                 } catch (txErr: Throwable) {
-                    // Fallback 1: If rules require creator == hostUid when creating a room doc, retry with user.uid.
-                    // Fallback 2: Use SetOptions.merge() with arrayUnion if transaction failed due to contention/partial doc.
-                    val existsNow = runCatching { ref.get().awaitTask().exists() }.getOrDefault(false)
-                    if (!existsNow) {
+                    val txMsg = txErr.localizedMessage.orEmpty().lowercase(Locale.ROOT)
+                    if (txMsg.contains("full")) {
+                        throw txErr
+                    }
+                    // Fallback: never bypass room capacity with blind arrayUnion.
+                    val existingSnap = runCatching { ref.get().awaitTask() }.getOrNull()
+                    if (existingSnap == null || !existingSnap.exists()) {
                         ref.set(buildInitialPayload(user.uid), SetOptions.merge()).awaitTask()
                     } else {
-                        ref.set(
-                            hashMapOf(
-                                "memberUids" to com.google.firebase.firestore.FieldValue.arrayUnion(user.uid),
-                                "members" to hashMapOf(user.uid to member)
-                            ),
-                            SetOptions.merge()
-                        ).awaitTask()
+                        val maxCap = (existingSnap.getLong("maxCapacity")?.toInt() ?: spec.defaultCapacity).coerceIn(50, 1000)
+                        val currentUids = (existingSnap.get("memberUids") as? List<*>)
+                            ?.filterIsInstance<String>()
+                            .orEmpty()
+                        if (currentUids.contains(user.uid)) {
+                            // Already a member — update own presence only
+                            ref.update("members.${user.uid}", member).awaitTask()
+                        } else if (currentUids.size >= maxCap) {
+                            throw IllegalStateException("This Focus Room is full ($maxCap members max).")
+                        } else {
+                            // Re-run capacity check in a strict transaction instead of blind arrayUnion
+                            db.runTransaction { retryTx ->
+                                val snap2 = retryTx.get(ref)
+                                val cap2 = (snap2.getLong("maxCapacity")?.toInt() ?: spec.defaultCapacity).coerceIn(50, 1000)
+                                val uids2 = (snap2.get("memberUids") as? List<*>)
+                                    ?.filterIsInstance<String>()
+                                    .orEmpty()
+                                    .toMutableList()
+                                if (!uids2.contains(user.uid)) {
+                                    if (uids2.size >= cap2) {
+                                        throw IllegalStateException("This Focus Room is full ($cap2 members max).")
+                                    }
+                                    uids2.add(user.uid)
+                                }
+                                retryTx.update(
+                                    ref,
+                                    mapOf(
+                                        "memberUids" to uids2,
+                                        "members.${user.uid}" to member
+                                    )
+                                )
+                            }.awaitTask()
+                        }
                     }
                 }
             }
@@ -2553,19 +2792,26 @@ class FirebaseSyncManager(context: Context) {
                     if (msgLower.contains("full") || msgLower.contains("no focus room found")) {
                         throw txErr
                     }
-                    // Fallback merge write if transaction failed on partial/missing fields or contention
-                    targetRef.set(
-                        hashMapOf(
-                            "memberUids" to com.google.firebase.firestore.FieldValue.arrayUnion(user.uid),
-                            "members" to hashMapOf(user.uid to member)
-                        ),
-                        SetOptions.merge()
-                    ).awaitTask()
-                    val freshSnap = runCatching { targetRef.get().awaitTask() }.getOrNull()
-                    if (freshSnap != null && freshSnap.exists()) {
-                        parseStudyRoomSnapshot(freshSnap, targetDocId, user.uid)
+                    // Safe fallback: re-verify capacity strictly; never bypass maxCapacity with blind arrayUnion.
+                    val checkSnap = targetRef.get().awaitTask()
+                    if (!checkSnap.exists()) {
+                        throw IllegalStateException("No Focus Room found with code $code.")
+                    }
+                    val isPublic = checkSnap.getBoolean("isPublic") ?: false
+                    val defaultCap = if (isPublic) DEFAULT_PUBLIC_CAPACITY else DEFAULT_PRIVATE_CAPACITY
+                    val maxSize = (checkSnap.getLong("maxCapacity")?.toInt() ?: defaultCap).let {
+                        if (isPublic) it.coerceIn(50, 1000) else it.coerceIn(2, 100)
+                    }
+                    val existingUids = (checkSnap.get("memberUids") as? List<*>)
+                        ?.filterIsInstance<String>()
+                        .orEmpty()
+                    if (existingUids.contains(user.uid)) {
+                        targetRef.update("members.${user.uid}", member).awaitTask()
+                        parseStudyRoomSnapshot(checkSnap, targetDocId, user.uid)
+                    } else if (existingUids.size >= maxSize) {
+                        throw IllegalStateException("This Focus Room is full ($maxSize members max).")
                     } else {
-                        null
+                        throw txErr
                     }
                 }
             }

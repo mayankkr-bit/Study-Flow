@@ -79,6 +79,14 @@ data class ScreenTimeSummary(
     val topApps: List<AppUsageRow> = emptyList()
 )
 
+data class QuotaSession(
+    val untilMs: Long,
+    val allocatedMins: Int,
+    val remainingAtStartMins: Int,
+    val baselineUsedMins: Int,
+    val dateKey: String
+)
+
 /**
  * SharedPreferences-backed store for Focus Blocker settings, daily app limits,
  * Play-Store-safe launcher app queries (NO QUERY_ALL_PACKAGES), and UsageStatsManager queries.
@@ -99,6 +107,7 @@ object BlockerStore {
     private const val KEY_BLOCK_COUNT_TODAY = "block_count_today"
     private const val KEY_BLOCK_COUNT_TOTAL = "block_count_total"
     private const val KEY_TEMP_BREAKS_JSON = "temp_breaks_json"
+    private const val KEY_QUOTA_SESSIONS_JSON = "quota_sessions_json"
     private const val KEY_SCHEDULES_JSON = "auto_block_schedules_json"
     private const val KEY_UNLOCK_PHRASE_ENABLED = "unlock_phrase_enabled"
     private const val KEY_UNLOCK_PHRASE_TEXT = "unlock_phrase_text"
@@ -591,6 +600,87 @@ object BlockerStore {
             until > System.currentTimeMillis()
         } catch (_: Throwable) {
             false
+        }
+    }
+
+    /**
+     * Grants an undisturbed intentional-use session for a daily-limited app.
+     * Persisted synchronously with today's dateKey so it expires cleanly at midnight
+     * and survives process kills.
+     */
+    fun grantQuotaSession(
+        context: Context,
+        packageName: String,
+        minutes: Int,
+        remainingAtStartMins: Int,
+        baselineUsedMins: Int
+    ) {
+        if (packageName.isBlank() || minutes <= 0) return
+        try {
+            val safeMins = minutes.coerceIn(1, 720)
+            val p = prefs(context)
+            val now = System.currentTimeMillis()
+            val obj = try {
+                JSONObject(p.getString(KEY_QUOTA_SESSIONS_JSON, "{}").orEmpty())
+            } catch (_: Throwable) {
+                JSONObject()
+            }
+            val entry = JSONObject().apply {
+                put("untilMs", now + safeMins * 60_000L)
+                put("allocatedMins", safeMins)
+                put("remainingAtStartMins", remainingAtStartMins.coerceAtLeast(safeMins))
+                put("baselineUsedMins", baselineUsedMins.coerceAtLeast(0))
+                put("dateKey", todayDateKey())
+            }
+            obj.put(packageName, entry)
+            p.edit().putString(KEY_QUOTA_SESSIONS_JSON, obj.toString()).commit()
+        } catch (_: Throwable) {
+        }
+    }
+
+    /** Returns today's quota session (active or just-expired) for a package, or null if none. */
+    fun getQuotaSession(context: Context, packageName: String): QuotaSession? {
+        if (packageName.isBlank()) return null
+        return try {
+            val raw = prefs(context).getString(KEY_QUOTA_SESSIONS_JSON, "{}").orEmpty()
+            val obj = JSONObject(raw)
+            val entry = obj.optJSONObject(packageName) ?: return null
+            val today = todayDateKey()
+            val dateKey = entry.optString("dateKey", "")
+            if (dateKey != today) return null
+            val untilMs = entry.optLong("untilMs", 0L)
+            if (untilMs <= 0L) return null
+            QuotaSession(
+                untilMs = untilMs,
+                allocatedMins = entry.optInt("allocatedMins", 0).coerceAtLeast(0),
+                remainingAtStartMins = entry.optInt("remainingAtStartMins", 0).coerceAtLeast(0),
+                baselineUsedMins = entry.optInt("baselineUsedMins", 0).coerceAtLeast(0),
+                dateKey = dateKey
+            )
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    fun isQuotaSessionActive(context: Context, packageName: String): Boolean {
+        val session = getQuotaSession(context, packageName) ?: return false
+        return session.untilMs > System.currentTimeMillis()
+    }
+
+    fun clearQuotaSession(context: Context, packageName: String) {
+        if (packageName.isBlank()) return
+        try {
+            val p = prefs(context)
+            val obj = try {
+                JSONObject(p.getString(KEY_QUOTA_SESSIONS_JSON, "{}").orEmpty())
+            } catch (_: Throwable) {
+                return
+            }
+            if (obj.has(packageName)) {
+                obj.remove(packageName)
+                p.edit().putString(KEY_QUOTA_SESSIONS_JSON, obj.toString()).commit()
+            }
+        } catch (_: Throwable) {
         }
     }
 

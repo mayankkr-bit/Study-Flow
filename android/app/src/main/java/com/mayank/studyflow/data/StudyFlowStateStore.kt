@@ -752,6 +752,7 @@ class StudyFlowStateStore(context: Context) {
             val completedPomodoros = obj.optInt("completedPomodoros", 0).coerceIn(0, 999)
             val isHalfTime = obj.optBoolean("isHalfTime", false)
             val notes = obj.optString("notes", "").take(2000)
+            val completedDateKey = obj.optString("completedDateKey", "").ifBlank { null }
             val subTasksArr = obj.optJSONArray("subTasks")
             val subTasks = mutableListOf<SubTaskItem>()
             if (subTasksArr != null) {
@@ -783,7 +784,8 @@ class StudyFlowStateStore(context: Context) {
                     completedPomodoros = completedPomodoros,
                     isHalfTime = isHalfTime,
                     subTasks = subTasks,
-                    notes = notes
+                    notes = notes,
+                    completedDateKey = completedDateKey
                 )
             )
         }
@@ -1413,14 +1415,32 @@ class StudyFlowStateStore(context: Context) {
         return current to longest
     }
 
+    private val timerCompletionLock = Any()
+
     private fun completeCurrentSession(
         minutesCompleted: Int,
         completedNormally: Boolean = true,
         sessionEndTimeMillis: Long = System.currentTimeMillis()
     ) {
+        val prevState: StudyFlowUiState
+        val t: TimerUiState
+        synchronized(timerCompletionLock) {
+            prevState = _uiState.value
+            t = prevState.timer
+            val activeToken = safeGetString(prefs, KEY_ACTIVE_SESSION_TOKEN)?.takeIf { it.isNotBlank() }
+            val lastLoggedToken = safeGetString(prefs, KEY_LAST_LOGGED_SESSION_TOKEN)?.takeIf { it.isNotBlank() }
+            val fallbackToken = "${t.mode.key}_${minutesCompleted}_${sessionEndTimeMillis / 60_000L}"
+            val tokenToClaim = activeToken ?: fallbackToken
+            if (tokenToClaim == lastLoggedToken) {
+                clearPersistedTimerState()
+                return
+            }
+            try {
+                prefs.edit().putString(KEY_LAST_LOGGED_SESSION_TOKEN, tokenToClaim).commit()
+            } catch (_: Throwable) {
+            }
+        }
         val todayKey = currentDayKey()
-        val prevState = _uiState.value
-        val t = prevState.timer
         val isStudyMode = t.mode == TimerMode.FOCUS || t.mode == TimerMode.COUNT_UP
         val subjectName = prevState.subjects.firstOrNull { it.id == t.selectedSubjectId }?.name
         val strictCompleted = isStudyMode && t.strictModeEnabled && completedNormally
@@ -2797,11 +2817,15 @@ class StudyFlowStateStore(context: Context) {
             xpEarned = 5.coerceAtMost(remainingBonus).coerceAtMost(remainingDailyXp)
         }
 
+        val nextCompletedDateKey = if (nextCompleted) todayKey else null
+        val previousCompletedDateKey = target.completedDateKey
+
         val nextTasks = prevState.tasks.map { t ->
             if (t.id == taskId) {
                 t.copy(
                     completed = nextCompleted,
-                    xpAwarded = t.xpAwarded || (nextCompleted && xpEarned > 0)
+                    xpAwarded = t.xpAwarded || (nextCompleted && xpEarned > 0),
+                    completedDateKey = nextCompletedDateKey
                 )
             } else {
                 t
@@ -2846,10 +2870,17 @@ class StudyFlowStateStore(context: Context) {
                 json.put("dailyXpByDate", dailyXpMap)
             }
             val ctMap = json.optJSONObject("completedTasksByDate") ?: JSONObject()
-            val prevCount = ctMap.optInt(todayKey, 0)
-            val nextCount = if (nextCompleted) prevCount + 1 else (prevCount - 1).coerceAtLeast(0)
-            ctMap.put(todayKey, nextCount)
-            json.put("completedTasksByDate", ctMap)
+            val counts = mutableMapOf<String, Int>()
+            ctMap.keys().forEach { k -> counts[k] = ctMap.optInt(k, 0).coerceAtLeast(0) }
+            CloudStateMerger.adjustCompletedTasksByDate(
+                countsByDate = counts,
+                nextCompleted = nextCompleted,
+                previousCompletedDateKey = previousCompletedDateKey,
+                todayKey = todayKey
+            )
+            val nextCtObj = JSONObject()
+            counts.forEach { (k, v) -> nextCtObj.put(k, v.coerceAtLeast(0)) }
+            json.put("completedTasksByDate", nextCtObj)
         }
         refreshInsights()
         return xpEarned
@@ -2922,6 +2953,7 @@ class StudyFlowStateStore(context: Context) {
                     put("completedPomodoros", task.completedPomodoros.coerceIn(0, 999))
                     put("isHalfTime", task.isHalfTime)
                     put("notes", task.notes.take(2000))
+                    put("completedDateKey", task.completedDateKey.orEmpty())
                     val subArr = JSONArray()
                     task.subTasks.forEach { sub ->
                         subArr.put(
@@ -3076,12 +3108,14 @@ class StudyFlowStateStore(context: Context) {
         colorHex: Long,
         examDateKey: String,
         targetNotes: String,
-        dailyReminderEnabled: Boolean
+        dailyReminderEnabled: Boolean,
+        totalHoursNeeded: Float = 12f
     ) {
         val trimmed = name.trim().take(36)
         if (trimmed.isEmpty()) return
         val cleanDate = examDateKey.trim().ifBlank { relativeDayKey(14) }
         val cleanNotes = targetNotes.trim().take(160)
+        val cleanHours = totalHoursNeeded.coerceIn(1f, 500f)
 
         val currentTargets = _uiState.value.planner.targets
         val nextTargets = if (existingId != null && currentTargets.any { it.id == existingId }) {
@@ -3091,6 +3125,7 @@ class StudyFlowStateStore(context: Context) {
                         name = trimmed,
                         colorHex = colorHex,
                         examDateKey = cleanDate,
+                        totalHoursNeeded = cleanHours,
                         targetNotes = cleanNotes,
                         dailyReminderEnabled = dailyReminderEnabled
                     )
@@ -3105,7 +3140,7 @@ class StudyFlowStateStore(context: Context) {
                 colorHex = colorHex,
                 examDateKey = cleanDate,
                 difficulty = SubjectDifficulty.MEDIUM,
-                totalHoursNeeded = 12f,
+                totalHoursNeeded = cleanHours,
                 hoursCompleted = 0f,
                 targetNotes = cleanNotes,
                 dailyReminderEnabled = dailyReminderEnabled
@@ -5536,10 +5571,25 @@ class StudyFlowStateStore(context: Context) {
         val currentCloud = _uiState.value.cloudAccount
         val currentTab = if (strictReplace) StudyTab.TIMER else _uiState.value.activeTab
         val notifPrompted = try { prefs.getBoolean("sf_notif_prompted", false) } catch (_: Throwable) { false }
-        val mergedRoot = try {
+        val parsedRemote = try {
             if (!remoteJson.isNullOrBlank()) JSONObject(remoteJson) else null
         } catch (_: Exception) {
             null
+        }
+        val localExisting = if (!strictReplace) {
+            try {
+                val raw = safeGetString(prefs, KEY_STATE_JSON)
+                if (!raw.isNullOrBlank()) JSONObject(raw) else null
+            } catch (_: Exception) {
+                null
+            }
+        } else {
+            null
+        }
+        val mergedRoot = when {
+            parsedRemote == null || parsedRemote.length() == 0 -> null
+            localExisting != null && localExisting.length() > 0 -> CloudStateMerger.mergeDeviceStates(localExisting, parsedRemote)
+            else -> parsedRemote
         }
         suppressAutoSync = true
         try {
@@ -5934,6 +5984,9 @@ class StudyFlowStateStore(context: Context) {
         }
         val endEpochMs = if (t.mode == TimerMode.COUNT_UP) 0L else nowMs + (t.remainingSeconds.coerceAtLeast(1) * 1_000L)
         val startEpochMs = if (t.mode == TimerMode.COUNT_UP) nowMs - (t.elapsedSeconds.coerceAtLeast(0) * 1_000L) else nowMs
+        val sessionToken = safeGetString(prefs, KEY_ACTIVE_SESSION_TOKEN)
+            ?.takeIf { it.isNotBlank() }
+            ?: "sess_tok_${UUID.randomUUID()}"
         try {
             prefs.edit()
                 .putBoolean(KEY_TIMER_RUNNING, true)
@@ -5946,8 +5999,22 @@ class StudyFlowStateStore(context: Context) {
                 .putString(KEY_TIMER_MODE, t.mode.key)
                 .putString(KEY_TIMER_TASK_ID, t.selectedTaskId.orEmpty())
                 .putString(KEY_TIMER_TASK_TITLE, t.selectedTaskTitle.orEmpty())
+                .putString(KEY_ACTIVE_SESSION_TOKEN, sessionToken)
                 .commit()
         } catch (_: Throwable) {
+        }
+        if (t.mode != TimerMode.COUNT_UP && endEpochMs > nowMs + 500L) {
+            val isBreak = t.mode == TimerMode.BREAK
+            val title = if (isBreak) "Break is over" else "Focus session complete!"
+            val body = if (isBreak) {
+                "Ready for your next focus sprint?"
+            } else {
+                t.selectedTaskTitle?.takeIf { it.isNotBlank() }?.let { "Finished: $it. Open StudyFlow to log your session." }
+                    ?: "Great work! Open StudyFlow to save your session."
+            }
+            runCatching { NotificationHelper.scheduleTimerEndAlarm(appContext, endEpochMs, isBreak, title, body) }
+        } else {
+            runCatching { NotificationHelper.cancelTimerEndAlarm(appContext) }
         }
     }
 
@@ -5972,6 +6039,7 @@ class StudyFlowStateStore(context: Context) {
                 .commit()
         } catch (_: Throwable) {
         }
+        runCatching { NotificationHelper.cancelTimerEndAlarm(appContext) }
     }
 
     private fun clearPersistedTimerState() {
@@ -5987,9 +6055,11 @@ class StudyFlowStateStore(context: Context) {
                 .remove(KEY_TIMER_MODE)
                 .remove(KEY_TIMER_TASK_ID)
                 .remove(KEY_TIMER_TASK_TITLE)
+                .remove(KEY_ACTIVE_SESSION_TOKEN)
                 .commit()
         } catch (_: Throwable) {
         }
+        runCatching { NotificationHelper.cancelTimerEndAlarm(appContext) }
     }
 
     /**
@@ -6102,6 +6172,16 @@ class StudyFlowStateStore(context: Context) {
             }
             timerAnchorElapsedMs = SystemClock.elapsedRealtime()
             timerAnchorSeconds = remainingSec
+            val isBreak = mode == TimerMode.BREAK
+            runCatching {
+                NotificationHelper.scheduleTimerEndAlarm(
+                    appContext,
+                    endEpochMs,
+                    isBreak,
+                    if (isBreak) "Break is over" else "Focus session complete!",
+                    if (isBreak) "Ready for your next focus sprint?" else "Great work! Open StudyFlow to save your session."
+                )
+            }
             _uiState.update { st ->
                 st.copy(
                     timer = st.timer.copy(
@@ -6174,6 +6254,8 @@ class StudyFlowStateStore(context: Context) {
         private const val KEY_TIMER_MODE = "timer_mode"
         private const val KEY_TIMER_TASK_ID = "timer_task_id"
         private const val KEY_TIMER_TASK_TITLE = "timer_task_title"
+        private const val KEY_ACTIVE_SESSION_TOKEN = "timer_active_session_token"
+        private const val KEY_LAST_LOGGED_SESSION_TOKEN = "timer_last_logged_session_token"
         private const val REMINDER_PREFS_NAME = "studyflow_reminders_prefs"
         private const val KEY_REMINDERS_JSON = "reminders_json"
         private const val APP_FLAGS_PREFS_NAME = "studyflow_app_flags_prefs"

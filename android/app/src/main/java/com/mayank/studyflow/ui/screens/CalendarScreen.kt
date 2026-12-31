@@ -112,7 +112,7 @@ fun CalendarScreen(
     onSaveTask: (existingId: String?, title: String, subjectId: String?, priority: TaskPriority, durationMinutes: Int, dueDateKey: String?) -> Unit,
     onToggleTaskCompleted: (String) -> Int,
     onFocusTask: (FocusTaskOption) -> Unit,
-    onSaveExam: (existingId: String?, name: String, colorHex: Long, examDateKey: String, targetNotes: String, dailyReminderEnabled: Boolean) -> Unit,
+    onSaveExam: (existingId: String?, name: String, colorHex: Long, examDateKey: String, targetNotes: String, dailyReminderEnabled: Boolean, totalHoursNeeded: Float) -> Unit,
     onDeleteExam: (String) -> Unit,
     onUpdateDailyReminder: (enabled: Boolean, hour: Int, minute: Int) -> Unit,
     onShowToast: (String) -> Unit,
@@ -490,8 +490,8 @@ fun CalendarScreen(
             existingExam = editingExam,
             initialDateKey = examModalPrefillDate,
             onDismiss = { showExamModal = false },
-            onSave = { name, colorHex, dateKey, notes, reminderOn ->
-                onSaveExam(editingExam?.id, name, colorHex, dateKey, notes, reminderOn)
+            onSave = { name, colorHex, dateKey, notes, reminderOn, hoursNeeded ->
+                onSaveExam(editingExam?.id, name, colorHex, dateKey, notes, reminderOn, hoursNeeded)
                 showExamModal = false
                 onShowToast(strings.commonSave)
             }
@@ -1471,7 +1471,7 @@ private fun ExamEditorDialog(
     existingExam: PlannerTarget?,
     initialDateKey: String,
     onDismiss: () -> Unit,
-    onSave: (name: String, colorHex: Long, examDateKey: String, targetNotes: String, dailyReminderEnabled: Boolean) -> Unit
+    onSave: (name: String, colorHex: Long, examDateKey: String, targetNotes: String, dailyReminderEnabled: Boolean, totalHoursNeeded: Float) -> Unit
 ) {
     val colors = StudyFlowTheme.colors
     val strings = LocalAppStrings.current
@@ -1483,6 +1483,11 @@ private fun ExamEditorDialog(
     }
     var examDateKey by remember(existingExam, initialDateKey) {
         mutableStateOf(existingExam?.examDateKey ?: initialDateKey)
+    }
+    var studyHoursText by remember(existingExam) {
+        val initialHrs = existingExam?.totalHoursNeeded ?: 12f
+        val formatted = if (initialHrs % 1f == 0f) initialHrs.toInt().toString() else initialHrs.toString()
+        mutableStateOf(formatted)
     }
     var notes by remember(existingExam) { mutableStateOf(existingExam?.targetNotes.orEmpty()) }
     var dailyReminderOn by remember(existingExam) { mutableStateOf(existingExam?.dailyReminderEnabled ?: true) }
@@ -1608,6 +1613,56 @@ private fun ExamEditorDialog(
                     }
                 }
 
+                // Target Study Hours Picker
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Study hours target",
+                        color = colors.textSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    OutlinedTextField(
+                        value = studyHoursText,
+                        onValueChange = { raw ->
+                            val filtered = raw.filter { it.isDigit() || it == '.' }
+                            if (filtered.count { it == '.' } <= 1 && filtered.length <= 5) {
+                                studyHoursText = filtered
+                            }
+                        },
+                        label = { Text("Total hours (1–500)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = calendarTextFieldColors()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(5, 12, 20, 40, 60).forEach { preset ->
+                            val selected = studyHoursText.toFloatOrNull()?.toInt() == preset
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { studyHoursText = preset.toString() },
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (selected) colors.accentStart.copy(alpha = 0.2f) else colors.pillBg,
+                                border = BorderStroke(1.dp, if (selected) colors.accentStart else colors.cardBorder)
+                            ) {
+                                Text(
+                                    text = "${preset}h",
+                                    color = if (selected) colors.accentStart else colors.textSecondary,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // Optional Target Score / Notes
                 OutlinedTextField(
                     value = notes,
@@ -1643,9 +1698,10 @@ private fun ExamEditorDialog(
                 }
 
                 Spacer(modifier = Modifier.height(4.dp))
+                val parsedHours = studyHoursText.toFloatOrNull()?.coerceIn(1f, 500f) ?: 12f
                 GradientPillButton(
                     enabled = name.isNotBlank(),
-                    onClick = { onSave(name.trim(), colorHex, examDateKey, notes.trim(), dailyReminderOn) },
+                    onClick = { onSave(name.trim(), colorHex, examDateKey, notes.trim(), dailyReminderOn, parsedHours) },
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
