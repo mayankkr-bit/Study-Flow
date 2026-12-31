@@ -148,6 +148,7 @@ import com.mayank.studyflow.data.AmbientSound
 import com.mayank.studyflow.data.ChimeTone
 import com.mayank.studyflow.data.ClockFont
 import com.mayank.studyflow.data.ClockStyle
+import com.mayank.studyflow.data.CloudSyncStatus
 import com.mayank.studyflow.data.StudyFlowUiState
 import com.mayank.studyflow.ui.components.BuddyRobotAvatar
 import com.mayank.studyflow.ui.components.ClockStyleMiniPreview
