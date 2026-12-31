@@ -55,6 +55,11 @@
 -keep public class com.google.ads.** { public *; }
 -keep class com.google.android.gms.ads.identifier.** { *; }
 
+# Google Sign-In & Android Credential Manager (prevent R8 stripping in release builds)
+-keep class androidx.credentials.** { *; }
+-keep class com.google.android.libraries.identity.googleid.** { *; }
+-keep class com.google.android.gms.auth.api.signin.** { *; }
+
 # Keep Kotlin Metadata interface (required by reflection-aware libraries; does not block obfuscation)
 -keep class kotlin.Metadata { *; }
 

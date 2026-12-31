@@ -6211,6 +6211,9 @@ class StudyFlowStateStore(context: Context) {
         }
         try {
             mutator(root)
+            if (!suppressAutoSync) {
+                root.put("stateUpdatedAtMs", System.currentTimeMillis())
+            }
             prefs.edit().putString(KEY_STATE_JSON, root.toString()).commit()
         } catch (t: Throwable) {
             android.util.Log.e("StudyFlowStateStore", "mergeJson failed to commit state JSON", t)

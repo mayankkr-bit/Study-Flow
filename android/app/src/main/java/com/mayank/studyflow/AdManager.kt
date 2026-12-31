@@ -119,6 +119,22 @@ class AdManager(private val activity: Activity) {
             interstitialRetryStep = 0
             preloadInterstitial()
         }
+        if (rewardedAd != null && !isAdFresh(rewardedLoadedAtMs)) {
+            rewardedAd = null
+            rewardedLoadedAtMs = 0L
+        }
+        if (rewardedAd == null && !loadingRewarded) {
+            rewardedRetryStep = 0
+            preloadRewarded()
+        }
+        if (rewardedInterstitialAd != null && !isAdFresh(rewardedInterstitialLoadedAtMs)) {
+            rewardedInterstitialAd = null
+            rewardedInterstitialLoadedAtMs = 0L
+        }
+        if (rewardedInterstitialAd == null && !loadingRewardedInterstitial) {
+            rewardedInterstitialRetryStep = 0
+            preloadRewardedInterstitial()
+        }
     }
 
     private fun isValidAdUnitId(raw: String): Boolean {
@@ -215,10 +231,15 @@ class AdManager(private val activity: Activity) {
                     }
                 }
             )
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
             loadingRewarded = false
             rewardedAd = null
             rewardedLoadedAtMs = 0L
+            if (BuildConfig.DEBUG) Log.w(TAG, "Rewarded load threw: ${t.message}")
+            if (!isDestroyed) {
+                val delay = retryDelayMs(rewardedRetryStep++)
+                handler.postDelayed({ preloadRewarded() }, delay)
+            }
         }
     }
 
@@ -251,10 +272,15 @@ class AdManager(private val activity: Activity) {
                     }
                 }
             )
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
             loadingRewardedInterstitial = false
             rewardedInterstitialAd = null
             rewardedInterstitialLoadedAtMs = 0L
+            if (BuildConfig.DEBUG) Log.w(TAG, "Rewarded interstitial load threw: ${t.message}")
+            if (!isDestroyed) {
+                val delay = retryDelayMs(rewardedInterstitialRetryStep++)
+                handler.postDelayed({ preloadRewardedInterstitial() }, delay)
+            }
         }
     }
 
@@ -515,10 +541,7 @@ class AdManager(private val activity: Activity) {
         try {
             ad.show(activity) {
                 pendingRewardEarned.set(true)
-                if (dismissed.get()) {
-                    pendingRewardEarned.set(false)
-                    deliverEarned()
-                }
+                deliverEarned()
             }
         } catch (_: Throwable) {
             isShowingFullScreenAd = false
@@ -604,10 +627,7 @@ class AdManager(private val activity: Activity) {
         try {
             ad.show(activity) {
                 pendingRewardEarned.set(true)
-                if (dismissed.get()) {
-                    pendingRewardEarned.set(false)
-                    deliverEarned()
-                }
+                deliverEarned()
             }
         } catch (_: Throwable) {
             isShowingFullScreenAd = false
@@ -643,7 +663,7 @@ class AdManager(private val activity: Activity) {
         // Alias retained for callers
         const val MAX_XP_ADS_PER_DAY = MAX_XP_ADS_PER_WINDOW
 
-        private const val REWARD_DISMISS_GRACE_MS = 450L
+        private const val REWARD_DISMISS_GRACE_MS = 2_500L
         private const val AD_EXPIRY_MS = 50L * 60L * 1_000L
         private const val MAX_FULLSCREEN_AD_LOCK_MS = 2L * 60L * 1_000L
     }

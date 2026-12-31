@@ -96,6 +96,10 @@ class MainActivity : ComponentActivity() {
     private var availableUpdate by mutableStateOf<AvailableUpdate?>(null)
     private var updateNotice by mutableStateOf<String?>(null)
     private var adNotice by mutableStateOf<String?>(null)
+    @Volatile
+    private var pendingAuthPreviousUid: String? = null
+    @Volatile
+    private var pendingAuthPreviousUid: String? = null
     private var publicRoomCounts by mutableStateOf<Map<String, Pair<Int, Int>>>(emptyMap())
     private var publicRoomDirectory by mutableStateOf<List<PublicRoomDirectoryItem>>(emptyList())
     private var requestedNotifAfterOnboarding = false
@@ -172,15 +176,19 @@ class MainActivity : ComponentActivity() {
                         val authRes = syncManager.signInWithGoogleIdToken(idToken)
                         if (authRes.isSuccess) {
                             val newUid = authRes.getOrThrow().uid
-                            handleAfterSignIn(newUid)
+                            val prevUid = pendingAuthPreviousUid
+                            pendingAuthPreviousUid = null
+                            handleAfterSignIn(newUid, previousUidOverride = prevUid)
                         } else {
+                            pendingAuthPreviousUid = null
                             val msg = authRes.exceptionOrNull()?.localizedMessage
                                 ?: "Google Sign-In failed. Please try again."
                             showAuthFeedback(msg)
                         }
                     }
                 } catch (e: ApiException) {
-                    if (e.statusCode == 12501 || result.resultCode == RESULT_CANCELED) {
+                    pendingAuthPreviousUid = null
+                    if (e.statusCode == 12501 || (result.resultCode == RESULT_CANCELED && e.statusCode == 0)) {
                         syncManager.clearAuthBusy("Google Sign-In was cancelled.")
                     } else {
                         val msg = syncManager.formatGoogleSignInError(e)
@@ -188,6 +196,7 @@ class MainActivity : ComponentActivity() {
                         showAuthFeedback(msg)
                     }
                 } catch (e: Throwable) {
+                    pendingAuthPreviousUid = null
                     val msg = syncManager.formatGoogleSignInError(e)
                     syncManager.reportAuthError(msg)
                     showAuthFeedback(msg)
@@ -1069,7 +1078,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun handleAfterSignIn(newUid: String) {
+    private fun handleAfterSignIn(newUid: String, previousUidOverride: String? = null) {
         val epoch = authEpoch.incrementAndGet()
         autoSyncJob?.cancel()
         cloudSyncJob?.cancel()
@@ -1077,7 +1086,11 @@ class MainActivity : ComponentActivity() {
         cloudSyncJob = lifecycleScope.launch {
             authTransitionInProgress.set(true)
             try {
-                recoverCloudAccountAfterSignIn(expectedUid = newUid, epoch = epoch)
+                recoverCloudAccountAfterSignIn(
+                    expectedUid = newUid,
+                    epoch = epoch,
+                    previousUidOverride = previousUidOverride
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Throwable) {
@@ -1087,11 +1100,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private suspend fun recoverCloudAccountAfterSignIn(expectedUid: String, epoch: Long) {
+    private suspend fun recoverCloudAccountAfterSignIn(
+        expectedUid: String,
+        epoch: Long,
+        previousUidOverride: String? = null
+    ) {
         authSyncMutex.withLock {
             if (authEpoch.get() != epoch || syncManager.currentUid() != expectedUid) return@withLock
 
-            val previousUid = syncManager.getLastSignedInUid()
+            val previousUid = previousUidOverride ?: syncManager.getLastSignedInUid()
             val hasGuestSession = stateStore.uiState.value.personalization.guestId.isNotBlank()
             val switchingFromDifferentAccount = previousUid != null && previousUid != expectedUid
             val switchingFromGuest = previousUid == null && hasGuestSession
@@ -1134,46 +1151,74 @@ class MainActivity : ComponentActivity() {
             val hasPendingSameAccount = !switchingFromDifferentAccount &&
                 !switchingFromGuest &&
                 syncManager.hasPendingChangesFor(expectedUid)
-            if (hasPendingSameAccount && syncManager.isOnline()) {
-                syncManager.pushState(
-                    rawStateJson = stateStore.exportRawStateJson(),
-                    proUnlocked = stateStore.uiState.value.personalization.proUnlocked,
-                    silent = true,
-                    expectedUid = expectedUid
-                )
-            } else if (hasRemoteState && !hasPendingSameAccount) {
-                // Hydrate directly from the user's real Firestore snapshot (replaces prior account/guest cleanly).
+            val localRawBeforeMerge = stateStore.exportRawStateJson()
+            val localHasMeaningfulData = hasMeaningfulStudyData(localRawBeforeMerge)
+            var shouldPushMergedBack = false
+
+            if (switchingFromDifferentAccount) {
+                if (hasRemoteState) {
+                    // Different signed-in account: replace strictly so account A never leaks into account B.
+                    stateStore.applyRemoteCloudState(
+                        remoteJson = pulledState!!.stateJson,
+                        remoteProUnlocked = pulledState.proUnlocked,
+                        strictReplace = true
+                    )
+                } else if (stateResult.isSuccess && profileResult.isSuccess && pulledState == null && pulledProfile == null) {
+                    stateStore.resetLocalStateForAccountSwitch()
+                }
+            } else if (hasRemoteState) {
+                // Same account OR guest signing in: ALWAYS merge local + remote by ID / maxOf / newest timestamp
+                // so yesterday's study hours, saved tasks, and settings are never lost!
                 stateStore.applyRemoteCloudState(
                     remoteJson = pulledState!!.stateJson,
                     remoteProUnlocked = pulledState.proUnlocked,
-                    strictReplace = switchingFromDifferentAccount || switchingFromGuest
+                    strictReplace = false
                 )
-            } else if ((switchingFromDifferentAccount || switchingFromGuest) &&
-                stateResult.isSuccess &&
-                profileResult.isSuccess &&
-                pulledState == null &&
-                pulledProfile == null
-            ) {
-                // Only clear old account/guest data when Source.SERVER genuinely confirmed both docs do not exist.
-                stateStore.resetLocalStateForAccountSwitch()
+                shouldPushMergedBack = hasPendingSameAccount || localHasMeaningfulData
+            } else if (localHasMeaningfulData && syncManager.isOnline()) {
+                // Remote state doc does not exist yet (or is empty), keep local data and back it up to cloud!
+                shouldPushMergedBack = true
             }
 
             if (pulledProfile != null) {
                 stateStore.applyRemoteProfileIfPresent(pulledProfile)
             }
 
-            if (hasRemoteState || pulledProfile != null) {
-                stateStore.markOnboardingSeen()
-                stateStore.flushSave()
+            stateStore.markOnboardingSeen()
+            stateStore.flushSave()
+
+            if (shouldPushMergedBack && syncManager.isOnline() &&
+                authEpoch.get() == epoch && syncManager.currentUid() == expectedUid
+            ) {
+                val mergedJson = stateStore.exportRawStateJson()
+                val mergedPro = stateStore.uiState.value.personalization.proUnlocked
+                syncManager.pushState(
+                    rawStateJson = mergedJson,
+                    proUnlocked = mergedPro,
+                    silent = true,
+                    expectedUid = expectedUid
+                )
+            }
+
+            if (hasRemoteState || pulledProfile != null || shouldPushMergedBack) {
                 syncStreakShieldReminder()
                 publishLiveSocialStatus()
                 handleRefreshRoom()
-            } else {
-                // Account has no cloud doc yet (or network failed). Ensure onboarding isn't flashed,
-                // and NEVER overwrite Firestore users/{uid} with default empty values on sign-in!
-                stateStore.markOnboardingSeen()
-                stateStore.flushSave()
             }
+        }
+    }
+
+    private fun hasMeaningfulStudyData(rawJson: String?): Boolean {
+        if (rawJson.isNullOrBlank()) return false
+        return try {
+            val obj = org.json.JSONObject(rawJson)
+            (obj.optJSONArray("tasks")?.length() ?: 0) > 0 ||
+                (obj.optJSONArray("sessionHistory")?.length() ?: 0) > 0 ||
+                (obj.optJSONArray("plannerTargets")?.length() ?: 0) > 0 ||
+                (obj.optJSONObject("dailyMinutes")?.length() ?: 0) > 0 ||
+                obj.optInt("xp", 0) > 0
+        } catch (_: Throwable) {
+            false
         }
     }
 
@@ -1209,8 +1254,30 @@ class MainActivity : ComponentActivity() {
                         return@withLock
                     }
 
-                    // 1. Upload any pending local changes made offline or before the debounce fired
+                    // 1. Check remote cloud state first if this device has never synced yet,
+                    //    so a quick local theme/setting edit after reinstall never overwrites cloud history!
+                    val prevSyncedMs = syncManager.getLastSyncedAtMs(activeUid)
                     val hadPending = syncManager.hasPendingChangesFor(activeUid)
+                    if (hadPending && prevSyncedMs <= 0L) {
+                        val initialPullRes = withTimeoutOrNull(STARTUP_NETWORK_TIMEOUT_MS) {
+                            syncManager.pullState(expectedUid = activeUid, silent = true)
+                        }
+                        if (authEpoch.get() != epoch || syncManager.currentUid() != activeUid) return@withLock
+                        val initialPulled = initialPullRes?.getOrNull()
+                        if (initialPulled != null && !initialPulled.stateJson.isNullOrBlank()) {
+                            stateStore.applyRemoteCloudState(
+                                remoteJson = initialPulled.stateJson,
+                                remoteProUnlocked = initialPulled.proUnlocked,
+                                strictReplace = false
+                            )
+                            withContext(Dispatchers.IO) {
+                                stateStore.flushSave()
+                            }
+                            syncStreakShieldReminder()
+                        }
+                    }
+
+                    // 2. Upload any pending local changes made offline or before the debounce fired
                     if (hadPending) {
                         val snapshotMutationMs = syncManager.getLastLocalMutationMs()
                         val pushRes = syncManager.pushState(
@@ -1225,8 +1292,7 @@ class MainActivity : ComponentActivity() {
                         if (pushRes.isFailure || syncManager.hasPendingChangesFor(activeUid)) return@withLock
                     }
 
-                    // 2. Pull latest cloud state from server on ON_START or reconnect (silent so UI never flickers)
-                    val prevSyncedMs = syncManager.getLastSyncedAtMs(activeUid)
+                    // 3. Pull latest cloud state from server on ON_START or reconnect (silent so UI never flickers)
                     val pulledRes = withTimeoutOrNull(STARTUP_NETWORK_TIMEOUT_MS) {
                         syncManager.pullState(expectedUid = activeUid, silent = true)
                     } ?: Result.failure(IllegalStateException("Cloud pull timed out"))
@@ -1345,26 +1411,33 @@ class MainActivity : ComponentActivity() {
 
     private fun handleGoogleSignIn() {
         if (authTransitionInProgress.get()) return
+        val preAuthUid = syncManager.getLastSignedInUid()
+        pendingAuthPreviousUid = preAuthUid
         lifecycleScope.launch {
             val result = syncManager.signInWithGoogle(this@MainActivity)
             if (result.isSuccess) {
                 val newUid = result.getOrThrow().uid
-                handleAfterSignIn(newUid)
+                pendingAuthPreviousUid = null
+                handleAfterSignIn(newUid, previousUidOverride = preAuthUid)
             } else {
                 val err = result.exceptionOrNull()
                 when (err) {
-                    is CancellationException -> Unit
+                    is CancellationException -> {
+                        pendingAuthPreviousUid = null
+                    }
                     is LegacyGoogleSignInRequiredException -> {
                         try {
                             val intent = syncManager.getLegacyGoogleSignInIntent(this@MainActivity)
                             legacyGoogleSignInLauncher.launch(intent)
                         } catch (launchErr: Throwable) {
+                            pendingAuthPreviousUid = null
                             val msg = syncManager.formatGoogleSignInError(launchErr)
                             syncManager.reportAuthError(msg)
                             showAuthFeedback(msg)
                         }
                     }
                     else -> {
+                        pendingAuthPreviousUid = null
                         val msg = err?.localizedMessage?.takeIf { it.isNotBlank() }
                             ?: "Google Sign-In failed. Please try again."
                         syncManager.reportAuthError(msg)
@@ -1427,11 +1500,16 @@ class MainActivity : ComponentActivity() {
 
     private fun handleEmailSignIn(email: String, password: String) {
         if (authTransitionInProgress.get()) return
+        val preAuthUid = syncManager.getLastSignedInUid()
         lifecycleScope.launch {
             val result = syncManager.signInWithEmail(email, password)
             if (result.isSuccess) {
                 val newUid = result.getOrThrow().uid
-                handleAfterSignIn(newUid)
+                handleAfterSignIn(newUid, previousUidOverride = preAuthUid)
+            } else {
+                val msg = result.exceptionOrNull()?.localizedMessage
+                    ?: "Could not sign in. Please check your email and password."
+                showAuthFeedback(msg)
             }
         }
     }
@@ -1477,13 +1555,14 @@ class MainActivity : ComponentActivity() {
                         val existingState = existingStateRes.getOrNull()
                         val existingProfile = existingProfileRes.getOrNull()
                         val hasExistingRemote = (existingState != null && !existingState.stateJson.isNullOrBlank()) || existingProfile != null
+                        val localHasData = hasMeaningfulStudyData(stateStore.exportRawStateJson())
                         syncManager.setActiveAccountUid(newUid)
                         if (hasExistingRemote) {
                             if (existingState != null && !existingState.stateJson.isNullOrBlank()) {
                                 stateStore.applyRemoteCloudState(
                                     remoteJson = existingState.stateJson,
                                     remoteProUnlocked = existingState.proUnlocked,
-                                    strictReplace = true
+                                    strictReplace = false
                                 )
                             }
                             if (existingProfile != null) {
@@ -1491,8 +1570,19 @@ class MainActivity : ComponentActivity() {
                             }
                             stateStore.markOnboardingSeen()
                             stateStore.flushSave()
+                            if (localHasData && syncManager.isOnline()) {
+                                syncManager.pushState(
+                                    rawStateJson = stateStore.exportRawStateJson(),
+                                    proUnlocked = stateStore.uiState.value.personalization.proUnlocked,
+                                    silent = true,
+                                    expectedUid = newUid
+                                )
+                            }
                         } else if (existingStateRes.isSuccess && existingProfileRes.isSuccess) {
-                            stateStore.resetLocalStateForAccountSwitch()
+                            // Keep guest's existing tasks/study hours/settings when creating their new account
+                            if (!localHasData) {
+                                stateStore.resetLocalStateForAccountSwitch()
+                            }
                             if (name.isNotBlank()) {
                                 stateStore.updateProfileDetails(
                                     displayName = name.trim(),
@@ -1500,10 +1590,11 @@ class MainActivity : ComponentActivity() {
                                     studyTrack = ""
                                 )
                             }
+                            stateStore.markOnboardingSeen()
                             stateStore.flushSave()
                             syncManager.pushState(
                                 rawStateJson = stateStore.exportRawStateJson(),
-                                proUnlocked = false,
+                                proUnlocked = stateStore.uiState.value.personalization.proUnlocked,
                                 silent = true,
                                 expectedUid = newUid
                             )
@@ -1567,6 +1658,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun showRewardFeedback(message: String) {
+        adNotice = message
+        Toast.makeText(this@MainActivity, message, Toast.LENGTH_SHORT).show()
+    }
+
     private fun handleWatchXpAd() {
         val state = stateStore.uiState.value
         val strings = appStringsFor(state.personalization.languageCode)
@@ -1578,17 +1674,23 @@ class MainActivity : ComponentActivity() {
                         if (gained > 0) {
                             stateStore.flushSave()
                             flushCloudSyncNow()
-                            adNotice = String.format(strings.adXpEarnedFmt, gained)
+                            showRewardFeedback(String.format(strings.adXpEarnedFmt, gained))
                         } else {
-                            adNotice = String.format(strings.adWindowCapReachedFmt, stateStore.uiState.value.xpAdsResetInHours.coerceAtLeast(1))
+                            showRewardFeedback(
+                                String.format(
+                                    strings.adWindowCapReachedFmt,
+                                    stateStore.uiState.value.xpAdsResetInHours.coerceAtLeast(1)
+                                )
+                            )
                         }
                     } catch (t: Throwable) {
                         CrashDiagnostic.recordNonFatal(this@MainActivity, "RewardXpAd", t)
+                        showRewardFeedback("Could not save XP reward. Please try again.")
                     }
                 }
             },
-            onNotReady = { runOnUiThread { adNotice = strings.adNotReadyToast } },
-            onNotCompleted = { runOnUiThread { adNotice = strings.adNotCompletedToast } }
+            onNotReady = { runOnUiThread { showRewardFeedback(strings.adNotReadyToast) } },
+            onNotCompleted = { runOnUiThread { showRewardFeedback(strings.adNotCompletedToast) } }
         )
     }
 
@@ -1602,17 +1704,24 @@ class MainActivity : ComponentActivity() {
                         if (stateStore.grantRewardedStreakFreeze()) {
                             stateStore.flushSave()
                             flushCloudSyncNow()
-                            adNotice = strings.adFreezeEarned
+                            showRewardFeedback(strings.adFreezeEarned)
                         } else {
-                            adNotice = strings.adDailyCapReached
+                            val currentShields = stateStore.uiState.value.insights.streakFreezes
+                            val msg = if (currentShields >= StudyFlowStateStore.MAX_STREAK_SHIELDS) {
+                                "Streak Shield inventory is full (${currentShields}/${StudyFlowStateStore.MAX_STREAK_SHIELDS})."
+                            } else {
+                                strings.adDailyCapReached
+                            }
+                            showRewardFeedback(msg)
                         }
                     } catch (t: Throwable) {
                         CrashDiagnostic.recordNonFatal(this, "RewardFreezeAd", t)
+                        showRewardFeedback("Could not save Streak Shield reward. Please try again.")
                     }
                 }
             },
-            onNotReady = { runOnUiThread { adNotice = strings.adNotReadyToast } },
-            onNotCompleted = { runOnUiThread { adNotice = strings.adNotCompletedToast } }
+            onNotReady = { runOnUiThread { showRewardFeedback(strings.adNotReadyToast) } },
+            onNotCompleted = { runOnUiThread { showRewardFeedback(strings.adNotCompletedToast) } }
         )
     }
 
@@ -1629,15 +1738,18 @@ class MainActivity : ComponentActivity() {
                         if (bonus > 0) {
                             stateStore.flushSave()
                             flushCloudSyncNow()
-                            adNotice = String.format(strings.adDoubleXpEarnedFmt, bonus)
+                            showRewardFeedback(String.format(strings.adDoubleXpEarnedFmt, bonus))
+                        } else {
+                            showRewardFeedback("Session XP was already doubled.")
                         }
                     } catch (t: Throwable) {
                         CrashDiagnostic.recordNonFatal(this, "RewardDoubleXpAd", t)
+                        showRewardFeedback("Could not save bonus XP. Please try again.")
                     }
                 }
             },
-            onNotReady = { runOnUiThread { adNotice = strings.adNotReadyToast } },
-            onNotCompleted = { runOnUiThread { adNotice = strings.adNotCompletedToast } }
+            onNotReady = { runOnUiThread { showRewardFeedback(strings.adNotReadyToast) } },
+            onNotCompleted = { runOnUiThread { showRewardFeedback(strings.adNotCompletedToast) } }
         )
     }
 

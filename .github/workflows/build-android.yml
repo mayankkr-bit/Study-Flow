@@ -108,6 +108,34 @@ jobs:
             echo "::warning title=Firebase Config Missing::android/app/google-services.json was not found and GOOGLE_SERVICES_JSON secret is empty."
           fi
 
+      - name: Check AdMob release unit IDs
+        run: |
+          if [ -z "${ADMOB_BANNER_AD_UNIT_ID:-}" ]; then
+            echo "::warning title=ADMOB_BANNER_AD_UNIT_ID Missing::Release banner ads will stay hidden until GitHub Secret ADMOB_BANNER_AD_UNIT_ID (format ca-app-pub-XXXX/YYYY) is configured."
+          elif ! echo "$ADMOB_BANNER_AD_UNIT_ID" | grep -Eq '^ca-app-pub-[0-9]+/[0-9]+$'; then
+            echo "::warning title=ADMOB_BANNER_AD_UNIT_ID Invalid Format::ADMOB_BANNER_AD_UNIT_ID must be an ad unit ID with '/' (ca-app-pub-XXXX/YYYY), not an App ID with '~'."
+          fi
+          if [ -n "${ADMOB_INTERSTITIAL_AD_UNIT_ID:-}" ] && ! echo "$ADMOB_INTERSTITIAL_AD_UNIT_ID" | grep -Eq '^ca-app-pub-[0-9]+/[0-9]+$'; then
+            echo "::warning title=ADMOB_INTERSTITIAL_AD_UNIT_ID Invalid Format::ADMOB_INTERSTITIAL_AD_UNIT_ID must use '/' format (ca-app-pub-XXXX/YYYY)."
+          fi
+          if [ -n "${ADMOB_REWARDED_INTERSTITIAL_AD_UNIT_ID:-}" ] && ! echo "$ADMOB_REWARDED_INTERSTITIAL_AD_UNIT_ID" | grep -Eq '^ca-app-pub-[0-9]+/[0-9]+$'; then
+            echo "::warning title=ADMOB_REWARDED_INTERSTITIAL_AD_UNIT_ID Invalid Format::ADMOB_REWARDED_INTERSTITIAL_AD_UNIT_ID must use '/' format (ca-app-pub-XXXX/YYYY)."
+          fi
+
+      - name: Check AdMob release unit IDs
+        run: |
+          if [ -z "${ADMOB_BANNER_AD_UNIT_ID:-}" ]; then
+            echo "::warning title=ADMOB_BANNER_AD_UNIT_ID Missing::Release banner ads will stay hidden until GitHub Secret ADMOB_BANNER_AD_UNIT_ID (format ca-app-pub-XXXX/YYYY) is configured."
+          elif ! echo "$ADMOB_BANNER_AD_UNIT_ID" | grep -Eq '^ca-app-pub-[0-9]+/[0-9]+$'; then
+            echo "::warning title=ADMOB_BANNER_AD_UNIT_ID Invalid Format::ADMOB_BANNER_AD_UNIT_ID must be an ad unit ID with '/' (ca-app-pub-XXXX/YYYY), not an App ID with '~'."
+          fi
+          if [ -n "${ADMOB_INTERSTITIAL_AD_UNIT_ID:-}" ] && ! echo "$ADMOB_INTERSTITIAL_AD_UNIT_ID" | grep -Eq '^ca-app-pub-[0-9]+/[0-9]+$'; then
+            echo "::warning title=ADMOB_INTERSTITIAL_AD_UNIT_ID Invalid Format::ADMOB_INTERSTITIAL_AD_UNIT_ID must use '/' format (ca-app-pub-XXXX/YYYY)."
+          fi
+          if [ -n "${ADMOB_REWARDED_INTERSTITIAL_AD_UNIT_ID:-}" ] && ! echo "$ADMOB_REWARDED_INTERSTITIAL_AD_UNIT_ID" | grep -Eq '^ca-app-pub-[0-9]+/[0-9]+$'; then
+            echo "::warning title=ADMOB_REWARDED_INTERSTITIAL_AD_UNIT_ID Invalid Format::ADMOB_REWARDED_INTERSTITIAL_AD_UNIT_ID must use '/' format (ca-app-pub-XXXX/YYYY)."
+          fi
+
       - name: Build Debug APK
         working-directory: android
         run: |

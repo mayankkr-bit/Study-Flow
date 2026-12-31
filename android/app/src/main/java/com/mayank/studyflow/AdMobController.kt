@@ -137,7 +137,7 @@ class AdMobController(private val activity: Activity) {
         try {
             currentAd.show(activity) {
                 pendingRewardEarned = true
-                if (dismissed && !rewardDelivered) {
+                if (!rewardDelivered) {
                     pendingRewardEarned = false
                     rewardDelivered = true
                     onEarned(rewardKey)
@@ -182,7 +182,10 @@ fun AdMobAdaptiveBanner(
 
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    var adLoaded by remember { mutableStateOf(false) }
+    var adLoaded by remember(unitId) { mutableStateOf(false) }
+    val retryHandler = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
+    var retryStep by remember(unitId) { mutableStateOf(0) }
+    var destroyed by remember(unitId) { mutableStateOf(false) }
 
     val adView = remember(unitId) {
         try {
@@ -194,11 +197,28 @@ fun AdMobAdaptiveBanner(
                 setAdSize(adaptiveSize)
                 adListener = object : AdListener() {
                     override fun onAdLoaded() {
+                        retryStep = 0
                         adLoaded = true
                     }
 
                     override fun onAdFailedToLoad(error: LoadAdError) {
                         adLoaded = false
+                        if (BuildConfig.DEBUG) {
+                            android.util.Log.w(
+                                "AdMobAdaptiveBanner",
+                                "Banner failed to load (code=${error.code}): ${error.message}"
+                            )
+                        }
+                        if (!destroyed && retryStep < 4) {
+                            val delayMs = (10_000L shl retryStep).coerceAtMost(60_000L)
+                            retryStep++
+                            retryHandler.removeCallbacksAndMessages(null)
+                            retryHandler.postDelayed({
+                                if (!destroyed) {
+                                    runCatching { loadAd(AdRequest.Builder().build()) }
+                                }
+                            }, delayMs)
+                        }
                     }
                 }
                 loadAd(AdRequest.Builder().build())
@@ -212,7 +232,13 @@ fun AdMobAdaptiveBanner(
         val observer = LifecycleEventObserver { _, event ->
             try {
                 when (event) {
-                    Lifecycle.Event.ON_RESUME -> adView.resume()
+                    Lifecycle.Event.ON_RESUME -> {
+                        adView.resume()
+                        if (!adLoaded && !destroyed) {
+                            retryStep = 0
+                            adView.loadAd(AdRequest.Builder().build())
+                        }
+                    }
                     Lifecycle.Event.ON_PAUSE -> adView.pause()
                     else -> Unit
                 }
@@ -221,6 +247,8 @@ fun AdMobAdaptiveBanner(
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            destroyed = true
+            retryHandler.removeCallbacksAndMessages(null)
             try {
                 lifecycleOwner.lifecycle.removeObserver(observer)
             } catch (_: Throwable) {
@@ -240,13 +268,13 @@ fun AdMobAdaptiveBanner(
         } else {
             modifier
                 .fillMaxWidth()
-                .height(0.dp)
+                .height(1.dp)
         },
         factory = { ctx ->
             FrameLayout(ctx).apply {
                 layoutParams = ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
-                    if (adLoaded) ViewGroup.LayoutParams.WRAP_CONTENT else 0
+                    if (adLoaded) ViewGroup.LayoutParams.WRAP_CONTENT else 1
                 )
                 addView(
                     adView,
@@ -259,7 +287,7 @@ fun AdMobAdaptiveBanner(
             }
         },
         update = { container ->
-            val targetHeight = if (adLoaded) ViewGroup.LayoutParams.WRAP_CONTENT else 0
+            val targetHeight = if (adLoaded) ViewGroup.LayoutParams.WRAP_CONTENT else 1
             val lp = container.layoutParams
             if (lp != null && lp.height != targetHeight) {
                 lp.height = targetHeight

@@ -209,4 +209,55 @@ class StudyFlowFixesTest {
         assertTrue(starter.isNotBlank() && elite.isNotBlank())
         assertTrue(starter != elite)
     }
+
+    @Test
+    fun cloudStateMerger_preservesNewerLocalSettingsAndPersonalization() {
+        val local = JSONObject().apply {
+            put("stateUpdatedAtMs", 5000L)
+            put("focusMinutes", 50)
+            put("breakMinutes", 15)
+            put("autoPomodoro", true)
+            put("dailyReminderEnabled", true)
+            put("dailyReminderHour", 20)
+            put("plannerDailyHours", 6.5)
+            put("dailyGoalMinutes", 390)
+            put("dailyTargetUpdatedAtMs", 5000L)
+            put("dailyMinutes", JSONObject().put("2025-01-07", 180))
+            put("personalization", JSONObject().apply {
+                put("hapticsEnabled", false)
+                put("equippedSkinId", "ninja")
+                put("unlockedLooks", JSONArray().put("look_obsidian_pro"))
+            })
+        }
+        val remote = JSONObject().apply {
+            put("stateUpdatedAtMs", 2000L)
+            put("focusMinutes", 25)
+            put("breakMinutes", 10)
+            put("autoPomodoro", false)
+            put("plannerDailyHours", 4.0)
+            put("dailyGoalMinutes", 240)
+            put("dailyTargetUpdatedAtMs", 2000L)
+            put("dailyMinutes", JSONObject().put("2025-01-07", 30))
+            put("personalization", JSONObject().apply {
+                put("hapticsEnabled", true)
+                put("equippedSkinId", "classic")
+                put("unlockedLooks", JSONArray().put("look_crimson_pearl"))
+            })
+        }
+
+        val merged = CloudStateMerger.mergeDeviceStates(local, remote)
+        assertEquals(50, merged.getInt("focusMinutes"))
+        assertEquals(15, merged.getInt("breakMinutes"))
+        assertTrue(merged.getBoolean("autoPomodoro"))
+        assertTrue(merged.getBoolean("dailyReminderEnabled"))
+        assertEquals(20, merged.getInt("dailyReminderHour"))
+        assertEquals(390, merged.getInt("dailyGoalMinutes"))
+        assertEquals(180, merged.getJSONObject("dailyMinutes").getInt("2025-01-07"))
+
+        val mergedP = merged.getJSONObject("personalization")
+        assertFalse(mergedP.getBoolean("hapticsEnabled"))
+        assertEquals("ninja", mergedP.getString("equippedSkinId"))
+        assertEquals(2, mergedP.getJSONArray("unlockedLooks").length())
+        assertEquals(5000L, merged.getLong("stateUpdatedAtMs"))
+    }
 }

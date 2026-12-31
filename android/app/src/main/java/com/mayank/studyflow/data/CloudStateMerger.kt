@@ -216,6 +216,131 @@ object CloudStateMerger {
             merged.put("longestStreak", maxLongestStreak)
         }
 
+        // 7. Preserve planner rest days and settings (prefer newer stateUpdatedAtMs, else keep local when remote lacks the key)
+        val localUpdatedMs = localRoot.optLong("stateUpdatedAtMs", 0L)
+        val remoteUpdatedMs = remoteRoot.optLong("stateUpdatedAtMs", 0L)
+        val localSettingsNewer = localUpdatedMs > remoteUpdatedMs
+        val settingKeys = listOf(
+            "focusMinutes",
+            "breakMinutes",
+            "clockStyle",
+            "clockFont",
+            "ambientSound",
+            "ambientVolume",
+            "chimeTone",
+            "autoPomodoro",
+            "continuousMode",
+            "autoFullscreenOnStart",
+            "soundMuted",
+            "strictModeEnabled",
+            "alertsEnabled",
+            "buddyCollapsed",
+            "buddyVerticalOffsetDp",
+            "selectedSubjectId",
+            "dailyGoalTitle",
+            "dailyReminderEnabled",
+            "dailyReminderHour",
+            "dailyReminderMinute",
+            "plannerRestDays"
+        )
+        settingKeys.forEach { key ->
+            if (localRoot.has(key) && (!merged.has(key) || localSettingsNewer)) {
+                merged.put(key, localRoot.get(key))
+            }
+        }
+        val localTargetTs = localRoot.optLong("dailyTargetUpdatedAtMs", 0L)
+        val remoteTargetTs = remoteRoot.optLong("dailyTargetUpdatedAtMs", 0L)
+        if ((localRoot.has("plannerDailyHours") || localRoot.has("dailyGoalMinutes")) &&
+            (!merged.has("plannerDailyHours") && !merged.has("dailyGoalMinutes") || localTargetTs > remoteTargetTs)
+        ) {
+            if (localRoot.has("plannerDailyHours")) merged.put("plannerDailyHours", localRoot.get("plannerDailyHours"))
+            if (localRoot.has("dailyGoalMinutes")) merged.put("dailyGoalMinutes", localRoot.get("dailyGoalMinutes"))
+            if (localTargetTs > 0L) merged.put("dailyTargetUpdatedAtMs", localTargetTs)
+        }
+
+        // Merge personalization objects cleanly without dropping newer local preferences or owned unlocks
+        val localP = localRoot.optJSONObject("personalization")
+        val remoteP = remoteRoot.optJSONObject("personalization")
+        if (localP != null || remoteP != null) {
+            val outP = if (remoteP != null) JSONObject(remoteP.toString()) else JSONObject()
+            if (localP != null) {
+                val pKeys = listOf(
+                    "hapticsEnabled",
+                    "equippedSkinId",
+                    "buddyDesignId",
+                    "examWeekMinimalMode",
+                    "floatingBuddyEnabled",
+                    "focusBlockerEnabled",
+                    "dynamicSkyTintEnabled",
+                    "ambientParticlesEnabled",
+                    "pinnedExamId",
+                    "anchorTaskId",
+                    "anchorTaskTitle",
+                    "anchorTaskDayKey",
+                    "anchorTaskCompleted",
+                    "nyBannerDismissed",
+                    "displayName",
+                    "username",
+                    "gender",
+                    "studyTrack",
+                    "examTag"
+                )
+                pKeys.forEach { key ->
+                    if (!localP.has(key)) return@forEach
+                    val localVal = localP.opt(key)
+                    val remoteMissingOrBlank = !outP.has(key) ||
+                        (outP.opt(key) is String && outP.optString(key, "").isBlank())
+                    if (remoteMissingOrBlank || (localSettingsNewer && !(localVal is String && localVal.isBlank()))) {
+                        outP.put(key, localVal)
+                    }
+                }
+                val unionSetKeys = listOf(
+                    "unlockedLooks",
+                    "unlockedPalettes",
+                    "unlockedAccents",
+                    "unlockedWallpapers",
+                    "unlockedClockStyles",
+                    "unlockedSounds",
+                    "unlockedChimes",
+                    "unlockedSkins",
+                    "unlockedBuddyDesigns",
+                    "unlockedPromoBadges",
+                    "claimedQuestIds",
+                    "claimedBadgeIds",
+                    "pinnedTop3TaskIds"
+                )
+                unionSetKeys.forEach { key ->
+                    val mergedSet = linkedSetOf<String>()
+                    listOf(outP.optJSONArray(key), localP.optJSONArray(key)).forEach { arr ->
+                        if (arr != null) {
+                            for (i in 0 until arr.length()) {
+                                val s = arr.optString(i, "").trim()
+                                if (s.isNotEmpty()) mergedSet.add(s)
+                            }
+                        }
+                    }
+                    if (mergedSet.isNotEmpty()) {
+                        val outArr = JSONArray()
+                        mergedSet.forEach { outArr.put(it) }
+                        outP.put(key, outArr)
+                    }
+                }
+            }
+            merged.put("personalization", outP)
+        }
+
+        // Preserve newer streak/ad metadata so daily caps and recovery balance stay consistent
+        if (localRoot.optInt("streak", 0) > merged.optInt("streak", 0)) {
+            merged.put("streak", localRoot.optInt("streak", 0))
+        }
+        if (localRoot.optInt("streakFreezes", 0) > merged.optInt("streakFreezes", 0)) {
+            merged.put("streakFreezes", localRoot.optInt("streakFreezes", 0))
+        }
+        val latestUpdatedMs = maxOf(localUpdatedMs, remoteUpdatedMs)
+        if (latestUpdatedMs > 0L) {
+            merged.put("stateUpdatedAtMs", latestUpdatedMs)
+        }
+
         return merged
     }
 
