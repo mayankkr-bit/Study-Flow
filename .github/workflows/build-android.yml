@@ -108,6 +108,40 @@ jobs:
             echo "::warning title=Firebase Config Missing::android/app/google-services.json was not found and GOOGLE_SERVICES_JSON secret is empty."
           fi
 
+          if [ -f android/app/google-services.json ]; then
+            python3 - <<'PY'
+          import json, pathlib, sys
+          p = pathlib.Path("android/app/google-services.json")
+          raw = p.read_bytes()
+          had_bom = raw.startswith(b"\xef\xbb\xbf")
+          text = raw.decode("utf-8-sig")
+          stripped = text.lstrip()
+          try:
+              obj, end = json.JSONDecoder().raw_decode(stripped)
+          except json.JSONDecodeError as e:
+              print(f"::error title=Malformed google-services.json::Invalid JSON at line {e.lineno}, col {e.colno}: {e.msg}")
+              lines = text.splitlines()
+              start = max(0, e.lineno - 3)
+              for idx in range(start, min(len(lines), e.lineno + 2)):
+                  print(f"  {idx + 1}: {lines[idx]}")
+              sys.exit(1)
+
+          trailing = stripped[end:].strip()
+          if not isinstance(obj, dict) or "project_info" not in obj or "client" not in obj:
+              print("::error title=Invalid google-services.json::Missing required 'project_info' or 'client' keys.")
+              sys.exit(1)
+
+          if had_bom or trailing:
+              if trailing:
+                  print(f"::warning title=Cleaned Trailing Content in google-services.json::Removed stray trailing text after root JSON object: {trailing!r}")
+              if had_bom:
+                  print("::warning title=Removed UTF-8 BOM from google-services.json::Stripped leading UTF-8 BOM for strict Gson parsing.")
+              p.write_text(json.dumps(obj, indent=2) + "\n", encoding="utf-8")
+          else:
+              print("Validated android/app/google-services.json (strict JSON OK).")
+          PY
+          fi
+
       - name: Check AdMob release unit IDs
         run: |
           if [ -z "${ADMOB_BANNER_AD_UNIT_ID:-}" ]; then
