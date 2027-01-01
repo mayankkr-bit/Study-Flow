@@ -1,0 +1,41 @@
+# Maestro flow: opens StudyFlow on a virtual phone, skips setup and records 3 clips.
+appId: com.mayank.studyflow
+---
+- launchApp:
+    clearState: true
+    permissions: { all: allow }
+- extendedWaitUntil: { visible: "Continue.*", timeout: 60000 }
+- tapOn: { text: "Continue", optional: true }
+- tapOn: { text: "Continue as Guest", optional: true }
+- tapOn: { text: "Skip for Now", optional: true }
+- tapOn: { text: "Continue to StudyFlow", optional: true }
+- tapOn: { text: "Skip", optional: true }
+- extendedWaitUntil: { visible: "Timer", timeout: 30000 }
+
+# unlock premium before any recording, so the code is never on video
+- runFlow:
+    when: { true: "${CODE != ''}" }
+    commands:
+      - tapOn: "More"
+      - scrollUntilVisible: { element: "Redeem Code", timeout: 40000 }
+      - tapOn: "Redeem Code"
+      - tapOn: "Enter code"
+      - inputText: "${CODE}"
+      - tapOn: "Unlock"
+
+- tapOn: "Timer"
+- startRecording: clips/1_timer
+- waitForAnimationToEnd: { timeout: 3000 }
+- swipe: { direction: UP, duration: 1500 }
+- swipe: { direction: DOWN, duration: 1500 }
+- stopRecording
+- tapOn: "Blocker"
+- startRecording: clips/2_blocker
+- swipe: { direction: UP, duration: 1800 }
+- swipe: { direction: UP, duration: 1800 }
+- stopRecording
+- tapOn: "Insights"
+- startRecording: clips/3_insights
+- swipe: { direction: UP, duration: 1800 }
+- swipe: { direction: UP, duration: 1800 }
+- stopRecording
