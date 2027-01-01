@@ -6,126 +6,148 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- StudyFlow flagship adaptive icon foreground (centered inside 66dp safe zone 21..87) -->
+    <!-- StudyFlow Scholar Owl adaptive icon foreground (centered inside 66dp safe zone 21..87) -->
 
-    <!-- Soft drop shadow / outer focus ring halo -->
+    <!-- Soft royal violet aura halo behind the owl -->
     <path
-        android:fillColor="#26F43F5E"
-        android:pathData="M54,28.5a28.5,28.5 0 1,0 0,57a28.5,28.5 0 1,0 0,-57z" />
+        android:fillColor="#2A8B5CF6"
+        android:pathData="M54,28a27,27 0 1,0 0,54a27,27 0 1,0 0,-54z" />
 
-    <!-- Crown stem -->
-    <path
-        android:fillColor="#F43F5E"
-        android:pathData="M50.5,25h7v7.5h-7z" />
-
-    <!-- Sculpted top crown pusher button (gradient crimson -> warm coral) -->
-    <path android:pathData="M45,21.5h18a2.5,2.5 0 0,1 2.5,2.5v2a2.5,2.5 0 0,1 -2.5,2.5h-18a2.5,2.5 0 0,1 -2.5,-2.5v-2a2.5,2.5 0 0,1 2.5,-2.5z">
+    <!-- Owl lavender head, fluffy ear tufts, and tapered body -->
+    <path android:pathData="M39,40.5Q29.5,35.5 28.5,29.5Q26.5,36 30.5,43.5Q27.5,51.5 27,55.5Q29.5,56.5 31,61Q36,72 45.5,77Q51,81.5 54,82Q57,81.5 62.5,77Q72,72 77,61Q78.5,56.5 81,55.5Q80.5,51.5 77.5,43.5Q81.5,36 79.5,29.5Q78.5,35.5 69,40.5Q54,37 39,40.5Z">
         <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="linear"
-                android:startX="43"
-                android:startY="22"
-                android:endX="65"
-                android:endY="28">
-                <item android:color="#FB7185" android:offset="0.0" />
-                <item android:color="#E11D48" android:offset="1.0" />
-            </gradient>
-        </aapt:attr>
-    </path>
-
-    <!-- Angled right-side quick-start stopwatch pusher -->
-    <path
-        android:fillColor="#FBBF24"
-        android:pathData="M71.5,31.2l4.2,4.2a1.6,1.6 0 0,1 0,2.2l-2.1,2.1l-6.4,-6.4l2.1,-2.1a1.6,1.6 0 0,1 2.2,0z" />
-
-    <!-- Deep obsidian glass dial face -->
-    <path android:pathData="M54,32a25,25 0 1,0 0,50a25,25 0 1,0 0,-50z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="linear"
-                android:startX="34"
-                android:startY="32"
-                android:endX="74"
-                android:endY="82">
-                <item android:color="#1E1B2E" android:offset="0.0" />
-                <item android:color="#11131F" android:offset="0.55" />
-                <item android:color="#080A12" android:offset="1.0" />
-            </gradient>
-        </aapt:attr>
-    </path>
-
-    <!-- Subtle upper-half glass reflection arc -->
-    <path
-        android:fillColor="#18FFFFFF"
-        android:pathData="M34.5,51.5C36.8,41.2 44.8,34 54,34C63.2,34 71.2,41.2 73.5,51.5C67,47.5 60.5,45.8 54,45.8C47.5,45.8 41,47.5 34.5,51.5z" />
-
-    <!-- Crisp subtle dark outer bezel track -->
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#33FFFFFF"
-        android:strokeWidth="4.6"
-        android:pathData="M54,32a25,25 0 1,0 0,50a25,25 0 1,0 0,-50z" />
-
-    <!-- Bold white stopwatch bezel frame -->
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="3.6"
-        android:pathData="M54,32a25,25 0 1,0 0,50a25,25 0 1,0 0,-50z" />
-
-    <!-- Inner high-energy focus progress arc (240deg sweep, crimson -> rose -> warm gold) -->
-    <path
-        android:fillColor="#00000000"
-        android:strokeWidth="4.2"
-        android:strokeLineCap="round"
-        android:pathData="M54,37.8 A19.2,19.2 0 1,1 37.4,66.6">
-        <aapt:attr name="android:strokeColor">
             <gradient
                 android:type="linear"
                 android:startX="54"
-                android:startY="36"
-                android:endX="38"
-                android:endY="70">
-                <item android:color="#FBBF24" android:offset="0.0" />
-                <item android:color="#FB7185" android:offset="0.45" />
-                <item android:color="#E11D48" android:offset="1.0" />
+                android:startY="29"
+                android:endX="54"
+                android:endY="82">
+                <item android:color="#DCD3FF" android:offset="0.0" />
+                <item android:color="#C4B5FD" android:offset="0.52" />
+                <item android:color="#9F8CE8" android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- Minimal crisp cardinal ticks (readable at small 48dp launcher sizes) -->
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#E6FFFFFF"
-        android:strokeWidth="2.4"
-        android:strokeLineCap="round"
-        android:pathData="M54,40.5v3.2 M54,70.3v3.2 M37.5,57h3.2 M67.3,57h3.2" />
-
-    <!-- Primary minute & hour hands (crisp white, dynamic 10:10-style angle) -->
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="3.2"
-        android:strokeLineCap="round"
-        android:pathData="M54,57 L45.5,50.5" />
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="3.2"
-        android:strokeLineCap="round"
-        android:pathData="M54,57 L64.5,46" />
-
-    <!-- Glowing coral-gold focus indicator dot at tip of the minute sweep -->
-    <path
-        android:fillColor="#FBBF24"
-        android:pathData="M37.4,64.2a2.4,2.4 0 1,0 0,4.8a2.4,2.4 0 1,0 0,-4.8z" />
-
-    <!-- Center jewel pivot -->
+    <!-- Crisp white heart-shaped facial disc -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M54,53a4,4 0 1,0 0,8a4,4 0 1,0 0,-8z" />
+        android:pathData="M54,48.5C47.5,41 31.5,42.5 32.5,54.8Q33.5,66 46,68.2Q54,69.5 54,69.5Q54,69.5 62,68.2Q74.5,66 75.5,54.8C76.5,42.5 60.5,41 54,48.5Z" />
+
+    <!-- Layered white chest plumage -->
+    <path android:pathData="M39.5,66.5Q43,74.5 48.5,77Q54,81.8 59.5,77Q65,74.5 68.5,66.5Q54,71.5 39.5,66.5Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="54"
+                android:startY="66"
+                android:endX="54"
+                android:endY="82">
+                <item android:color="#FFFFFF" android:offset="0.0" />
+                <item android:color="#EDE9FE" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Left eye outer purple ring & dark glossy iris -->
     <path
-        android:fillColor="#E11D48"
-        android:pathData="M54,55a2,2 0 1,0 0,4a2,2 0 1,0 0,-4z" />
+        android:fillColor="#00000000"
+        android:strokeColor="#5B3F9E"
+        android:strokeWidth="1.6"
+        android:pathData="M43.2,45.8a8.4,8.4 0 1,0 0,16.8a8.4,8.4 0 1,0 0,-16.8z" />
+    <path
+        android:fillColor="#1E1240"
+        android:pathData="M43.2,47.8a6.4,6.4 0 1,0 0,12.8a6.4,6.4 0 1,0 0,-12.8z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M41.3,50.5a2.1,2.1 0 1,0 0,4.2a2.1,2.1 0 1,0 0,-4.2z" />
+    <path
+        android:fillColor="#BFFDE68A"
+        android:pathData="M45.5,55.5a0.95,0.95 0 1,0 0,1.9a0.95,0.95 0 1,0 0,-1.9z" />
+
+    <!-- Right eye outer purple ring & dark glossy iris -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#5B3F9E"
+        android:strokeWidth="1.6"
+        android:pathData="M64.8,45.8a8.4,8.4 0 1,0 0,16.8a8.4,8.4 0 1,0 0,-16.8z" />
+    <path
+        android:fillColor="#1E1240"
+        android:pathData="M64.8,47.8a6.4,6.4 0 1,0 0,12.8a6.4,6.4 0 1,0 0,-12.8z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M62.9,50.5a2.1,2.1 0 1,0 0,4.2a2.1,2.1 0 1,0 0,-4.2z" />
+    <path
+        android:fillColor="#BFFDE68A"
+        android:pathData="M67.1,55.5a0.95,0.95 0 1,0 0,1.9a0.95,0.95 0 1,0 0,-1.9z" />
+
+    <!-- Golden sculpted beak -->
+    <path android:pathData="M54,54.8C58.2,54.8 58.6,60.6 54,65.2C49.4,60.6 49.8,54.8 54,54.8Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="54"
+                android:startY="54.8"
+                android:endX="54"
+                android:endY="65.2">
+                <item android:color="#FDE047" android:offset="0.0" />
+                <item android:color="#FBBF24" android:offset="0.55" />
+                <item android:color="#D97706" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Graduation cap skullcap band -->
+    <path
+        android:fillColor="#281854"
+        android:pathData="M43,31.2L65,31.2L66.8,38.4Q54,41.6 41.2,38.4Z" />
+
+    <!-- Graduation cap diamond mortarboard -->
+    <path android:pathData="M54,21.5L73.5,28.8L54,36.2L34.5,28.8Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="38"
+                android:startY="22"
+                android:endX="70"
+                android:endY="36">
+                <item android:color="#5A498F" android:offset="0.0" />
+                <item android:color="#3C2B70" android:offset="0.58" />
+                <item android:color="#281854" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Subtle mortarboard bevel rim -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#48A78BFA"
+        android:strokeWidth="0.9"
+        android:pathData="M54,21.5L73.5,28.8L54,36.2L34.5,28.8Z" />
+
+    <!-- Tassel Gold button, cord & dangling tassel -->
+    <path
+        android:fillColor="#FBBF24"
+        android:pathData="M54,26.8a1.9,1.9 0 1,0 0,3.8a1.9,1.9 0 1,0 0,-3.8z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FBBF24"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round"
+        android:pathData="M54,28.7L68.2,30.6Q69.6,31 69.6,34.5L69.6,37.8" />
+    <path android:pathData="M69.6,37.4L71.8,42.8L67.4,42.8Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="69.6"
+                android:startY="37.4"
+                android:endX="69.6"
+                android:endY="42.8">
+                <item android:color="#FDE047" android:offset="0.0" />
+                <item android:color="#FBBF24" android:offset="0.55" />
+                <item android:color="#D97706" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
 
 </vector>

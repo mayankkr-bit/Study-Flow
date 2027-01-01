@@ -466,6 +466,24 @@ fun OnboardingGuideOverlay(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     if (!showEmailForm) {
+                        if (!displayedError.isNullOrBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = crimson.copy(alpha = 0.12f),
+                                border = BorderStroke(1.dp, crimson.copy(alpha = 0.35f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = displayedError,
+                                    color = crimson,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    lineHeight = 16.sp,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
+
                         // Vibrant Continue with Google CTA
                         GradientPillButton(
                             onClick = {

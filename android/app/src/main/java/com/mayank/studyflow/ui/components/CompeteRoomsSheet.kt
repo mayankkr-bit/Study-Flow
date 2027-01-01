@@ -704,37 +704,6 @@ private fun MemberSvgAvatarBadge(
 }
 
 @Composable
-private fun CompanionSvgBadge() {
-    val colors = StudyFlowTheme.colors
-    Surface(
-        shape = RoundedCornerShape(6.dp),
-        color = colors.accentStart.copy(alpha = 0.12f),
-        border = BorderStroke(0.8.dp, colors.accentStart.copy(alpha = 0.30f))
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Spa,
-                contentDescription = "Ambient companion",
-                tint = colors.accentStart,
-                modifier = Modifier.size(9.dp)
-            )
-            Text(
-                text = "Companion",
-                color = colors.accentStart,
-                fontSize = 8.5.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                softWrap = false
-            )
-        }
-    }
-}
-
-@Composable
 private fun LeaderboardSection(
     room: StudyRoom?,
     myUid: String,
@@ -962,7 +931,7 @@ private fun LeaderboardSection(
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Text(
-                            text = if (entry.isCompanion) entry.displayName else if (entry.username.isNotBlank()) "@${entry.username}" else entry.displayName,
+                            text = if (entry.username.isNotBlank()) "@${entry.username}" else entry.displayName,
                             color = colors.textPrimary,
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.Bold,
@@ -978,19 +947,6 @@ private fun LeaderboardSection(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        if (entry.isCompanion) {
-                            CompanionSvgBadge()
-                            if (entry.rankTitle.isNotBlank()) {
-                                Text(
-                                    text = entry.rankTitle,
-                                    color = colors.accentStart,
-                                    fontSize = 9.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
                         if (entry.streakDays > 0) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
@@ -1781,13 +1737,7 @@ private fun StudyCircleSection(
                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Text(
-                                    text = if (member.isCompanion) {
-                                        member.displayName
-                                    } else if (member.username.isNotBlank()) {
-                                        "@${member.username}"
-                                    } else {
-                                        member.displayName
-                                    },
+                                    text = if (member.username.isNotBlank()) "@${member.username}" else member.displayName,
                                     color = colors.textPrimary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
@@ -1797,9 +1747,6 @@ private fun StudyCircleSection(
                                 )
                                 if (member.isStudying) {
                                     LiveStudyingDot()
-                                }
-                                if (member.isCompanion) {
-                                    CompanionSvgBadge()
                                 }
                             }
                             val statusText = when {
@@ -1812,13 +1759,8 @@ private fun StudyCircleSection(
                                 statusText == "Goal Met" -> Color(0xFFF59E0B)
                                 else -> colors.textSecondary
                             }
-                            val rankSuffix = if (member.isCompanion && member.rankTitle.isNotBlank()) {
-                                " · ${member.rankTitle}"
-                            } else {
-                                ""
-                            }
                             Text(
-                                text = "$statusText$rankSuffix · ${formatHrsMins(member.todayMinutes)} today · ${member.streakDays}d",
+                                text = "$statusText · ${formatHrsMins(member.todayMinutes)} today · ${member.streakDays}d",
                                 color = statusTint,
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.SemiBold,

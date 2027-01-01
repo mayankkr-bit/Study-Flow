@@ -5,36 +5,41 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Clean high-contrast Android 13+ Material You monochrome silhouette -->
-    <!-- Top crown + stem -->
+    <!-- Clean high-contrast Android 13+ Material You monochrome Owl Mascot silhouette -->
+    <!-- Graduation cap mortarboard & band -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M45,21.5h18a2.5,2.5 0 0,1 2.5,2.5v2a2.5,2.5 0 0,1 -2.5,2.5h-5.5v3.8a25,25 0 1,1 -7,0v-3.8h-5.5a2.5,2.5 0 0,1 -2.5,-2.5v-2a2.5,2.5 0 0,1 2.5,-2.5z M54,35.6a21.4,21.4 0 1,0 0,42.8a21.4,21.4 0 1,0 0,-42.8z" />
-
-    <!-- Right side pusher -->
+        android:pathData="M54,21.5L73.5,28.8L54,36.2L34.5,28.8Z" />
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M71.5,31.2l4.2,4.2a1.6,1.6 0 0,1 0,2.2l-2.1,2.1l-6.4,-6.4l2.1,-2.1a1.6,1.6 0 0,1 2.2,0z" />
-
-    <!-- Crisp progress arc -->
+        android:pathData="M43,32.5L65,32.5L66.5,38Q54,41 41.5,38Z" />
+    <!-- Tassel cord & drop -->
     <path
         android:fillColor="#00000000"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="3.6"
+        android:strokeWidth="1.8"
         android:strokeLineCap="round"
-        android:pathData="M54,39.5 A17.5,17.5 0 1,1 38.8,65.7" />
+        android:pathData="M68.5,30.6L69.6,37.8" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M69.6,37.4L71.8,42.8L67.4,42.8Z" />
 
-    <!-- Clock hands -->
+    <!-- Owl head outline with carved ear tufts & eye openings -->
     <path
         android:fillColor="#00000000"
         android:strokeColor="#FFFFFF"
         android:strokeWidth="3.2"
-        android:strokeLineCap="round"
-        android:pathData="M54,57 L45.5,50.5 M54,57 L64.5,46" />
+        android:strokeLineJoin="round"
+        android:pathData="M39,41Q29.5,36 28.5,30Q26.5,36.5 30.5,44Q27.5,52 27.5,55.5Q30.5,57 32,61.5Q37,72 46,76.8Q51,81 54,81.5Q57,81 62,76.8Q71,72 76,61.5Q77.5,57 80.5,55.5Q80.5,52 77.5,44Q81.5,36.5 79.5,30Q78.5,36 69,41" />
 
-    <!-- Center pivot -->
+    <!-- Crisp owl eyes -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M54,53.2a3.8,3.8 0 1,0 0,7.6a3.8,3.8 0 1,0 0,-7.6z" />
+        android:pathData="M43.2,48.2a5.8,5.8 0 1,0 0,11.6a5.8,5.8 0 1,0 0,-11.6z M64.8,48.2a5.8,5.8 0 1,0 0,11.6a5.8,5.8 0 1,0 0,-11.6z" />
+
+    <!-- Sculpted beak -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,55C57.8,55 58.2,60.2 54,64.8C49.8,60.2 50.2,55 54,55Z" />
 
 </vector>

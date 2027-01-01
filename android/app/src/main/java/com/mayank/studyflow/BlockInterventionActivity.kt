@@ -120,7 +120,7 @@ class BlockInterventionActivity : ComponentActivity() {
         val isDailyLimit = reason == REASON_DAILY_LIMIT
         val (blockedCountToday, minutesSavedToday) = BlockerStore.getTodayBlockStats(this)
 
-        var accentId = "crimson_rose_coral"
+        var accentId = "royal_violet"
         var langCode = "en"
         try {
             val sp = getSharedPreferences(StudyFlowStateStore.PREFS_NAME, Context.MODE_PRIVATE)

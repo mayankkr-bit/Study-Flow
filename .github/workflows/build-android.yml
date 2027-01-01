@@ -122,23 +122,10 @@ jobs:
             echo "::warning title=ADMOB_REWARDED_INTERSTITIAL_AD_UNIT_ID Invalid Format::ADMOB_REWARDED_INTERSTITIAL_AD_UNIT_ID must use '/' format (ca-app-pub-XXXX/YYYY)."
           fi
 
-      - name: Check AdMob release unit IDs
-        run: |
-          if [ -z "${ADMOB_BANNER_AD_UNIT_ID:-}" ]; then
-            echo "::warning title=ADMOB_BANNER_AD_UNIT_ID Missing::Release banner ads will stay hidden until GitHub Secret ADMOB_BANNER_AD_UNIT_ID (format ca-app-pub-XXXX/YYYY) is configured."
-          elif ! echo "$ADMOB_BANNER_AD_UNIT_ID" | grep -Eq '^ca-app-pub-[0-9]+/[0-9]+$'; then
-            echo "::warning title=ADMOB_BANNER_AD_UNIT_ID Invalid Format::ADMOB_BANNER_AD_UNIT_ID must be an ad unit ID with '/' (ca-app-pub-XXXX/YYYY), not an App ID with '~'."
-          fi
-          if [ -n "${ADMOB_INTERSTITIAL_AD_UNIT_ID:-}" ] && ! echo "$ADMOB_INTERSTITIAL_AD_UNIT_ID" | grep -Eq '^ca-app-pub-[0-9]+/[0-9]+$'; then
-            echo "::warning title=ADMOB_INTERSTITIAL_AD_UNIT_ID Invalid Format::ADMOB_INTERSTITIAL_AD_UNIT_ID must use '/' format (ca-app-pub-XXXX/YYYY)."
-          fi
-          if [ -n "${ADMOB_REWARDED_INTERSTITIAL_AD_UNIT_ID:-}" ] && ! echo "$ADMOB_REWARDED_INTERSTITIAL_AD_UNIT_ID" | grep -Eq '^ca-app-pub-[0-9]+/[0-9]+$'; then
-            echo "::warning title=ADMOB_REWARDED_INTERSTITIAL_AD_UNIT_ID Invalid Format::ADMOB_REWARDED_INTERSTITIAL_AD_UNIT_ID must use '/' format (ca-app-pub-XXXX/YYYY)."
-          fi
-
       - name: Build Debug APK
         working-directory: android
         run: |
+          echo "Note: StudyFlow-debug-apk is signed with GitHub Actions' auto-generated debug keystore (SHA-1 is not registered in google-services.json). Test Google Sign-In on the signed StudyFlow-release-apk or Play Store build."
           gradle --no-daemon :app:assembleDebug
           ls -lh app/build/outputs/apk/debug/app-debug.apk
 
@@ -179,9 +166,19 @@ jobs:
           export KEYSTORE_PATH="$(pwd)/app/release-keystore.p12"
           EXPECTED_SHA256="24:54:D0:AA:82:C5:94:66:87:44:6C:C9:FF:C7:2D:1D:34:C6:27:8A:EE:D4:30:B1:1D:73:7F:64:2E:B1:3C:CC"
           ACTUAL_SHA256=$(keytool -list -v -storetype PKCS12 -keystore "$KEYSTORE_PATH" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" 2>/dev/null | awk '/SHA256:/ {print $2; exit}')
+          ACTUAL_SHA1=$(keytool -list -v -storetype PKCS12 -keystore "$KEYSTORE_PATH" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" 2>/dev/null | awk '/SHA1:/ {print $2; exit}')
           echo "Detected keystore SHA-256: ${ACTUAL_SHA256:-unknown}"
+          echo "Detected keystore SHA-1: ${ACTUAL_SHA1:-unknown}"
           if [ -n "$ACTUAL_SHA256" ] && [ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]; then
             echo "::warning title=Keystore SHA-256 Mismatch::Expected $EXPECTED_SHA256 but found $ACTUAL_SHA256. Verify you uploaded the correct Play Store upload key."
+          fi
+          if [ -n "$ACTUAL_SHA1" ] && [ -f app/google-services.json ]; then
+            NORMALIZED_SHA1=$(printf '%s' "$ACTUAL_SHA1" | tr -d ':' | tr '[:upper:]' '[:lower:]')
+            if ! tr '[:upper:]' '[:lower:]' < app/google-services.json | grep -q "$NORMALIZED_SHA1"; then
+              echo "::warning title=Keystore SHA-1 Not in google-services.json::Google Sign-In will fail with code 10 on this signed APK until SHA-1 $ACTUAL_SHA1 is added to Firebase Console -> Project Settings -> Android app (com.mayank.studyflow) and android/app/google-services.json is updated."
+            else
+              echo "Release keystore SHA-1 is registered in app/google-services.json."
+            fi
           fi
           gradle --no-daemon :app:bundleRelease :app:assembleRelease
           ls -lh app/build/outputs/bundle/release/app-release.aab app/build/outputs/apk/release/app-release.apk

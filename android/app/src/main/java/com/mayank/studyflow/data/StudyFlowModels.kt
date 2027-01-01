@@ -391,10 +391,10 @@ data class DailyReminderState(
 
 @Immutable
 data class PersonalizationState(
-    val lookId: String = "look_crimson_pearl",
-    val paletteId: String = "pearl_white_crimson",
-    val accentId: String = "crimson_rose_coral",
-    val wallpaperId: String = "pearl_blush",
+    val lookId: String = "look_royal_owl_light",
+    val paletteId: String = "royal_owl_light",
+    val accentId: String = "royal_violet",
+    val wallpaperId: String = "royal_owl_light",
     val languageCode: String = "en",
     val hapticsEnabled: Boolean = true,
     val allLooksUnlocked: Boolean = false,

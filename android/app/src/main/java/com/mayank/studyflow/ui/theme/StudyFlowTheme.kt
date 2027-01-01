@@ -100,48 +100,48 @@ data class StudyFlowColors(
 }
 
 val MidnightAuroraDarkColors = StudyFlowColors(
-    bgPrimary = Color(0xFF050A14),
-    bgSecondary = Color(0xFF091426),
-    cardSurface = Color(0xCC111C30),
-    cardSurfaceElevated = Color(0xE6182640),
-    cardBorder = Color(0x28FFFFFF),
+    bgPrimary = Color(0xFF0D0A1F),
+    bgSecondary = Color(0xFF140F2D),
+    cardSurface = Color(0xCC161130),
+    cardSurfaceElevated = Color(0xE61E1842),
+    cardBorder = Color(0x288B5CF6),
     textPrimary = Color(0xFFF8FAFC),
     textSecondary = Color(0xFFCBD5E1),
-    accentStart = Color(0xFFE11D48),
-    accentMid = Color(0xFFFB7185),
-    accentEnd = Color(0xFFF59E0B),
+    accentStart = Color(0xFF8B5CF6),
+    accentMid = Color(0xFFA78BFA),
+    accentEnd = Color(0xFFC4B5FD),
     pillBg = Color(0x1CFFFFFF),
-    pillActiveBg = Color(0x2CE11D48),
+    pillActiveBg = Color(0x2C8B5CF6),
     danger = Color(0xFFFB7185),
     success = Color(0xFF34D399),
     warning = Color(0xFFFBBF24),
-    bannerBg = Color(0xFF070D19),
-    auroraA = Color(0xFF10B981),
-    auroraB = Color(0xFF8B5CF6),
-    auroraC = Color(0xFFE11D48),
+    bannerBg = Color(0xFF0A071A),
+    auroraA = Color(0xFF8B5CF6),
+    auroraB = Color(0xFFC4B5FD),
+    auroraC = Color(0xFFFBBF24),
     isDark = true
 )
 
 val CleanLightGlassColors = StudyFlowColors(
-    bgPrimary = Color(0xFFFFFFFF),
-    bgSecondary = Color(0xFFFFF5F7),
-    cardSurface = Color(0xE8FFFFFF),
-    cardSurfaceElevated = Color(0xF5FFFFFF),
-    cardBorder = Color(0xFFFFE4E6),
+    bgPrimary = Color(0xFFF8F7FF),
+    bgSecondary = Color(0xFFEDE9FE),
+    cardSurface = Color(0xEEFFFFFF),
+    cardSurfaceElevated = Color(0xF7FFFFFF),
+    cardBorder = Color(0xFFDDD6FE),
     textPrimary = Color(0xFF0F172A),
     textSecondary = Color(0xFF475569),
-    accentStart = Color(0xFFE11D48),
-    accentMid = Color(0xFFF43F5E),
-    accentEnd = Color(0xFFFB7185),
+    accentStart = Color(0xFF7C3AED),
+    accentMid = Color(0xFF8B5CF6),
+    accentEnd = Color(0xFFC4B5FD),
     pillBg = Color(0x120F172A),
-    pillActiveBg = Color(0x1AE11D48),
+    pillActiveBg = Color(0x1A7C3AED),
     danger = Color(0xFFE11D48),
     success = Color(0xFF059669),
-    warning = Color(0xFFD97706),
-    bannerBg = Color(0xFFF8FAFC),
-    auroraA = Color(0xFFF43F5E),
-    auroraB = Color(0xFFFB7185),
-    auroraC = Color(0xFFFDA4AF),
+    warning = Color(0xFFFBBF24),
+    bannerBg = Color(0xFFF5F3FF),
+    auroraA = Color(0xFF7C3AED),
+    auroraB = Color(0xFF8B5CF6),
+    auroraC = Color(0xFFC4B5FD),
     isDark = false
 )
 
@@ -270,8 +270,8 @@ private val StudyFlowTypography = Typography(
 @Composable
 fun StudyFlowTheme(
     isDarkTheme: Boolean,
-    paletteId: String = "pearl_white_crimson",
-    accentId: String = "crimson_rose_coral",
+    paletteId: String = PersonalizationCatalog.ROYAL_OWL_LIGHT_THEME_ID,
+    accentId: String = PersonalizationCatalog.ROYAL_OWL_ACCENT_ID,
     content: @Composable () -> Unit
 ) {
     val paletteSpec = remember(paletteId, isDarkTheme) {
@@ -294,20 +294,14 @@ fun StudyFlowTheme(
     val dynamicPrimary = contrastTextPrimaryFor(resolvedBgPrimary)
     val dynamicSecondary = contrastTextSecondaryFor(resolvedBgPrimary)
     val resolvedCardBorder = if (isDarkTheme) {
-        Color(accentSpec.startHex).copy(alpha = 0.18f).let { tint ->
-            Color(
-                red = (0.85f + tint.red * 0.15f).coerceIn(0f, 1f),
-                green = (0.88f + tint.green * 0.12f).coerceIn(0f, 1f),
-                blue = (0.94f + tint.blue * 0.06f).coerceIn(0f, 1f),
-                alpha = 0.18f
-            )
-        }
+        Color(accentSpec.startHex).copy(alpha = 0.16f)
     } else {
         when (paletteSpec.id) {
             "warm_paper" -> Color(0xFFE7DAC6)
             "cobalt_clean" -> Color(0xFFD6E4FA)
+            "pearl_white_crimson" -> Color(0xFFFCD9DF)
             PersonalizationCatalog.NEW_YEAR_2027_LIGHT_THEME_ID -> Color(0xFFD4E2F6)
-            else -> Color(0xFFFCD9DF)
+            else -> Color(0xFFDDD6FE)
         }
     }
     val target = baseTarget.copy(
@@ -400,7 +394,7 @@ fun StudyFlowTheme(
 @Composable
 fun AuroraBackdrop(
     modifier: Modifier = Modifier,
-    wallpaperId: String = "pearl_blush",
+    wallpaperId: String = PersonalizationCatalog.ROYAL_OWL_LIGHT_THEME_ID,
     animated: Boolean = true
 ) {
     val colors = StudyFlowTheme.colors

@@ -208,6 +208,33 @@ class StudyFlowFixesTest {
         val elite = AmbientCompanionsEngine.rankTitleForMinutes(600, "seed")
         assertTrue(starter.isNotBlank() && elite.isNotBlank())
         assertTrue(starter != elite)
+
+        // Verify all companion usernames obey the exact same regex as real users
+        val usernameRegex = Regex("^[a-z0-9_]{3,18}$")
+        assertTrue(companions.all { usernameRegex.matches(it.username) })
+
+        // Verify daily study time resets to 0 right at 12:00 AM local midnight (no warmup floor)
+        val ist = java.time.ZoneId.of("Asia/Kolkata")
+        val midnightIst = Instant.parse("2025-01-08T18:30:00Z").toEpochMilli() // 2025-01-09 00:00 IST
+        val justAfterMidnight = AmbientCompanionsEngine.companionsForRoom(
+            roomId = "GLOB",
+            utcNowMs = midnightIst,
+            isGlobalHall = true,
+            enabled = true,
+            zoneId = ist
+        )
+        assertTrue(justAfterMidnight.all { it.todayMinutes == 0 })
+        assertTrue(justAfterMidnight.all { usernameRegex.matches(it.username) })
+
+        val middayIst = Instant.parse("2025-01-09T06:30:00Z").toEpochMilli() // 2025-01-09 12:00 IST
+        val middayCompanions = AmbientCompanionsEngine.companionsForRoom(
+            roomId = "GLOB",
+            utcNowMs = middayIst,
+            isGlobalHall = true,
+            enabled = true,
+            zoneId = ist
+        )
+        assertTrue(middayCompanions.all { it.todayMinutes > 0 })
     }
 
     @Test

@@ -442,6 +442,290 @@ fun BuddyRobotAvatar(
             size = Size(orbR * 1.30f, h * 0.09f)
         )
 
+        // New mascot companion: Scholar Owl (lavender-and-white owl, dark purple graduation cap, gold tassel)
+        if (designId == PersonalizationCatalog.SCHOLAR_OWL_DESIGN_ID) {
+            val owlVioletAura = Color(0xFF8B5CF6)
+            val lavenderLight = Color(0xFFDCD3FF)
+            val lavender = Color(0xFFC4B5FD)
+            val lavenderDeep = Color(0xFF9F8CE8)
+            val eyeRing = Color(0xFF5B3F9E)
+            val irisDark = Color(0xFF1E1240)
+            val irisMid = Color(0xFF3D2468)
+            val capDark = Color(0xFF281854)
+            val capTop = Color(0xFF5A498F)
+            val capEdge = Color(0xFF3C2B70)
+            val gold = Color(0xFFFBBF24)
+            val goldDeep = Color(0xFFD97706)
+
+            // Signature Royal Violet ambient halo
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        owlVioletAura.copy(alpha = (if (mood == BuddyMood.HAPPY) 0.42f else 0.28f) * glowPulse),
+                        Color.Transparent
+                    ),
+                    center = Offset(cx, cy),
+                    radius = baseRadius * 1.48f
+                ),
+                radius = baseRadius * 1.48f,
+                center = Offset(cx, cy)
+            )
+
+            // Lavender head, fluffy ear tufts & tapered body
+            val owlHead = Path().apply {
+                moveTo(cx - orbR * 0.56f, cy - orbR * 0.42f)
+                quadraticTo(cx - orbR * 0.94f, cy - orbR * 0.66f, cx - orbR * 1.02f, cy - orbR * 0.90f)
+                quadraticTo(cx - orbR * 1.12f, cy - orbR * 0.58f, cx - orbR * 0.92f, cy - orbR * 0.26f)
+                quadraticTo(cx - orbR * 1.06f, cy + orbR * 0.08f, cx - orbR * 1.06f, cy + orbR * 0.22f)
+                quadraticTo(cx - orbR * 0.92f, cy + orbR * 0.28f, cx - orbR * 0.86f, cy + orbR * 0.44f)
+                quadraticTo(cx - orbR * 0.66f, cy + orbR * 0.82f, cx - orbR * 0.30f, cy + orbR * 0.98f)
+                quadraticTo(cx - orbR * 0.10f, cy + orbR * 1.12f, cx, cy + orbR * 1.14f)
+                quadraticTo(cx + orbR * 0.10f, cy + orbR * 1.12f, cx + orbR * 0.30f, cy + orbR * 0.98f)
+                quadraticTo(cx + orbR * 0.66f, cy + orbR * 0.82f, cx + orbR * 0.86f, cy + orbR * 0.44f)
+                quadraticTo(cx + orbR * 0.92f, cy + orbR * 0.28f, cx + orbR * 1.06f, cy + orbR * 0.22f)
+                quadraticTo(cx + orbR * 1.06f, cy + orbR * 0.08f, cx + orbR * 0.92f, cy - orbR * 0.26f)
+                quadraticTo(cx + orbR * 1.12f, cy - orbR * 0.58f, cx + orbR * 1.02f, cy - orbR * 0.90f)
+                quadraticTo(cx + orbR * 0.94f, cy - orbR * 0.66f, cx + orbR * 0.56f, cy - orbR * 0.42f)
+                quadraticTo(cx, cy - orbR * 0.58f, cx - orbR * 0.56f, cy - orbR * 0.42f)
+                close()
+            }
+            drawPath(
+                path = owlHead,
+                brush = Brush.verticalGradient(
+                    colors = listOf(lavenderLight, lavender, lavenderDeep),
+                    startY = cy - orbR * 0.90f,
+                    endY = cy + orbR * 1.14f
+                )
+            )
+            drawPath(
+                path = owlHead,
+                color = Color(0xFF7C3AED).copy(alpha = 0.28f),
+                style = Stroke(width = (w * 0.018f).coerceAtLeast(0.8f))
+            )
+
+            // Crisp white heart-shaped facial disc
+            val faceDisc = Path().apply {
+                moveTo(cx, cy - orbR * 0.14f)
+                cubicTo(cx - orbR * 0.26f, cy - orbR * 0.42f, cx - orbR * 0.86f, cy - orbR * 0.36f, cx - orbR * 0.82f, cy + orbR * 0.12f)
+                quadraticTo(cx - orbR * 0.78f, cy + orbR * 0.54f, cx - orbR * 0.32f, cy + orbR * 0.62f)
+                quadraticTo(cx, cy + orbR * 0.68f, cx, cy + orbR * 0.68f)
+                quadraticTo(cx, cy + orbR * 0.68f, cx + orbR * 0.32f, cy + orbR * 0.62f)
+                quadraticTo(cx + orbR * 0.78f, cy + orbR * 0.54f, cx + orbR * 0.82f, cy + orbR * 0.12f)
+                cubicTo(cx + orbR * 0.86f, cy - orbR * 0.36f, cx + orbR * 0.26f, cy - orbR * 0.42f, cx, cy - orbR * 0.14f)
+                close()
+            }
+            drawPath(path = faceDisc, color = Color.White)
+
+            // Layered white chest plumage
+            val chest = Path().apply {
+                moveTo(cx - orbR * 0.56f, cy + orbR * 0.58f)
+                quadraticTo(cx - orbR * 0.44f, cy + orbR * 0.88f, cx - orbR * 0.22f, cy + orbR * 0.96f)
+                quadraticTo(cx, cy + orbR * 1.13f, cx + orbR * 0.22f, cy + orbR * 0.96f)
+                quadraticTo(cx + orbR * 0.44f, cy + orbR * 0.88f, cx + orbR * 0.56f, cy + orbR * 0.58f)
+                quadraticTo(cx, cy + orbR * 0.76f, cx - orbR * 0.56f, cy + orbR * 0.58f)
+                close()
+            }
+            drawPath(
+                path = chest,
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color.White, Color(0xFFEDE9FE)),
+                    startY = cy + orbR * 0.58f,
+                    endY = cy + orbR * 1.13f
+                )
+            )
+
+            // Expressive Owl Eyes reacting to BuddyMood
+            val owlEyeY = cy + orbR * 0.08f
+            val owlEyeOx = orbR * 0.44f
+            val owlOuterR = orbR * 0.32f
+            val owlInnerR = orbR * 0.24f
+            val ringStrokeW = (w * 0.022f).coerceAtLeast(1f)
+
+            listOf(-1f, 1f).forEach { dir ->
+                val ex = cx + dir * owlEyeOx
+                drawCircle(
+                    color = eyeRing,
+                    radius = owlOuterR,
+                    center = Offset(ex, owlEyeY),
+                    style = Stroke(width = ringStrokeW)
+                )
+                when (mood) {
+                    BuddyMood.HAPPY -> {
+                        // Joyful curved ^ ^ eyes
+                        drawArc(
+                            color = irisDark,
+                            startAngle = 200f,
+                            sweepAngle = 140f,
+                            useCenter = false,
+                            topLeft = Offset(ex - owlInnerR * 0.92f, owlEyeY - owlInnerR * 0.35f),
+                            size = Size(owlInnerR * 1.84f, owlInnerR * 1.35f),
+                            style = Stroke(width = (w * 0.046f).coerceAtLeast(1.8f), cap = StrokeCap.Round)
+                        )
+                    }
+                    BuddyMood.SLEEPY -> {
+                        // Calm sleepy half-lids
+                        drawArc(
+                            color = irisDark.copy(alpha = 0.85f),
+                            startAngle = 15f,
+                            sweepAngle = 150f,
+                            useCenter = false,
+                            topLeft = Offset(ex - owlInnerR * 0.9f, owlEyeY - owlInnerR * 0.32f),
+                            size = Size(owlInnerR * 1.8f, owlInnerR * 1.1f),
+                            style = Stroke(width = (w * 0.042f).coerceAtLeast(1.6f), cap = StrokeCap.Round)
+                        )
+                    }
+                    BuddyMood.FOCUSED -> {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(irisMid, irisDark),
+                                center = Offset(ex, owlEyeY + owlInnerR * 0.14f),
+                                radius = owlInnerR
+                            ),
+                            radius = owlInnerR,
+                            center = Offset(ex, owlEyeY)
+                        )
+                        // Sharp violet focus glint
+                        drawCircle(
+                            color = Color.White,
+                            radius = owlInnerR * 0.30f,
+                            center = Offset(ex - owlInnerR * 0.26f, owlEyeY - owlInnerR * 0.28f)
+                        )
+                        drawCircle(
+                            color = Color(0xFFC4B5FD).copy(alpha = 0.80f),
+                            radius = owlInnerR * 0.16f,
+                            center = Offset(ex + owlInnerR * 0.30f, owlEyeY + owlInnerR * 0.30f)
+                        )
+                    }
+                    BuddyMood.IDLE -> {
+                        val hScale = (owlInnerR * blinkScaleY).coerceAtLeast(1.4f)
+                        drawOval(
+                            brush = Brush.radialGradient(
+                                colors = listOf(irisMid, irisDark),
+                                center = Offset(ex, owlEyeY + hScale * 0.16f),
+                                radius = owlInnerR
+                            ),
+                            topLeft = Offset(ex - owlInnerR, owlEyeY - hScale),
+                            size = Size(owlInnerR * 2f, hScale * 2f)
+                        )
+                        if (blinkScaleY > 0.42f) {
+                            drawCircle(
+                                color = Color.White,
+                                radius = owlInnerR * 0.30f,
+                                center = Offset(ex - owlInnerR * 0.28f, owlEyeY - hScale * 0.28f)
+                            )
+                            drawCircle(
+                                color = Color(0xFFFDE68A).copy(alpha = 0.72f),
+                                radius = owlInnerR * 0.13f,
+                                center = Offset(ex + owlInnerR * 0.32f, owlEyeY + hScale * 0.34f)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Sculpted golden beak
+            val beak = Path().apply {
+                moveTo(cx, cy + orbR * 0.11f)
+                cubicTo(cx + orbR * 0.16f, cy + orbR * 0.11f, cx + orbR * 0.16f, cy + orbR * 0.34f, cx, cy + orbR * 0.52f)
+                cubicTo(cx - orbR * 0.16f, cy + orbR * 0.34f, cx - orbR * 0.16f, cy + orbR * 0.11f, cx, cy + orbR * 0.11f)
+                close()
+            }
+            drawPath(
+                path = beak,
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color(0xFFFDE047), gold, goldDeep),
+                    startY = cy + orbR * 0.11f,
+                    endY = cy + orbR * 0.52f
+                )
+            )
+
+            // Dark purple graduation cap & diamond mortarboard
+            val capBand = Path().apply {
+                moveTo(cx - orbR * 0.44f, cy - orbR * 0.88f)
+                lineTo(cx + orbR * 0.44f, cy - orbR * 0.88f)
+                lineTo(cx + orbR * 0.50f, cy - orbR * 0.58f)
+                quadraticTo(cx, cy - orbR * 0.44f, cx - orbR * 0.50f, cy - orbR * 0.58f)
+                close()
+            }
+            drawPath(path = capBand, color = capDark)
+
+            val capBoard = Path().apply {
+                moveTo(cx, cy - orbR * 1.24f)
+                lineTo(cx + orbR * 0.78f, cy - orbR * 0.96f)
+                lineTo(cx, cy - orbR * 0.68f)
+                lineTo(cx - orbR * 0.78f, cy - orbR * 0.96f)
+                close()
+            }
+            drawPath(
+                path = capBoard,
+                brush = Brush.linearGradient(
+                    colors = listOf(capTop, capEdge, capDark),
+                    start = Offset(cx - orbR * 0.60f, cy - orbR * 1.22f),
+                    end = Offset(cx + orbR * 0.60f, cy - orbR * 0.68f)
+                )
+            )
+            drawPath(
+                path = capBoard,
+                color = Color(0xFFA78BFA).copy(alpha = 0.30f),
+                style = Stroke(width = (w * 0.012f).coerceAtLeast(0.6f))
+            )
+
+            // Tassel gold button, cord, and animated bouncing tassel on HAPPY/complete
+            val tasselBounce = if (mood == BuddyMood.HAPPY) kotlin.math.sin(ripplePhase * kotlin.math.PI.toFloat() * 2f) * orbR * 0.07f else 0f
+            drawCircle(
+                color = gold,
+                radius = (orbR * 0.075f).coerceAtLeast(1.4f),
+                center = Offset(cx, cy - orbR * 0.96f)
+            )
+            val cordPath = Path().apply {
+                moveTo(cx, cy - orbR * 0.96f)
+                lineTo(cx + orbR * 0.56f, cy - orbR * 0.90f)
+                quadraticTo(cx + orbR * 0.62f, cy - orbR * 0.88f, cx + orbR * 0.62f + tasselBounce * 0.6f, cy - orbR * 0.70f)
+                lineTo(cx + orbR * 0.62f + tasselBounce, cy - orbR * 0.58f)
+            }
+            drawPath(
+                path = cordPath,
+                color = gold,
+                style = Stroke(width = (w * 0.022f).coerceAtLeast(1f), cap = StrokeCap.Round)
+            )
+            val tx = cx + orbR * 0.62f + tasselBounce
+            val tasselDrop = Path().apply {
+                moveTo(tx, cy - orbR * 0.60f)
+                lineTo(tx + orbR * 0.085f, cy - orbR * 0.39f)
+                lineTo(tx - orbR * 0.085f, cy - orbR * 0.39f)
+                close()
+            }
+            drawPath(
+                path = tasselDrop,
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color(0xFFFDE047), gold, goldDeep),
+                    startY = cy - orbR * 0.60f,
+                    endY = cy - orbR * 0.39f
+                )
+            )
+
+            // Joyful Tassel Gold 4-point sparkle burst when session completes / HAPPY
+            if (mood == BuddyMood.HAPPY) {
+                val sparkScale = 0.75f + 0.40f * kotlin.math.abs(kotlin.math.sin(ripplePhase * kotlin.math.PI.toFloat() * 2f))
+                val sparks = listOf(
+                    Triple(cx - orbR * 0.98f, cy - orbR * 1.05f, orbR * 0.16f * sparkScale),
+                    Triple(cx + orbR * 1.02f, cy - orbR * 0.16f, orbR * 0.12f * sparkScale)
+                )
+                sparks.forEach { (sx, sy, sr) ->
+                    val star = Path().apply {
+                        moveTo(sx, sy - sr)
+                        quadraticTo(sx, sy, sx + sr, sy)
+                        quadraticTo(sx, sy, sx, sy + sr)
+                        quadraticTo(sx, sy, sx - sr, sy)
+                        quadraticTo(sx, sy, sx, sy - sr)
+                        close()
+                    }
+                    drawPath(path = star, color = gold)
+                }
+            }
+            return@Canvas
+        }
+
         // Design silhouette accents drawn around/over the chassis (independent of color skin)
         when (designId) {
             "academic_owl" -> {

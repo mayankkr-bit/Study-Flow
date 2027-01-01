@@ -8,6 +8,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
@@ -108,7 +109,7 @@ object WeeklyReportCardGenerator {
         }
         canvas.drawText("Lv ${report.level} · ${report.rankName}", xpBadgeRect.centerX(), 144f, xpLabelPaint)
         val xpSubPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#F59E0B")
+            color = Color.parseColor("#FBBF24")
             textSize = 20f
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
@@ -183,7 +184,7 @@ object WeeklyReportCardGenerator {
         val tileValues = listOf(
             Triple("${report.sessionsCount}", "SESSIONS", themeColors.accentStart),
             Triple("${report.activeDays}/7", "ACTIVE DAYS", Color.parseColor("#10B981")),
-            Triple("${report.streakDays}d", "STREAK", Color.parseColor("#F97316"))
+            Triple("${report.streakDays}d", "STREAK", Color.parseColor("#FBBF24"))
         )
         tileValues.forEachIndexed { idx, (value, label, accentCol) ->
             val left = 88f + idx * (tileW + tileGap)
@@ -196,8 +197,8 @@ object WeeklyReportCardGenerator {
                     cx = rect.centerX(),
                     cy = rect.top + 60f,
                     size = 44f,
-                    outerColor = Color.parseColor("#F97316"),
-                    innerColor = Color.parseColor("#FBBF24")
+                    outerColor = Color.parseColor("#F59E0B"),
+                    innerColor = Color.parseColor("#FEF08A")
                 )
             }
 
@@ -425,55 +426,120 @@ object WeeklyReportCardGenerator {
     }
 
     private fun drawStudyFlowLogo(canvas: Canvas, left: Float, top: Float, size: Float, accent: Int) {
-        val cx = left + size / 2f
-        val cy = top + size * 0.54f
-        val r = size * 0.35f
-        val stroke = (size * 0.068f).coerceAtLeast(3f)
-
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#0B0B0F") }
-        canvas.drawRoundRect(RectF(left, top, left + size, top + size), size * 0.24f, size * 0.24f, bgPaint)
-
-        val facePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#14151B") }
-        canvas.drawCircle(cx, cy, r, facePaint)
-        val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = stroke
-            color = Color.WHITE
-        }
-        canvas.drawCircle(cx, cy, r, ringPaint)
-
-        val arcInset = stroke * 0.9f
-        val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = stroke * 0.72f
-            color = accent
-        }
-        canvas.drawArc(RectF(cx - r + arcInset, cy - r + arcInset, cx + r - arcInset, cy + r - arcInset), -85f, 82f, false, arcPaint)
-
-        val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            strokeCap = Paint.Cap.ROUND
-            strokeWidth = stroke * 0.42f
-        }
-        for (i in 0 until 4) {
-            val angle = (i * 90.0 - 90.0) * (PI / 180.0)
-            canvas.drawLine(
-                cx + cos(angle).toFloat() * r * 0.66f,
-                cy + sin(angle).toFloat() * r * 0.66f,
-                cx + cos(angle).toFloat() * r * 0.84f,
-                cy + sin(angle).toFloat() * r * 0.84f,
-                tickPaint
+        val cx = left + size * 0.50f
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                left, top, left + size, top + size,
+                intArrayOf(Color.parseColor("#4C1D95"), Color.parseColor("#2E1270"), Color.parseColor("#1F0B4F")),
+                floatArrayOf(0f, 0.55f, 1f),
+                Shader.TileMode.CLAMP
             )
         }
+        canvas.drawRoundRect(RectF(left, top, left + size, top + size), size * 0.24f, size * 0.24f, bgPaint)
 
-        val handPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            strokeCap = Paint.Cap.ROUND
-            strokeWidth = stroke * 0.56f
+        // Subtle aura glow
+        drawRadialGlow(canvas, cx, top + size * 0.56f, size * 0.44f, withAlpha(accent, 90))
+
+        // Lavender owl head & ear tufts
+        val headPath = Path().apply {
+            moveTo(cx - size * 0.20f, top + size * 0.36f)
+            quadTo(cx - size * 0.34f, top + size * 0.29f, cx - size * 0.36f, top + size * 0.22f)
+            quadTo(cx - size * 0.39f, top + size * 0.31f, cx - size * 0.33f, top + size * 0.41f)
+            quadTo(cx - size * 0.37f, top + size * 0.55f, cx - size * 0.32f, top + size * 0.65f)
+            quadTo(cx - size * 0.22f, top + size * 0.80f, cx, top + size * 0.90f)
+            quadTo(cx + size * 0.22f, top + size * 0.80f, cx + size * 0.32f, top + size * 0.65f)
+            quadTo(cx + size * 0.37f, top + size * 0.55f, cx + size * 0.33f, top + size * 0.41f)
+            quadTo(cx + size * 0.39f, top + size * 0.31f, cx + size * 0.36f, top + size * 0.22f)
+            quadTo(cx + size * 0.34f, top + size * 0.29f, cx + size * 0.20f, top + size * 0.36f)
+            quadTo(cx, top + size * 0.31f, cx - size * 0.20f, top + size * 0.36f)
+            close()
         }
-        canvas.drawLine(cx, cy, cx + r * 0.42f, cy - r * 0.42f, handPaint)
-        handPaint.color = accent
-        handPaint.strokeWidth = stroke * 0.36f
-        canvas.drawLine(cx, cy, cx - r * 0.34f, cy + r * 0.44f, handPaint)
+        val headPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                cx, top + size * 0.22f, cx, top + size * 0.90f,
+                intArrayOf(Color.parseColor("#DCD3FF"), Color.parseColor("#C4B5FD"), Color.parseColor("#9F8CE8")),
+                null,
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawPath(headPath, headPaint)
+
+        // Crisp white heart facial disc
+        val facePath = Path().apply {
+            moveTo(cx, top + size * 0.47f)
+            cubicTo(cx - size * 0.09f, top + size * 0.37f, cx - size * 0.31f, top + size * 0.39f, cx - size * 0.30f, top + size * 0.56f)
+            quadTo(cx - size * 0.28f, top + size * 0.71f, cx, top + size * 0.75f)
+            quadTo(cx + size * 0.28f, top + size * 0.71f, cx + size * 0.30f, top + size * 0.56f)
+            cubicTo(cx + size * 0.31f, top + size * 0.39f, cx + size * 0.09f, top + size * 0.37f, cx, top + size * 0.47f)
+            close()
+        }
+        canvas.drawPath(facePath, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
+
+        // Eyes
+        val eyeY = top + size * 0.55f
+        val eyeOx = size * 0.155f
+        val eyeRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = (size * 0.022f).coerceAtLeast(1.8f)
+            color = Color.parseColor("#5B3F9E")
+        }
+        val eyeFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#1E1240") }
+        val glintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+        listOf(-1f, 1f).forEach { dir ->
+            val ex = cx + dir * eyeOx
+            canvas.drawCircle(ex, eyeY, size * 0.115f, eyeRingPaint)
+            canvas.drawCircle(ex, eyeY, size * 0.088f, eyeFillPaint)
+            canvas.drawCircle(ex - size * 0.025f, eyeY - size * 0.022f, size * 0.026f, glintPaint)
+        }
+
+        // Golden beak
+        val beakPath = Path().apply {
+            moveTo(cx, top + size * 0.555f)
+            cubicTo(cx + size * 0.055f, top + size * 0.555f, cx + size * 0.055f, top + size * 0.635f, cx, top + size * 0.695f)
+            cubicTo(cx - size * 0.055f, top + size * 0.635f, cx - size * 0.055f, top + size * 0.555f, cx, top + size * 0.555f)
+            close()
+        }
+        canvas.drawPath(beakPath, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FBBF24") })
+
+        // Graduation cap
+        val capBand = Path().apply {
+            moveTo(cx - size * 0.15f, top + size * 0.22f)
+            lineTo(cx + size * 0.15f, top + size * 0.22f)
+            lineTo(cx + size * 0.175f, top + size * 0.315f)
+            quadTo(cx, top + size * 0.355f, cx - size * 0.175f, top + size * 0.315f)
+            close()
+        }
+        canvas.drawPath(capBand, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#281854") })
+
+        val capBoard = Path().apply {
+            moveTo(cx, top + size * 0.085f)
+            lineTo(cx + size * 0.265f, top + size * 0.185f)
+            lineTo(cx, top + size * 0.285f)
+            lineTo(cx - size * 0.265f, top + size * 0.185f)
+            close()
+        }
+        canvas.drawPath(capBoard, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#4C3B82") })
+
+        // Gold cord & tassel
+        val goldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#FBBF24")
+            style = Paint.Style.STROKE
+            strokeWidth = (size * 0.022f).coerceAtLeast(1.8f)
+            strokeCap = Paint.Cap.ROUND
+        }
+        canvas.drawCircle(cx, top + size * 0.182f, size * 0.024f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FBBF24") })
+        val cord = Path().apply {
+            moveTo(cx, top + size * 0.182f)
+            lineTo(cx + size * 0.205f, top + size * 0.208f)
+            lineTo(cx + size * 0.21f, top + size * 0.305f)
+        }
+        canvas.drawPath(cord, goldPaint)
+        val tassel = Path().apply {
+            moveTo(cx + size * 0.21f, top + size * 0.295f)
+            lineTo(cx + size * 0.238f, top + size * 0.365f)
+            lineTo(cx + size * 0.182f, top + size * 0.365f)
+            close()
+        }
+        canvas.drawPath(tassel, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FBBF24") })
     }
 }

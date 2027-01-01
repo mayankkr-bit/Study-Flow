@@ -217,10 +217,10 @@ private fun ThemeAwareCanvasSplash() {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            // Stopwatch / Flow Orb mark with 0% -> 100% progress ring & halo pulse
+            // Owl Mascot mark with 0% -> 100% Royal Violet progress ring, golden sparkles & halo pulse
             Box(
                 modifier = Modifier
-                    .size(136.dp)
+                    .size(144.dp)
                     .graphicsLayer {
                         scaleX = logoScale.value
                         scaleY = logoScale.value
@@ -229,14 +229,15 @@ private fun ThemeAwareCanvasSplash() {
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val center = Offset(size.width / 2f, size.height / 2f)
-                    val baseRadius = size.minDimension * 0.40f
+                    val baseRadius = size.minDimension * 0.44f
                     val progress = ringProgress.value
                     val pulse = haloPulse.value
+                    val tasselGold = Color(0xFFFBBF24)
 
                     // Outer halo expansion once ring completes
                     if (pulse > 0.01f) {
                         drawCircle(
-                            color = accentA.copy(alpha = (1f - pulse) * (if (isLight) 0.28f else 0.42f)),
+                            color = accentA.copy(alpha = (1f - pulse) * (if (isLight) 0.28f else 0.44f)),
                             radius = baseRadius + pulse * 24.dp.toPx(),
                             center = center,
                             style = Stroke(width = (3.dp * (1f - pulse * 0.6f)).toPx())
@@ -247,18 +248,18 @@ private fun ThemeAwareCanvasSplash() {
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(
-                                accentA.copy(alpha = if (isLight) 0.12f else 0.20f),
+                                accentA.copy(alpha = if (isLight) 0.14f else 0.24f),
                                 Color.Transparent
                             ),
                             center = center,
-                            radius = baseRadius * 1.15f
+                            radius = baseRadius * 1.18f
                         ),
-                        radius = baseRadius * 1.15f,
+                        radius = baseRadius * 1.18f,
                         center = center
                     )
 
                     // Subtle track circle
-                    val strokePx = 6.dp.toPx()
+                    val strokePx = 5.5.dp.toPx()
                     drawCircle(
                         color = textColor.copy(alpha = if (isLight) 0.08f else 0.12f),
                         radius = baseRadius,
@@ -281,56 +282,49 @@ private fun ThemeAwareCanvasSplash() {
                             style = Stroke(width = strokePx, cap = StrokeCap.Round)
                         )
 
-                        // Glowing tip spark riding the ring
+                        // Glowing Tassel Gold tip spark riding the ring
                         val tipAngle = (-90.0 + 360.0 * progress) * PI / 180.0
                         val tipX = center.x + baseRadius * cos(tipAngle).toFloat()
                         val tipY = center.y + baseRadius * sin(tipAngle).toFloat()
                         drawCircle(
-                            color = accentB.copy(alpha = 0.42f),
+                            color = tasselGold.copy(alpha = 0.46f),
                             radius = 9.dp.toPx(),
                             center = Offset(tipX, tipY)
                         )
                         drawCircle(
-                            color = Color.White,
+                            color = Color(0xFFFEF08A),
                             radius = 3.5.dp.toPx(),
                             center = Offset(tipX, tipY)
                         )
                     }
 
-                    // Minimalist stopwatch crown tick at top
-                    drawLine(
-                        color = accentA.copy(alpha = 0.7f * progress.coerceAtLeast(0.3f)),
-                        start = Offset(center.x - 8.dp.toPx(), center.y - baseRadius - 10.dp.toPx()),
-                        end = Offset(center.x + 8.dp.toPx(), center.y - baseRadius - 10.dp.toPx()),
-                        strokeWidth = 3.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
-
-                    // Stylized geometric "S / Flow Wave" inner vector emblem
-                    val waveScale = size.minDimension * 0.16f
-                    val path = Path().apply {
-                        moveTo(center.x + waveScale * 0.55f, center.y - waveScale * 0.85f)
-                        cubicTo(
-                            center.x - waveScale * 0.95f, center.y - waveScale * 0.85f,
-                            center.x - waveScale * 0.95f, center.y - waveScale * 0.05f,
-                            center.x, center.y
+                    // Subtle drifting Tassel Gold 4-point sparkles
+                    val sparkleAlpha = (progress * 0.85f).coerceIn(0f, 0.85f)
+                    if (sparkleAlpha > 0.05f) {
+                        val sparkPoints = listOf(
+                            Triple(center.x + baseRadius * 0.96f, center.y - baseRadius * 0.72f, 6.5.dp.toPx()),
+                            Triple(center.x - baseRadius * 0.98f, center.y + baseRadius * 0.62f, 5.dp.toPx()),
+                            Triple(center.x - baseRadius * 0.78f, center.y - baseRadius * 0.88f, 4.dp.toPx())
                         )
-                        cubicTo(
-                            center.x + waveScale * 0.95f, center.y + waveScale * 0.05f,
-                            center.x + waveScale * 0.95f, center.y + waveScale * 0.85f,
-                            center.x - waveScale * 0.55f, center.y + waveScale * 0.85f
-                        )
+                        sparkPoints.forEach { (sx, sy, sr) ->
+                            val starPath = Path().apply {
+                                moveTo(sx, sy - sr)
+                                quadraticTo(sx, sy, sx + sr, sy)
+                                quadraticTo(sx, sy, sx, sy + sr)
+                                quadraticTo(sx, sy, sx - sr, sy)
+                                quadraticTo(sx, sy, sx, sy - sr)
+                                close()
+                            }
+                            drawPath(
+                                path = starPath,
+                                color = tasselGold.copy(alpha = sparkleAlpha)
+                            )
+                        }
                     }
-                    drawPath(
-                        path = path,
-                        brush = Brush.linearGradient(
-                            colors = listOf(accentA, accentB, accentC),
-                            start = Offset(center.x - waveScale, center.y - waveScale),
-                            end = Offset(center.x + waveScale, center.y + waveScale)
-                        ),
-                        style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round)
-                    )
                 }
+
+                // Centered Owl Mascot logo inside the animated launch ring
+                StudyFlowLogo(size = 82.dp)
             }
 
             Spacer(modifier = Modifier.height(26.dp))

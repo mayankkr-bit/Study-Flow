@@ -284,10 +284,10 @@ class StudyFlowStateStore(context: Context) {
             dailyXpCap = XpCalculator.dailyXpCapForGoal(fallbackGoalMins),
             planner = PlannerUiState(dailyHoursLimit = fallbackHours),
             personalization = PersonalizationState(
-                lookId = fallbackLook ?: if (fallbackDark) "look_obsidian_pro" else "look_crimson_pearl",
-                paletteId = fallbackPalette ?: if (fallbackDark) "obsidian_pro" else "pearl_white_crimson",
-                accentId = fallbackAccent ?: "crimson_rose_coral",
-                wallpaperId = fallbackWallpaper ?: if (fallbackDark) "obsidian_pro" else "pearl_blush",
+                lookId = fallbackLook ?: if (fallbackDark) PersonalizationCatalog.ROYAL_OWL_DARK_LOOK_ID else PersonalizationCatalog.ROYAL_OWL_LIGHT_LOOK_ID,
+                paletteId = fallbackPalette ?: if (fallbackDark) PersonalizationCatalog.ROYAL_OWL_DARK_THEME_ID else PersonalizationCatalog.ROYAL_OWL_LIGHT_THEME_ID,
+                accentId = fallbackAccent ?: PersonalizationCatalog.ROYAL_OWL_ACCENT_ID,
+                wallpaperId = fallbackWallpaper ?: if (fallbackDark) PersonalizationCatalog.ROYAL_OWL_DARK_THEME_ID else PersonalizationCatalog.ROYAL_OWL_LIGHT_THEME_ID,
                 languageCode = fallbackLang,
                 hasSelectedLanguage = fallbackHasLang
             )
@@ -410,12 +410,12 @@ class StudyFlowStateStore(context: Context) {
         val safePaletteId = if (resolvedPalette.isDark == effectiveIsDark) {
             resolvedPalette.id
         } else if (effectiveIsDark) {
-            "obsidian_pro"
+            PersonalizationCatalog.ROYAL_OWL_DARK_THEME_ID
         } else {
-            "pearl_white_crimson"
+            PersonalizationCatalog.ROYAL_OWL_LIGHT_THEME_ID
         }
         val safeWallpaperId = if (resolvedWallpaper.isLight == effectiveIsDark) {
-            if (effectiveIsDark) "obsidian_pro" else "pearl_blush"
+            if (effectiveIsDark) PersonalizationCatalog.ROYAL_OWL_DARK_THEME_ID else PersonalizationCatalog.ROYAL_OWL_LIGHT_THEME_ID
         } else {
             resolvedWallpaper.id
         }
@@ -524,14 +524,14 @@ class StudyFlowStateStore(context: Context) {
     }
 
     private fun readPersonalization(root: JSONObject, fallbackDark: Boolean): PersonalizationState {
-        val defaultPalette = if (fallbackDark) "obsidian_pro" else "pearl_white_crimson"
-        val defaultLook = if (fallbackDark) "look_obsidian_pro" else "look_crimson_pearl"
-        val defaultWallpaper = if (fallbackDark) "obsidian_pro" else "pearl_blush"
+        val defaultPalette = if (fallbackDark) PersonalizationCatalog.ROYAL_OWL_DARK_THEME_ID else PersonalizationCatalog.ROYAL_OWL_LIGHT_THEME_ID
+        val defaultLook = if (fallbackDark) PersonalizationCatalog.ROYAL_OWL_DARK_LOOK_ID else PersonalizationCatalog.ROYAL_OWL_LIGHT_LOOK_ID
+        val defaultWallpaper = if (fallbackDark) PersonalizationCatalog.ROYAL_OWL_DARK_THEME_ID else PersonalizationCatalog.ROYAL_OWL_LIGHT_THEME_ID
         val pObj = root.optJSONObject("personalization") ?: JSONObject()
-        val lookId = pObj.optString("lookId", defaultLook).ifBlank { defaultLook }
-        val paletteId = pObj.optString("paletteId", defaultPalette).ifBlank { defaultPalette }
-        val accentId = pObj.optString("accentId", "crimson_rose_coral").ifBlank { "crimson_rose_coral" }
-        val wallpaperId = pObj.optString("wallpaperId", defaultWallpaper).ifBlank { defaultWallpaper }
+        val rawLookId = pObj.optString("lookId", defaultLook).ifBlank { defaultLook }
+        val rawPaletteId = pObj.optString("paletteId", defaultPalette).ifBlank { defaultPalette }
+        val rawAccentId = pObj.optString("accentId", PersonalizationCatalog.ROYAL_OWL_ACCENT_ID).ifBlank { PersonalizationCatalog.ROYAL_OWL_ACCENT_ID }
+        val rawWallpaperId = pObj.optString("wallpaperId", defaultWallpaper).ifBlank { defaultWallpaper }
         val flagLangCode = getSavedLanguageCodeFlag()
         val rawLangCode = pObj.optString("languageCode", "").trim()
         val languageCode = when {
@@ -601,6 +601,19 @@ class StudyFlowStateStore(context: Context) {
         val buddyDesignId = if (allLooksUnlocked || unlockedBuddyDesigns.contains(rawBuddyDesign)) rawBuddyDesign else "classic_bot"
         val claimedQuestIds = readStringSet(pObj, "claimedQuestIds")
         val claimedBadgeIds = readStringSet(pObj, "claimedBadgeIds")
+        // Seamlessly migrate existing users on the old un-purchased Crimson default to the new Royal Violet Owl theme
+        val lookId = if (rawLookId == "look_crimson_pearl" && !allLooksUnlocked && !unlockedLooks.contains("look_crimson_pearl")) {
+            defaultLook
+        } else rawLookId
+        val paletteId = if (rawPaletteId == "pearl_white_crimson" && !allLooksUnlocked && !unlockedPalettes.contains("pearl_white_crimson")) {
+            defaultPalette
+        } else rawPaletteId
+        val accentId = if (rawAccentId == "crimson_rose_coral" && !allLooksUnlocked && !unlockedAccents.contains("crimson_rose_coral")) {
+            PersonalizationCatalog.ROYAL_OWL_ACCENT_ID
+        } else rawAccentId
+        val wallpaperId = if (rawWallpaperId == "pearl_blush" && !allLooksUnlocked && !unlockedWallpapers.contains("pearl_blush")) {
+            defaultWallpaper
+        } else rawWallpaperId
         return PersonalizationState(
             lookId = lookId,
             paletteId = paletteId,
@@ -950,9 +963,9 @@ class StudyFlowStateStore(context: Context) {
             if (currentPalette.isDark == nextDark) {
                 currentPalette.id
             } else if (nextDark) {
-                "obsidian_pro"
+                PersonalizationCatalog.ROYAL_OWL_DARK_THEME_ID
             } else {
-                "pearl_white_crimson"
+                PersonalizationCatalog.ROYAL_OWL_LIGHT_THEME_ID
             }
         }
         val nextWallpaperId = if (isNyTheme) {
@@ -961,8 +974,8 @@ class StudyFlowStateStore(context: Context) {
         } else {
             val currentWallpaper = PersonalizationCatalog.wallpaperById(p.wallpaperId)
             when {
-                nextDark && currentWallpaper.isLight -> "obsidian_pro"
-                !nextDark && !currentWallpaper.isLight -> "pearl_blush"
+                nextDark && currentWallpaper.isLight -> PersonalizationCatalog.ROYAL_OWL_DARK_THEME_ID
+                !nextDark && !currentWallpaper.isLight -> PersonalizationCatalog.ROYAL_OWL_LIGHT_THEME_ID
                 else -> p.wallpaperId
             }
         }
@@ -4476,7 +4489,7 @@ class StudyFlowStateStore(context: Context) {
         val themeNowMs = System.currentTimeMillis()
         val resolvedWallpaper = PersonalizationCatalog.wallpaperById(look.wallpaperId)
         val safeWallpaperId = if (resolvedWallpaper.isLight == palette.isDark) {
-            if (palette.isDark) "obsidian_pro" else "pearl_blush"
+            if (palette.isDark) PersonalizationCatalog.ROYAL_OWL_DARK_THEME_ID else PersonalizationCatalog.ROYAL_OWL_LIGHT_THEME_ID
         } else {
             resolvedWallpaper.id
         }
@@ -4514,8 +4527,8 @@ class StudyFlowStateStore(context: Context) {
         val currentP = _uiState.value.personalization
         val currentWallpaper = PersonalizationCatalog.wallpaperById(currentP.wallpaperId)
         val nextWallpaperId = when {
-            palette.isDark && currentWallpaper.isLight -> "obsidian_pro"
-            !palette.isDark && !currentWallpaper.isLight -> "pearl_blush"
+            palette.isDark && currentWallpaper.isLight -> PersonalizationCatalog.ROYAL_OWL_DARK_THEME_ID
+            !palette.isDark && !currentWallpaper.isLight -> PersonalizationCatalog.ROYAL_OWL_LIGHT_THEME_ID
             else -> currentP.wallpaperId
         }
         val themeNowMs = System.currentTimeMillis()
@@ -4580,9 +4593,9 @@ class StudyFlowStateStore(context: Context) {
         val nextPaletteId = if (currentPalette.isDark == nextDark) {
             currentPalette.id
         } else if (nextDark) {
-            "obsidian_pro"
+            PersonalizationCatalog.ROYAL_OWL_DARK_THEME_ID
         } else {
-            "pearl_white_crimson"
+            PersonalizationCatalog.ROYAL_OWL_LIGHT_THEME_ID
         }
         val themeNowMs = System.currentTimeMillis()
         persistThemeFlags(
@@ -5237,10 +5250,10 @@ class StudyFlowStateStore(context: Context) {
             runCatching { NotificationHelper.syncReminders(appContext, "[]") }
 
             val cleanPersonalization = PersonalizationState(
-                lookId = "look_crimson_pearl",
-                paletteId = "pearl_white_crimson",
-                accentId = "crimson_rose_coral",
-                wallpaperId = "pearl_blush",
+                lookId = PersonalizationCatalog.ROYAL_OWL_LIGHT_LOOK_ID,
+                paletteId = PersonalizationCatalog.ROYAL_OWL_LIGHT_THEME_ID,
+                accentId = PersonalizationCatalog.ROYAL_OWL_ACCENT_ID,
+                wallpaperId = PersonalizationCatalog.ROYAL_OWL_LIGHT_THEME_ID,
                 languageCode = prevLang,
                 hapticsEnabled = true,
                 allLooksUnlocked = false,
@@ -5697,16 +5710,16 @@ class StudyFlowStateStore(context: Context) {
                     pObj.put("wallpaperId", curP.wallpaperId)
                     mergedRoot.put("personalization", pObj)
                 } else if (remoteHasTheme) {
-                    val rPaletteId = pObj.optString("paletteId", "pearl_white_crimson").ifBlank { "pearl_white_crimson" }
-                    val rAccentId = pObj.optString("accentId", "crimson_rose_coral").ifBlank { "crimson_rose_coral" }
-                    val rWallpaperId = pObj.optString("wallpaperId", "pearl_blush").ifBlank { "pearl_blush" }
+                    val rPaletteId = pObj.optString("paletteId", PersonalizationCatalog.ROYAL_OWL_LIGHT_THEME_ID).ifBlank { PersonalizationCatalog.ROYAL_OWL_LIGHT_THEME_ID }
+                    val rAccentId = pObj.optString("accentId", PersonalizationCatalog.ROYAL_OWL_ACCENT_ID).ifBlank { PersonalizationCatalog.ROYAL_OWL_ACCENT_ID }
+                    val rWallpaperId = pObj.optString("wallpaperId", PersonalizationCatalog.ROYAL_OWL_LIGHT_THEME_ID).ifBlank { PersonalizationCatalog.ROYAL_OWL_LIGHT_THEME_ID }
                     val rIsDark = if (mergedRoot.has("theme") && mergedRoot.optString("theme", "").isNotBlank()) {
                         mergedRoot.optString("theme", "light").lowercase(Locale.ROOT) == "dark"
                     } else {
                         PersonalizationCatalog.paletteById(rPaletteId).isDark
                     }
-                    val rLookId = pObj.optString("lookId", if (rIsDark) "look_obsidian_pro" else "look_crimson_pearl")
-                        .ifBlank { if (rIsDark) "look_obsidian_pro" else "look_crimson_pearl" }
+                    val rLookId = pObj.optString("lookId", if (rIsDark) PersonalizationCatalog.ROYAL_OWL_DARK_LOOK_ID else PersonalizationCatalog.ROYAL_OWL_LIGHT_LOOK_ID)
+                        .ifBlank { if (rIsDark) PersonalizationCatalog.ROYAL_OWL_DARK_LOOK_ID else PersonalizationCatalog.ROYAL_OWL_LIGHT_LOOK_ID }
                     mergedRoot.put("theme", if (rIsDark) "dark" else "light")
                     persistThemeFlags(
                         isDark = rIsDark,

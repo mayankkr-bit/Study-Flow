@@ -245,10 +245,10 @@ object StudyFlowWidgetUpdater {
                     sizePx / 2f,
                     sizePx / 2f,
                     intArrayOf(
-                        Color.parseColor("#F43F5E"),
-                        Color.parseColor("#FB7185"),
-                        Color.parseColor("#F59E0B"),
-                        Color.parseColor("#F43F5E")
+                        Color.parseColor("#8B5CF6"),
+                        Color.parseColor("#C4B5FD"),
+                        Color.parseColor("#FBBF24"),
+                        Color.parseColor("#8B5CF6")
                     ),
                     null
                 )

@@ -2,8 +2,10 @@ package com.mayank.studyflow.data
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.Build
 import androidx.compose.runtime.Immutable
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
@@ -41,6 +43,7 @@ import com.google.firebase.firestore.PersistentCacheSettings
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
+import java.security.MessageDigest
 import java.util.Locale
 import java.util.Random
 import kotlinx.coroutines.CancellationException
@@ -434,6 +437,7 @@ class FirebaseSyncManager(context: Context) {
         val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
             .requestIdToken(webClientId)
             .requestEmail()
+            .requestProfile()
             .build()
         val client = GoogleSignIn.getClient(activityContext, gso)
         return client.signInIntent
@@ -480,6 +484,44 @@ class FirebaseSyncManager(context: Context) {
         }
     }
 
+    @Suppress("DEPRECATION")
+    private fun getSigningSha1Fingerprint(): String? {
+        return try {
+            val packageInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                appContext.packageManager.getPackageInfo(
+                    appContext.packageName,
+                    PackageManager.GET_SIGNING_CERTIFICATES
+                )
+            } else {
+                appContext.packageManager.getPackageInfo(
+                    appContext.packageName,
+                    PackageManager.GET_SIGNATURES
+                )
+            }
+            val certBytes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val info = packageInfo.signingInfo
+                if (info == null) {
+                    null
+                } else if (info.hasMultipleSigners()) {
+                    info.apkContentsSigners.firstOrNull()?.toByteArray()
+                } else {
+                    info.signingCertificateHistory.firstOrNull()?.toByteArray()
+                }
+            } else {
+                packageInfo.signatures?.firstOrNull()?.toByteArray()
+            } ?: return null
+            val digest = MessageDigest.getInstance("SHA-1").digest(certBytes)
+            digest.joinToString(":") { "%02X".format(Locale.ROOT, it) }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun withSha1Hint(message: String): String {
+        val sha1 = getSigningSha1Fingerprint()
+        return if (!sha1.isNullOrBlank()) "$message (APK SHA-1: $sha1)" else message
+    }
+
     fun formatGoogleSignInError(error: Throwable): String {
         if (error is ApiException) {
             val code = error.statusCode
@@ -491,7 +533,8 @@ class FirebaseSyncManager(context: Context) {
                 12502 -> "Sign-in already in progress. Please wait."
                 else -> error.localizedMessage?.takeIf { it.isNotBlank() } ?: "Unexpected Google error."
             }
-            return "Google Sign-In failed (code $code): $detail"
+            val base = "Google Sign-In failed (code $code): $detail"
+            return if (code == 10 || code == 12500) withSha1Hint(base) else base
         }
         val raw = error.localizedMessage.orEmpty()
         val lower = raw.lowercase(Locale.ROOT)
@@ -501,7 +544,7 @@ class FirebaseSyncManager(context: Context) {
             error is GetCredentialUnsupportedException -> "Credential Manager is unavailable on this device. Switching to legacy Google Sign-In."
             error is GoogleIdTokenParsingException -> "Could not read Google account token. Please try again."
             lower.contains("developer_error") || lower.contains("10:") || lower.contains("sha-1") || lower.contains("sha1") || lower.contains("reauth") ->
-                "Google Sign-In failed (code 10): Configuration mismatch (SHA-1). Please update the app or try Email Sign-In."
+                withSha1Hint("Google Sign-In failed (code 10): Configuration mismatch (SHA-1). Please update the app or try Email Sign-In.")
             lower.contains("network") || lower.contains("unreachable") || lower.contains("timeout") || lower.contains("unable to resolve") ->
                 "Google Sign-In failed: No internet connection. Check your network and try again."
             error is FirebaseAuthException ->
@@ -595,14 +638,21 @@ class FirebaseSyncManager(context: Context) {
                 )
             } catch (cancel: GetCredentialCancellationException) {
                 throw cancel
-            } catch (_: GetCredentialException) {
-                val fallbackRequest = GetCredentialRequest.Builder()
-                    .addCredentialOption(googleIdOption)
-                    .build()
-                credentialManager.getCredential(
-                    request = fallbackRequest,
-                    context = activityContext
-                )
+            } catch (primaryErr: GetCredentialException) {
+                try {
+                    val fallbackRequest = GetCredentialRequest.Builder()
+                        .addCredentialOption(googleIdOption)
+                        .build()
+                    credentialManager.getCredential(
+                        request = fallbackRequest,
+                        context = activityContext
+                    )
+                } catch (_: GetCredentialException) {
+                    throw LegacyGoogleSignInRequiredException(
+                        formatGoogleSignInError(primaryErr),
+                        primaryErr
+                    )
+                }
             }
 
             val credential = response.credential
@@ -797,6 +847,13 @@ class FirebaseSyncManager(context: Context) {
         try {
             CredentialManager.create(appContext).clearCredentialState(ClearCredentialStateRequest())
         } catch (_: Throwable) {
+        }
+        @Suppress("DEPRECATION")
+        runCatching {
+            val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+                .requestEmail()
+                .build()
+            GoogleSignIn.getClient(appContext, gso).signOut()
         }
         try {
             prefs.edit().clear().commit()

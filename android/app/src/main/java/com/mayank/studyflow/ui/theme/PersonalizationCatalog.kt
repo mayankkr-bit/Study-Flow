@@ -159,15 +159,28 @@ object PersonalizationCatalog {
     const val NEW_YEAR_2027_REQUIRED_STREAK = 3
     const val NEW_YEAR_2027_REQUIRED_TASKS = 5
 
-    // 6 Cohesive High-Contrast Flagship Surface Palettes (3 Light + 3 Dark) + Limited Edition Midnight Frost 2027
+    const val ROYAL_OWL_LIGHT_THEME_ID = "royal_owl_light"
+    const val ROYAL_OWL_DARK_THEME_ID = "royal_owl_dark"
+    const val ROYAL_OWL_ACCENT_ID = "royal_violet"
+    const val ROYAL_OWL_LIGHT_LOOK_ID = "look_royal_owl_light"
+    const val ROYAL_OWL_DARK_LOOK_ID = "look_royal_owl_dark"
+    const val SCHOLAR_OWL_DESIGN_ID = "scholar_owl"
+    // Toggle to false to make Scholar Owl free/default for all users
+    const val SCHOLAR_OWL_IS_PREMIUM = true
+    const val SCHOLAR_OWL_COST_XP = 650
+
+    // Flagship Surface Palettes (Royal Violet Owl = default unlocked; Crimson Editorial moved to 950 XP locked slot)
     // Rebalanced XP economy: Medium 450 XP -> Hard 800-1,500 XP
     val PALETTES: List<SurfacePaletteSpec> = listOf(
         // Light Flagship Themes
-        SurfacePaletteSpec("pearl_white_crimson", "Crimson Editorial", false, 0xFFFFFFFFL, 0xFFFFF5F7L, 0xF0FFFFFFL, 0xFFFFFFFFL, 0xFFF8FAFCL, 0),
+        SurfacePaletteSpec(ROYAL_OWL_LIGHT_THEME_ID, "Royal Violet Owl", false, 0xFFF8F7FFL, 0xFFEDE9FEL, 0xEEFFFFFFL, 0xF7FFFFFFL, 0xFFF5F3FFL, 0),
         SurfacePaletteSpec("warm_paper", "Warm Paper", false, 0xFFFBF7F0L, 0xFFF3ECE0L, 0xF2FFFDF9L, 0xFFFFFEFAL, 0xFFF5EFE5L, 450),
         SurfacePaletteSpec("cobalt_clean", "Cobalt Clean", false, 0xFFF4F8FFL, 0xFFE6EEFBL, 0xF0FFFFFFL, 0xFFFFFFFFL, 0xFFEDF3FCL, 800),
+        SurfacePaletteSpec("pearl_white_crimson", "Crimson Editorial", false, 0xFFFFFFFFL, 0xFFFFF5F7L, 0xF0FFFFFFL, 0xFFFFFFFFL, 0xFFF8FAFCL, 950),
         // Dark Flagship Themes
+        SurfacePaletteSpec(ROYAL_OWL_DARK_THEME_ID, "Royal Violet Dark", true, 0xFF0D0A1FL, 0xFF140F2DL, 0xCC161130L, 0xE61E1842L, 0xFF0A071AL, 0),
         SurfacePaletteSpec("obsidian_pro", "Obsidian Pro", true, 0xFF0A0A0CL, 0xFF141114L, 0xDF16161AL, 0xEE1F1F26L, 0xFF0C0C0FL, 0),
+        SurfacePaletteSpec("crimson_editorial_dark", "Crimson Dark", true, 0xFF050A14L, 0xFF091426L, 0xCC111C30L, 0xE6182640L, 0xFF070D19L, 950),
         SurfacePaletteSpec("aurora_slate", "Aurora Slate", true, 0xFF0B1220L, 0xFF101D33L, 0xDC142238L, 0xEC1B2C47L, 0xFF0D1626L, 950),
         SurfacePaletteSpec("midnight_forest", "Midnight Forest", true, 0xFF071310L, 0xFF0E231DL, 0xDC112922L, 0xEC17362DL, 0xFF091814L, 1250),
         // Limited Edition New Year 2027: Dark (Midnight Frost) + Light (Frost Gold)
@@ -175,22 +188,26 @@ object PersonalizationCatalog {
         SurfacePaletteSpec(NEW_YEAR_2027_LIGHT_THEME_ID, "Frost Gold Light 2027", false, 0xFFF4F8FFL, 0xFFE9F1FCL, 0xF2FFFFFFL, 0xFFFFFFFFL, 0xFFECF3FDL, NEW_YEAR_2027_COST_XP)
     )
 
-    // Curated High-Contrast Multi-Stop Gradient Accents matching the flagship themes
+    // Curated High-Contrast Multi-Stop Gradient Accents (Royal Violet unlocked default; Crimson Editorial locked 950 XP)
     val ACCENTS: List<AccentSwatchSpec> = listOf(
-        AccentSwatchSpec("crimson_rose_coral", "Crimson Editorial", 0xFFE11D48L, 0xFFF43F5EL, 0xFFFB7185L, 0),
+        AccentSwatchSpec(ROYAL_OWL_ACCENT_ID, "Royal Violet", 0xFF7C3AEDL, 0xFF8B5CF6L, 0xFFC4B5FDL, 0),
         AccentSwatchSpec("warm_terracotta", "Warm Sepia", 0xFFB45309L, 0xFFD97706L, 0xFFEA580CL, 0),
         AccentSwatchSpec("arctic_cobalt", "Cobalt Clean", 0xFF1D4ED8L, 0xFF2563EBL, 0xFF38BDF8L, 450),
         AccentSwatchSpec("biolum_teal", "Aurora Teal", 0xFF0D9488L, 0xFF06B6D4L, 0xFF6366F1L, 650),
         AccentSwatchSpec("emerald_jade", "Muted Emerald", 0xFF047857L, 0xFF10B981L, 0xFF34D399L, 800),
-        AccentSwatchSpec("royal_violet", "Deep Indigo", 0xFF5B21B6L, 0xFF7C3AEDL, 0xFFA78BFAL, 950),
+        AccentSwatchSpec("crimson_rose_coral", "Crimson Editorial", 0xFFE11D48L, 0xFFF43F5EL, 0xFFFB7185L, 950),
         AccentSwatchSpec(NEW_YEAR_2027_ACCENT_ID, "Frost Gold", 0xFFD97706L, 0xFFF59E0BL, 0xFFFDE68AL, 850)
     )
 
     // Flagship + Tiered Nature Wallpapers (pure Compose Canvas, zero PNG bloat)
     val WALLPAPERS: List<WallpaperSpec> = listOf(
-        // Free starters
-        WallpaperSpec("pearl_blush", "Crimson Editorial", WallpaperMotif.FROST_LIGHT, 0xFFFFFFFFL, 0xFFFFF5F7L, 0xFFF8FAFCL, 0xFFE11D48L, 0xFFFB7185L, true, true, 0),
-        WallpaperSpec("obsidian_pro", "Obsidian Pro", WallpaperMotif.MINIMAL_GLOW, 0xFF08080AL, 0xFF120B0EL, 0xFF070709L, 0xFFE11D48L, 0xFFFB7185L, true, false, 0),
+        // Free starters (Royal Violet Owl)
+        WallpaperSpec(ROYAL_OWL_LIGHT_THEME_ID, "Royal Violet Owl", WallpaperMotif.FROST_LIGHT, 0xFFF8F7FFL, 0xFFEDE9FEL, 0xFFF5F3FFL, 0xFF8B5CF6L, 0xFFC4B5FDL, true, true, 0),
+        WallpaperSpec(ROYAL_OWL_DARK_THEME_ID, "Royal Violet Dark", WallpaperMotif.MINIMAL_GLOW, 0xFF0D0A1FL, 0xFF161130L, 0xFF2E1270L, 0xFF8B5CF6L, 0xFFC4B5FDL, true, false, 0),
+        WallpaperSpec("obsidian_pro", "Obsidian Pro", WallpaperMotif.MINIMAL_GLOW, 0xFF08080AL, 0xFF110D1CL, 0xFF070709L, 0xFF8B5CF6L, 0xFFC4B5FDL, true, false, 0),
+        // Locked Crimson Editorial (swapped from old default)
+        WallpaperSpec("pearl_blush", "Crimson Editorial", WallpaperMotif.FROST_LIGHT, 0xFFFFFFFFL, 0xFFFFF5F7L, 0xFFF8FAFCL, 0xFFE11D48L, 0xFFFB7185L, true, true, 950),
+        WallpaperSpec("crimson_editorial_dark", "Crimson Dark", WallpaperMotif.MINIMAL_GLOW, 0xFF050A14L, 0xFF091426L, 0xFF070D19L, 0xFFE11D48L, 0xFFFB7185L, true, false, 950),
         // Cheap Nature (120–200 XP)
         WallpaperSpec("meadow_mist", "Meadow Mist", WallpaperMotif.NATURE_VALLEY, 0xFFE6F4EAL, 0xFFC5E3D0L, 0xFF8FBFA3L, 0xFF34D399L, 0xFF059669L, true, true, 120),
         WallpaperSpec("pine_morning", "Pine Morning", WallpaperMotif.NATURE_VALLEY, 0xFF102420L, 0xFF193C34L, 0xFF0C1D19L, 0xFF34D399L, 0xFF0EA5E9L, true, false, 180),
@@ -212,20 +229,23 @@ object PersonalizationCatalog {
         WallpaperSpec("window_snowy_cabin", "Snowy Cabin", WallpaperMotif.AMBIENT_WINDOW_SNOW, 0xFF0C1724L, 0xFF1D2F42L, 0xFF08101AL, 0xFFE0F2FEL, 0xFFF59E0BL, true, false, 350)
     )
 
-    // Cohesive Complete Looks (Default fresh-install = Crimson Editorial LIGHT mode!)
+    // Cohesive Complete Looks (Default fresh-install = Royal Violet Owl!)
     val COMPLETE_LOOKS: List<CompleteLookPreset> = listOf(
-        CompleteLookPreset("look_crimson_pearl", "Crimson Editorial", "pearl_white_crimson", "crimson_rose_coral", "pearl_blush", false, 0),
-        CompleteLookPreset("look_obsidian_pro", "Obsidian Pro", "obsidian_pro", "crimson_rose_coral", "obsidian_pro", false, 0),
+        CompleteLookPreset(ROYAL_OWL_LIGHT_LOOK_ID, "Royal Violet Owl", ROYAL_OWL_LIGHT_THEME_ID, ROYAL_OWL_ACCENT_ID, ROYAL_OWL_LIGHT_THEME_ID, false, 0),
+        CompleteLookPreset(ROYAL_OWL_DARK_LOOK_ID, "Royal Violet Dark", ROYAL_OWL_DARK_THEME_ID, ROYAL_OWL_ACCENT_ID, ROYAL_OWL_DARK_THEME_ID, false, 0),
+        CompleteLookPreset("look_obsidian_pro", "Obsidian Pro", "obsidian_pro", ROYAL_OWL_ACCENT_ID, "obsidian_pro", false, 0),
         CompleteLookPreset("look_warm_paper", "Warm Paper", "warm_paper", "warm_terracotta", "warm_paper", true, 450),
         CompleteLookPreset("look_cobalt_clean", "Cobalt Clean", "cobalt_clean", "arctic_cobalt", "cobalt_clean", true, 800),
+        CompleteLookPreset("look_crimson_pearl", "Crimson Editorial", "pearl_white_crimson", "crimson_rose_coral", "pearl_blush", true, 950),
         CompleteLookPreset("look_aurora_slate", "Aurora Slate", "aurora_slate", "biolum_teal", "aurora_slate", true, 1100),
         CompleteLookPreset("look_midnight_forest", "Midnight Forest", "midnight_forest", "emerald_jade", "midnight_forest", true, 1500),
         CompleteLookPreset(NEW_YEAR_2027_BUNDLE_ID, "Midnight Frost 2027", NEW_YEAR_2027_THEME_ID, NEW_YEAR_2027_ACCENT_ID, NEW_YEAR_2027_THEME_ID, true, NEW_YEAR_2027_COST_XP)
     )
 
-    // Independent Study Buddy Silhouettes / Designs (only Classic Bot is free; all others unlock with XP)
+    // Independent Study Buddy Silhouettes / Designs (only Classic Bot is free; Scholar Owl is premium unlockable)
     val BUDDY_DESIGNS: List<BuddyDesignSpec> = listOf(
         BuddyDesignSpec("classic_bot", "Classic Bot", "Rounded visor companion", 0),
+        BuddyDesignSpec(SCHOLAR_OWL_DESIGN_ID, "Scholar Owl", "Lavender owl & golden tassel", if (SCHOLAR_OWL_IS_PREMIUM) SCHOLAR_OWL_COST_XP else 0),
         BuddyDesignSpec("minimal_orb", "Minimal Orb", "Pure floating focus core", 250),
         BuddyDesignSpec("cat_ears", "Focus Neko", "Pointed ears & collar bell", 350),
         BuddyDesignSpec("academic_owl", "Academic Owl", "Wise tufts & scholar frame", 450),
@@ -239,16 +259,16 @@ object PersonalizationCatalog {
     val BUDDY_SKINS: List<BuddySkinSpec> = listOf(
         BuddySkinSpec(
             id = "classic",
-            name = "Classic Crimson",
-            tagline = "Pearl visor with crimson glow",
+            name = "Royal Violet",
+            tagline = "Lavender visor with violet glow",
             costXp = 0,
             chassisTopHex = 0xFFFFFFFFL,
-            chassisBottomHex = 0xFFE2E8F0L,
-            visorHex = 0xFF0F172AL,
-            eyeHex = 0xFFFB7185L,
-            accentHex = 0xFFE11D48L,
-            smileHex = 0xFFF43F5EL,
-            auraHex = 0xFFF43F5EL
+            chassisBottomHex = 0xFFEDE9FEL,
+            visorHex = 0xFF1E1240L,
+            eyeHex = 0xFFC4B5FDL,
+            accentHex = 0xFF8B5CF6L,
+            smileHex = 0xFFFBBF24L,
+            auraHex = 0xFF8B5CF6L
         ),
         BuddySkinSpec(
             id = "aurora_cyan",
@@ -378,10 +398,10 @@ object PersonalizationCatalog {
     fun paletteById(id: String): SurfacePaletteSpec {
         PALETTES.firstOrNull { it.id == id }?.let { return it }
         return when (id) {
-            "clean_light", "soft_sky", "pearl_rose", "morning_sage" -> PALETTES.first { it.id == "pearl_white_crimson" }
+            "clean_light", "soft_sky", "pearl_rose", "morning_sage" -> PALETTES.first { it.id == ROYAL_OWL_LIGHT_THEME_ID }
             "warm_ivory" -> PALETTES.first { it.id == "warm_paper" }
             "arctic_glass", "mint_cloud" -> PALETTES.first { it.id == "cobalt_clean" }
-            "obsidian_pitch", "obsidian_gold", "kyoto_twilight", "espresso_dark", "solar_dusk" -> PALETTES.first { it.id == "obsidian_pro" }
+            "obsidian_pitch", "obsidian_gold", "kyoto_twilight", "espresso_dark", "solar_dusk" -> PALETTES.first { it.id == ROYAL_OWL_DARK_THEME_ID }
             "midnight_aurora", "deep_ocean", "cosmic_nebula", "nebula_slate", "carbon_violet", "royal_amethyst" -> PALETTES.first { it.id == "aurora_slate" }
             "forest_dusk", "emerald_sanctuary" -> PALETTES.first { it.id == "midnight_forest" }
             else -> PALETTES.first()
@@ -393,7 +413,7 @@ object PersonalizationCatalog {
         return when (id) {
             "crimson_rose", "ruby_flare", "coral_sunset", "peach_glow", "crimson_coral_amber", "rose_gold" -> ACCENTS.first { it.id == "crimson_rose_coral" }
             "amber_gold", "bronze_flame", "champagne_gold", "solar_amber" -> ACCENTS.first { it.id == "warm_terracotta" }
-            "royal_indigo", "electric_violet", "lavender_mist", "hot_magenta", "amethyst_pulse" -> ACCENTS.first { it.id == "royal_violet" }
+            "royal_indigo", "electric_violet", "lavender_mist", "hot_magenta", "amethyst_pulse" -> ACCENTS.first { it.id == ROYAL_OWL_ACCENT_ID }
             "emerald_mint", "lime_spark" -> ACCENTS.first { it.id == "emerald_jade" }
             "teal_pulse", "sky_azure", "ice_cobalt", "electric_cyan" -> ACCENTS.first { it.id == "arctic_cobalt" }
             else -> ACCENTS.first()
@@ -403,12 +423,12 @@ object PersonalizationCatalog {
     fun wallpaperById(id: String): WallpaperSpec {
         WALLPAPERS.firstOrNull { it.id == id }?.let { return it }
         return when (id) {
-            "pearl_rose", "ivory_silk", "soft_peach", "morning_sage" -> WALLPAPERS.first { it.id == "pearl_blush" }
+            "pearl_rose", "ivory_silk", "soft_peach", "morning_sage" -> WALLPAPERS.first { it.id == ROYAL_OWL_LIGHT_THEME_ID }
             "warm_ivory" -> WALLPAPERS.first { it.id == "warm_paper" }
             "morning_fog", "skyline_mist", "arctic_glass", "mint_whisper" -> WALLPAPERS.first { it.id == "cobalt_clean" }
             "emerald_mist", "nordic_pine", "emerald_sanctuary" -> WALLPAPERS.first { it.id == "midnight_forest" }
             "aurora_peaks", "deep_ocean", "cosmic_nebula", "cosmic_dust", "lavender_dawn", "deep_indigo", "midnight_starfield", "royal_amethyst", "glacier_blue", "arctic_glow" -> WALLPAPERS.first { it.id == "aurora_slate" }
-            "rose_quartz", "sakura_breeze", "sunset_horizon", "solar_dusk", "amber_dusk", "volcanic_ember", "kyoto_twilight", "gold_horizon", "graphite_flow", "slate_minimal", "pure_canvas", "obsidian_gold" -> WALLPAPERS.first { it.id == "obsidian_pro" }
+            "rose_quartz", "sakura_breeze", "sunset_horizon", "solar_dusk", "amber_dusk", "volcanic_ember", "kyoto_twilight", "gold_horizon", "graphite_flow", "slate_minimal", "pure_canvas", "obsidian_gold" -> WALLPAPERS.first { it.id == ROYAL_OWL_DARK_THEME_ID }
             else -> WALLPAPERS.first()
         }
     }
@@ -497,6 +517,7 @@ object PersonalizationCatalog {
     fun isBuddyDesignUnlocked(design: BuddyDesignSpec, p: PersonalizationState): Boolean =
         p.proUnlocked ||
             design.id == "classic_bot" ||
+            (design.id == SCHOLAR_OWL_DESIGN_ID && !SCHOLAR_OWL_IS_PREMIUM) ||
             design.costXp <= 0 ||
             p.unlockedBuddyDesigns.contains(design.id) ||
             (design.id == "winter_scarf" && isNewYearSetUnlocked(p))
