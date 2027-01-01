@@ -9,30 +9,120 @@ on:
         description: 'Only make the video, do not post'
         type: boolean
         default: true
+      length:
+        description: 'Video length (seconds)'
+        type: choice
+        options: ['15', '20', '30', '45']
+        default: '20'
+      language:
+        description: 'Language'
+        type: choice
+        options: [hinglish, english]
+        default: 'hinglish'
+      topic:
+        description: 'Feature to show'
+        type: choice
+        options: [auto, reels_blocker, timer, streaks, insights, exam_countdown, mini_timer]
+        default: 'auto'
+      tone:
+        description: 'Script style'
+        type: choice
+        options: [auto, relatable, strict, funny, motivational, story]
+        default: 'auto'
+      voice:
+        description: 'Voice'
+        type: choice
+        options: [male, female]
+        default: 'male'
+      caption_colour:
+        description: 'Caption highlight'
+        type: choice
+        options: [yellow, violet, green]
+        default: 'yellow'
+      platforms:
+        description: 'Post to'
+        type: choice
+        options: [all, youtube, instagram, facebook]
+        default: 'all'
+      music:
+        description: 'Music mood'
+        type: choice
+        options: [energetic, calm, emotional, none]
+        default: energetic
 
 permissions:
   contents: read
 
 jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.13' }
+      - name: Build the app
+        run: cd android && gradle assembleDebug --no-daemon
+      - name: Allow the virtual phone to run fast
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Install Maestro
+        run: curl -fsSL "https://get.maestro.mobile.dev" | bash
+      - name: Record the app
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: false
+          script: bash promo/record.sh
+        env:
+          REDEEM_CODE: ${{ secrets.REDEEM_CODE }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-clips
+          path: clips/*.mp4
+
   post:
+    needs: record
+    if: ${{ !cancelled() }}   # if recording fails, use clips already in the repo
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
           lfs: true
+      - name: Use the fresh recordings
+        if: needs.record.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: app-clips
+          path: promo_assets/app
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - name: Install tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+          sudo apt-get install -y -qq ffmpeg fonts-montserrat fonts-noto-core
           pip install -q requests edge-tts google-api-python-client google-auth
       - name: Make and post
         run: python promo/make_and_post.py
         env:
           DRY_RUN: ${{ inputs.dry_run }}
+          LENGTH: ${{ inputs.length }}
+          LANGUAGE_CHOICE: ${{ inputs.language }}
+          TOPIC: ${{ inputs.topic }}
+          TONE: ${{ inputs.tone }}
+          VOICE_GENDER: ${{ inputs.voice }}
+          CAPTION_COLOUR: ${{ inputs.caption_colour }}
+          PLATFORMS: ${{ inputs.platforms }}
+          MUSIC: ${{ inputs.music }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
@@ -45,6 +135,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: promo-video
-          path: build_short/short_promo.mp4
+          path: |
+            build_short/short_promo.mp4
+            build_short/script.json
           if-no-files-found: ignore
-          
