@@ -41,7 +41,7 @@ if (!hasReleaseSigning) {
     )
 }
 
-val appVersionCode: Int = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 25
+val appVersionCode: Int = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 26
 val appVersionName: String = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "2.2.4"
 
 android {
